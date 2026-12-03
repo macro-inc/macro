@@ -2,19 +2,39 @@ pub(crate) use super::email::init::InitFailureObserver;
 use crate::calendar_request_gate::RedisCalendarRequestGate;
 use crate::calendar_tokens::CalendarTokenProviderAdapter;
 use axum::extract::FromRef;
-use {calendar_events_core::mutations::CalendarMutationServiceImpl, calendar_events_core::service::CalendarService, calendar_events_outbound::google::GoogleCalendarClient, calendar_events_outbound::pg::PgCalendarRepository};
-use {email_core::service::EmailServiceImpl, email_inbound::axum::axum_impls::GmailTokenState, email_inbound::axum::get_thread_router::EmailThreadRouterState, email_inbound::axum::previews_router::EmailRouterState, email_outbound::EmailPgRepo, email_outbound::GmailTokenProviderImpl};
+use {
+    calendar_events_core::mutations::CalendarMutationServiceImpl,
+    calendar_events_core::service::CalendarService,
+    calendar_events_outbound::google::GoogleCalendarClient,
+    calendar_events_outbound::pg::PgCalendarRepository,
+};
+use {
+    email_core::service::EmailServiceImpl, email_inbound::axum::axum_impls::GmailTokenState,
+    email_inbound::axum::get_thread_router::EmailThreadRouterState,
+    email_inbound::axum::previews_router::EmailRouterState, email_outbound::EmailPgRepo,
+    email_outbound::GmailTokenProviderImpl,
+};
 
 use crate::config::Config;
 use crate::outbound::mailbox_init::{MicrosoftGrantSource, PgMailboxInitialization};
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_management_core::service::EntityAccessManagementServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
 use macro_auth::InternalApiKey;
-use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use std::sync::Arc;
+use {
+    frecency_core::services::FrecencyQueryServiceImpl,
+    frecency_outbound::postgres::FrecencyPgStorage,
+};
+use {
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
 pub(crate) type CalendarGrantService = CalendarService<PgCalendarRepository>;
@@ -31,8 +51,10 @@ pub(crate) type CalendarMutationSvc = CalendarMutationServiceImpl<
 pub(crate) type EmailEntityAccessService = EntityAccessServiceImpl<PgAccessRepository>;
 pub(crate) type EmailEntityAccessManagementService =
     EntityAccessManagementServiceImpl<entity_access_management_outbound::PgRepository>;
-pub(crate) type EmailEventBroker =
-    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>;
+pub(crate) type EmailEventBroker = MacroEventBrokerService<
+    KafkaEventPublisher,
+    macro_event_broker_outbound::spawner::TrackedSpawner,
+>;
 pub(crate) type MailboxInitializer =
     email_core::mailbox::initialization::MailboxInitializationService<
         PgMailboxInitialization,

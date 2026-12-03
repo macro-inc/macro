@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_core::model::TagScope;
-use {properties_core::EditReceipt, properties_core::PropertiesService, properties_core::TagColor};
 use properties_types::api::{
     AddPropertyOptionRequest, AddStringOptionRequest, CreatePropertyDefinitionRequest,
     CreatePropertyScope, PropertyDataType, SetPropertyValue,
@@ -18,6 +17,7 @@ use properties_types::service::property_definition::PropertyDefinition;
 use properties_types::service::property_option::{PropertyOption, PropertyOptionValue};
 use properties_types::{DataType, EntityType};
 use uuid::Uuid;
+use {properties_core::EditReceipt, properties_core::PropertiesService, properties_core::TagColor};
 
 use import_core::ports::{
     ImportedDocumentProperties, ImportedDocumentProperty, ImportedDocumentPropertyValue,

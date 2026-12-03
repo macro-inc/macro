@@ -1,14 +1,23 @@
 //! Access-request delivery through the existing notification and connection ports.
-use {access_requests_core::models::RequestEvent, access_requests_core::models::RequestStatus, access_requests_core::ports::RequestEventSink};
 use connection_core::ports::ConnectionGateway;
 use model_notifications::{
     EntityAccessGrantedMetadata, EntityAccessRequestedMetadata, RequestedAccessLevel,
     RuntimeAccessRemovedMetadata, StoppedAgent,
 };
-use {notification_core::models::SendNotificationRequestBuilder, notification_core::models::request::NotificationStatus, notification_core::models::request::UpdateNotificationsRequest, notification_core::service::NotificationIngress, notification_core::service::NotificationReader};
 use permissions_types::share_permission::access_level::AccessLevel;
 use rootcause::prelude::IntoRootcause;
 use std::{collections::HashSet, sync::Arc};
+use {
+    access_requests_core::models::RequestEvent, access_requests_core::models::RequestStatus,
+    access_requests_core::ports::RequestEventSink,
+};
+use {
+    notification_core::models::SendNotificationRequestBuilder,
+    notification_core::models::request::NotificationStatus,
+    notification_core::models::request::UpdateNotificationsRequest,
+    notification_core::service::NotificationIngress,
+    notification_core::service::NotificationReader,
+};
 
 /// Adapters are supplied by main, not constructed across crate boundaries.
 pub struct AccessRequestDelivery<I, N, C, W> {

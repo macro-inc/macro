@@ -1,8 +1,8 @@
 use super::*;
 use crate::test_support::fakes::FakeAvailability;
-use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use passwords_outbound::availability::PASSWORDS_FLAG;
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
 #[tokio::test]
 async fn can_edit_matches_http_value_and_totp_write_authorization() {

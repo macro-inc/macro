@@ -6,7 +6,13 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Basic};
-use {macro_authorization_inbound::MacroAuthorizationRejection, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOnly};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationRejection,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOnly,
+};
 
 use agent_git_core::models::{CloneToken, GitCredential, RepoToken};
 

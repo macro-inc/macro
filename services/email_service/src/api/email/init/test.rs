@@ -1,6 +1,9 @@
 use super::*;
 use crate::outbound::inbox_connection::grants::has_unrecorded_google_grant;
-use {email_core::mailbox::connection::CompletedGoogleGrant, email_core::mailbox::connection::GoogleConnectionAttempt};
+use {
+    email_core::mailbox::connection::CompletedGoogleGrant,
+    email_core::mailbox::connection::GoogleConnectionAttempt,
+};
 
 mod ports;
 

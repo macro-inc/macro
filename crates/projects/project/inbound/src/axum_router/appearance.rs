@@ -1,10 +1,10 @@
 //! Entity-owned project icon and color editing.
 
 use axum::{Json, extract::State};
-use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 use entity_access_inbound::axum_extractors::InitiativeAccessExtractor;
 use entity_kind::EntityAppearance;
 use macro_authorization_core::ports::MacroAuthorizationService;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 
 use super::{InitiativeIdParams, InitiativeRouterState};
 use project_core::{models::InitiativeError, ports::InitiativeService};

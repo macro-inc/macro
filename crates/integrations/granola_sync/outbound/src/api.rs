@@ -1,9 +1,7 @@
 //! The REST adapter translates Granola meeting-note objects into call resources.
 use crate::accounts::granola;
 use async_trait::async_trait;
-use {call_core::imports::ImportedCall, call_core::records::*};
 use chrono::{DateTime, Utc};
-use {connectors_core::service::ApiConnectionsService, connectors_core::models::ApiHandle, connectors_core::models::ApiRequest};
 use granola_sync_core::{
     models::*,
     ports::{Granola, Result},
@@ -17,6 +15,11 @@ use std::{
     time::{Duration, SystemTime},
 };
 use strum::VariantArray;
+use {call_core::imports::ImportedCall, call_core::records::*};
+use {
+    connectors_core::models::ApiHandle, connectors_core::models::ApiRequest,
+    connectors_core::service::ApiConnectionsService,
+};
 
 /// Granola's REST API through the user's Granola connection.
 pub struct GranolaApi<S>(pub Arc<S>);

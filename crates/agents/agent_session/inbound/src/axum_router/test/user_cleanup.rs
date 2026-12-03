@@ -92,7 +92,10 @@ async fn cleanup_requires_internal_credentials_not_user_bot_or_harness_authority
         vec![("authorization", bearer.as_str())],
         vec![(BOT_TOKEN_HEADER, BOT_TOKEN), (BOT_SCOPE_HEADER, "user")],
         vec![(HARNESS_TOKEN_HEADER, HARNESS_TOKEN)],
-        vec![(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, "bad-key")],
+        vec![(
+            macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+            "bad-key",
+        )],
     ] {
         let mut request = Request::builder()
             .method("DELETE")

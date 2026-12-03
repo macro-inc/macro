@@ -15,8 +15,8 @@ use hosted_runtimes_core::agent::ComputerAgents as _;
 use hosted_runtimes_outbound::pg::PgComputerAgents;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
-use {team_agents_core::activity::ActivityAudience, team_agents_core::activity::DmPush};
 use uuid::Uuid;
+use {team_agents_core::activity::ActivityAudience, team_agents_core::activity::DmPush};
 
 #[cfg(test)]
 mod test;

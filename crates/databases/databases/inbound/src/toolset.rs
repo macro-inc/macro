@@ -15,11 +15,16 @@ use std::sync::Arc;
 use ai_toolset::{AsyncToolCollection, ToolCallError};
 use bot_id::BotId;
 use databases_types::cast::SpelledColumnType;
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::shared::DataType;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
 
 use databases_core::catalog::{cast_targets, option_labels, sql_table_name};
 use databases_core::models::{

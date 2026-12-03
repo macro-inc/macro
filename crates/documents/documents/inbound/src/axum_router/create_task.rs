@@ -6,10 +6,13 @@ use base64::Engine;
 use documents_core::adapters::DocumentAdapters;
 use entity_access_core::models::MemberTeamRole;
 use entity_access_core::ports::EntityAccessService;
-use {entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2, entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2};
 use entity_registry_inbound::CreationPrincipalExtractor;
 use macro_authorization_core::ports::MacroAuthorizationService;
 use permissions_types::share_permission::access_level::{AccessLevel, EditAccessLevel};
+use {
+    entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2,
+    entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2,
+};
 
 use super::DocumentRouterState;
 use documents_core::create::{MarkdownSubtype, NewDocumentMetadata, NewMarkdownTextDocument};

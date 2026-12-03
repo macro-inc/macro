@@ -1,7 +1,11 @@
 //! Durable publication of email backfill outbox rows.
-use {email_core::backfill_jobs::outbox::drain_crm, email_core::backfill_jobs::outbox::drain_email_completion, email_core::backfill_jobs::outbox::drain_email_init};
 use sqlx::PgPool;
 use sqs_client::SQS;
+use {
+    email_core::backfill_jobs::outbox::drain_crm,
+    email_core::backfill_jobs::outbox::drain_email_completion,
+    email_core::backfill_jobs::outbox::drain_email_init,
+};
 
 /// Continuously publish email backfill and CRM consent requests.
 pub fn run(

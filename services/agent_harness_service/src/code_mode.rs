@@ -1,8 +1,4 @@
 //! Composition of code execution credentials with the harness's owner approval gate.
-use {agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionCredentials, agent_code_mode_core::ExecutionIdentity, agent_code_mode_core::IssuedRun, agent_code_mode_core::UserExecutionCredentials};
-use {agent_correlation_core::CorrelationRepository, agent_correlation_core::SessionScope};
-use {agent_egress_outbound::macro_mcp::MacroApiTokenSigner, agent_egress_outbound::macro_mcp::SignedCorrelation};
-use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
 use async_trait::async_trait;
 use code_execution_core::{Egress, RunEnvironment, SdkEndpoints};
 use feature_flags_core::FeatureFlags;
@@ -10,6 +6,17 @@ use macro_user_id::user_id::MacroUserIdStr;
 use std::{collections::BTreeMap, sync::Arc};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
+use {
+    agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionCredentials,
+    agent_code_mode_core::ExecutionIdentity, agent_code_mode_core::IssuedRun,
+    agent_code_mode_core::UserExecutionCredentials,
+};
+use {agent_correlation_core::CorrelationRepository, agent_correlation_core::SessionScope};
+use {
+    agent_egress_outbound::macro_mcp::MacroApiTokenSigner,
+    agent_egress_outbound::macro_mcp::SignedCorrelation,
+};
+use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
 
 /// The flag that sends a user's runs through the host's forwarder.
 pub const EGRESS_PROXY_FLAG: &str = "enable-code-execution-egress-proxy";

@@ -9,9 +9,14 @@ use axum::{
     response::IntoResponse,
     routing::get,
 };
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use model_error_response::ErrorResponse;
 use model_user::UserLanguage;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use user_language_core::{models::UserLanguageError, ports::UserLanguageService};
 

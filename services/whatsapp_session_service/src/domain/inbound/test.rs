@@ -3,8 +3,12 @@ use std::sync::Mutex;
 use chrono::Utc;
 use external_chat_core::ports::ExternalChatResult;
 use uuid::Uuid;
-use {whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::Message, whatsapp_linked_core::events::MessageKind, whatsapp_linked_core::events::SessionScope};
 use whatsapp_linked_core::models::Identity;
+use {
+    whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::InboundKind,
+    whatsapp_linked_core::events::Message, whatsapp_linked_core::events::MessageKind,
+    whatsapp_linked_core::events::SessionScope,
+};
 
 use super::{InboundGate, InboundStore};
 use crate::domain::ports::InboundSink;

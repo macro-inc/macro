@@ -1,7 +1,7 @@
 use std::{future::pending, time::Duration};
 
-use {ai_usage_core::AiFeature, ai_usage_core::UsageContext};
 use tokio_util::sync::CancellationToken;
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext};
 
 use super::*;
 use crate::metrics::Batch;

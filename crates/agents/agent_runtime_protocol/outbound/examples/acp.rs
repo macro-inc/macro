@@ -10,7 +10,10 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::schema::v1::{InitializeRequest, InitializeResponse};
 use agent_client_protocol::{Agent, Client};
 use agent_runtime_protocol_core::channel::Channel;
-use {agent_runtime_protocol_core::connection::RuntimeConnection, agent_runtime_protocol_core::connection::ServerConnection};
+use {
+    agent_runtime_protocol_core::connection::RuntimeConnection,
+    agent_runtime_protocol_core::connection::ServerConnection,
+};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

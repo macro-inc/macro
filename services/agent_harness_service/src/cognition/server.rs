@@ -11,20 +11,13 @@ use crate::cognition::{
 };
 use agent_tools::{NoOpCallRtcClient, NoOpConnectionService, NoOpNotificationIngress};
 use anyhow::Context;
-use service_urls::{
-    AppServiceUrl, AuthServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl,
-    DocumentStorageServiceUrl, EmailServiceUrl, LexicalServiceUrl, StaticFileServiceUrl,
-    SyncServiceUrl,
-};
 use bots_outbound::pg_bots_repo::PgBotsRepo;
-use {call_core::service::CallRecordQueryServiceImpl, call_core::service::CallServiceImpl};
 use call_inbound::toolset::CallToolContext;
 use call_outbound::pg_call_repo::PgCallRepo;
 use call_outbound::s3_recording_storage::S3RecordingStorage;
 use channels_core::list_service::ChannelListServiceImpl;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use document_storage_service_client::DocumentStorageServiceClient;
-use {documents_core::models::CloudFrontConfig, documents_core::service::DocumentServiceImpl, documents_inbound::toolset::DocumentToolContext, documents_outbound::pg_document_repo::PgDocumentRepo, documents_outbound::s3_upload_url::S3UploadUrlAdapter};
 use email_core::ports::ReadonlyEmailPreviewAdapter;
 use email_core::service::EmailServiceImpl;
 use email_outbound::EmailPgRepo;
@@ -33,18 +26,47 @@ use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
-use {foreign_entity_core::service::ForeignEntityServiceImpl, foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo};
 use frecency_core::services::FrecencyQueryServiceImpl;
 use frecency_outbound::postgres::FrecencyPgStorage;
-use {github_pull_requests_core::service::GithubPullRequestServiceImpl, github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
-use {notification_core::service::NotificationReaderService, notification_core::service::PlatformArnConfig, notification_core::service::SqsNotificationIngress};
 use notification_outbound::queue::SqsQueue;
 use notification_outbound::repository::DbNotificationRepository;
 use notification_outbound::websocket::ConnectionGatewayClient;
 use readonly_pool::ReadOnlyPool;
 use search_service_client::SearchServiceClient;
+use service_urls::{
+    AppServiceUrl, AuthServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl,
+    DocumentStorageServiceUrl, EmailServiceUrl, LexicalServiceUrl, StaticFileServiceUrl,
+    SyncServiceUrl,
+};
+use {call_core::service::CallRecordQueryServiceImpl, call_core::service::CallServiceImpl};
+use {
+    documents_core::models::CloudFrontConfig, documents_core::service::DocumentServiceImpl,
+    documents_inbound::toolset::DocumentToolContext,
+    documents_outbound::pg_document_repo::PgDocumentRepo,
+    documents_outbound::s3_upload_url::S3UploadUrlAdapter,
+};
+use {
+    foreign_entity_core::service::ForeignEntityServiceImpl,
+    foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
+};
+use {
+    github_pull_requests_core::service::GithubPullRequestServiceImpl,
+    github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {
+    notification_core::service::NotificationReaderService,
+    notification_core::service::PlatformArnConfig,
+    notification_core::service::SqsNotificationIngress,
+};
 
 use std::sync::Arc;
 use stream_outbound::redis_pg::RedisPostgresStreamRepo;
@@ -318,8 +340,10 @@ pub async fn build(
         browser_cache_expiry_seconds: 86400,
     };
     let macro_event_broker = macro_event_broker_core::MacroEventBrokerService::new(
-        macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new(config.kafka_brokers.as_ref())
-            .context("failed to create kafka event publisher")?,
+        macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new(
+            config.kafka_brokers.as_ref(),
+        )
+        .context("failed to create kafka event publisher")?,
         macro_event_broker_outbound::spawner::TrackedSpawner::new(event_broker_tracker.clone()),
     );
     let properties_service = agent_tools::build_properties_service_with_broker(
@@ -435,10 +459,7 @@ pub async fn build(
     };
     let message_service = Arc::new(
         ai_chat_core::service::MessageServiceImpl::new(
-            ai_chat_outbound::postgres::PgChatRepo::new(
-                db.clone(),
-                owned_entity_registrar.clone(),
-            ),
+            ai_chat_outbound::postgres::PgChatRepo::new(db.clone(), owned_entity_registrar.clone()),
             attachment_provider,
         )
         .with_event_broker(macro_event_broker.clone()),
@@ -537,10 +558,7 @@ pub async fn build(
 
     let chat_tool_context = ai_chat_inbound::toolset::ChatToolContext::new(
         ai_chat_core::service::ChatServiceImpl::new(
-            ai_chat_outbound::postgres::PgChatRepo::new(
-                db.clone(),
-                owned_entity_registrar.clone(),
-            ),
+            ai_chat_outbound::postgres::PgChatRepo::new(db.clone(), owned_entity_registrar.clone()),
             Arc::new(ai_toolset::AsyncToolCollection::new()),
             (),
             entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
@@ -589,9 +607,9 @@ pub async fn build(
     let recorder: Arc<dyn ai_usage_core::UsageRecorder> =
         Arc::new(ai_billing_outbound::SettlingUsageRecorder::new(
             Arc::new(
-                ai_usage_core::service::UsageServiceImpl::new(
-                    ai_usage_outbound::PgUsageRepo::new(db.clone()),
-                )
+                ai_usage_core::service::UsageServiceImpl::new(ai_usage_outbound::PgUsageRepo::new(
+                    db.clone(),
+                ))
                 .with_enforcement(config.enable_ai_usage_enforcement),
             ),
             ai_billing.clone(),
@@ -628,9 +646,10 @@ pub async fn build(
     // and the Notion page import job. Built before the tool service context
     // so the chat toolset gets a wired import context. Granola's webhook
     // secrets are sealed with a key derived from the MCP credentials key.
-    let mcp_encryption_key =
-        connectors_outbound::composition::AesKey::try_from(config.mcp_credentials_key_secret_name.as_ref())
-            .context("invalid MCP credentials encryption key")?;
+    let mcp_encryption_key = connectors_outbound::composition::AesKey::try_from(
+        config.mcp_credentials_key_secret_name.as_ref(),
+    )
+    .context("invalid MCP credentials encryption key")?;
     let granola_signing_key = *mcp_encryption_key.as_bytes();
     let connections = Arc::new(composed.connectors.clone());
 
@@ -896,9 +915,7 @@ pub async fn build(
         databases_tool_context,
         forms_tool_context,
         databases_sql_tool_context,
-        import_tool_context: import_core::toolset::ImportToolContext::wired(
-            import_service.clone(),
-        ),
+        import_tool_context: import_core::toolset::ImportToolContext::wired(import_service.clone()),
         chat_tool_context,
         channel_tool_context,
         channel_media_upload_tool_context: agent_tools::build_channel_media_upload_tool_context()?,

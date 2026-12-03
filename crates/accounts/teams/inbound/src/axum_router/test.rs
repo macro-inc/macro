@@ -9,8 +9,6 @@ use axum::{
     http::{Request, StatusCode, header},
     response::IntoResponse,
 };
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::AdminTeamRole, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_inbound::MacroAuthorizationRejection, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::{
     email::Email,
     lowercased::Lowercase,
@@ -22,6 +20,24 @@ use rootcause::Report;
 use serde_json::{Value, json};
 use shared_entity_registry::RegisteredEntityType;
 use tower::ServiceExt;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::AdminTeamRole, entity_access_core::models::BotAccessScope,
+    entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole,
+    entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::MacroAuthorizationRejection,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use teams_core::{
     model::{
@@ -843,7 +859,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         // `agent` and `routine` stand for a Macro API JWT signed for an agent
         // or a routine run, acting as the same user as `valid`.
         let (credential, agent, routine) = match jwt {
@@ -852,7 +871,8 @@ impl MacroAuthorizationService for FakeAuthorizationService {
             other => (other, None, None),
         };
         self.authorize(credential).await.map(|context| {
-            let mut credential = macro_authorization_core::models::ValidatedCredential::session(context);
+            let mut credential =
+                macro_authorization_core::models::ValidatedCredential::session(context);
             if agent.is_some() || routine.is_some() {
                 credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
             }

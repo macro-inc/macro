@@ -1,6 +1,10 @@
 use axum::{Json, extract::State};
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use teams_core::{
     model::{CreateTeamError, Team},

@@ -11,8 +11,11 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use rand::Rng;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::service::user::agent_signup::AGENT_SIGNUP_DATA_KEY;
 use crate::service::user::create_user::create_user;
@@ -30,7 +33,6 @@ use crate::{
     },
     rate_limit_config::RATE_LIMIT_CONFIG,
 };
-use {channels_core::models::ChannelType, channels_core::models::CreateChannelRequest, channels_core::ports::ChannelService};
 use entity_kind::EntityType;
 use favorites_core::ports::FavoritesService;
 use fusionauth::error::FusionAuthClientError;
@@ -43,6 +45,10 @@ use shared_types::authentication::webhooks::{
 };
 use teams_core::team_repo::TeamService;
 use tracing::Instrument;
+use {
+    channels_core::models::ChannelType, channels_core::models::CreateChannelRequest,
+    channels_core::ports::ChannelService,
+};
 
 /// Macro team members added to every new user's support channel.
 const MACRO_SUPPORT_EMAILS: [&str; 15] = [

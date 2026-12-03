@@ -139,8 +139,7 @@ pub struct ComputerState {
 
 /// Why a computer gave up, in terms the team may see. The full error
 /// stays in the logs and the operator page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
     /// The fleet could not create the guest.

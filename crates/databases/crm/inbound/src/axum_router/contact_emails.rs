@@ -9,12 +9,12 @@ use axum::{
     extract::{Path, State},
 };
 use crm_core::service::CrmService;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 
 /// One of a contact's addresses. It travels in the body, never the path, so
 /// request telemetry does not record it.

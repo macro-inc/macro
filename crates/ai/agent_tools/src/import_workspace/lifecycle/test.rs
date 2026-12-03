@@ -1,11 +1,14 @@
 //! Exercise the actual host dispatch with owning PostgreSQL lifecycle readers.
 use super::*;
-use {entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult, entity_registry_core::OwnerGrantPolicy};
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use model_owner::Owner;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult,
+    entity_registry_core::OwnerGrantPolicy,
+};
 
 struct NoBots;
 impl BotFacts for NoBots {

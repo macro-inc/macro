@@ -16,9 +16,16 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, patch, post, put},
 };
-use {macro_authorization_core::models::CredentialAttribution, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::is_agent_run, macro_authorization_inbound::is_program_run};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::CredentialAttribution,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::is_agent_run,
+    macro_authorization_inbound::is_program_run,
+};
 
 use calendar_events_core::{
     calendar_color::CalendarColor,

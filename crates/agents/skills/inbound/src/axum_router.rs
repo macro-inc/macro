@@ -13,10 +13,15 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use entity_access_core::models::AccessError;
-use {macro_authorization_inbound::ActingUser, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::ActingUser,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use skills_core::model::{SkillContent, SkillError, SkillMatchType, SkillSummary};
 use skills_core::ports::SkillService;

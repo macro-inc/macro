@@ -6,10 +6,10 @@ use crm_core::{
     model::CrmError,
     service::{CrmService, CrmServiceImpl},
 };
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::TeamRole};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::TeamRole};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn edits_preserve_contact_identity_history_archive_and_sources(

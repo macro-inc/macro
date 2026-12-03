@@ -1,4 +1,3 @@
-
 use entity_access_core::models::AccessError;
 use std::error::Error;
 use teams_core::model::TeamError;

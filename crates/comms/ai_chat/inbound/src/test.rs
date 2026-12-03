@@ -7,7 +7,6 @@ use axum::http::{Request, StatusCode, header};
 use entity_access_core::models::TeamRole;
 use entity_registry_core::NonUserOwners;
 use http_body_util::BodyExt;
-use {macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
 use rootcause::Report;
@@ -17,6 +16,16 @@ use shared_types::user::UserContext;
 use std::sync::{Arc, Mutex};
 use tower::util::ServiceExt;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::BotActingUserClaims,
+    macro_authorization_core::models::BotAuthentication,
+    macro_authorization_core::models::BotScope,
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use crate::http::router::{ChatRouterState, chat_create_router, chat_id_router, chat_view_router};
 use ai_chat_core::models::{
@@ -24,10 +33,17 @@ use ai_chat_core::models::{
 };
 use ai_chat_core::ports::ChatService;
 use ai_toolset::tool_object::UserToolResponse;
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use macro_user_id::lowercased::Lowercase;
 use macro_user_id::user_id::MacroUserId;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::OwnerAccessLevel, entity_access_core::models::UserTeamInfo,
+    entity_access_core::models::ViewAccessLevel,
+};
 
 #[derive(Clone, Default)]
 struct MockService {
@@ -384,16 +400,13 @@ impl ChatService for NotFoundService {
 struct MockAccessService;
 
 impl EntityAccessService for MockAccessService {
-    async fn generate_entity_access_receipt<
-        T: entity_access_core::models::RequiredPermission,
-    >(
+    async fn generate_entity_access_receipt<T: entity_access_core::models::RequiredPermission>(
         &self,
         _user_id: &MacroUserId<Lowercase<'_>>,
         _user_org_id: Option<i64>,
         _entity_id: &str,
         _entity_type: EntityType,
-    ) -> std::result::Result<entity_access_core::models::EntityAccessReceipt<T>, AccessError>
-    {
+    ) -> std::result::Result<entity_access_core::models::EntityAccessReceipt<T>, AccessError> {
         unreachable!("not used by ChatAccessLevelExtractor")
     }
 
@@ -405,8 +418,7 @@ impl EntityAccessService for MockAccessService {
         _scope: BotAccessScope,
         _entity_id: &str,
         _entity_type: EntityType,
-    ) -> std::result::Result<entity_access_core::models::EntityAccessReceipt<T>, AccessError>
-    {
+    ) -> std::result::Result<entity_access_core::models::EntityAccessReceipt<T>, AccessError> {
         unreachable!("not used by ChatAccessLevelExtractor")
     }
 
@@ -470,16 +482,14 @@ impl EntityAccessService for MockAccessService {
     async fn get_call_channel(
         &self,
         _call_id: &sqlx::types::Uuid,
-    ) -> std::result::Result<Option<entity_access_core::models::CallChannelInfo>, AccessError>
-    {
+    ) -> std::result::Result<Option<entity_access_core::models::CallChannelInfo>, AccessError> {
         unimplemented!()
     }
 
     async fn get_call_channel_by_channel_id(
         &self,
         _channel_id: &sqlx::types::Uuid,
-    ) -> std::result::Result<Option<entity_access_core::models::CallChannelInfo>, AccessError>
-    {
+    ) -> std::result::Result<Option<entity_access_core::models::CallChannelInfo>, AccessError> {
         unimplemented!()
     }
 
@@ -823,8 +833,8 @@ async fn patch_chat_repo_error_returns_500() {
 /// A scoped session renames a chat but never changes who it's shared with.
 #[tokio::test]
 async fn a_scoped_session_patches_a_chat_but_not_its_sharing() {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let service = MockService::default();
     let router = mock_id_router_with(service.clone());

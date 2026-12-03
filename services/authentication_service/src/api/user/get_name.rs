@@ -8,9 +8,12 @@ use macro_db_client::user::get_user_name::get_user_name;
 
 use crate::api::context::{ApiContext, AuthorizationService};
 
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use shared_types::user::UserName;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Retrieves the name of a particular user.
 #[utoipa::path(

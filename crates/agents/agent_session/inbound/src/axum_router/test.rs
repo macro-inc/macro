@@ -3,10 +3,29 @@ use agent_session_core::model::{SessionStatus, session_owner_user};
 use axum::body::Body;
 use axum::http::{Request, header};
 use chrono::Utc;
-use {macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER, macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::ports::BotAuthorizer, macro_authorization_core::models::BotScope, macro_authorization_inbound::HARNESS_FOR_MACRO_USER_ID_HEADER, macro_authorization_inbound::HARNESS_TOKEN_HEADER, macro_authorization_core::models::HarnessAuthentication, macro_authorization_core::models::HarnessAuthorizationOwner, macro_authorization_core::ports::HarnessAuthorizer, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
 use rootcause::Report;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::BotActingUserClaims,
+    macro_authorization_core::models::BotAuthentication,
+    macro_authorization_core::models::BotScope,
+    macro_authorization_core::models::HarnessAuthentication,
+    macro_authorization_core::models::HarnessAuthorizationOwner,
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::BotAuthorizer,
+    macro_authorization_core::ports::HarnessAuthorizer,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER,
+    macro_authorization_inbound::HARNESS_FOR_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::HARNESS_TOKEN_HEADER,
+};
 
 #[tokio::test]
 async fn admission_maps_to_shared_public_http_contract_on_create_and_control() {
@@ -95,7 +114,10 @@ impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         Ok(macro_authorization_core::models::ValidatedCredential {
             origin: macro_authorization_core::models::CredentialOrigin::Session,
             identity: ValidatedIdentity {
@@ -1942,7 +1964,10 @@ async fn internal_notifications_use_the_session_mount_once() {
 #[test]
 fn an_agents_program_is_not_a_user_principal() {
     use agent_session_core::control::ControlPrincipal;
-    use {macro_authorization_inbound::CODE_EXECUTION_HEADER, macro_authorization_core::models::CredentialOrigin};
+    use {
+        macro_authorization_core::models::CredentialOrigin,
+        macro_authorization_inbound::CODE_EXECUTION_HEADER,
+    };
 
     let user = |origin: CredentialOrigin, agent: bool| {
         UserBotOrHarnessAuthorization::User(MacroUserAuthentication {

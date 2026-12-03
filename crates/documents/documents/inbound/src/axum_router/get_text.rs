@@ -8,9 +8,12 @@ use documents_core::{
     ports::DocumentService,
     text::{DocumentTextContent, read_text},
 };
-use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::DocumentAccessExtractor};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use shared_types::document::DocumentBasic;
+use {
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::DocumentAccessExtractor,
+};
 
 /// Read current Markdown or extracted file text with the document's view receipt.
 #[utoipa::path(

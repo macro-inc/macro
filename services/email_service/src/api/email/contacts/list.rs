@@ -5,11 +5,14 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use email_core::mailbox::contacts::list::InboxContactsError;
 use email_types::email::service::address::ContactInfoWithInteraction;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use sqlx::types::Uuid;
 use std::collections::HashMap;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 // The response returned from the list links endpoint
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]

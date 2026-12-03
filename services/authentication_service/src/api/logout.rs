@@ -13,10 +13,13 @@ use axum::{
     routing::{get, post},
 };
 use fusionauth::FusionAuthClient;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::EmptyResponse;
 use tower_cookies::{CookieManagerLayer, Cookies};
 use tracing::field::Empty;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[cfg(test)]
 mod test;

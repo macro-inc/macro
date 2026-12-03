@@ -90,8 +90,11 @@ use axum::{
     routing::{get, post, put},
 };
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use crm_core::{model::CrmError, service::CrmService, stages::CrmStageService};
 

@@ -14,7 +14,8 @@ use email_core::events::EmailMacroEvent;
 use github_core::broker::GithubWebhookMacroEvent;
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker_core::{
-    EventBrokerError, EventConsumer, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService, MessageWrapper,
+    EventBrokerError, EventConsumer, MacroEvent as _, MacroEventCollection as _,
+    MacroEventConsumerService, MessageWrapper,
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use messages_core::events::{MessageMacroEvent, MessageTopicEvent};

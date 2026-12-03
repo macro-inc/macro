@@ -14,11 +14,25 @@ use axum::{
     http::request::Parts,
     response::{IntoResponse, Response},
 };
-use {entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType as AccessEntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::MacroAuthorizationRejection, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::UserOrInternalService};
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::api::PropertyTargetEntityType;
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope,
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType as AccessEntityType,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationRejection,
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::UserOrInternalService,
+};
 
 use super::{PropertiesRouterState, properties_err_status};
 use properties_core::error::PropertiesErr;

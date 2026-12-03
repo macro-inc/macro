@@ -1,9 +1,5 @@
 use super::*;
-use {call_core::notification_events::CallNotificationEvent, call_core::notification_events::CallNotificationMetadata};
 use channel_sender::ChannelSender;
-use {channels_core::broker_events::ChannelDeletedMetadata, channels_core::broker_events::ChannelTopicEvent};
-use {documents_core::events::DocumentDeletedMetadata, documents_core::events::DocumentTopicEvent};
-use {macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MessageParts};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -11,6 +7,20 @@ use uuid::Uuid;
 use webhook_core::{
     events::{WebhookDeletedMetadata, WebhookMacroEvent, WebhookTopicEvent},
     ingestion::WebhookEventIngestionError,
+};
+use {
+    call_core::notification_events::CallNotificationEvent,
+    call_core::notification_events::CallNotificationMetadata,
+};
+use {
+    channels_core::broker_events::ChannelDeletedMetadata,
+    channels_core::broker_events::ChannelTopicEvent,
+};
+use {documents_core::events::DocumentDeletedMetadata, documents_core::events::DocumentTopicEvent};
+use {
+    macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError,
+    macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _,
+    macro_event_broker_core::MessageParts,
 };
 
 struct TestMessage<'a> {
@@ -189,7 +199,9 @@ impl FlakyIngestionService {
 impl WebhookEventIngestionService for FlakyIngestionService {
     async fn ingest_call_notification_event(
         &self,
-        _event: macro_event_broker_core::Event<call_core::notification_events::CallNotificationEvent>,
+        _event: macro_event_broker_core::Event<
+            call_core::notification_events::CallNotificationEvent,
+        >,
     ) -> Result<(), WebhookEventIngestionError> {
         self.ingest()
     }

@@ -1,10 +1,13 @@
 use super::*;
 use agent_client_protocol::schema::v1::{SessionConfigOption, SessionConfigSelectOption};
 use agent_harness_core::error::Result as HarnessResult;
-use {agent_harness_core::model::CommandOutcome, agent_harness_core::model::HarnessCommand};
 use agent_harness_core::service::ForwardedCommands;
 use agent_runtime_protocol_core::channel::Channel;
-use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
+use {agent_harness_core::model::CommandOutcome, agent_harness_core::model::HarnessCommand};
+use {
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
 use {agent_session_core::model::AgentSessionId, agent_session_core::model::ReplicaId};
 
 struct NoCommands;

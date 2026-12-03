@@ -4,7 +4,6 @@ use super::mutations::{
 };
 use super::*;
 use calendar_events_core::ports::CalendarRepository;
-use {calendar_events_core::team::CalendarTeamRepository, calendar_events_core::team::TeamCalendarCoverage};
 use calendar_events_outbound::pg::PgCalendarRepository;
 use calendar_events_outbound::pg_team::PgCalendarTeamRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -12,6 +11,10 @@ use macro_event_broker_core::NoopMacroEventBroker;
 use sqlx::PgPool;
 use std::sync::{Arc, Mutex};
 use wiremock::matchers::{path_regex, query_param_is_missing};
+use {
+    calendar_events_core::team::CalendarTeamRepository,
+    calendar_events_core::team::TeamCalendarCoverage,
+};
 
 type Sync = OutlookCalendarSync<
     PgCalendarRepository,

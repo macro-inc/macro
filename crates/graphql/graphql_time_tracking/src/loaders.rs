@@ -8,9 +8,12 @@ use async_graphql::{
 };
 use chrono::NaiveDate;
 use macro_user_id::user_id::MacroUserIdStr;
-use {time_tracking_core::models::TimeEntryCursor, time_tracking_core::models::TimeEntryPage, time_tracking_core::models::TimeEntryPageRequest};
 use tracing::Instrument;
 use uuid::Uuid;
+use {
+    time_tracking_core::models::TimeEntryCursor, time_tracking_core::models::TimeEntryPage,
+    time_tracking_core::models::TimeEntryPageRequest,
+};
 
 use crate::{
     GraphqlTimeEntry, GraphqlTimeEntryPage, TimeTrackingGraphqlContext, graphql_error,

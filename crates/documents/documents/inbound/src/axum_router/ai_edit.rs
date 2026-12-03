@@ -14,9 +14,12 @@ use documents_core::{
     models::DocumentError,
     ports::DocumentService,
 };
-use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::DocumentAccessExtractor};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use shared_types::document::DocumentBasic;
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::DocumentAccessExtractor,
+};
 
 /// What to change, in words.
 #[derive(Debug, serde::Deserialize, utoipa::ToSchema)]

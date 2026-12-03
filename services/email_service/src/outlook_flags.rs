@@ -3,9 +3,9 @@
 
 use crate::config::{Config, Environment};
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
-use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
+use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
 
 #[cfg(test)]
 mod test;

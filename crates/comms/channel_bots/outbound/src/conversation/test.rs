@@ -76,7 +76,9 @@ async fn closed_agent_receiver_does_not_suppress_realtime_and_notification_deliv
 
 #[tokio::test]
 async fn attributed_posts_and_completed_replies_reach_the_local_detector() {
-    use {messages_core::models::PatchMessageNotificationPolicy, messages_core::models::SimpleMention};
+    use {
+        messages_core::models::PatchMessageNotificationPolicy, messages_core::models::SimpleMention,
+    };
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     let publisher = LocalBotPublisher::new(sender);
     let mut message = message(2, Some(uuid::Uuid::from_u128(1)), "@macro help");

@@ -2,12 +2,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use macro_env_var::maybe_env_vars;
-use {native_app_service_core::models::BundleManifest, native_app_service_core::models::BundleUpdatePolicy, native_app_service_core::models::PlatformData, native_app_service_core::models::UpdateErr, native_app_service_core::ports::GetJsBundleManifest, native_app_service_core::service::NativeAppServiceImpl, native_app_service_inbound::RouterState, native_app_service_inbound::native_app_router};
 use rootcause::{Report, report};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncReadExt;
 use tower_http::services::ServeFile;
 use url::Url;
+use {
+    native_app_service_core::models::BundleManifest,
+    native_app_service_core::models::BundleUpdatePolicy,
+    native_app_service_core::models::PlatformData, native_app_service_core::models::UpdateErr,
+    native_app_service_core::ports::GetJsBundleManifest,
+    native_app_service_core::service::NativeAppServiceImpl,
+    native_app_service_inbound::RouterState, native_app_service_inbound::native_app_router,
+};
 
 /// Bundle fetcher that reads compatibility metadata from the served archive.
 /// The checksum is recomputed from the archive on disk each time it is

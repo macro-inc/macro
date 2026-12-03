@@ -13,7 +13,11 @@ use call_core::meetings::{
     Meeting, MeetingInvitePermissions, MeetingToken, MeetingsResponse, UpdateMeetingRequest,
 };
 use ip_extractor::ClientIp;
-use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitService, rate_limit_inbound::RateLimitExtractable, rate_limit_inbound::RateLimitExtractor};
+use {
+    rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey,
+    rate_limit_core::RateLimitService, rate_limit_inbound::RateLimitExtractable,
+    rate_limit_inbound::RateLimitExtractor,
+};
 
 /// Per-IP budget for unauthenticated meeting requests.
 pub struct PerIpPublicMeetingAccess(ClientIp);

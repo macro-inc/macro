@@ -5,7 +5,6 @@
 use std::time::Duration;
 
 use agent_client_protocol::RawJsonRpcMessage;
-use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use agent_session_core::model::{
     AgentSessionId, AgentSessionLog, LogAppended, Message, StoredAgentSessionLog,
 };
@@ -13,6 +12,11 @@ use agent_session_core::ports::{AgentSessionRealtime as _, NoOpRealtime};
 use macro_uuid::Uuid;
 use redis::AsyncCommands as _;
 use redis::streams::StreamInfoGroupsReply;
+use {
+    agent_runtime_protocol_core::schema::v0::AcpMessage,
+    agent_runtime_protocol_core::schema::v0::SystemEvent,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
 
 use super::*;
 use crate::redis_stream::publisher::RedisLogStreamRealtime;

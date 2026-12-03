@@ -13,16 +13,19 @@ mod transaction;
 use crate::outbound::email_api::GmailApi;
 use crate::outbound::message_labels::gmail_ops::PgGmailOps;
 use crate::outbound::persistence_error::InboxPersistenceError;
-use email_core::mailbox::inbox_sync::*;
 use email_api_client_core::models::EmailApiError;
+use email_core::mailbox::inbox_sync::*;
 use email_types::api::refresh::RefreshEmailEvent;
 use email_types::gmail::inbox_sync::InboxSyncPubsubMessage;
 use email_types::service::link::Link;
 use futures::future::BoxFuture;
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent,
+    macro_event_broker_core::MacroEventBroker,
+};
 
 pub(crate) type InboxSync =
     InboxSyncService<PgGmailOps, PgInboxSync, GmailInboxSync, InboxSyncSqs, InboxSyncEffects>;

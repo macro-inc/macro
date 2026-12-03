@@ -12,9 +12,9 @@ mod transaction;
 
 use crate::outbound::email_api::GmailApi;
 use crate::outbound::persistence_error::InboxPersistenceError;
+use email_api_client_core::models::{EmailApiError, MessageWithCalendarParts};
 use email_core::backfill_jobs::worker::*;
 use email_core::mailbox::inbox_sync::ThreadReindexQueue;
-use email_api_client_core::models::{EmailApiError, MessageWithCalendarParts};
 use email_types::service::backfill::BackfillPubsubMessage;
 use futures::future::BoxFuture;
 use macro_user_id::user_id::MacroUserIdStr;

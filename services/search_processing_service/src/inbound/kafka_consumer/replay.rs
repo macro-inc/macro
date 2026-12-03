@@ -5,11 +5,11 @@
 
 use std::{collections::HashMap, future::Future, time::Duration};
 
-use {macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MessageParts};
 use opentelemetry::trace::TraceContextExt as _;
 use sqs_client::search::{SearchQueueMessage, replay::ReplayBrokerEvent};
 use tracing::{Instrument as _, field};
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+use {macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MessageParts};
 
 use super::{
     DeclaredMacroEvent, Delivery, EventOutcome, KafkaProcessingContext, OutcomeRecord,

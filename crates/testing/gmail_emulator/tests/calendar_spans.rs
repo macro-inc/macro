@@ -5,8 +5,6 @@
 
 use std::sync::{Arc, Mutex};
 
-use {calendar_events_core::models::CalendarEventDraft, calendar_events_core::models::CalendarProvider, calendar_events_core::models::EventTime, calendar_events_core::models::GoogleSyncPlan, calendar_events_core::models::GoogleWatchConfig, calendar_events_core::models::OccurrenceRange, calendar_events_core::models::ProviderCalendarTarget};
-use {calendar_events_core::ports::CalendarMutationProvider, calendar_events_core::ports::GoogleCalendarProvider, calendar_events_core::ports::GoogleEventSyncContext};
 use calendar_events_outbound::google::GoogleCalendarClient;
 use chrono::{DateTime, Utc};
 use gmail_emulator::{GmailEmulator, NewEvent, Seed, SeedCalendar, SeedMailbox};
@@ -14,6 +12,18 @@ use serde_json::json;
 use tracing::instrument::WithSubscriber;
 use tracing_subscriber::fmt::format::FmtSpan;
 use uuid::Uuid;
+use {
+    calendar_events_core::models::CalendarEventDraft,
+    calendar_events_core::models::CalendarProvider, calendar_events_core::models::EventTime,
+    calendar_events_core::models::GoogleSyncPlan, calendar_events_core::models::GoogleWatchConfig,
+    calendar_events_core::models::OccurrenceRange,
+    calendar_events_core::models::ProviderCalendarTarget,
+};
+use {
+    calendar_events_core::ports::CalendarMutationProvider,
+    calendar_events_core::ports::GoogleCalendarProvider,
+    calendar_events_core::ports::GoogleEventSyncContext,
+};
 
 const ADA: &str = "ada@example.com";
 

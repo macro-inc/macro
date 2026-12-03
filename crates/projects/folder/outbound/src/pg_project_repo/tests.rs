@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use {entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult, entity_registry_core::OwnerGrantPolicy};
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
@@ -13,6 +12,10 @@ use shared_types::folder::{FileSystemNode, FileSystemNodeWithIds, FolderItem};
 use shared_types::item::Item;
 use shared_types::project::ProjectPreviewV2;
 use sqlx::{PgPool, Pool, Postgres, Row};
+use {
+    entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult,
+    entity_registry_core::OwnerGrantPolicy,
+};
 
 use super::PgProjectRepo;
 use folder_core::models::{
@@ -1232,8 +1235,8 @@ async fn parent_of(pool: &Pool<Postgres>, id: &str) -> Option<String> {
 async fn a_scoped_session_cant_file_a_folder_in_a_shared_one(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let repo = test_repo(pool.clone());
     let create_in = |parent: &str| CreateProjectArgs {

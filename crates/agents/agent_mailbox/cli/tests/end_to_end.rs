@@ -7,14 +7,10 @@ use std::sync::Arc;
 use agent_mailbox_core::models::VendorMode;
 use agent_mailbox_core::ports::TeammatesRollout;
 use agent_mailbox_core::service::AgentMailboxService;
-use {agent_mailbox_inbound::axum_router::AgentMailboxRouterState, agent_mailbox_inbound::axum_router::agent_mailbox_router, agent_mailbox_inbound::axum_router::internal_agent_mailbox_router};
-use {agent_mailbox_outbound::deadsimple::ApiKey, agent_mailbox_outbound::deadsimple::DeadSimple, agent_mailbox_outbound::deadsimple::MailboxOwner};
-use {agent_mailbox_outbound::pg::PgAgentDirectory, agent_mailbox_outbound::pg::PgAgentMailboxRepository};
 use agent_mailbox_fake_vendor::FakeVendor;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use model_user::UserContext;
 use rootcause::Report;
@@ -22,6 +18,25 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    agent_mailbox_inbound::axum_router::AgentMailboxRouterState,
+    agent_mailbox_inbound::axum_router::agent_mailbox_router,
+    agent_mailbox_inbound::axum_router::internal_agent_mailbox_router,
+};
+use {
+    agent_mailbox_outbound::deadsimple::ApiKey, agent_mailbox_outbound::deadsimple::DeadSimple,
+    agent_mailbox_outbound::deadsimple::MailboxOwner,
+};
+use {
+    agent_mailbox_outbound::pg::PgAgentDirectory,
+    agent_mailbox_outbound::pg::PgAgentMailboxRepository,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 const ADA: &str = "macro|ada-e2e@agents.macro.invalid";
 const BEN: &str = "macro|ben-e2e@agents.macro.invalid";
@@ -48,9 +63,13 @@ impl MacroAuthorizationService for BearerIsTheAgent {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
-        let mut credential =
-            macro_authorization_core::models::ValidatedCredential::session(self.authorize(jwt).await?);
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
+        let mut credential = macro_authorization_core::models::ValidatedCredential::session(
+            self.authorize(jwt).await?,
+        );
         credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
         Ok(credential)
     }
@@ -282,7 +301,10 @@ async fn two_teammates_send_receive_and_reply_and_removal_deletes_the_mailbox(po
 
     // Removing Ben deletes his mailbox and its mail; asking again makes a new one.
     let release = Request::delete(format!("/user/{}", urlencoding::encode(BEN)))
-        .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+        .header(
+            macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+            INTERNAL_KEY,
+        )
         .body(Body::empty())
         .unwrap();
     let released = stack

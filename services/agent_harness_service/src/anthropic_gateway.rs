@@ -12,9 +12,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_egress_core::model::SessionToken;
-use {agent_session_core::credentials::authenticate_session, agent_session_core::model::AgentSession, agent_session_core::ports::AgentSessionRepo};
-use {ai_billing_core::AiAdmissionError, ai_billing_core::AiAdmissionService};
-use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
@@ -25,10 +22,16 @@ use axum::{
 };
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use bot_id::BotId;
-use {brain_gateway_core::rejection::REFUSAL_HEADER, brain_gateway_core::rejection::RefusalCode};
 use computer_id::ComputerId;
 use futures::StreamExt;
 use tracing::{Instrument, Span, field::Empty};
+use {
+    agent_session_core::credentials::authenticate_session, agent_session_core::model::AgentSession,
+    agent_session_core::ports::AgentSessionRepo,
+};
+use {ai_billing_core::AiAdmissionError, ai_billing_core::AiAdmissionService};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
+use {brain_gateway_core::rejection::REFUSAL_HEADER, brain_gateway_core::rejection::RefusalCode};
 
 use usage::{SseUsage, TokenUsage};
 

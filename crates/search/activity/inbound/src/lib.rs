@@ -3,8 +3,8 @@
 //!
 //! Inbound adapters.
 
+#[cfg(all(feature = "consumer", feature = "realtime"))]
+pub mod activity_topic_consumer;
 pub mod axum_router;
 #[cfg(feature = "consumer")]
 pub mod kafka_consumer;
-#[cfg(all(feature = "consumer", feature = "realtime"))]
-pub mod activity_topic_consumer;

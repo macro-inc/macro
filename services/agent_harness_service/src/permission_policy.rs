@@ -1,10 +1,10 @@
 //! Postgres-backed permission policies for fixed and database-backed agents.
 
-use {agent_harness_core::model::AgentKind, agent_harness_core::model::PermissionPolicyConfig};
 use agent_harness_core::ports::PermissionPolicySource;
 use bot_id::BotId;
 use bots_core::ports::BotRepo;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
+use {agent_harness_core::model::AgentKind, agent_harness_core::model::PermissionPolicyConfig};
 
 /// Reads the persona choice and the harness operator's bypass opt-in.
 /// Fixed system bots retain

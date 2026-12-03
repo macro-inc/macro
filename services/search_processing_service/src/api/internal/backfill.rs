@@ -21,8 +21,11 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use serde::Serialize;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::BackfillServiceImpl;
 use crate::api::context::{ApiContext, AuthorizationService};

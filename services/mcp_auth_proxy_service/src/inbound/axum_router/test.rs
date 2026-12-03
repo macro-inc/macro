@@ -1671,7 +1671,9 @@ async fn user_key_authenticates_its_owner_rejects_managed_keys_and_honors_revoca
     let active = Arc::new(AtomicBool::new(true));
     let app = super::mounted_mcp_router(
         Some(Arc::new(
-            macro_authorization_core::user_api_key_authorizer::UserApiKeyAuthorizerService::new(KeyOwners(active.clone())),
+            macro_authorization_core::user_api_key_authorizer::UserApiKeyAuthorizerService::new(
+                KeyOwners(active.clone()),
+            ),
         )),
         Harness::new().service,
         JwtValidationArgs::new_testing(),
@@ -1749,9 +1751,9 @@ async fn jwt_bearer_still_authenticates_its_user_with_api_key_support_enabled() 
     .unwrap();
     let app = super::mounted_mcp_router(
         Some(Arc::new(
-            macro_authorization_core::user_api_key_authorizer::UserApiKeyAuthorizerService::new(KeyOwners(Arc::new(
-                AtomicBool::new(false),
-            ))),
+            macro_authorization_core::user_api_key_authorizer::UserApiKeyAuthorizerService::new(
+                KeyOwners(Arc::new(AtomicBool::new(false))),
+            ),
         )),
         Harness::new().service,
         JwtValidationArgs::new_testing(),

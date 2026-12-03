@@ -14,7 +14,6 @@ use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::PaginatedOpaqueCursor;
 use predicate_index::RecordKey;
 use serde_json::Value;
-use {soup_core::models::EnrichedSoupItem, soup_core::models::SoupProjectionHydration, soup_core::models::grouping::GroupedResponse};
 use soup_filter_projection::{encode_cache_projection_supplement, project_soup_cache_supplement};
 use soup_types::{
     agent_session::{AgentPullRequestState, AgentSessionArchiveCause, SoupAgentSession},
@@ -42,6 +41,10 @@ use soup_types::{
     team::SoupTeam,
 };
 use uuid::Uuid;
+use {
+    soup_core::models::EnrichedSoupItem, soup_core::models::SoupProjectionHydration,
+    soup_core::models::grouping::GroupedResponse,
+};
 
 use crate::loaders::SoupItemDataLoader;
 

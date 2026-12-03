@@ -1,10 +1,17 @@
 //! Current parent capabilities and local delivery for built-in message agents.
 use async_trait::async_trait;
 use channel_bots_core::ports::ConversationAccess;
-use {entity_access_core::models::BotAccessScope, entity_access_core::models::EntityAccessReceipt, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
-use {messages_core::events::MessagePostedMetadata, messages_core::models::MessageParent, messages_core::ports::MessageEvent, messages_core::ports::MessageEventPublisher, messages_core::service::MessageWrite};
 use std::sync::Arc;
+use {
+    entity_access_core::models::BotAccessScope, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::ports::EntityAccessService,
+};
+use {
+    messages_core::events::MessagePostedMetadata, messages_core::models::MessageParent,
+    messages_core::ports::MessageEvent, messages_core::ports::MessageEventPublisher,
+    messages_core::service::MessageWrite,
+};
 
 /// Mint current parent capabilities through the standard access service.
 pub struct EntityAccessConversation<A>(pub Arc<A>);

@@ -1,9 +1,12 @@
 //! Reconstruct approved GraphQL delivery without consulting mutable message content.
 
 use email_core::scheduled_delivery::state::DeliveryClaim;
-use {email_core::send_attempt::PreparedSendContent, email_core::send_attempt::PreparedSendContentUnavailable};
 use email_types::service::{address::ContactInfo, message::MessageToSend};
 use sqlx::PgPool;
+use {
+    email_core::send_attempt::PreparedSendContent,
+    email_core::send_attempt::PreparedSendContentUnavailable,
+};
 
 pub(super) async fn load_delivery_content(
     db: &PgPool,

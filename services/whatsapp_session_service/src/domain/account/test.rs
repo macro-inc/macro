@@ -10,11 +10,21 @@ use sqlx::PgPool;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
-use {whatsapp_linked_core::events::ClaimedSend, whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::LookupAnswer, whatsapp_linked_core::events::MediaImport, whatsapp_linked_core::events::Message, whatsapp_linked_core::events::MessageAnchor, whatsapp_linked_core::events::MessageKind, whatsapp_linked_core::events::OutboundMedia, whatsapp_linked_core::events::PictureAnswer, whatsapp_linked_core::events::PictureCheck, whatsapp_linked_core::events::SessionScope};
 use whatsapp_linked_core::jid::PhoneNumber;
-use {whatsapp_linked_core::models::GroupInfo, whatsapp_linked_core::models::Identity, whatsapp_linked_core::models::Participant};
 use whatsapp_linked_core::session::SessionService;
 use whatsapp_linked_outbound::pg::PgWhatsAppRepository;
+use {
+    whatsapp_linked_core::events::ClaimedSend, whatsapp_linked_core::events::InboundEvent,
+    whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::LookupAnswer,
+    whatsapp_linked_core::events::MediaImport, whatsapp_linked_core::events::Message,
+    whatsapp_linked_core::events::MessageAnchor, whatsapp_linked_core::events::MessageKind,
+    whatsapp_linked_core::events::OutboundMedia, whatsapp_linked_core::events::PictureAnswer,
+    whatsapp_linked_core::events::PictureCheck, whatsapp_linked_core::events::SessionScope,
+};
+use {
+    whatsapp_linked_core::models::GroupInfo, whatsapp_linked_core::models::Identity,
+    whatsapp_linked_core::models::Participant,
+};
 
 use super::{AccountConfig, AccountSessions};
 use crate::domain::inbound::InboundGate;

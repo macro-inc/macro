@@ -6,9 +6,15 @@ use axum::{
     routing::post,
 };
 use axum_extra::extract::Cached;
-use {macro_authorization_core::models::CredentialAttribution, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::is_agent_run};
 use model_error_response::ErrorResponse;
 use thiserror::Error;
+use {
+    macro_authorization_core::models::CredentialAttribution,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::is_agent_run,
+};
 
 use email_core::{models::EmailErr, ports::EmailService};
 

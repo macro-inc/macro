@@ -12,8 +12,8 @@ use crate::service::{
 use ai_billing_core::SubscriptionScope;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
-use {teams_core::model::TeamRole, teams_core::team_repo::TeamRepository};
 use teams_outbound::sdk::SeatPrices;
+use {teams_core::model::TeamRole, teams_core::team_repo::TeamRepository};
 
 #[derive(Clone)]
 pub struct StripeBillingReader<Teams> {

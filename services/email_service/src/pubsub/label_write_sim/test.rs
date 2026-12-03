@@ -591,10 +591,13 @@ async fn a_resumed_older_write_skips_messages_a_newer_write_took_over(pool: PgPo
 async fn crossing_bulk_writes_each_send_where_they_are_newest_and_fall_back_on_rejection(
     pool: PgPool,
 ) {
-    use {email_core::message_labels::gmail_ops::OperationError, email_core::message_labels::gmail_ops::modify_message_labels};
     use email_core::ports::EmailRepo;
     use email_types::gmail::gmail_ops::{GmailMessageRef, ModifyMessageLabelsBatchPayload};
     use uuid::Uuid;
+    use {
+        email_core::message_labels::gmail_ops::OperationError,
+        email_core::message_labels::gmail_ops::modify_message_labels,
+    };
 
     let mut world = World::new(pool, 920, true).await;
     let sim = &mut Sim::new(&mut world, 1);

@@ -12,9 +12,7 @@ use std::collections::HashMap;
 use crm_core::auth::CrmTeamReceipt;
 use crm_core::model::CrmCompanyForSoup;
 use crm_core::search_repo::CrmCompanySearchCursor;
-use {crm_core::search_service::CrmSearchService, crm_core::search_service::CrmSearchServiceImpl};
 use crm_outbound::search_repo::CrmSearchRepositoryImpl;
-use {entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole};
 use entity_access_core::ports::EntityAccessService;
 use item_filters::CrmCompanyFilters;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -25,6 +23,12 @@ use search_types::crm_company::{CrmCompanySearchDomain, CrmCompanySearchResponse
 use search_types::unified::UnifiedSearchResponseItem;
 use shared_types::user::UserContext;
 use uuid::Uuid;
+use {crm_core::search_service::CrmSearchService, crm_core::search_service::CrmSearchServiceImpl};
+use {
+    entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::MemberTeamRole,
+};
 
 use crate::api::context::SearchHandlerState;
 use crate::api::search::simple::SearchError;

@@ -1,7 +1,10 @@
 use super::*;
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::Entity};
 use macro_user_id::{cowlike::CowLike, lowercased::Lowercase, user_id::MacroUserId};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::Entity,
+};
 
 fn receipt(key: &entity_kind::Entity<'static>) -> EntityAccessReceipt<ViewAccessLevel> {
     EntityAccessReceipt::try_new_authenticated_user(
@@ -98,9 +101,7 @@ fn not_used() -> AccessError {
 }
 
 impl EntityAccessService for DocumentAccess {
-    async fn generate_entity_access_receipt<
-        T: entity_access_core::models::RequiredPermission,
-    >(
+    async fn generate_entity_access_receipt<T: entity_access_core::models::RequiredPermission>(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
         _user_org_id: Option<i64>,
@@ -192,14 +193,7 @@ impl EntityAccessService for DocumentAccess {
         _user_id: Option<&MacroUserId<Lowercase<'_>>>,
         _entity_id: &str,
         _entity_type: entity_kind::EntityType,
-    ) -> Result<
-        (
-            EntityPermission,
-            Uuid,
-            entity_access_core::models::TeamRole,
-        ),
-        AccessError,
-    > {
+    ) -> Result<(EntityPermission, Uuid, entity_access_core::models::TeamRole), AccessError> {
         Err(not_used())
     }
 

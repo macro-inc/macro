@@ -1,7 +1,10 @@
 //! `external_chat_changed` signals: only for real changes, and to the right scope.
 use super::*;
-use {external_chat_outbound::signals as signals, external_chat_outbound::signals::Change, external_chat_outbound::signals::ChangeSignal};
 use sqlx::postgres::PgListener;
+use {
+    external_chat_outbound::signals, external_chat_outbound::signals::Change,
+    external_chat_outbound::signals::ChangeSignal,
+};
 
 async fn listen(pool: &PgPool) -> PgListener {
     let mut listener = PgListener::connect_with(pool).await.unwrap();

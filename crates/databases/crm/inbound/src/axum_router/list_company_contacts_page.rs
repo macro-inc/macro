@@ -3,13 +3,13 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
-use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 use pagination_types::Base64Str;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
+use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 
 use crate::axum_extractors::CrmCompanyAccessLevelExtractor;
 use crm_core::{

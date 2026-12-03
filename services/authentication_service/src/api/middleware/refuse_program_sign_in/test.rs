@@ -9,10 +9,15 @@ use macro_auth::{
     macro_api_token::{EncodeMacroApiTokenArgs, encode_macro_api_token},
     middleware::decode_jwt::JwtValidationArgs,
 };
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
 
 const PRIVATE: &str = include_str!(
     "../../../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.private.pem"
@@ -144,7 +149,10 @@ async fn a_credential_that_does_not_verify_never_blocks_a_sign_in() {
         ),
         (
             "a user API key the store cannot check",
-            vec![(macro_authorization_inbound::USER_API_KEY_HEADER, "mk_unchecked")],
+            vec![(
+                macro_authorization_inbound::USER_API_KEY_HEADER,
+                "mk_unchecked",
+            )],
             "/login/passwordless",
         ),
     ] {

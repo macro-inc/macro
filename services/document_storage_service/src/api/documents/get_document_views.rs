@@ -7,8 +7,11 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::{document::DocumentBasic, response::GenericErrorResponse};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use permissions_types::share_permission::access_level::ViewAccessLevel;
 use serde::Deserialize;

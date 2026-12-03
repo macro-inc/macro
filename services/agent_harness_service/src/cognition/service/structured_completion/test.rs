@@ -1,10 +1,10 @@
 use super::*;
-use {ai_usage_core::UsageAmount, ai_usage_core::UsageEvent};
 use serde_json::json;
 use std::sync::{
     Mutex,
     atomic::{AtomicUsize, Ordering},
 };
+use {ai_usage_core::UsageAmount, ai_usage_core::UsageEvent};
 
 fn owner() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from("macro|one-shot@example.com".to_owned()).unwrap()

@@ -1,8 +1,12 @@
 //! Receipt acquisition through the owning entity-access service.
 use databases_core::models::Viewer;
-use {entity_access_core::models::BotAccessScope, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService};
 use forms_core::authoring::{AuthoringError, Code, ports::AuthoringAccess};
 use std::sync::Arc;
+use {
+    entity_access_core::models::BotAccessScope, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService,
+};
 
 /// Delegates user and bot-on-behalf checks to the shared authorization boundary.
 pub struct EntityAuthoringAccess<Access>(pub Arc<Access>);

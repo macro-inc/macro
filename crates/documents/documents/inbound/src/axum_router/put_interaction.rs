@@ -8,8 +8,12 @@ use axum::{
 };
 use documents_core::adapters::DocumentAdapters;
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
 use serde::Deserialize;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use super::{DocumentRouterState, Params};
 use documents_core::events::InteractionReason;

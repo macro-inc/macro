@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use macro_user_id::user_id::MacroUserIdStr;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 use super::*;
 use crate::client::AttioApi;

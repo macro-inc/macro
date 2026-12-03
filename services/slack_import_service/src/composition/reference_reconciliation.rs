@@ -1,10 +1,18 @@
 //! Cross-domain atomic reconciliation: the import owner holds the job fence,
 //! domain policy resolves disclosure, and the message owner guards body mutation.
 
-use {messages_core::historical::HistoricalBodyPatch, messages_outbound::pg_message_repo::PgMessageRepository};
-use {slack_integration_core::models::*, slack_integration_core::ports::PortResult, slack_integration_core::ports::ReferenceReconciler, slack_integration_core::reference_reconciliation::final_body, slack_integration_outbound::pg_slack_import_repo::references};
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    messages_core::historical::HistoricalBodyPatch,
+    messages_outbound::pg_message_repo::PgMessageRepository,
+};
+use {
+    slack_integration_core::models::*, slack_integration_core::ports::PortResult,
+    slack_integration_core::ports::ReferenceReconciler,
+    slack_integration_core::reference_reconciliation::final_body,
+    slack_integration_outbound::pg_slack_import_repo::references,
+};
 
 use super::{references::WorkerReferenceLookup, retry};
 

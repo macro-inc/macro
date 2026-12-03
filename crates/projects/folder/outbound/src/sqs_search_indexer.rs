@@ -5,9 +5,9 @@ mod test;
 
 use std::sync::Arc;
 
-use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentPurgedMetadata};
 use futures::StreamExt;
 use macro_event_broker_core::MacroEventBroker;
+use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentPurgedMetadata};
 
 use folder_core::ports::ProjectSearchIndexer;
 

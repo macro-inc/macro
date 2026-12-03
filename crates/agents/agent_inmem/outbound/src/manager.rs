@@ -11,12 +11,15 @@ use std::sync::atomic::AtomicBool;
 use agent_api_keys_core::SessionFunding;
 use agent_client_protocol::schema::v1::SessionId;
 use agent_runtime_protocol_core::channel::Channel;
-use {agent_runtime_protocol_core::connection::RuntimeConnection, agent_runtime_protocol_core::connection::ServerChannel};
 use agent_runtime_protocol_core::schema::v0::SystemEvent;
 use agent_session_core::model::AgentSessionId;
 use ai_chat_core::models::current_model;
 use dashmap::DashMap;
 use model_owner::Owner;
+use {
+    agent_runtime_protocol_core::connection::RuntimeConnection,
+    agent_runtime_protocol_core::connection::ServerChannel,
+};
 
 use agent_inmem_core::agent::{AgentState, serve};
 use agent_inmem_core::engine::{AgentIdentity, ReplyDelivery, TurnEngine};

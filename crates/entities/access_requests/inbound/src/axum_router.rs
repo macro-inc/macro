@@ -12,12 +12,16 @@ use axum::{
     routing::{get, post, put},
 };
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing::Level;
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
+};
 
 /// Shared service and authentication wiring.
 pub struct AccessRequestsRouterState<R, A, C, Auth> {

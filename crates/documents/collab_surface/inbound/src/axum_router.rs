@@ -9,13 +9,22 @@ use axum::{
     response::IntoResponse,
     routing::{delete, get, post, put},
 };
-use {entity_access_core::models::AccessError, entity_access_core::models::AnyEntityPermission, entity_access_core::models::EntityAccessReceipt, entity_access_core::ports::EntityAccessService};
 use entity_kind::{Entity, EntityType};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AnyEntityPermission,
+    entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use collab_surface_core::models::{
     CollabSurface, CollabSurfaceError, SurfaceOwnership, SurfaceState, surface_ownership,

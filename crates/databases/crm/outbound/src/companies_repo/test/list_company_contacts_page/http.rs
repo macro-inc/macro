@@ -12,10 +12,20 @@ use crm_core::service::CrmServiceImpl;
 use crm_inbound::axum_router::{CrmRouterState, get_company, list_company_contacts_page};
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedCredential, macro_authorization_core::models::ValidatedIdentity};
 use serde_json::Value;
 use std::sync::Arc;
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedCredential,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 /// The owner `seed_company` gives its team.
 const OWNER: &str = "macro|owner@owner.test";

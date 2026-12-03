@@ -5,13 +5,13 @@ use agent_client_protocol::schema::v1::{
 };
 use agent_fold_core::service::FoldedMessageService;
 use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
-use agent_session_core::testing::InMemoryAgentSessionRepo;
 use agent_session_core::PROTOCOL_VERSION;
 use agent_session_core::connection::RuntimeAttachment;
 use agent_session_core::error::AgentSessionError;
 use agent_session_core::model::{AgentSessionId, CreateAgentSessionParams, Message};
 use agent_session_core::ports::{AgentSessionLogRepo, NoOpRealtime};
 use agent_session_core::service::{AgentSessionService, AgentSessionServiceImpl};
+use agent_session_core::testing::InMemoryAgentSessionRepo;
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 

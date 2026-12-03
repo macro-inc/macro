@@ -4,11 +4,8 @@ mod test;
 use std::time::{Duration, SystemTime};
 
 use crate::context::{self};
-use {ai_chat_core::events::ChatMacroEvent, ai_chat_core::events::ChatPermanentlyDeletedMetadata};
 use anyhow::Context;
 use aws_lambda_events::eventbridge::EventBridgeEvent;
-use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentPurgedMetadata};
-use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectPermanentlyDeletedMetadata};
 use futures::{StreamExt, future::join_all};
 use lambda_runtime::{
     Error, LambdaEvent,
@@ -18,6 +15,11 @@ use macro_db_client::document::get_all_documents::{ExpiredDocument, get_document
 use macro_db_client::projects::ProjectToDelete;
 use macro_event_broker_core::MacroEventBroker;
 use model_owner::Owner;
+use {ai_chat_core::events::ChatMacroEvent, ai_chat_core::events::ChatPermanentlyDeletedMetadata};
+use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentPurgedMetadata};
+use {
+    folder_core::events::ProjectMacroEvent, folder_core::events::ProjectPermanentlyDeletedMetadata,
+};
 
 /// How many expired documents one run purges, and in what steps.
 #[derive(Clone, Copy, Debug)]

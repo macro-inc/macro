@@ -19,10 +19,15 @@ use complete_graph::{GraphqlRequestParts, MAIL_CACHE_PROFILE_HEADER, MailCachePr
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use graphql_soup::email_mutation_thread_loader;
-use {macro_authorization_core::models::MacroUserAuthentication, macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternalService, macro_authorization_inbound::UserOrInternalServiceAuthorization};
 use macro_user_id::user_id::MacroUserIdStr;
 use soup_sync_stream::PageBudget;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternalService,
+    macro_authorization_inbound::UserOrInternalServiceAuthorization,
+};
 
 pub(crate) mod stream;
 mod websocket;
@@ -201,8 +206,7 @@ fn insert_graphql_context_data(
     stream_page: Option<PageBudget>,
 ) {
     data.insert(state.clone());
-    let saved_views: std::sync::Arc<dyn saved_views_core::SavedViewApi> =
-        state.saved_views.clone();
+    let saved_views: std::sync::Arc<dyn saved_views_core::SavedViewApi> = state.saved_views.clone();
     data.insert(saved_views);
 
     let Some(macro_user_id) = macro_user_id else {

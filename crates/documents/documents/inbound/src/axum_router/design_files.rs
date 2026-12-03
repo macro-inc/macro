@@ -12,9 +12,12 @@ use documents_core::{
     design::DesignError, illustrator::IllustratorError, models::DocumentError,
     photoshop::PhotoshopError, ports::DocumentService,
 };
-use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::DocumentAccessExtractor};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use shared_types::document::{DocumentBasic, FileType};
+use {
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::DocumentAccessExtractor,
+};
 
 /// Which pages of a design to read.
 #[derive(Debug, Default, serde::Deserialize, utoipa::IntoParams)]

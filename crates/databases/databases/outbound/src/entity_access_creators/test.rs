@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use {entity_access_core::models::AccessLevel, entity_access_core::models::EntityPermission};
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -11,6 +10,7 @@ use macro_user_id::cowlike::CowLike;
 use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {entity_access_core::models::AccessLevel, entity_access_core::models::EntityPermission};
 
 use super::*;
 use crate::pg_databases_repo::PgDatabasesRepo;

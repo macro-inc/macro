@@ -11,11 +11,11 @@ use ai_billing_core::{
     AiAdmissionService, AiPricing, AiUsageBilling, BillingAdmissionService, BillingServiceImpl,
     ports::NoOpSettlementTrigger,
 };
-use {ai_usage_core::AiUsageEnforcement, ai_usage_core::UsageRecorder};
 use authentication_service_client::AuthServiceClient;
 use roles_and_permissions_core::port::UserRolesAndPermissionsService;
 use sqlx::PgPool;
 use std::sync::Arc;
+use {ai_usage_core::AiUsageEnforcement, ai_usage_core::UsageRecorder};
 
 #[cfg(all(test, feature = "pg-admission"))]
 mod test;
@@ -271,8 +271,5 @@ where
             AiUsageBilling::Enabled,
         )),
     };
-    ai_usage_core::with_tracking(
-        analytics,
-        ai_usage_outbound::composition::pg_tracking(pool),
-    )
+    ai_usage_core::with_tracking(analytics, ai_usage_outbound::composition::pg_tracking(pool))
 }

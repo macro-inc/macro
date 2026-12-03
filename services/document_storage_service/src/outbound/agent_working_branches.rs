@@ -1,8 +1,11 @@
 //! Soup's agent working-branch port, served by the agent changes domain.
 
-use {agent_changes_core::model::AgentSessionId, agent_changes_core::ports::SessionBranchReader};
-use {soup_core::ports::AgentWorkingBranch, soup_core::ports::AgentWorkingBranches, soup_core::ports::AgentWorkingBranchesFuture};
 use uuid::Uuid;
+use {agent_changes_core::model::AgentSessionId, agent_changes_core::ports::SessionBranchReader};
+use {
+    soup_core::ports::AgentWorkingBranch, soup_core::ports::AgentWorkingBranches,
+    soup_core::ports::AgentWorkingBranchesFuture,
+};
 
 /// Captured branch facts from the changes store, in Soup's terms.
 pub(crate) struct ChangesetWorkingBranches<R>(pub(crate) R);

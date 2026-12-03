@@ -8,9 +8,7 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use http_body_util::BodyExt;
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
@@ -20,6 +18,22 @@ use rootcause::Report;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::{ForeignEntityRouterState, foreign_entity_router};
 use foreign_entity_core::{
@@ -312,7 +326,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)

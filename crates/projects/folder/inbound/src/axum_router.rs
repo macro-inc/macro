@@ -26,9 +26,12 @@ use axum::{
 };
 use entity_access_core::ports::EntityAccessService;
 use entity_registry_core::NonUserOwners;
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use serde::Deserialize;
 use shared_types::response::GenericErrorResponse;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use self::{
     create_project::create_project_handler,

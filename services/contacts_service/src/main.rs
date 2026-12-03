@@ -6,21 +6,34 @@ use std::sync::Arc;
 use anyhow::Context;
 use axum::Router;
 use config::{Config, Environment};
-use service_urls::ConnectionGatewayUrl;
-use {contacts_core::list_reads::ContactListReads, contacts_core::list_reads::FlaggedContactReads};
-use {contacts_core::service::ContactsDomainService, contacts_core::service::ContactsOutboxServiceImpl};
-use {contacts_inbound::http::ApiDoc, contacts_inbound::http::ContactsRouterState, contacts_inbound::http::contacts_router};
-use {contacts_inbound::worker::ContactsWorker, contacts_inbound::worker::OutboxWorker};
 use contacts_outbound::gateway::ConnectionGatewayNotifier;
 use contacts_outbound::repository::DbContactsRepository;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;
-use {rate_limit_core::RateLimitServiceImpl, rate_limit_outbound::redis::RedisRateLimitAdapter};
+use service_urls::ConnectionGatewayUrl;
 use sqlx::postgres::PgPoolOptions;
 use sqs_worker::SQSWorker;
 use std::time::Duration;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use {contacts_core::list_reads::ContactListReads, contacts_core::list_reads::FlaggedContactReads};
+use {
+    contacts_core::service::ContactsDomainService,
+    contacts_core::service::ContactsOutboxServiceImpl,
+};
+use {
+    contacts_inbound::http::ApiDoc, contacts_inbound::http::ContactsRouterState,
+    contacts_inbound::http::contacts_router,
+};
+use {contacts_inbound::worker::ContactsWorker, contacts_inbound::worker::OutboxWorker};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {rate_limit_core::RateLimitServiceImpl, rate_limit_outbound::redis::RedisRateLimitAdapter};
 
 /// PostHog's US origin, used when `POSTHOG_HOST` is unset.
 const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";

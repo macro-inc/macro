@@ -1,10 +1,19 @@
 use super::*;
 use agent_session_core::error::Result as SessionResult;
 use agent_session_core::ports::{AcceptedControl, QueuedControl};
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use shared_entity_registry::OwnedPurgeOutcome;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::CallChannelInfo,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission,
+    entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo,
+};
+use {
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+};
 
 #[derive(Default)]
 struct Controls {

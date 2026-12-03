@@ -39,7 +39,6 @@ use agent_runtime_protocol_core::{
     action::{AgentAction, AgentActionId, AgentPermissionAction, PermissionAnswer},
     schema::v0::{AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage},
 };
-use {agent_session_core::testing::InMemoryAgentSessionRepo, agent_session_core::testing::RecordingLifecyclePublisher};
 use agent_session_core::PROTOCOL_VERSION;
 use agent_session_core::events::AgentSessionLifecycleEvent;
 use agent_session_core::model::{
@@ -55,6 +54,10 @@ use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use tokio::sync::mpsc;
+use {
+    agent_session_core::testing::InMemoryAgentSessionRepo,
+    agent_session_core::testing::RecordingLifecyclePublisher,
+};
 
 use super::AgentHarnessService;
 use super::into_session_error;

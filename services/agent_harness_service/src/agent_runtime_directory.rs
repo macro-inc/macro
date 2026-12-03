@@ -1,11 +1,11 @@
 //! Postgres-backed runtime profiles for fixed and database-backed agents.
 
-use {agent_harness_core::error::HarnessError, agent_harness_core::error::Result};
-use {agent_harness_core::model::AgentKind, agent_harness_core::model::AgentRuntimeConfig};
 use agent_harness_core::ports::AgentRuntimeDirectory;
 use bot_id::BotId;
 use bots_core::ports::BotRepo;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
+use {agent_harness_core::error::HarnessError, agent_harness_core::error::Result};
+use {agent_harness_core::model::AgentKind, agent_harness_core::model::AgentRuntimeConfig};
 
 /// Resolves fixed system profiles first, then user/team agent configuration.
 #[derive(Clone)]

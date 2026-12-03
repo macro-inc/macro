@@ -5,9 +5,12 @@
 use super::*;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use {external_chat_core::ports::MutationTarget, external_chat_core::ports::SendIntent, external_chat_core::ports::StoredSend};
 use macro_user_id::user_id::MacroUserIdStr;
 use whatsapp_linked_core::{events::*, ports::SendRepository};
+use {
+    external_chat_core::ports::MutationTarget, external_chat_core::ports::SendIntent,
+    external_chat_core::ports::StoredSend,
+};
 
 struct SendRow {
     id: Uuid,
@@ -750,7 +753,12 @@ impl PgWhatsAppRepository {
                         .execute(&mut *tx)
                         .await
                         .map_err(failure)?;
-                        notify(&mut tx, external_chat_outbound::signals::MEDIA_READY, upload).await?;
+                        notify(
+                            &mut tx,
+                            external_chat_outbound::signals::MEDIA_READY,
+                            upload,
+                        )
+                        .await?;
                     }
                 }
             }

@@ -4,7 +4,6 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use properties_core::service::PropertiesService;
 use properties_types::EntityType;
@@ -13,6 +12,7 @@ use properties_types::shared::{DateRange, EndsBeforeStart, EntityReference};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel};
 
 use super::PropertiesToolContext;
 use super::get_entity_properties::{ToolEntityType, ToolPropertyTargetEntityType};

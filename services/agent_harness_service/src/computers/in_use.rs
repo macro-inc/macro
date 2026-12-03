@@ -16,9 +16,12 @@ use computer_screen_core::ports::ScreenRepo as _;
 use computer_screen_core::service::SESSION_FRESH_FOR;
 use computer_screen_outbound::pg::PgScreenRepo;
 use hosted_runtimes_core::ids::ComputerId;
-use {hosted_runtimes_core::ports::ComputerRepo, hosted_runtimes_core::ports::ComputersInUse, hosted_runtimes_core::ports::ComputersInUseFuture};
 use hosted_runtimes_outbound::pg::PgComputerRepo;
 use sqlx::PgPool;
+use {
+    hosted_runtimes_core::ports::ComputerRepo, hosted_runtimes_core::ports::ComputersInUse,
+    hosted_runtimes_core::ports::ComputersInUseFuture,
+};
 
 /// Screens and agent sessions on each computer, from Postgres.
 pub struct SessionsInUse {

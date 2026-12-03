@@ -24,7 +24,6 @@
 //! ```
 
 use anyhow::Context as _;
-use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
 use kafka_util::{GroupName, KafkaEventConsumer};
 use macro_event_broker_core::{
     MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
@@ -33,6 +32,7 @@ use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::Message;
 use tokio::sync::mpsc;
+use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
 
 macro_env_var::env_var! {
     struct ConsumerEnvVars {

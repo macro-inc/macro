@@ -3,12 +3,17 @@
 use std::collections::HashMap;
 
 use chrono::{TimeZone, Utc};
-use {databases_core::models::Column, databases_core::models::ColumnDetail, databases_core::models::Database, databases_core::models::DatabaseDetail, databases_core::models::Table, databases_core::models::TableDetail, databases_core::models::TableVersion};
 use properties_types::service::property_definition::PropertyDefinition;
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use properties_types::service::property_option::{PropertyOption, PropertyOptionValue};
 use properties_types::shared::PropertyOwner;
 use std::sync::{Arc, Mutex};
+use {
+    databases_core::models::Column, databases_core::models::ColumnDetail,
+    databases_core::models::Database, databases_core::models::DatabaseDetail,
+    databases_core::models::Table, databases_core::models::TableDetail,
+    databases_core::models::TableVersion,
+};
 
 use ai_toolset::schema::generate_validated_input_schema;
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext};

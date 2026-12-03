@@ -18,10 +18,13 @@ fn user(name: &str) -> MacroUserIdStr<'static> {
 // Reconcile, over the connectors services' shared fake.
 
 use super::ConnectedAccounts;
-use {call_core::imports::CallImportService, call_core::imports::ImportedCall, call_core::imports::ImportedCallPreview, call_core::imports::ImportedCallRecord};
+use std::sync::Mutex;
+use {
+    call_core::imports::CallImportService, call_core::imports::ImportedCall,
+    call_core::imports::ImportedCallPreview, call_core::imports::ImportedCallRecord,
+};
 use {call_core::records::CallEntityRecord, call_core::records::CallProvider};
 use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
-use std::sync::Mutex;
 
 /// Sync rows in memory, recording which syncs were stopped.
 #[derive(Default)]

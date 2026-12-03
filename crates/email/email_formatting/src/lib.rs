@@ -4,12 +4,19 @@ use hmac::Hmac;
 use macro_env::Environment;
 use macro_user_id::cowlike::CowLike;
 use model_notifications::NotifEvent;
-use {notification_core::models::Notification, notification_core::models::NotificationExtEmail, notification_core::models::NotificationTitle, notification_core::models::RateLimitConfig, notification_core::models::RateLimitKey, notification_core::models::UserNotificationRow, notification_core::models::email_notification_digest::ports::DigestBatch, notification_core::models::queue_message::EmailContent, notification_core::models::signing, notification_core::models::signing::SignedUrl};
-use service_urls::NotificationServiceUrl;
 use rootcause::{Report, report};
 use serde::{Deserialize, Serialize};
+use service_urls::NotificationServiceUrl;
 use sha2::Sha256;
 use std::time::Duration;
+use {
+    notification_core::models::Notification, notification_core::models::NotificationExtEmail,
+    notification_core::models::NotificationTitle, notification_core::models::RateLimitConfig,
+    notification_core::models::RateLimitKey, notification_core::models::UserNotificationRow,
+    notification_core::models::email_notification_digest::ports::DigestBatch,
+    notification_core::models::queue_message::EmailContent, notification_core::models::signing,
+    notification_core::models::signing::SignedUrl,
+};
 
 #[cfg(test)]
 mod test;

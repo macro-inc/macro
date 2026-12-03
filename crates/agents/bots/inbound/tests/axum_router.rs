@@ -17,9 +17,7 @@ use bots_inbound::axum_router::{BotsRouterState, bots_router};
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use entity_access_core::models::TeamRole;
 use entity_access_core::service::EntityAccessServiceImpl;
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberParticipantRole, entity_access_core::models::ParticipantRole as EntityParticipantRole, entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
 use entity_access_outbound::PgAccessRepository;
-use {macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::ports::BotAuthorizer, macro_authorization_core::models::BotScope, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::NoopMacroEventBroker;
 use macro_user_id::{
@@ -34,6 +32,30 @@ use std::sync::{
 };
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::MemberParticipantRole,
+    entity_access_core::models::ParticipantRole as EntityParticipantRole,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo,
+    entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::models::BotActingUserClaims,
+    macro_authorization_core::models::BotAuthentication,
+    macro_authorization_core::models::BotScope,
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::BotAuthorizer, macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 const DEFAULT_BEARER_TOKEN: &str = "macro|bot-admin@example.com";
 const INVALID_BEARER_TOKEN: &str = "invalid";
@@ -438,7 +460,10 @@ impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         if jwt == INVALID_BEARER_TOKEN {
             return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
         }

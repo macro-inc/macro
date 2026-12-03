@@ -1,12 +1,17 @@
 use std::sync::Arc;
 
-use {agent_session_core::error::AgentSessionError, agent_session_core::model::AgentSessionId, agent_session_core::work_registration::WorkRegistration, agent_session_core::work_registration::WorkRegistrationChanges, agent_session_core::work_registration::WorkRegistrations};
 use chrono::{DateTime, Utc};
 use entity_kind::Entity;
 use futures::future::BoxFuture;
 use macro_user_id::user_id::MacroUserIdStr;
 use soup_realtime_core::{models::Patch, ports::SoupRealtimeSubscriptionService};
 use tokio::sync::mpsc::Receiver;
+use {
+    agent_session_core::error::AgentSessionError, agent_session_core::model::AgentSessionId,
+    agent_session_core::work_registration::WorkRegistration,
+    agent_session_core::work_registration::WorkRegistrationChanges,
+    agent_session_core::work_registration::WorkRegistrations,
+};
 
 /// Reads of work registrations, object-safe so request data can carry them
 /// without a schema type parameter.

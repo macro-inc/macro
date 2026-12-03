@@ -3,12 +3,9 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use chrono::{Duration, Utc};
-use {email_core::models::EmailErr, email_core::models::PreviewView, email_core::models::PreviewViewStandardLabel, email_core::models::UserProvider, email_core::ports::EmailService};
 use email_thread_id::EmailThreadId;
-use {entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel};
 use http_body_util::BodyExt;
 use item_filters::EntityFilters;
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
 use model_user::UserContext;
 use pagination_types::{
@@ -21,6 +18,23 @@ use serde_json::json;
 use std::sync::Arc;
 use tower::util::ServiceExt;
 use uuid::Uuid;
+use {
+    email_core::models::EmailErr, email_core::models::PreviewView,
+    email_core::models::PreviewViewStandardLabel, email_core::models::UserProvider,
+    email_core::ports::EmailService,
+};
+use {
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use item_filters::ast::EntityFilterAst;
 
@@ -424,9 +438,7 @@ impl EmailService for MockEmail {
     async fn update_thread_project(
         &self,
         _thread_receipt: EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
-        _project_receipt: Option<
-            EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
-        >,
+        _project_receipt: Option<EntityAccessReceipt<entity_access_core::models::EditAccessLevel>>,
     ) -> Result<Option<String>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
@@ -470,9 +482,7 @@ impl EmailService for MockEmail {
 struct MockEntityAccess;
 
 impl entity_access_core::ports::EntityAccessService for MockEntityAccess {
-    async fn generate_entity_access_receipt<
-        T: entity_access_core::models::RequiredPermission,
-    >(
+    async fn generate_entity_access_receipt<T: entity_access_core::models::RequiredPermission>(
         &self,
         _user_id: &macro_user_id::user_id::MacroUserId<macro_user_id::lowercased::Lowercase<'_>>,
         _user_org_id: Option<i64>,
@@ -522,10 +532,8 @@ impl entity_access_core::ports::EntityAccessService for MockEntityAccess {
         _entity_id: &str,
         _entity_type: entity_access_core::models::EntityType,
         _required_level: entity_access_core::models::AccessLevel,
-    ) -> Result<
-        entity_access_core::models::AccessLevel,
-        entity_access_core::models::AccessError,
-    > {
+    ) -> Result<entity_access_core::models::AccessLevel, entity_access_core::models::AccessError>
+    {
         unimplemented!()
     }
 
@@ -534,10 +542,8 @@ impl entity_access_core::ports::EntityAccessService for MockEntityAccess {
         _entity_id: &str,
         _entity_type: entity_access_core::models::EntityType,
         _required_level: entity_access_core::models::AccessLevel,
-    ) -> Result<
-        entity_access_core::models::AccessLevel,
-        entity_access_core::models::AccessError,
-    > {
+    ) -> Result<entity_access_core::models::AccessLevel, entity_access_core::models::AccessError>
+    {
         unimplemented!()
     }
 
@@ -549,10 +555,8 @@ impl entity_access_core::ports::EntityAccessService for MockEntityAccess {
         _entity_id: &str,
         _entity_type: entity_access_core::models::EntityType,
         _user_org_id: Option<i64>,
-    ) -> Result<
-        entity_access_core::models::EntityPermission,
-        entity_access_core::models::AccessError,
-    > {
+    ) -> Result<entity_access_core::models::EntityPermission, entity_access_core::models::AccessError>
+    {
         unimplemented!()
     }
 
@@ -628,7 +632,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)
@@ -929,9 +936,7 @@ impl EmailService for MockEmailLinkResult {
     async fn update_thread_project(
         &self,
         _thread_receipt: EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
-        _project_receipt: Option<
-            EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
-        >,
+        _project_receipt: Option<EntityAccessReceipt<entity_access_core::models::EditAccessLevel>>,
     ) -> Result<Option<String>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
@@ -2497,7 +2502,10 @@ async fn invalid_date_buckets_are_rejected_before_the_service_runs() {
 #[tokio::test]
 async fn email_rule_resource_failure_is_not_an_empty_soup_page_or_an_opaque_error() {
     use axum::response::IntoResponse;
-    use {crm_core::email_rule_discovery::EmailRuleLimitExceeded, crm_core::email_rule_discovery::EmailRuleWorkLimit};
+    use {
+        crm_core::email_rule_discovery::EmailRuleLimitExceeded,
+        crm_core::email_rule_discovery::EmailRuleWorkLimit,
+    };
     let error =
         super::SoupErr::EmailErr(EmailErr::EmailRuleLimitExceeded(EmailRuleLimitExceeded {
             limit: EmailRuleWorkLimit::SourceAddresses,

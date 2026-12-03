@@ -1,9 +1,9 @@
 //! Maps document lifecycle events to search-index actions and processes them.
 
-use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentTopicEvent};
 use macro_event_broker_core::MacroEvent as _;
 use shared_types::document::FileType;
 use sqs_client::search::document::SearchExtractorMessage;
+use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentTopicEvent};
 
 use super::{Attempted, Attempts, Handled, KafkaProcessingContext};
 use crate::process::document::{

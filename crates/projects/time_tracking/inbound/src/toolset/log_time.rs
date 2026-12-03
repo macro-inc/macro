@@ -5,9 +5,9 @@ use ai_toolset::{
 };
 use async_trait::async_trait;
 use chrono::NaiveDate;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 
 use super::{TimeTrackingToolContext, ToolTimeEntry, length, tool_error};
 use time_tracking_core::{models::NewTimeEntry, service::TimeTrackingService};

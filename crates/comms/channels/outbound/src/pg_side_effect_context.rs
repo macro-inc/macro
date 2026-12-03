@@ -4,6 +4,7 @@
 mod tests;
 
 use anyhow::Context;
+use channels_core::ThreadId;
 use channels_core::{
     models::{BotId, BotSenderProfile},
     ports::ChannelSideEffectContext,
@@ -12,7 +13,6 @@ use channels_core::{
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 use std::collections::HashSet;
-use channels_core::ThreadId;
 use uuid::Uuid;
 
 struct SenderIdRow {

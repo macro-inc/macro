@@ -1,7 +1,10 @@
 use super::*;
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityPermission};
 use macro_uuid::Uuid;
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::Entity,
+    entity_access_core::models::EntityPermission,
+};
 use {messages_core::api::MockMessageReader, messages_core::models::Message};
 
 struct Authorizer {

@@ -1,10 +1,10 @@
 use super::*;
 use connectors_core::models::ApiResponse;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use connectors_outbound::composition::Connectors;
 use http::{HeaderMap, StatusCode};
 use std::sync::Mutex;
 use strum::IntoEnumIterator;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@example.com").unwrap()

@@ -5,12 +5,22 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService};
-use {macro_authorization_inbound::AnyPrincipal, macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use messages_core::{api::MessageServiceApi, models::*, ports::*};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
+use {
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType,
+    entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::models::CredentialOrigin,
+    macro_authorization_core::models::MacroAuthorization,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::AnyPrincipal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 /// Composition state for shared messages.
 pub struct MessagesRouterState<A, Auth> {
@@ -199,7 +209,10 @@ async fn receipt_with_sender<
         MessageParent::CrmContact(_) => EntityType::CrmContact,
         MessageParent::Call(_) => EntityType::Call,
     };
-    use {entity_access_inbound::axum_extractors::message_sender_entity_access_receipt, entity_access_inbound::axum_extractors::principal_entity_access_receipt};
+    use {
+        entity_access_inbound::axum_extractors::message_sender_entity_access_receipt,
+        entity_access_inbound::axum_extractors::principal_entity_access_receipt,
+    };
     let receipt = async {
         // A merged company's or contact's discussion moved with it, so its old
         // id reads and writes the discussion of the record it was merged into.

@@ -1,8 +1,11 @@
 //! PostgreSQL facts for forwarded-attachment authorization and source selection.
-use {email_core::forwarded_attachments::ForwardedAttachmentRepo, email_core::forwarded_attachments::ForwardedAttachmentSource};
-use {email_core::models::AttachmentForwarded, email_core::models::MessageAttachment};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {
+    email_core::forwarded_attachments::ForwardedAttachmentRepo,
+    email_core::forwarded_attachments::ForwardedAttachmentSource,
+};
+use {email_core::models::AttachmentForwarded, email_core::models::MessageAttachment};
 
 /// Adapter for existing email attachment queries.
 #[derive(Clone)]

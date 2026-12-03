@@ -40,9 +40,17 @@ pub const DIRECT_MESSAGES_KEPT_FOR: Duration = Duration::from_secs(60);
 
 /// Whether the agent is at work or waiting.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::AsRefStr,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::Display,
+    strum::AsRefStr,
+    utoipa::ToSchema,
 )]
-#[derive(utoipa::ToSchema)]
 #[schema(as = TeamAgentActivityKind)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
@@ -113,8 +121,7 @@ impl From<ActivityLine> for String {
 }
 
 /// The agent's last status line.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[schema(as = TeamAgentActivity)]
 pub struct Activity {
     /// What the agent is doing, in at most eight words.

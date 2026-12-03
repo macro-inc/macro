@@ -3,10 +3,13 @@ use opensearch_client::{
     OpensearchClient,
     upsert::properties::{IndexedProperty, PropertyUpdate},
 };
-use {properties_outbound::entity_properties_get_query::IndexedEntityProperty, properties_outbound::entity_properties_get_query::get_entity_properties_for_index};
 use properties_types::EntityType;
 use rootcause::Report;
 use uuid::Uuid;
+use {
+    properties_outbound::entity_properties_get_query::IndexedEntityProperty,
+    properties_outbound::entity_properties_get_query::get_entity_properties_for_index,
+};
 
 use crate::{
     EmailIndexer,

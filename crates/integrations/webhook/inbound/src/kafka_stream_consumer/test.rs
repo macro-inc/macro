@@ -91,9 +91,12 @@ impl WebhookWorkspaceResolver for NoWorkspaces {
 
 #[tokio::test]
 async fn a_published_candidate_carries_its_records_trace_context() {
-    use {channels_core::broker_events::ChannelDeletedMetadata, channels_core::broker_events::ChannelTopicEvent};
     use opentelemetry::trace::TraceContextExt as _;
     use rdkafka::message::{Header, OwnedHeaders, Timestamp};
+    use {
+        channels_core::broker_events::ChannelDeletedMetadata,
+        channels_core::broker_events::ChannelTopicEvent,
+    };
 
     opentelemetry::global::set_text_map_propagator(
         opentelemetry_sdk::propagation::TraceContextPropagator::new(),

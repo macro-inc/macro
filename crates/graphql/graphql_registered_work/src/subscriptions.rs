@@ -1,8 +1,6 @@
 use std::{marker::PhantomData, time::Duration};
 
-use {agent_session_core::error::AgentSessionError, agent_session_core::model::AgentSessionId, agent_session_core::work_registration::ENDED_REPORT_WINDOW};
 use async_graphql::{Context, ID, Subscription};
-use {attention_feed_core::live::COALESCE_WINDOW, attention_feed_core::live::coalesce, attention_feed_core::models::FeedKey, attention_feed_core::models::FeedTrigger};
 use chrono::{DateTime, Utc};
 use entity_kind::{Entity, EntityType};
 use futures::{Stream, StreamExt, future::join_all};
@@ -12,6 +10,14 @@ use macro_user_id::user_id::MacroUserIdStr;
 use soup_realtime_core::models::Patch;
 use tokio::sync::mpsc::{self, Receiver};
 use uuid::Uuid;
+use {
+    agent_session_core::error::AgentSessionError, agent_session_core::model::AgentSessionId,
+    agent_session_core::work_registration::ENDED_REPORT_WINDOW,
+};
+use {
+    attention_feed_core::live::COALESCE_WINDOW, attention_feed_core::live::coalesce,
+    attention_feed_core::models::FeedKey, attention_feed_core::models::FeedTrigger,
+};
 
 use crate::{
     context::RegisteredWorkGraphqlContext, inputs::parse_account_ids,

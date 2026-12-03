@@ -13,8 +13,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::schema::v1::SessionId;
-use {agent_harness_core::model::DORMANT_AFTER, agent_harness_core::model::ListedSessions, agent_harness_core::model::RuntimeAccessFacts};
-use {agent_harness_core::ports::ConnectionRecorded, agent_harness_core::ports::HarnessBindings, agent_harness_core::ports::HarnessConnection, agent_harness_core::ports::HarnessPresence, agent_harness_core::ports::RuntimeAccepts, agent_harness_core::ports::RuntimeConnectionId};
 use agent_session_core::model::ReplicaId;
 use bot_id::BotId;
 use harness_id::HarnessId;
@@ -23,6 +21,15 @@ use sqlx::pool::PoolConnection;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgPool, Postgres};
 use tracing::Instrument as _;
+use {
+    agent_harness_core::model::DORMANT_AFTER, agent_harness_core::model::ListedSessions,
+    agent_harness_core::model::RuntimeAccessFacts,
+};
+use {
+    agent_harness_core::ports::ConnectionRecorded, agent_harness_core::ports::HarnessBindings,
+    agent_harness_core::ports::HarnessConnection, agent_harness_core::ports::HarnessPresence,
+    agent_harness_core::ports::RuntimeAccepts, agent_harness_core::ports::RuntimeConnectionId,
+};
 
 #[cfg(test)]
 mod test;

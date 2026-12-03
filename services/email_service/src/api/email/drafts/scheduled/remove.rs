@@ -4,12 +4,15 @@ use axum::{
     http::StatusCode,
 };
 use axum_extra::extract::Cached;
-use {email_core::scheduled::EmailSchedulingService, email_core::scheduled::ScheduleChange};
 use email_inbound::axum::api_types::DraftEditPrecondition;
 use email_inbound::axum::axum_impls::EmailLinkExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use uuid::Uuid;
+use {email_core::scheduled::EmailSchedulingService, email_core::scheduled::ScheduleChange};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use super::upsert::UpsertScheduledError;
 

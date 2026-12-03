@@ -1,13 +1,19 @@
 //! In-memory model discovery adapter.
 
-use {agent_harness_core::capability_discovery::CapabilityProbeError, agent_harness_core::capability_discovery::RawCapabilityProbe};
 use agent_inmem_core::model_access::InMemModelAccess;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
 use std::sync::Arc;
+use {
+    agent_harness_core::capability_discovery::CapabilityProbeError,
+    agent_harness_core::capability_discovery::RawCapabilityProbe,
+};
 
-use {agent_harness_core::model_load::InMemoryModelProbe, agent_harness_core::model_load::ModelProbeError, agent_harness_core::model_load::RawModelProbe};
 use agent_inmem_core::engine::TurnEngine;
+use {
+    agent_harness_core::model_load::InMemoryModelProbe,
+    agent_harness_core::model_load::ModelProbeError, agent_harness_core::model_load::RawModelProbe,
+};
 
 /// In-memory catalog adapter over the same engine used for turns.
 pub struct InMemoryModels {

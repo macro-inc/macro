@@ -93,9 +93,11 @@ impl RepositoryError for PgTimeTrackingError {
     fn is_contended(&self) -> bool {
         match self {
             Self::Contended(_) => true,
-            Self::Total(system_properties_core::model::SystemPropertyError::Database(report)) => report
-                .downcast_current_context::<sqlx::Error>()
-                .is_some_and(is_lock_timeout),
+            Self::Total(system_properties_core::model::SystemPropertyError::Database(report)) => {
+                report
+                    .downcast_current_context::<sqlx::Error>()
+                    .is_some_and(is_lock_timeout)
+            }
             Self::Database(_) | Self::Total(_) | Self::InvalidRow(_) => false,
         }
     }

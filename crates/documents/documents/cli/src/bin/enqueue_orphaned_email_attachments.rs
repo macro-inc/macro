@@ -12,7 +12,6 @@
 
 use clap::Parser;
 use documents_core::released_attachments::QUEUE_DEPTH_CAP;
-use {documents_core::released_attachments::orphans::DEFAULT_MAX_QUEUE_DEPTH, documents_core::released_attachments::orphans::DEFAULT_PAGE_SIZE, documents_core::released_attachments::orphans::DEFAULT_PER_SECOND, documents_core::released_attachments::orphans::MAX_PAGE_SIZE, documents_core::released_attachments::orphans::OrphanedAttachmentScan, documents_core::released_attachments::orphans::ScanOptions, documents_core::released_attachments::orphans::ScanProgress, documents_core::released_attachments::orphans::ScanProgressStore as _};
 use documents_outbound::pg_released_attachments::PgReleasedAttachmentRepo;
 use documents_outbound::scan_state_file::ScanStateFile;
 use macro_entrypoint::MacroEntrypoint;
@@ -21,6 +20,16 @@ use rootcause::prelude::{Report, ResultExt as _};
 use sqlx::postgres::PgPoolOptions;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
+use {
+    documents_core::released_attachments::orphans::DEFAULT_MAX_QUEUE_DEPTH,
+    documents_core::released_attachments::orphans::DEFAULT_PAGE_SIZE,
+    documents_core::released_attachments::orphans::DEFAULT_PER_SECOND,
+    documents_core::released_attachments::orphans::MAX_PAGE_SIZE,
+    documents_core::released_attachments::orphans::OrphanedAttachmentScan,
+    documents_core::released_attachments::orphans::ScanOptions,
+    documents_core::released_attachments::orphans::ScanProgress,
+    documents_core::released_attachments::orphans::ScanProgressStore as _,
+};
 
 env_vars! {
     struct DatabaseUrl;

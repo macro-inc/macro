@@ -1,6 +1,6 @@
 use super::*;
-use {entity_access_core::models::EntityPermission, entity_access_core::models::EntityType};
 use project_inbound::toolset::{ListInitiatives, ReadInitiative};
+use {entity_access_core::models::EntityPermission, entity_access_core::models::EntityType};
 
 #[derive(Debug)]
 struct VisibleResources {
@@ -45,7 +45,9 @@ impl InitiativeResources for VisibleResources {
     fn project_tasks(&self, id: InitiativeId) -> ResourceFuture<'_, Vec<String>> {
         use system_properties_core::service::SystemPropertiesService;
         let properties = system_properties_core::service::SystemPropertiesServiceImpl::new(
-            system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(self.pool.clone()),
+            system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(
+                self.pool.clone(),
+            ),
         );
         Box::pin(async move {
             Ok(properties

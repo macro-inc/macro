@@ -4,8 +4,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use project_core::{
     assignees::InitiativeAssignees, models::InitiativeError, ports::InitiativeRepo,
 };
-use {properties_core::EditReceipt, properties_core::InitiativeAssigneeService, properties_core::PropertiesErr};
 use std::{future::Future, pin::Pin};
+use {
+    properties_core::EditReceipt, properties_core::InitiativeAssigneeService,
+    properties_core::PropertiesErr,
+};
 
 /// Property-assignment adapter over the owning initiative grant policy.
 pub struct InitiativeAssigneeAdapter<R>(InitiativeAssignees<R>);

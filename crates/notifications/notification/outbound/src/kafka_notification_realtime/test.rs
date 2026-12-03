@@ -3,9 +3,13 @@ use std::sync::{Arc, Mutex};
 
 use chrono::Utc;
 use entity_kind::EntityType;
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::EventPublisher, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBrokerService, macro_event_broker_core::Spawner};
 use macro_event_topics::Topic;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::EventPublisher,
+    macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_core::Spawner,
+};
 
 use super::*;
 use notification_core::models::websocket_notification_event::NotificationTopicEvent;

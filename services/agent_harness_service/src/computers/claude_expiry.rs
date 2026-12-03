@@ -11,16 +11,20 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use entity_kind::EntityType;
-use {hosted_runtimes_core::claude_sign_in::ClaudeSignInNotices, hosted_runtimes_core::claude_sign_in::ClaudeSignInStage, hosted_runtimes_core::claude_sign_in::SignInExpiry};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::{AgentProvider, AgentSignInExpiryMetadata, AgentSignInExpiryStage};
 use notification_core::models::SendNotificationRequestBuilder;
 use notification_core::service::NotificationIngress;
-use {teams_core::model::TeamError, teams_core::model::TeamRole};
 use teams_core::team_repo::TeamRepository;
 use teams_outbound::team_repo::TeamRepositoryImpl;
 use uuid::Uuid;
+use {
+    hosted_runtimes_core::claude_sign_in::ClaudeSignInNotices,
+    hosted_runtimes_core::claude_sign_in::ClaudeSignInStage,
+    hosted_runtimes_core::claude_sign_in::SignInExpiry,
+};
+use {teams_core::model::TeamError, teams_core::model::TeamRole};
 
 /// The namespace expiry notification ids are derived in, so every replica
 /// and every retry of one notice creates the same notification. Fixed

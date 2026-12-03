@@ -6,13 +6,19 @@ use std::{
     time::Duration,
 };
 
-use {email_core::focus::ClassifierLane, email_core::focus::DueDateExtractor, email_core::focus::DueDateInput, email_core::focus::FocusClassifier, email_core::focus::FocusClassifierError, email_core::focus::FocusEnrollment, email_core::focus::FocusNotifier, email_core::focus::ProfileSource, email_core::focus::ThreadDates};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use serde_json::Value;
 use sqlx::{Pool, Postgres};
 use tokio::sync::watch;
 use uuid::Uuid;
+use {
+    email_core::focus::ClassifierLane, email_core::focus::DueDateExtractor,
+    email_core::focus::DueDateInput, email_core::focus::FocusClassifier,
+    email_core::focus::FocusClassifierError, email_core::focus::FocusEnrollment,
+    email_core::focus::FocusNotifier, email_core::focus::ProfileSource,
+    email_core::focus::ThreadDates,
+};
 
 /// Link f01 in the Focus fixtures, held by owner@acme.example.
 pub const OWNERS_LINK: Uuid = uuid::uuid!("00000000-0000-0000-0000-000000000f01");

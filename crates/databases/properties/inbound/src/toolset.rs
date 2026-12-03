@@ -13,10 +13,14 @@ mod test;
 
 use ai_toolset::{AsyncToolCollection, RequestContext, ServiceContext, ToolCallError};
 use bot_id::BotId;
-use {entity_access_core::models::AccessError, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType};
 use entity_access_core::ports::EntityAccessService;
 use properties_core::service::{PropertiesService, TeamReceipt};
 use std::sync::Arc;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType,
+};
 
 pub use bulk_set_entity_property_options::{
     BulkSetEntityPropertyOptions, BulkSetEntityPropertyOptionsResponse,

@@ -5,11 +5,20 @@ use email_core::{
     ports::{EmailService, NoOpEnqueuer},
     service::EmailServiceImpl,
 };
-use {entity_access_management_core::models::EntityAccessManagementError, entity_access_management_core::ports::EntityAccessManagementService};
 use entity_kind::EntityType;
-use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker};
 use std::sync::{Arc, Mutex};
+use {
+    entity_access_management_core::models::EntityAccessManagementError,
+    entity_access_management_core::ports::EntityAccessManagementService,
+};
+use {
+    frecency_core::services::FrecencyQueryServiceImpl,
+    frecency_outbound::postgres::FrecencyPgStorage,
+};
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent,
+    macro_event_broker_core::MacroEventBroker,
+};
 
 const LINK_ID: &str = "00000000-0000-0000-0000-000000000e01";
 const THREAD_PLAIN_SIGNAL: &str = "00000000-0000-0000-0000-00000000e201";

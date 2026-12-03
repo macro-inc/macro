@@ -2,9 +2,12 @@ use std::borrow::Cow;
 
 use chrono::Utc;
 use entity_kind::EntityType;
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MessageParts, macro_event_broker_core::MessageWrapper};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEventCollection as _,
+    macro_event_broker_core::MessageParts, macro_event_broker_core::MessageWrapper,
+};
 
 use super::DeclaredMacroEvent;
 use notification_core::models::websocket_notification_event::{

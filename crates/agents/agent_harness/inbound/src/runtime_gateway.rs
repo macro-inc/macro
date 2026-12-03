@@ -27,7 +27,6 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use {agent_runtime_protocol_core::schema::v0::ACCEPTS_AGENTS_CHANGED, agent_runtime_protocol_core::schema::v0::ACCEPTS_APPLY_AGENT, agent_runtime_protocol_core::schema::v0::ACCEPTS_BROWSER_NETWORK_KEY, agent_runtime_protocol_core::schema::v0::RUNTIME_ACCEPTS_HEADER, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use agent_runtime_protocol_core::channel::Channel;
 use axum::Router;
 use axum::extract::ws::{WebSocket, WebSocketUpgrade};
@@ -37,9 +36,22 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
 use harness_id::HarnessId;
-use {macro_authorization_inbound::HarnessOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use tokio::time::Instant;
 use tracing::Instrument as _;
+use {
+    agent_runtime_protocol_core::schema::v0::ACCEPTS_AGENTS_CHANGED,
+    agent_runtime_protocol_core::schema::v0::ACCEPTS_APPLY_AGENT,
+    agent_runtime_protocol_core::schema::v0::ACCEPTS_BROWSER_NETWORK_KEY,
+    agent_runtime_protocol_core::schema::v0::RUNTIME_ACCEPTS_HEADER,
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::HarnessOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use agent_harness_core::ports::RuntimeAccepts;
 use agent_harness_core::runtime_registry::RuntimeRegistry;

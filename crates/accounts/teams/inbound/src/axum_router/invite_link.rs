@@ -5,9 +5,17 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use {entity_access_core::models::AdminTeamRole, entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use model_error_response::ErrorResponse;
+use {
+    entity_access_core::models::AdminTeamRole, entity_access_core::models::MemberTeamRole,
+    entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use teams_core::{
     model::{

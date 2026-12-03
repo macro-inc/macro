@@ -36,17 +36,27 @@ use axum::{
     body::Body,
     http::{Method, Request},
 };
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
 use hosted_runtimes_core::fakes::TEAM;
 use hosted_runtimes_core::rollout::ComputerRollout;
 use hosted_runtimes_core::service::test::availability::{
     assert_no_http_work, detached_router_service,
 };
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::models::ValidatedCredential};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use model_user::UserContext;
 use rootcause::Report;
 use tower::ServiceExt;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::TeamRole,
+    entity_access_core::models::UserTeamInfo,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedCredential,
+};
 
 #[derive(Clone)]
 struct Authorization;

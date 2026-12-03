@@ -11,8 +11,11 @@ use external_chat_core::ports::ExternalChatResult;
 use tokio::sync::{Mutex, Notify};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
-use {whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::SessionScope};
 use whatsapp_linked_core::session::SessionService;
+use {
+    whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::InboundKind,
+    whatsapp_linked_core::events::SessionScope,
+};
 
 use super::ports::InboundSink;
 

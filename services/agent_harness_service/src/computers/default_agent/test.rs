@@ -1,23 +1,27 @@
 use super::*;
 use crate::computers::HostedHarnesses;
 use bots_core::models::BotOwner;
-use {bots_core::ports::BotRepo, bots_core::ports::HarnessRemoved};
 use bots_core::service::BotServiceImpl;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use harnesses_core::models::CreateHostedPairing;
 use harnesses_core::ports::HarnessService;
-use {hosted_runtimes_core::ids::ComputerId, hosted_runtimes_core::ids::HostId};
 use hosted_runtimes_core::lifecycle::ComputerState;
-use {hosted_runtimes_core::models::Computer, hosted_runtimes_core::models::ComputerName};
 use hosted_runtimes_core::ports::ComputerRepo;
 use hosted_runtimes_core::ports::Harnesses;
-use {hosted_runtimes_core::spec::CatalogEntryId, hosted_runtimes_core::spec::ComputerResources, hosted_runtimes_core::spec::DiskGib, hosted_runtimes_core::spec::MemoryGib, hosted_runtimes_core::spec::Vcpus};
 use hosted_runtimes_outbound::pg::PgComputerRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::NoopMacroEventBroker;
 use sqlx::PgPool;
 use std::collections::HashMap;
 use std::sync::Arc;
+use {bots_core::ports::BotRepo, bots_core::ports::HarnessRemoved};
+use {hosted_runtimes_core::ids::ComputerId, hosted_runtimes_core::ids::HostId};
+use {hosted_runtimes_core::models::Computer, hosted_runtimes_core::models::ComputerName};
+use {
+    hosted_runtimes_core::spec::CatalogEntryId, hosted_runtimes_core::spec::ComputerResources,
+    hosted_runtimes_core::spec::DiskGib, hosted_runtimes_core::spec::MemoryGib,
+    hosted_runtimes_core::spec::Vcpus,
+};
 
 const BUYER: &str = "macro|buyer@example.com";
 const TEAMMATE: &str = "macro|teammate@example.com";

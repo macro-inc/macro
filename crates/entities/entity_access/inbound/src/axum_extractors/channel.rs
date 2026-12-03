@@ -18,8 +18,14 @@ use entity_access_core::{
     models::{Entity, EntityAccessAuth, EntityAccessReceipt, EntityType, RequiredPermission},
     ports::EntityAccessService,
 };
-use {macro_authorization_inbound::AnyPrincipal, macro_authorization_core::models::MacroAuthorization, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::OptionalMacroAuthorizationExtractor};
 use tracing::Level;
+use {
+    macro_authorization_core::models::MacroAuthorization,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::AnyPrincipal,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+};
 #[derive(Debug, serde::Deserialize)]
 struct ChannelAccessParams {
     channel_id: String,

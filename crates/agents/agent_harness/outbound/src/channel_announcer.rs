@@ -18,10 +18,8 @@ mod test;
 use std::sync::Arc;
 
 use agent_egress_core::approval::MACRO_SERVER_SLUG;
-use {agent_fold_core::model::ActivityStatus, agent_fold_core::model::ProjectedSegment, agent_fold_core::model::SegmentKind, agent_fold_core::model::TurnId, agent_fold_core::model::TurnPhase};
 use agent_session_core::model::AgentSessionId;
 use bot_id::BotId;
-use {entity_access_core::models::BotAccessScope, entity_access_core::models::EntityAccessReceipt, entity_access_core::ports::EntityAccessService};
 use lexical_client::LexicalClient;
 use lexical_client::parse_markdown::{
     AgentActivityRow, AgentActivityStatus, AgentAnnouncementChip, AgentAnnouncementReplyTarget,
@@ -29,7 +27,23 @@ use lexical_client::parse_markdown::{
     AgentReplySegment,
 };
 use macro_user_id::user_id::MacroUserIdStr;
-use {messages_core::api::MessageCommands, messages_core::models::MessageAttribution, messages_core::models::MessageParent, messages_core::models::PatchMessageNotificationPolicy, messages_core::models::PostMessage, messages_core::models::PostMessageNotificationPolicy, messages_core::ports::AgentTyping, messages_core::ports::AgentTypingPhase, messages_core::ports::MessageError, messages_core::ports::MessagePatch, messages_core::service::MessageWrite};
+use {
+    agent_fold_core::model::ActivityStatus, agent_fold_core::model::ProjectedSegment,
+    agent_fold_core::model::SegmentKind, agent_fold_core::model::TurnId,
+    agent_fold_core::model::TurnPhase,
+};
+use {
+    entity_access_core::models::BotAccessScope, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::ports::EntityAccessService,
+};
+use {
+    messages_core::api::MessageCommands, messages_core::models::MessageAttribution,
+    messages_core::models::MessageParent, messages_core::models::PatchMessageNotificationPolicy,
+    messages_core::models::PostMessage, messages_core::models::PostMessageNotificationPolicy,
+    messages_core::ports::AgentTyping, messages_core::ports::AgentTypingPhase,
+    messages_core::ports::MessageError, messages_core::ports::MessagePatch,
+    messages_core::service::MessageWrite,
+};
 
 use agent_harness_core::error::{HarnessError, Result};
 use agent_harness_core::model::{

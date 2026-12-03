@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use agent_egress_core::model::SessionToken;
-use {agent_session_core::credentials::authenticate_session, agent_session_core::model::AgentSession, agent_session_core::ports::AgentSessionRepo};
 use axum::{
     extract::FromRequestParts,
     http::{StatusCode, request::Parts},
@@ -11,6 +10,10 @@ use axum::{
 use axum_extra::{
     TypedHeader,
     headers::{Authorization, authorization::Bearer},
+};
+use {
+    agent_session_core::credentials::authenticate_session, agent_session_core::model::AgentSession,
+    agent_session_core::ports::AgentSessionRepo,
 };
 
 /// A session whose credential and active status have been checked by the domain.

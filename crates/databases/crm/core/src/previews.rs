@@ -47,8 +47,7 @@ pub struct CrmContactPreview {
 
 /// The previews of the requested records the viewer may open; a record the
 /// viewer may not open, or that does not exist, is left out.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
 pub struct CrmPreviews {
     /// Company previews, in no particular order.
     pub companies: Vec<CrmCompanyPreview>,

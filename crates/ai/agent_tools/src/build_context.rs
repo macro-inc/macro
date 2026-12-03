@@ -8,10 +8,6 @@ use crate::tool_context::{
     ChannelSideEffectClients, NoOpCallRtcClient, NoOpConnectionService, NoOpNotificationIngress,
     NoOpSnsEndpointManager, ToolImportToolContext, ToolNotificationQueue, ToolServiceContext,
 };
-use service_urls::{
-    AiEditingWorkerUrl, AppServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl,
-    DocumentStorageServiceUrl, EmailServiceUrl, LexicalServiceUrl, SyncServiceUrl,
-};
 use anyhow::Context;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use channels_core::list_service::ChannelListServiceImpl;
@@ -30,27 +26,43 @@ use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
-use {foreign_entity_core::service::ForeignEntityServiceImpl, foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo};
 use frecency_core::services::FrecencyQueryServiceImpl;
 use frecency_outbound::postgres::FrecencyPgStorage;
-use {github_pull_requests_core::service::GithubPullRequestServiceImpl, github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo};
-use {image_generation_core::ports::ImageGenerator, image_generation_core::ports::UnconfiguredImageGenerator};
 use image_generation_outbound::gemini::GeminiImageGenerator;
 use lexical_client::LexicalClient;
 use macro_env::Environment;
 use macro_env_var::{env_var, maybe_env_var};
-use {notification_core::service::NotificationReaderService, notification_core::service::PlatformArnConfig};
 use notification_outbound::queue::SqsQueue;
 use notification_outbound::repository::DbNotificationRepository;
 use readonly_pool::ReadOnlyPool;
 use rootcause::compat::anyhow1::IntoAnyhow;
 use search_service_client::SearchServiceClient;
 use secretsmanager_client::{SecretManager, SecretsManager};
+use service_urls::{
+    AiEditingWorkerUrl, AppServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl,
+    DocumentStorageServiceUrl, EmailServiceUrl, LexicalServiceUrl, SyncServiceUrl,
+};
 use soup_core::service::SoupImpl;
 use soup_outbound::pg_soup_repo::PgSoupRepo;
 use std::sync::Arc;
 use sync_service_client::SyncServiceClient;
 use tokio_util::task::TaskTracker;
+use {
+    foreign_entity_core::service::ForeignEntityServiceImpl,
+    foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
+};
+use {
+    github_pull_requests_core::service::GithubPullRequestServiceImpl,
+    github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
+};
+use {
+    image_generation_core::ports::ImageGenerator,
+    image_generation_core::ports::UnconfiguredImageGenerator,
+};
+use {
+    notification_core::service::NotificationReaderService,
+    notification_core::service::PlatformArnConfig,
+};
 
 env_var! {
     struct ToolContextEnvVars {
@@ -391,8 +403,10 @@ pub async fn build_tool_service_context_from_env(
     )));
     let session_update_tracker = event_task_tracker.clone();
     let macro_event_broker = macro_event_broker_core::MacroEventBrokerService::new(
-        macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new(env.kafka_brokers.as_ref())
-            .context("failed to create kafka event publisher")?,
+        macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new(
+            env.kafka_brokers.as_ref(),
+        )
+        .context("failed to create kafka event publisher")?,
         macro_event_broker_outbound::spawner::TrackedSpawner::new(event_task_tracker),
     );
     let properties_service = crate::tool_context::build_properties_service_with_broker(
@@ -551,10 +565,8 @@ pub async fn build_tool_service_context_from_env(
         None::<call_outbound::s3_recording_storage::S3RecordingStorage>,
         String::new(),
     );
-    let call_tool_context = call_inbound::toolset::CallToolContext::new(
-        call_service,
-        (*entity_access_service).clone(),
-    );
+    let call_tool_context =
+        call_inbound::toolset::CallToolContext::new(call_service, (*entity_access_service).clone());
 
     let calendar_tool_context = crate::tool_context::build_calendar_tool_context(
         pool.clone(),

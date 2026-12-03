@@ -1,8 +1,15 @@
 //! Composition of project workflows from owning domain ports and adapters.
 
 use super::*;
-use {collab_surface_outbound::PgCollabSurfaceService, collab_surface_outbound::pg_collab_surface_service};
-use {project_core::history::InitiativeHistory, project_core::resources::InitiativeResources, project_core::service::InitiativeServiceImpl, project_inbound::toolset::InitiativeToolContext, project_outbound::PgInitiativeRepo, project_outbound::resources::ProjectResources};
+use {
+    collab_surface_outbound::PgCollabSurfaceService,
+    collab_surface_outbound::pg_collab_surface_service,
+};
+use {
+    project_core::history::InitiativeHistory, project_core::resources::InitiativeResources,
+    project_core::service::InitiativeServiceImpl, project_inbound::toolset::InitiativeToolContext,
+    project_outbound::PgInitiativeRepo, project_outbound::resources::ProjectResources,
+};
 
 type ToolDescriptionSurfaces =
     initiative_description::InitiativeDescriptionSurfacesAdapter<PgCollabSurfaceService>;

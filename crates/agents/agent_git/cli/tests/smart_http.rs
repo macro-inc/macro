@@ -5,27 +5,41 @@ use std::path::Path;
 use std::process::Output;
 use std::sync::Arc;
 
-use agent_git_outbound::client::AgentGitClient;
 use agent_git_core::migrations::service::BrainMigrationService;
-use {agent_git_core::models::GitProcessLimits, agent_git_core::models::RepoLimits};
-use {agent_git_core::ports::PushRateLimiter, agent_git_core::ports::RepoRepository};
-use {agent_git_core::service::AgentGitAdapters, agent_git_core::service::AgentGitServiceImpl};
 use agent_git_core::template::WORKSPACE_TEMPLATE;
 use agent_git_inbound::http::migrations::IndexAfterPush;
-use {agent_git_inbound::http::AgentGitRouterState, agent_git_inbound::http::agent_git_router, agent_git_inbound::http::clone_token_router};
 use agent_git_outbound::bare_repo_store::BareRepoStore;
-use {agent_git_outbound::git_http_backend::GIT_REQUEST_DEADLINE, agent_git_outbound::git_http_backend::GitHttpBackend};
+use agent_git_outbound::client::AgentGitClient;
 use agent_git_outbound::pg_repo_repository::PgRepoRepository;
 use agent_git_outbound::push_rate_limiter::PgPushRateLimiter;
 use agent_git_outbound::repo_directories::RepoDirectories;
 use agent_git_outbound::team_admins::TeamRepositoryAdmins;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_outbound::NoopMacroAuthJwtValidator, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
+use {agent_git_core::models::GitProcessLimits, agent_git_core::models::RepoLimits};
+use {agent_git_core::ports::PushRateLimiter, agent_git_core::ports::RepoRepository};
+use {agent_git_core::service::AgentGitAdapters, agent_git_core::service::AgentGitServiceImpl};
+use {
+    agent_git_inbound::http::AgentGitRouterState, agent_git_inbound::http::agent_git_router,
+    agent_git_inbound::http::clone_token_router,
+};
+use {
+    agent_git_outbound::git_http_backend::GIT_REQUEST_DEADLINE,
+    agent_git_outbound::git_http_backend::GitHttpBackend,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::NoopMacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
 
 const INTERNAL_API_KEY: &str = "internal-test-key";
 const ADMIN_API_KEY: &str = "mak_admin-test-key";

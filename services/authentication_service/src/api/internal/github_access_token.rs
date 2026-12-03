@@ -4,11 +4,14 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use {github_core::models::GithubError, github_core::ports::GithubLinkService};
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserId};
 use shared_types::authentication::github_token::GithubAccessToken;
 use shared_types::response::ErrorResponse;
+use {github_core::models::GithubError, github_core::ports::GithubLinkService};
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::api::context::{ApiContext, AuthorizationService};
 

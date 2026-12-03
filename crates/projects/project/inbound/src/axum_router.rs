@@ -26,9 +26,12 @@ use axum::{
     routing::{self},
 };
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 pub use self::{
     activity::{

@@ -2,10 +2,15 @@ use std::sync::Mutex;
 
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_core::models::ValidatedCredential};
 use model_user::UserContext;
 use rootcause::Report;
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedCredential,
+    macro_authorization_core::ports::MacroAuthorizationService,
+};
 
 use super::*;
 use calendar_events_core::team_availability::{

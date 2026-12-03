@@ -2,7 +2,10 @@
 
 use super::*;
 use suggestions_core::service::TOPICS_PER_GENERATION;
-use {suggestions_core::topic::Topic, suggestions_core::topic::TopicName, suggestions_core::topic::TopicReason};
+use {
+    suggestions_core::topic::Topic, suggestions_core::topic::TopicName,
+    suggestions_core::topic::TopicReason,
+};
 
 const VENUE: &str = "event:offsite";
 

@@ -4,13 +4,26 @@ use std::sync::{Arc, Mutex};
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
 use channel_sender::ChannelSender;
 use chrono::{TimeZone, Utc};
-use {entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType};
 use lexical_client::LexicalClient;
 use macro_user_id::user_id::MacroUserIdStr;
-use {messages_core::api::MessageCommands, messages_core::api::MessageReader, messages_core::models::Message, messages_core::models::MessageAttribution, messages_core::models::MessageParent, messages_core::models::MessageThread, messages_core::models::NewThreadAnchor, messages_core::models::PostMessage, messages_core::models::ThreadPatch, messages_core::models::ThreadState, messages_core::ports::MessageError, messages_core::ports::MessagePage, messages_core::ports::MessagePatch, messages_core::ports::MessageTimelinePage, messages_core::ports::MessageTimelineQuery, messages_core::service::MessageView, messages_core::service::MessageWrite};
 use permissions_types::share_permission::access_level::AccessLevel;
 use sync_service_client::SyncServiceClient;
 use uuid::Uuid;
+use {
+    entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityType,
+};
+use {
+    messages_core::api::MessageCommands, messages_core::api::MessageReader,
+    messages_core::models::Message, messages_core::models::MessageAttribution,
+    messages_core::models::MessageParent, messages_core::models::MessageThread,
+    messages_core::models::NewThreadAnchor, messages_core::models::PostMessage,
+    messages_core::models::ThreadPatch, messages_core::models::ThreadState,
+    messages_core::ports::MessageError, messages_core::ports::MessagePage,
+    messages_core::ports::MessagePatch, messages_core::ports::MessageTimelinePage,
+    messages_core::ports::MessageTimelineQuery, messages_core::service::MessageView,
+    messages_core::service::MessageWrite,
+};
 
 use crate::test_claims::decode_permission_token;
 

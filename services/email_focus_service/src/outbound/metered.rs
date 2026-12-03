@@ -6,15 +6,26 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use {ai_usage_core::ModelPricing, ai_usage_core::Price, ai_usage_core::UsageAmount, ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder, ai_usage_core::UsageRepo as _, ai_usage_core::UsageTracking, ai_usage_core::normalize_model_id, ai_usage_outbound::PgUsageRepo};
 use chrono::{DateTime, Utc};
-use {email_core::focus::ClassifierLane, email_core::focus::FocusClassifier, email_core::focus::FocusClassifierError, email_core::focus::FocusInbox, email_core::focus::FocusInboxOwner, email_core::focus::FocusMail, email_core::focus::FocusRecord, email_core::focus::FocusStore, email_core::focus::StaleThread, email_core::focus::ThreadFocus};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use serde_json::Value;
 use tokio::time::Instant;
 use tracing::Instrument as _;
 use uuid::Uuid;
+use {
+    ai_usage_core::ModelPricing, ai_usage_core::Price, ai_usage_core::UsageAmount,
+    ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder, ai_usage_core::UsageRepo as _,
+    ai_usage_core::UsageTracking, ai_usage_core::normalize_model_id,
+    ai_usage_outbound::PgUsageRepo,
+};
+use {
+    email_core::focus::ClassifierLane, email_core::focus::FocusClassifier,
+    email_core::focus::FocusClassifierError, email_core::focus::FocusInbox,
+    email_core::focus::FocusInboxOwner, email_core::focus::FocusMail,
+    email_core::focus::FocusRecord, email_core::focus::FocusStore, email_core::focus::StaleThread,
+    email_core::focus::ThreadFocus,
+};
 
 use crate::metrics::{FocusMetrics, Metric};
 

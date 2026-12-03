@@ -1,11 +1,11 @@
 use super::*;
-use {ai_usage_core::AiFeature, ai_usage_core::UsageEvent};
 use serde_json::json;
 use std::sync::Mutex;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
     matchers::{header, method, path},
 };
+use {ai_usage_core::AiFeature, ai_usage_core::UsageEvent};
 
 const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
 

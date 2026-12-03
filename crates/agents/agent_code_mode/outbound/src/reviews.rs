@@ -1,10 +1,13 @@
 //! Session-scoped review persistence with optimistic revision checks.
 use agent_code_mode_core::{CodeModeError, ExecutionId, reviews::*};
 use agent_session_core::model::AgentSessionId;
-use {agent_session_core::notifications::NotificationWriter, agent_session_core::notifications::PendingNotification};
 use async_trait::async_trait;
 use sqlx::{PgConnection, PgPool, types::Json};
 use std::sync::Arc;
+use {
+    agent_session_core::notifications::NotificationWriter,
+    agent_session_core::notifications::PendingNotification,
+};
 
 #[cfg(test)]
 mod test;

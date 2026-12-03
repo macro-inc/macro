@@ -2,7 +2,6 @@ use crate::outbound::{
     inbox_connection::{InitialConnectionBackfill, LoginEmailIdentity},
     persistence_error::InboxPersistenceError,
 };
-use {email_core::backfill_jobs::BackfillJobQueue, email_core::backfill_jobs::BackfillJobRepository, email_core::backfill_jobs::BackfillJobService, email_core::backfill_jobs::ConnectedInboxEvents, email_core::backfill_jobs::ConnectedInboxHistory, email_core::mailbox::connection::ConnectionBackfill, email_core::mailbox::connection::ConnectionError, email_core::mailbox::connection::ConnectionIdentity};
 use email_types::service::{
     backfill::{BackfillJob, BackfillJobStatus},
     link::{Link, UserProvider},
@@ -13,6 +12,14 @@ use std::{
 };
 use tracing_subscriber::{Layer, layer::SubscriberExt};
 use uuid::Uuid;
+use {
+    email_core::backfill_jobs::BackfillJobQueue, email_core::backfill_jobs::BackfillJobRepository,
+    email_core::backfill_jobs::BackfillJobService, email_core::backfill_jobs::ConnectedInboxEvents,
+    email_core::backfill_jobs::ConnectedInboxHistory,
+    email_core::mailbox::connection::ConnectionBackfill,
+    email_core::mailbox::connection::ConnectionError,
+    email_core::mailbox::connection::ConnectionIdentity,
+};
 
 #[derive(Clone, Default)]
 struct Logs(Arc<Mutex<Vec<BTreeMap<String, String>>>>);

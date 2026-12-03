@@ -1,6 +1,6 @@
 use ::unfurl_core::models::GetUnfurlResponse;
-use {::unfurl_inbound::axum_router, ::unfurl_inbound::axum_router::GetUnfurlQueryParams};
 use utoipa::OpenApi;
+use {::unfurl_inbound::axum_router, ::unfurl_inbound::axum_router::GetUnfurlQueryParams};
 
 use super::proxy::{self, ProxyParams};
 use super::unfurl::get_unfurl::{self, GetUnfurlBulkBody, GetUnfurlBulkResponse};

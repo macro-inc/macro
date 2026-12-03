@@ -9,10 +9,13 @@ use async_graphql::{
 use entity_access_core::telemetry::span_count;
 use futures::{StreamExt, stream};
 use macro_user_id::user_id::MacroUserIdStr;
-use {project_core::models::InitiativeDetail, project_core::reads::InitiativePageRow, project_core::reads::InitiativeRead};
 use tokio::sync::OnceCell;
 use tracing::Instrument;
 use uuid::Uuid;
+use {
+    project_core::models::InitiativeDetail, project_core::reads::InitiativePageRow,
+    project_core::reads::InitiativeRead,
+};
 
 use crate::{InitiativeGraphqlContext, graphql_error};
 

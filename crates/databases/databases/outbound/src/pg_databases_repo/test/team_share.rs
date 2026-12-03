@@ -7,7 +7,6 @@ use std::sync::Arc;
 use databases_types::{
     CellValue, CellWrite, DatabaseId, DatabaseOp, OpResult, RowsChange, RowsResult,
 };
-use {entity_access_core::models::AccessLevel, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
@@ -18,6 +17,11 @@ use permissions_types::share_permission::UpdateSharePermissionRequestV2;
 use permissions_types::share_permission::access_level::AccessLevel as ShareAccessLevel;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel,
+    entity_access_core::models::ViewAccessLevel,
+};
 
 use crate::gateway_event_publisher::NoOpTableEventPublisher;
 use crate::pg_databases_repo::PgDatabasesRepo;

@@ -6,8 +6,8 @@
 
 use agent_loop::{Message, complete_with_history_and_params};
 use agent_session_core::activity_summary::{ActivityDigest, ActivitySummarizer};
-use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use std::sync::Arc;
+use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 
 /// Fast and cheap; already serving Command K's extraction.
 const ACTIVITY_SUMMARY_MODEL: &str = "fireworks/nemotron-lightning-3p5-30b-a3b";

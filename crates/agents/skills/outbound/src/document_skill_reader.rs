@@ -3,10 +3,13 @@
 use std::sync::Arc;
 
 use documents_core::ports::DocumentService;
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use lexical_client::LexicalClient;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+};
 
 use skills_core::{
     model::{SkillDocumentMetadata, SkillError},

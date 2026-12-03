@@ -5,9 +5,13 @@ use axum::{
     extract::State,
     routing::{delete, post},
 };
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use model_error_response::ErrorResponse;
 use reqwest::StatusCode;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use crate::http::NotificationRouterState;
 use notification_core::models::device::DeviceRequest;

@@ -5,10 +5,13 @@ use axum::{
     extract::{Path, State},
     http::header,
 };
-use {entity_access_core::models::AdminTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use serde::Deserialize;
 use utoipa::ToSchema;
+use {
+    entity_access_core::models::AdminTeamRole, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2,
+};
 
 use super::{ApiError, SlackRouterState};
 use slack_integration_core::{models::*, ports::ImportService};

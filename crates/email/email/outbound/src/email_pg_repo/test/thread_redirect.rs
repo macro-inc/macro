@@ -1,5 +1,10 @@
 use super::*;
-use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::ViewAccessLevel,
+};
 
 fn source() -> Uuid {
     uuid::uuid!("33333333-3333-3333-3333-333333333333")

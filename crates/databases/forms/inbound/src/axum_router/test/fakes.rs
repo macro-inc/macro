@@ -6,14 +6,32 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use chrono::{TimeZone, Utc};
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
 use macro_user_id::lowercased::Lowercase;
 use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
 use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissionRequestV2};
 use rootcause::Report;
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission,
+    entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo,
+    entity_access_core::models::ViewAccessLevel,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use crate::axum_router::{FormsRouterState, forms_router};
 use forms_core::models::{
@@ -39,7 +57,10 @@ impl JwtValidator for Tokens {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         let (user_id, agent_id) = match jwt {
             "owner" => (OWNER, None),
             "respondent" => (RESPONDENT, None),

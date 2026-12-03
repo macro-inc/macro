@@ -1,5 +1,8 @@
-use {harnesses_core::models::Harness, harnesses_core::models::HarnessAccess, harnesses_core::models::HarnessOwner};
 use harnesses_core::ports::MockHarnessRepo;
+use {
+    harnesses_core::models::Harness, harnesses_core::models::HarnessAccess,
+    harnesses_core::models::HarnessOwner,
+};
 
 use super::*;
 

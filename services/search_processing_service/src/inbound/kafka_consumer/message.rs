@@ -4,8 +4,8 @@
 //! a document parent are ignored here.
 
 use macro_event_broker_core::MacroEvent as _;
-use messages_core::models::MessageParent;
 use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
+use messages_core::models::MessageParent;
 use opensearch_client::OpensearchClient;
 use sqlx::PgPool;
 use uuid::Uuid;

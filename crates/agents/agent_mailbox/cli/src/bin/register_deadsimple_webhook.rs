@@ -11,11 +11,17 @@
 //! email_service also does at every startup.
 
 use agent_mailbox_inbound::webhook::webhook_url;
-use {agent_mailbox_outbound::deadsimple::webhooks::EnsureWebhookError, agent_mailbox_outbound::deadsimple::webhooks::EnsuredWebhook};
-use {agent_mailbox_outbound::deadsimple::ApiKey, agent_mailbox_outbound::deadsimple::DeadSimple, agent_mailbox_outbound::deadsimple::MailboxOwner};
 use clap::Parser;
-use service_urls::{DeadSimpleApiUrl, EmailServiceUrl};
 use macro_env::Environment;
+use service_urls::{DeadSimpleApiUrl, EmailServiceUrl};
+use {
+    agent_mailbox_outbound::deadsimple::ApiKey, agent_mailbox_outbound::deadsimple::DeadSimple,
+    agent_mailbox_outbound::deadsimple::MailboxOwner,
+};
+use {
+    agent_mailbox_outbound::deadsimple::webhooks::EnsureWebhookError,
+    agent_mailbox_outbound::deadsimple::webhooks::EnsuredWebhook,
+};
 
 #[derive(Parser)]
 #[command(about = "Register the deadsimple.email message.received webhook for one environment")]

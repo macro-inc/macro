@@ -19,8 +19,7 @@ pub trait LiveMarkdownReader: Send + Sync {
 
 /// Text representation when the document supports one. Other file formats
 /// retain their existing download/export behavior.
-#[derive(serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, utoipa::ToSchema)]
 pub struct DocumentTextContent {
     /// Current Markdown, or extracted PDF/Word text. Null means use file export.
     #[schema(required)]

@@ -8,21 +8,41 @@
 //! `ConnectedAppService` settles before calling here.
 
 use agent_code_mode_core::CodeModeError;
-use {agent_code_mode_core::connected_apps::CallConnectedTool, agent_code_mode_core::connected_apps::ConnectedApp, agent_code_mode_core::connected_apps::ConnectedAppKind, agent_code_mode_core::connected_apps::ConnectedAppRef, agent_code_mode_core::connected_apps::ConnectedAppTools, agent_code_mode_core::connected_apps::ConnectedAppUse, agent_code_mode_core::connected_apps::ConnectedTool, agent_code_mode_core::connected_apps::ConnectedToolResult, agent_code_mode_core::connected_apps::SessionAccounts};
 use agent_egress_core::error::EgressError;
-use {agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpDestination, agent_egress_core::model::McpServerSlug, agent_egress_core::model::SessionGrant};
 use agent_egress_core::service::SessionMcpExchange;
 use agent_harness_outbound::egress::EgressProvisioner;
+use agent_session_core::ports::AgentSessionRepo;
+use {
+    agent_code_mode_core::connected_apps::CallConnectedTool,
+    agent_code_mode_core::connected_apps::ConnectedApp,
+    agent_code_mode_core::connected_apps::ConnectedAppKind,
+    agent_code_mode_core::connected_apps::ConnectedAppRef,
+    agent_code_mode_core::connected_apps::ConnectedAppTools,
+    agent_code_mode_core::connected_apps::ConnectedAppUse,
+    agent_code_mode_core::connected_apps::ConnectedTool,
+    agent_code_mode_core::connected_apps::ConnectedToolResult,
+    agent_code_mode_core::connected_apps::SessionAccounts,
+};
+use {
+    agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpDestination,
+    agent_egress_core::model::McpServerSlug, agent_egress_core::model::SessionGrant,
+};
 use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
 use {agent_session_core::model::AgentSessionId, agent_session_core::model::TurnPrompter};
-use agent_session_core::ports::AgentSessionRepo;
 
 use async_trait::async_trait;
 use connectors_core::service::McpConnectionsService;
-use {connectors_inbound::toolset::ConnectMcpServer, connectors_inbound::toolset::ConnectMcpServerResponse, connectors_inbound::toolset::ConnectorToolError, connectors_inbound::toolset::DiscoverConnectors, connectors_inbound::toolset::DiscoverConnectorsResponse, connectors_inbound::toolset::DiscoveryRequest, connectors_inbound::toolset::connect_mcp_server};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 use std::sync::Arc;
+use {
+    connectors_inbound::toolset::ConnectMcpServer,
+    connectors_inbound::toolset::ConnectMcpServerResponse,
+    connectors_inbound::toolset::ConnectorToolError,
+    connectors_inbound::toolset::DiscoverConnectors,
+    connectors_inbound::toolset::DiscoverConnectorsResponse,
+    connectors_inbound::toolset::DiscoveryRequest, connectors_inbound::toolset::connect_mcp_server,
+};
 
 /// Most `tools/list` pages read for one app.
 pub(super) const MAX_TOOL_PAGES: usize = 20;

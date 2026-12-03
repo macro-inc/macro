@@ -6,19 +6,48 @@ use crate::util::gmail::send::{
 };
 use anyhow::Context;
 use chrono::Utc;
-use {email_core::events::EmailEventOrigin, email_core::events::EmailMacroEvent, email_core::events::MessageDeletedMetadata, email_core::events::MessageSentMetadata};
-use email_core::ports::EmailMessageEnqueuer as _;
-use {email_core::scheduled_delivery::parent::PARENT_RETRY_SECONDS, email_core::scheduled_delivery::parent::ParentSchedule, email_core::scheduled_delivery::parent::waits_for_parent};
-use {email_core::scheduled_delivery::state as delivery, email_core::scheduled_delivery::state::DeliveryClaim, email_core::scheduled_delivery::state::ProviderAcceptance};
-use {email_core::scheduled_delivery::ClaimedDelivery, email_core::scheduled_delivery::DELIVERY_LEASE_SECONDS, email_core::scheduled_delivery::DeliveryPause, email_core::scheduled_delivery::PREPARATION_RETRY_SECONDS, email_core::scheduled_delivery::PreparationError, email_core::scheduled_delivery::RECONCILIATION_DELAY_SECONDS, email_core::scheduled_delivery::ScheduledDeliveryRepo, email_core::scheduled_delivery::ScheduledMessageSender, email_core::scheduled_delivery::SubmissionError, email_core::scheduled_delivery::attachments::ApprovedAttachments, email_core::scheduled_delivery::attachments::AttachmentSnapshotMismatch};
-use {email_core::send_attempt::PreparedSendContentUnavailable, email_core::send_attempt::SendSnapshot};
 use email_api_client_core::models::{EmailApiError, PreparedSendMessage, SendRequest, SentIds};
+use email_core::ports::EmailMessageEnqueuer as _;
 use email_types::service::{attachment::AttachmentDraft, link::Link, message::MessageToSend};
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBroker, macro_event_broker_core::MacroEventBrokerService};
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::time::Instant;
 use uuid::Uuid;
+use {
+    email_core::events::EmailEventOrigin, email_core::events::EmailMacroEvent,
+    email_core::events::MessageDeletedMetadata, email_core::events::MessageSentMetadata,
+};
+use {
+    email_core::scheduled_delivery::ClaimedDelivery,
+    email_core::scheduled_delivery::DELIVERY_LEASE_SECONDS,
+    email_core::scheduled_delivery::DeliveryPause,
+    email_core::scheduled_delivery::PREPARATION_RETRY_SECONDS,
+    email_core::scheduled_delivery::PreparationError,
+    email_core::scheduled_delivery::RECONCILIATION_DELAY_SECONDS,
+    email_core::scheduled_delivery::ScheduledDeliveryRepo,
+    email_core::scheduled_delivery::ScheduledMessageSender,
+    email_core::scheduled_delivery::SubmissionError,
+    email_core::scheduled_delivery::attachments::ApprovedAttachments,
+    email_core::scheduled_delivery::attachments::AttachmentSnapshotMismatch,
+};
+use {
+    email_core::scheduled_delivery::parent::PARENT_RETRY_SECONDS,
+    email_core::scheduled_delivery::parent::ParentSchedule,
+    email_core::scheduled_delivery::parent::waits_for_parent,
+};
+use {
+    email_core::scheduled_delivery::state as delivery,
+    email_core::scheduled_delivery::state::DeliveryClaim,
+    email_core::scheduled_delivery::state::ProviderAcceptance,
+};
+use {
+    email_core::send_attempt::PreparedSendContentUnavailable,
+    email_core::send_attempt::SendSnapshot,
+};
+use {
+    macro_event_broker_core::MacroEventBroker, macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 use email_core::scheduled_delivery::identity::process_sent_message;
 
@@ -35,8 +64,10 @@ pub struct ScheduledDeliveryAdapter {
         std::sync::Arc<dyn email_core::attachment_access::AuthorizedAttachmentBytes>,
     pub s3_client: s3_client::S3,
     pub attachment_bucket: String,
-    pub macro_event_broker:
-        MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>,
+    pub macro_event_broker: MacroEventBrokerService<
+        KafkaEventPublisher,
+        macro_event_broker_outbound::spawner::TrackedSpawner,
+    >,
     pub read_receipts: email_core::read_receipts::ReadReceiptService<
         email_outbound::read_receipts_pg::ReadReceiptPgRepository,
     >,

@@ -6,9 +6,12 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use {email_core::mailbox::gmail_push::GmailPushError, email_core::mailbox::gmail_push::PushAuthenticationError};
 use email_types::gmail::inbox_sync::GmailInboxSyncPayload;
 use shared_types::response::ErrorResponse;
+use {
+    email_core::mailbox::gmail_push::GmailPushError,
+    email_core::mailbox::gmail_push::PushAuthenticationError,
+};
 
 /// webhook that GCP hits when there are changes to a user's inbox. we authenticate the message then
 /// queue it onto our own sqs queue and handle it in pubsub/gmail/process.rs.

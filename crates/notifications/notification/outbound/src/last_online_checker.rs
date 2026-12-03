@@ -1,10 +1,13 @@
 //! Implementation of [LastOnlineChecker] that delegates to [LastOnlineService].
 
-use {last_online_tracker_core::ports::LastOnlineRepo, last_online_tracker_core::services::LastOnlineService};
 use macro_user_id::user_id::MacroUserIdStr;
 use notification_core::models::email_notification_digest::ports::LastOnlineChecker;
 use rootcause::Report;
 use std::time::Duration;
+use {
+    last_online_tracker_core::ports::LastOnlineRepo,
+    last_online_tracker_core::services::LastOnlineService,
+};
 
 /// Adapter that implements [LastOnlineChecker] by delegating to [LastOnlineService].
 ///

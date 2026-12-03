@@ -4,7 +4,6 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json},
 };
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::AccessLevel;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -12,6 +11,10 @@ use shared_types::document::list::{DocumentListFilters, ListDocumentsWithAccessR
 use shared_types::response::GenericErrorResponse;
 use std::str::FromStr;
 use utoipa::IntoParams;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 const MAX_PAGE_SIZE: i64 = 1000;
 

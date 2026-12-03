@@ -1,12 +1,10 @@
 use std::{collections::HashSet, sync::LazyLock};
 
-use {::notification_core::models::MobilePushPreference, ::notification_core::models::UserNotificationRow};
 use axum::extract::State;
 use chrono::{DateTime, Utc};
 use email_formatting::EmailDigestNotification;
 use entity_kind::Entity;
 use itertools::{Either, Itertools};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use model_notifications::{
@@ -19,11 +17,19 @@ use model_notifications::{
     MentionedInDocumentCommentMetadata, NewEmailMetadata, NotifEvent,
     RepliedToDocumentCommentThreadMetadata, TaskAssignedMetadata,
 };
-use {notification_core::models::Notification, notification_core::service::NotificationReader};
 use notification_inbound::http::NotificationRouterState;
 use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    ::notification_core::models::MobilePushPreference,
+    ::notification_core::models::UserNotificationRow,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
+use {notification_core::models::Notification, notification_core::service::NotificationReader};
 
 use crate::api::context::AuthorizationService;
 

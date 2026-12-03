@@ -10,9 +10,14 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, Utc};
-use {macro_authorization_inbound::ActingUser, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::ActingUser,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use activity_core::activity_range::{ReadActivityError, ReadActivityResponse};
 use activity_core::{ports::ActivityReads, service::ActivityReadService};

@@ -96,9 +96,12 @@ use axum::{
 use entity_access_core::ports::EntityAccessService;
 use entity_registry_core::NonUserOwners;
 use lexical_client::LexicalClient;
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 // Existing router composition state; the text handler uses domain services, never SQL.
 // ast-grep-ignore: rust-no-sqlx-in-inbound
 use sqlx::PgPool;

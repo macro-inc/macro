@@ -9,7 +9,6 @@ use axum::{
     http::{Request, StatusCode, header},
     routing::get,
 };
-use {macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
@@ -18,6 +17,18 @@ use model_user::UserContext;
 use rootcause::Report;
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::BotActingUserClaims,
+    macro_authorization_core::models::BotAuthentication,
+    macro_authorization_core::models::BotScope,
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::*;
 use crate::axum_extractors::test_support::{
@@ -229,7 +240,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)

@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use chat_message::{ChatMessageContent, Role};
 use chrono::Utc;
-use {entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult, entity_registry_core::OwnerGrantPolicy};
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
@@ -17,6 +16,10 @@ use permissions_types::share_permission::{
 use shared_types::chat::NewChatMessage;
 use sqlx::postgres::PgRow;
 use sqlx::{Pool, Postgres, Row};
+use {
+    entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult,
+    entity_registry_core::OwnerGrantPolicy,
+};
 
 use super::PgChatRepo;
 use ai_chat_core::models::{ChatErr, CopyChatArgs, CreateChatArgs, PatchChatRepoArgs};
@@ -1455,8 +1458,8 @@ fn assert_refused<T: std::fmt::Debug>(outcome: Result<T, ChatErr>) {
     fixtures(path = "fixtures", scripts("users"))
 )]
 async fn a_scoped_session_cant_file_a_chat_in_a_shared_folder(pool: Pool<Postgres>) {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     sqlx::query!(
         r#"INSERT INTO "Project" (id, name, "userId") VALUES ($1, 'Shared', 'macro|test@example.com')"#,

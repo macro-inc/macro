@@ -7,9 +7,12 @@ use ai_toolset::{
 use async_trait::async_trait;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use documents_core::adapters::DocumentAdapters;
-use {entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use {
+    entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService,
+};
 
 use super::DocumentToolContext;
 use documents_core::{

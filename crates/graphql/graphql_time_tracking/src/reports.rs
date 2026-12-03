@@ -4,11 +4,21 @@
 use std::{future::Future, marker::PhantomData, sync::Arc};
 
 use async_graphql::{Context, Enum, ID, InputObject, Object};
-use {entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use graphql_soup::{GraphqlSoupDocument, SoupEntityEdges};
 use macro_user_id::user_id::MacroUserIdStr;
-use {time_tracking_core::report::TimeBreakdown, time_tracking_core::report::TimeGroup, time_tracking_core::report::TimeGroupKey, time_tracking_core::report::TimeGrouping, time_tracking_core::report::TimePeriod, time_tracking_core::report::TimeScope, time_tracking_core::report::TimeSummary, time_tracking_core::report::TimeTotal, time_tracking_core::report_service::TimeReportService};
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
+use {
+    time_tracking_core::report::TimeBreakdown, time_tracking_core::report::TimeGroup,
+    time_tracking_core::report::TimeGroupKey, time_tracking_core::report::TimeGrouping,
+    time_tracking_core::report::TimePeriod, time_tracking_core::report::TimeScope,
+    time_tracking_core::report::TimeSummary, time_tracking_core::report::TimeTotal,
+    time_tracking_core::report_service::TimeReportService,
+};
 
 use crate::{
     access_error, bad_input, coded, context::TimeTrackingFailure, domain_error, inputs::parse_date,

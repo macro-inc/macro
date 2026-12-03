@@ -1,6 +1,6 @@
 use super::*;
-use {agent_session_core::model::ManagerFence, agent_session_core::model::ReplicaId};
 use std::sync::Mutex;
+use {agent_session_core::model::ManagerFence, agent_session_core::model::ReplicaId};
 
 struct ReportedBranch {
     session: AgentSessionId,

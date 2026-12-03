@@ -1,10 +1,13 @@
 //! Per-user rollout for human admission, independent of vault maintenance.
 use async_trait::async_trait;
-use {feature_flags_core::FeatureFlags, feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 use passwords_core::{
     agent::ports::AgentAvailability,
     models::{Actor, Error},
     ports::Availability,
+};
+use {
+    feature_flags_core::FeatureFlags, feature_flags_core::FlagSnapshot,
+    feature_flags_core::FlagValue,
 };
 
 /// Per-user rollout key shared with the web registry.

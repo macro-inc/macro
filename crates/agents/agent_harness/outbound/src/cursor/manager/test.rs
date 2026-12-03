@@ -3,11 +3,8 @@ use super::*;
 use agent_client_protocol::schema::v1::SessionId;
 use agent_harness_core::model::AgentKind;
 use agent_harness_core::testing::helpers::egress::test_egress;
-use {agent_runtime_protocol_core::ports::Transport as _, agent_runtime_protocol_core::ports::TransportSender as _};
-use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use agent_session_core::coding_preferences::CodingPreferences;
 use agent_session_core::error::Result as SessionResult;
-use {agent_session_core::model::AgentSession, agent_session_core::model::CreateAgentSessionParams, agent_session_core::model::DEFAULT_AGENT_SESSION_NAME, agent_session_core::model::SandboxSize, agent_session_core::model::SessionBot, agent_session_core::model::SessionStatus, agent_session_core::model::ThreadSession};
 use bot_id::BotId;
 use cursor_api_key::cipher::CursorApiKey;
 use cursor_cloud_agents_core::ports::NoArtifactStore;
@@ -16,6 +13,22 @@ use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
+use {
+    agent_runtime_protocol_core::ports::Transport as _,
+    agent_runtime_protocol_core::ports::TransportSender as _,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::AcpMessage,
+    agent_runtime_protocol_core::schema::v0::SystemEvent,
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {
+    agent_session_core::model::AgentSession, agent_session_core::model::CreateAgentSessionParams,
+    agent_session_core::model::DEFAULT_AGENT_SESSION_NAME, agent_session_core::model::SandboxSize,
+    agent_session_core::model::SessionBot, agent_session_core::model::SessionStatus,
+    agent_session_core::model::ThreadSession,
+};
 
 /// In-memory sessions double: a real map for the external rows, a canned row
 /// for the one session the test asks about, and loud failure for everything
@@ -826,10 +839,8 @@ async fn session_new_mcp_servers_reach_the_created_agent() {
     let (base_url, _, created) = fake_cursor_api().await;
     let sessions = StubSessions {
         repo_branch: Some(
-            agent_session_core::repository_branch::RepositoryBranch::parse(
-                "feature/home".into(),
-            )
-            .unwrap(),
+            agent_session_core::repository_branch::RepositoryBranch::parse("feature/home".into())
+                .unwrap(),
         ),
         ..StubSessions::default()
     };

@@ -1,8 +1,8 @@
 //! Shared turn facts from the owning session domain.
 use agent_code_mode_core::{CodeModeError, ExecutionTurns};
-use {agent_session_core::model::AgentSessionId, agent_session_core::ports::ActiveSessionTurn};
 use async_trait::async_trait;
 use macro_uuid::Uuid;
+use {agent_session_core::model::AgentSessionId, agent_session_core::ports::ActiveSessionTurn};
 
 /// Adapts the session's durable turn capability without querying its tables.
 pub struct SessionTurns<R>(pub R);

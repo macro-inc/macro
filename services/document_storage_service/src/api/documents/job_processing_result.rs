@@ -6,12 +6,15 @@ use axum::{
     response::IntoResponse,
 };
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
-use {macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternalService};
 use macro_db_client::document::get_document_process_content_from_job_id;
 use permissions_types::share_permission::access_level::ViewAccessLevel;
 use shared_types::response::GenericErrorResponse;
 use shared_types::response::GenericResponse;
 use sqlx::PgPool;
+use {
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternalService,
+};
 
 #[derive(serde::Deserialize)]
 pub struct Params {

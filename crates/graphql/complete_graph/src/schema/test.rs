@@ -4,11 +4,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use axum::http::{Request as HttpRequest, header};
-use {email_core::models::AttachmentDraft, email_core::models::AttachmentForwarded, email_core::models::CreateDraftInput, email_core::models::CreatedDraft, email_core::models::EmailErr, email_core::models::EmailFilter, email_core::models::EmailFilterWrite, email_core::models::EmailSyncStatus, email_core::models::EmailThreadMailCacheFacts, email_core::models::EmailThreadMailPreviews, email_core::models::EmailThreadMailProjection, email_core::models::EmailThreadMetadata, email_core::models::EnrichedEmailThreadPreview, email_core::models::GetEmailsRequest, email_core::models::LabelListVisibility, email_core::models::LabelType, email_core::models::Link, email_core::models::LinkLabel, email_core::models::Message, email_core::models::MessageAttachment, email_core::models::MessageListVisibility, email_core::models::ParsedMessage, email_core::models::ParsedThread, email_core::models::ResolvedSendingInbox, email_core::models::SenderPolicy, email_core::models::SendingInboxRequest, email_core::models::SetThreadsArchivedResult, email_core::models::Thread, email_core::models::UpdateThreadLabelsResult, email_core::models::UpsertEmailFilterInput, email_core::models::UserEmailLink, email_core::models::UserEmailLinkSettings, email_core::models::UserProvider};
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel};
 use entity_kind::EntityType as ModelEntityType;
 use graphql_common::GraphqlRequestParts;
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{
     email::EmailStr,
@@ -29,6 +26,41 @@ use soup_types::{
     project::SoupProject,
 };
 use uuid::Uuid;
+use {
+    email_core::models::AttachmentDraft, email_core::models::AttachmentForwarded,
+    email_core::models::CreateDraftInput, email_core::models::CreatedDraft,
+    email_core::models::EmailErr, email_core::models::EmailFilter,
+    email_core::models::EmailFilterWrite, email_core::models::EmailSyncStatus,
+    email_core::models::EmailThreadMailCacheFacts, email_core::models::EmailThreadMailPreviews,
+    email_core::models::EmailThreadMailProjection, email_core::models::EmailThreadMetadata,
+    email_core::models::EnrichedEmailThreadPreview, email_core::models::GetEmailsRequest,
+    email_core::models::LabelListVisibility, email_core::models::LabelType,
+    email_core::models::Link, email_core::models::LinkLabel, email_core::models::Message,
+    email_core::models::MessageAttachment, email_core::models::MessageListVisibility,
+    email_core::models::ParsedMessage, email_core::models::ParsedThread,
+    email_core::models::ResolvedSendingInbox, email_core::models::SenderPolicy,
+    email_core::models::SendingInboxRequest, email_core::models::SetThreadsArchivedResult,
+    email_core::models::Thread, email_core::models::UpdateThreadLabelsResult,
+    email_core::models::UpsertEmailFilterInput, email_core::models::UserEmailLink,
+    email_core::models::UserEmailLinkSettings, email_core::models::UserProvider,
+};
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission,
+    entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo,
+    entity_access_core::models::ViewAccessLevel,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::*;
 
@@ -323,10 +355,9 @@ impl SoupService for CountingSoupService {
             .map(|output| {
                 output.map(|hydration| {
                     hydration.map(|item| {
-                        let mut item =
-                            soup_core::models::EnrichedSoupItem::from(item.map_extra(|()| {
-                                soup_core::models::SoupPropertiesField::default()
-                            }));
+                        let mut item = soup_core::models::EnrichedSoupItem::from(
+                            item.map_extra(|()| soup_core::models::SoupPropertiesField::default()),
+                        );
                         item.touched_at = touched;
                         item.notified_at = notified;
                         item
@@ -1449,7 +1480,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)
@@ -1961,10 +1995,16 @@ async fn soup_entity_is_null_when_the_viewer_cannot_see_it() {
 
 #[tokio::test]
 async fn agent_session_log_appended_streams_runs_for_an_accessible_session() {
-    use {agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToServerMessage};
-    use {agent_session_core::model::AgentSessionId, agent_session_core::model::AgentSessionLog, agent_session_core::model::Message, agent_session_core::model::StoredAgentSessionLog};
     use agent_session_realtime_core::ports::AgentSessionLogSubscriptionService;
     use async_graphql::futures_util::{StreamExt as _, pin_mut};
+    use {
+        agent_runtime_protocol_core::schema::v0::SystemEvent,
+        agent_runtime_protocol_core::schema::v0::ToServerMessage,
+    };
+    use {
+        agent_session_core::model::AgentSessionId, agent_session_core::model::AgentSessionLog,
+        agent_session_core::model::Message, agent_session_core::model::StoredAgentSessionLog,
+    };
 
     struct TestLogSubscriptions {
         receiver: Arc<Mutex<Option<tokio::sync::mpsc::Receiver<Vec<StoredAgentSessionLog>>>>>,
@@ -2132,8 +2172,11 @@ async fn agent_session_activity_appended_refuses_a_session_outside_the_viewers_s
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn agent_session_activity_appended_routes_only_the_requested_session(pool: sqlx::PgPool) {
-    use {activity_core::ActivityTopicEvent, activity_core::ActivityTopicEventConsumer, activity_core::ActivityWireRow};
     use async_graphql::futures_util::{StreamExt as _, pin_mut};
+    use {
+        activity_core::ActivityTopicEvent, activity_core::ActivityTopicEventConsumer,
+        activity_core::ActivityWireRow,
+    };
 
     struct TestConsumer(tokio::sync::Mutex<tokio::sync::mpsc::Receiver<ActivityTopicEvent>>);
     impl ActivityTopicEventConsumer for TestConsumer {
@@ -2262,8 +2305,11 @@ async fn agent_session_activity_appended_routes_only_the_requested_session(pool:
 
 #[tokio::test]
 async fn activity_updates_subscribes_as_the_authenticated_user() {
-    use {activity_core::ActivitySubscription, activity_core::ActivitySubscriptionExit, activity_core::ActivitySubscriptionService, activity_core::ActivitySubscriptionUpdate};
     use async_graphql::futures_util::{StreamExt as _, pin_mut};
+    use {
+        activity_core::ActivitySubscription, activity_core::ActivitySubscriptionExit,
+        activity_core::ActivitySubscriptionService, activity_core::ActivitySubscriptionUpdate,
+    };
 
     let user_id = MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap();
     let subscribed_user: Arc<Mutex<Option<MacroUserIdStr<'static>>>> = Arc::default();
@@ -2581,7 +2627,10 @@ fn notified_cursor(filter: item_filters::ast::EntityFilterAst) -> String {
 
 /// The cursor a `PROPERTY` page emits.
 fn property_cursor(filter: item_filters::ast::EntityFilterAst) -> String {
-    use {soup_core::models::DynamicSort, soup_core::models::DynamicSortValue, soup_core::models::SoupSortDirection};
+    use {
+        soup_core::models::DynamicSort, soup_core::models::DynamicSortValue,
+        soup_core::models::SoupSortDirection,
+    };
     pagination_types::Base64Str::encode_json(pagination_types::CursorWithValAndFilter {
         id: Uuid::from_u128(1),
         limit: 100,

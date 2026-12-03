@@ -117,9 +117,9 @@ pub(crate) enum PreviewReadError {
 impl From<PreviewReadError> for EmailErr {
     fn from(error: PreviewReadError) -> Self {
         match error {
-            PreviewReadError::Rules(crm_core::model::CrmError::EmailRuleLimitExceeded(
-                limit,
-            )) => Self::EmailRuleLimitExceeded(limit),
+            PreviewReadError::Rules(crm_core::model::CrmError::EmailRuleLimitExceeded(limit)) => {
+                Self::EmailRuleLimitExceeded(limit)
+            }
             other => Self::RepoErr(anyhow::Error::new(other)),
         }
     }

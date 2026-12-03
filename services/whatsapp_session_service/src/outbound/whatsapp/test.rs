@@ -4,7 +4,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use {external_chat_core::models::AttachmentRef, external_chat_core::models::MediaKind, external_chat_core::models::MediaShape};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -12,10 +11,19 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 use whatsapp_fake_server::{FakeWhatsApp, test_signal};
-use {whatsapp_linked_core::events::ClaimedSend, whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::MediaImport, whatsapp_linked_core::events::OutboundMedia, whatsapp_linked_core::events::OutgoingContent, whatsapp_linked_core::events::SessionScope};
 use whatsapp_linked_core::session::SessionService;
 use whatsapp_linked_outbound::pg::PgWhatsAppRepository;
 use whatsapp_store_pg::kms::FakeWhatsAppKms;
+use {
+    external_chat_core::models::AttachmentRef, external_chat_core::models::MediaKind,
+    external_chat_core::models::MediaShape,
+};
+use {
+    whatsapp_linked_core::events::ClaimedSend, whatsapp_linked_core::events::InboundEvent,
+    whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::MediaImport,
+    whatsapp_linked_core::events::OutboundMedia, whatsapp_linked_core::events::OutgoingContent,
+    whatsapp_linked_core::events::SessionScope,
+};
 
 use super::WhatsmeowConnector;
 use crate::domain::account::{AccountConfig, AccountSessions};

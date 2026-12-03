@@ -1,10 +1,13 @@
 use crate::model::Activity;
 use anyhow::{Context, Result};
-use {channels_core::models::ChannelHistoryInfo, channels_core::models::ChannelType, channels_core::models::UserActivityForChannel};
 use chrono::{DateTime, Utc};
 use sqlx::{Pool, Postgres};
 use std::collections::HashMap;
 use uuid::Uuid;
+use {
+    channels_core::models::ChannelHistoryInfo, channels_core::models::ChannelType,
+    channels_core::models::UserActivityForChannel,
+};
 
 #[tracing::instrument(skip(db))]
 pub async fn get_activity_for_channel(

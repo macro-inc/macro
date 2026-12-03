@@ -2,9 +2,9 @@
 
 use macro_event_broker_core::MacroEvent as _;
 use opensearch_client::OpensearchClient;
-use {properties_core::events::PropertyMacroEvent, properties_core::events::PropertyTopicEvent};
 use properties_types::EntityType;
 use sqlx::PgPool;
+use {properties_core::events::PropertyMacroEvent, properties_core::events::PropertyTopicEvent};
 
 use super::{
     Attempted, Attempts, Handled,

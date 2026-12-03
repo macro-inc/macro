@@ -15,13 +15,20 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use chrono::{DateTime, Utc};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use saved_views_core::View;
-use {saved_views_core::Cursor, saved_views_core::Error, saved_views_core::SavedViewApi, saved_views_core::ShareChange, saved_views_core::Update};
 use serde::{Deserialize, Serialize};
 use shared_types::response::ErrorResponse;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
+use {
+    saved_views_core::Cursor, saved_views_core::Error, saved_views_core::SavedViewApi,
+    saved_views_core::ShareChange, saved_views_core::Update,
+};
 
 use crate::api::context::AuthorizationService;
 

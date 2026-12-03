@@ -1,13 +1,29 @@
 use std::sync::Arc;
 
-use {attention_feed_core::models::DoneReceipt, attention_feed_core::models::FeedError, attention_feed_core::models::FeedKey, attention_feed_core::models::FeedViewer, attention_feed_core::ports::FeedTriggers, attention_feed_inbound::viewers::FeedViewerResolver, attention_feed_inbound::viewers::resolve_viewer};
 use futures::future::BoxFuture;
 use macro_user_id::user_id::MacroUserIdStr;
-use {notification_inbox_core::models::ClearAction, notification_inbox_core::models::ClearRun, notification_inbox_core::models::InboxChange, notification_inbox_core::models::InboxClearRequest, notification_inbox_core::models::InboxDoneOutcome, notification_inbox_core::models::InboxNotificationDoneOutcome, notification_inbox_core::models::InboxPage, notification_inbox_core::models::InboxQuery, notification_inbox_core::models::InboxRowId, notification_inbox_core::models::InboxRowTarget, notification_inbox_core::models::InboxScope, notification_inbox_core::models::StartedClear, notification_inbox_core::models::UnreadRows, notification_inbox_core::service::NotificationInboxService};
 use soup_core::models::SoupProjectionHydration;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument;
 use uuid::Uuid;
+use {
+    attention_feed_core::models::DoneReceipt, attention_feed_core::models::FeedError,
+    attention_feed_core::models::FeedKey, attention_feed_core::models::FeedViewer,
+    attention_feed_core::ports::FeedTriggers, attention_feed_inbound::viewers::FeedViewerResolver,
+    attention_feed_inbound::viewers::resolve_viewer,
+};
+use {
+    notification_inbox_core::models::ClearAction, notification_inbox_core::models::ClearRun,
+    notification_inbox_core::models::InboxChange,
+    notification_inbox_core::models::InboxClearRequest,
+    notification_inbox_core::models::InboxDoneOutcome,
+    notification_inbox_core::models::InboxNotificationDoneOutcome,
+    notification_inbox_core::models::InboxPage, notification_inbox_core::models::InboxQuery,
+    notification_inbox_core::models::InboxRowId, notification_inbox_core::models::InboxRowTarget,
+    notification_inbox_core::models::InboxScope, notification_inbox_core::models::StartedClear,
+    notification_inbox_core::models::UnreadRows,
+    notification_inbox_core::service::NotificationInboxService,
+};
 
 /// Soup-hydrated inbox changes.
 type Changes = Vec<InboxChange<SoupProjectionHydration>>;

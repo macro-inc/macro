@@ -8,8 +8,11 @@ use document_storage_service_client::DocumentStorageServiceClient;
 use futures::StreamExt;
 use static_file_service_client::StaticFileServiceClient;
 use std::sync::Arc;
-use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl};
 use tokio_util::sync::CancellationToken;
+use {
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 /// Listener capabilities, assembled once from the existing worker inputs.
 #[derive(Clone)]

@@ -4,12 +4,17 @@ use std::{
 };
 
 use async_graphql::dataloader::{DataLoader, HashMapCache, Loader};
-use {email_core::models::EmailThreadMailProjection, email_core::models::EmailThreadMetadata, email_core::models::Message, email_core::models::ParsedMessage, email_core::ports::EmailContentService, email_core::ports::EmailThreadMailProjectionService, email_core::ports::EmailThreadMetadataService};
 use entity_access_core::ports::EntityAccessService;
 use futures::future::{BoxFuture, join_all};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;
+use {
+    email_core::models::EmailThreadMailProjection, email_core::models::EmailThreadMetadata,
+    email_core::models::Message, email_core::models::ParsedMessage,
+    email_core::ports::EmailContentService, email_core::ports::EmailThreadMailProjectionService,
+    email_core::ports::EmailThreadMetadataService,
+};
 
 use self::thread_access::{
     ThreadAccess, ThreadAccessKey, ThreadAccessLoader, thread_access_loader,

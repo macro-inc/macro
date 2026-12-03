@@ -1,5 +1,4 @@
 use super::*;
-use {agent_trigger_core::broker_events::AgentAssignedToTaskEvent, agent_trigger_core::broker_events::AgentBotMentionedEvent, agent_trigger_core::broker_events::AgentMentionedEvent, agent_trigger_core::broker_events::ChannelEventMetadata, agent_trigger_core::broker_events::ExistingAgentSessionEvent, agent_trigger_core::broker_events::NewAgentSessionEvent, agent_trigger_core::broker_events::ThreadEventMetadata, agent_trigger_core::broker_events::ThreadMessageKind};
 use channel_sender::ChannelSender;
 use channels_core::broker_events::ChannelMessagePostedMetadata;
 use channels_core::models::ChannelType;
@@ -7,6 +6,16 @@ use chrono::Utc;
 use messages_core::events::MessagePostedMetadata;
 use messages_core::models::MessageParent;
 use std::sync::Mutex;
+use {
+    agent_trigger_core::broker_events::AgentAssignedToTaskEvent,
+    agent_trigger_core::broker_events::AgentBotMentionedEvent,
+    agent_trigger_core::broker_events::AgentMentionedEvent,
+    agent_trigger_core::broker_events::ChannelEventMetadata,
+    agent_trigger_core::broker_events::ExistingAgentSessionEvent,
+    agent_trigger_core::broker_events::NewAgentSessionEvent,
+    agent_trigger_core::broker_events::ThreadEventMetadata,
+    agent_trigger_core::broker_events::ThreadMessageKind,
+};
 
 #[test]
 fn repository_selection_survives_dispatch_and_older_events_still_decode() {

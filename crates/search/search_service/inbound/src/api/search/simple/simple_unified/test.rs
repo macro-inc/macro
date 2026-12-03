@@ -394,10 +394,7 @@ impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
         Box<
             dyn std::future::Future<
                     Output = Result<
-                        std::collections::HashMap<
-                            Uuid,
-                            calendar_events_core::labels::EventLabels,
-                        >,
+                        std::collections::HashMap<Uuid, calendar_events_core::labels::EventLabels>,
                         rootcause::Report,
                     >,
                 > + Send
@@ -413,10 +410,7 @@ impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
     ) -> std::pin::Pin<
         Box<
             dyn std::future::Future<
-                    Output = Result<
-                        calendar_events_core::models::OwnOrganizers,
-                        rootcause::Report,
-                    >,
+                    Output = Result<calendar_events_core::models::OwnOrganizers, rootcause::Report>,
                 > + Send
                 + 'a,
         >,
@@ -479,17 +473,19 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<TestSearchAdapter
         opensearch_client: index.clone(),
         entity_access_service: std::sync::Arc::new(NoOpEntityAccessService),
         authorization_state: macro_authorization_inbound::MacroAuthorizationState::new(
-            std::sync::Arc::new(macro_authorization_core::service::MacroAuthorizationServiceImpl::new(
-                macro_authorization_outbound::MacroAuthJwtValidator::new(
-                    macro_auth::middleware::decode_jwt::JwtValidationArgs::new_testing(),
+            std::sync::Arc::new(
+                macro_authorization_core::service::MacroAuthorizationServiceImpl::new(
+                    macro_authorization_outbound::MacroAuthJwtValidator::new(
+                        macro_auth::middleware::decode_jwt::JwtValidationArgs::new_testing(),
+                    ),
+                    macro_authorization_core::models::InternalAuthConfig {
+                        api_key: "test-internal-key".to_string(),
+                        default_user_id: None,
+                    },
+                    macro_authorization_core::ports::NoBotAuthorizer,
+                    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
                 ),
-                macro_authorization_core::models::InternalAuthConfig {
-                    api_key: "test-internal-key".to_string(),
-                    default_user_id: None,
-                },
-                macro_authorization_core::ports::NoBotAuthorizer,
-                macro_authorization_core::ports::NoUserApiKeyAuthorizer,
-            )),
+            ),
         ),
         calendar_search_enabled: false,
         calendar_event_labels: std::sync::Arc::new(NoLabels),
@@ -833,7 +829,10 @@ async fn an_api_key_search_runs_when_its_allowance_cannot_be_read() {
 /// services, Macro API tokens and account managers never ask the bucket.
 #[tokio::test(start_paused = true)]
 async fn only_user_api_key_searches_draw_on_the_allowance() {
-    use {macro_authorization_core::models::AccountManagerCredential, macro_authorization_core::models::CredentialOrigin};
+    use {
+        macro_authorization_core::models::AccountManagerCredential,
+        macro_authorization_core::models::CredentialOrigin,
+    };
 
     let bucket = std::sync::Arc::new(FixedBucket::answering(Some(
         rate_limit_core::TokenBucketResult::Empty {

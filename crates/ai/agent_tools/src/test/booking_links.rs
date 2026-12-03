@@ -8,12 +8,24 @@ fn owner() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@macro.com").unwrap()
 }
 use ai_toolset::ToolSet;
-use {calendar_scheduling_core::models::*, calendar_scheduling_core::ports::*, calendar_scheduling_core::service::Service, calendar_scheduling_inbound::router::RouterState, calendar_scheduling_inbound::router::router, calendar_scheduling_inbound::toolset::BookingLinkToolContext, calendar_scheduling_inbound::toolset::booking_link_toolset, calendar_scheduling_outbound::postgres::PostgresRepository};
 use chrono::{DateTime, Duration, Utc};
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_user::UserContext;
 use rootcause::Report;
 use uuid::Uuid;
+use {
+    calendar_scheduling_core::models::*, calendar_scheduling_core::ports::*,
+    calendar_scheduling_core::service::Service, calendar_scheduling_inbound::router::RouterState,
+    calendar_scheduling_inbound::router::router,
+    calendar_scheduling_inbound::toolset::BookingLinkToolContext,
+    calendar_scheduling_inbound::toolset::booking_link_toolset,
+    calendar_scheduling_outbound::postgres::PostgresRepository,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 /// CI clones every test database from a `template1` that already holds the macrodb
 /// schema (`just setup_test_template`). This test builds its own schema, so it
@@ -30,7 +42,10 @@ impl MacroAuthorizationService for NoAuth {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)

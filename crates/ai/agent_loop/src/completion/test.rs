@@ -318,8 +318,8 @@ async fn one_shot_history_preserves_provider_parameters_and_traces_the_response(
 
 #[tokio::test]
 async fn activated_one_shots_fail_before_routing_without_financial_capability() {
-    use {ai_usage_core::financial::FinancialCapability, ai_usage_core::financial::FinancialMode};
     use {ai_usage_core::AiFeature, ai_usage_core::NoOpUsageRecorder};
+    use {ai_usage_core::financial::FinancialCapability, ai_usage_core::financial::FinancialMode};
 
     let usage = UsageContext::system(AiFeature::DynamicCompletionsApi);
     let metering = MeteringContext::new(

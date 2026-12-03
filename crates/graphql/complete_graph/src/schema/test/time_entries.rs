@@ -1,9 +1,27 @@
-use {::time_tracking_core::models::LoggedTime, ::time_tracking_core::models::NewTimeEntry, ::time_tracking_core::models::RunningTimer, ::time_tracking_core::models::StartTimer, ::time_tracking_core::models::StartedTimer, ::time_tracking_core::models::StopTimer, ::time_tracking_core::models::StoppedTimer, ::time_tracking_core::models::TaskTimeTotal, ::time_tracking_core::models::TimeEntry, ::time_tracking_core::models::TimeEntryChanges, ::time_tracking_core::models::TimeEntryPage, ::time_tracking_core::models::TimeEntryPageRequest, ::time_tracking_core::models::TimeEntrySource, ::time_tracking_core::models::TimeTrackingError, ::time_tracking_core::models::TimerState, ::time_tracking_core::service::TaskEditReceipt, ::time_tracking_core::service::TaskViewReceipt, ::time_tracking_core::service::TimeTrackingService};
-use {::time_tracking_core::report::TimeBreakdown, ::time_tracking_core::report::TimeExport, ::time_tracking_core::report::TimeGroup, ::time_tracking_core::report::TimeGroupKey, ::time_tracking_core::report::TimePeriod, ::time_tracking_core::report::TimeScope, ::time_tracking_core::report::TimeSummary, ::time_tracking_core::report_service::TimeReportService};
 use chrono::{NaiveDate, TimeZone};
 use graphql_time_tracking::{
     TimeReportAuthorizer, TimeReportGraphqlContext, TimeTrackingAuthorizer,
     TimeTrackingGraphqlContext,
+};
+use {
+    ::time_tracking_core::models::LoggedTime, ::time_tracking_core::models::NewTimeEntry,
+    ::time_tracking_core::models::RunningTimer, ::time_tracking_core::models::StartTimer,
+    ::time_tracking_core::models::StartedTimer, ::time_tracking_core::models::StopTimer,
+    ::time_tracking_core::models::StoppedTimer, ::time_tracking_core::models::TaskTimeTotal,
+    ::time_tracking_core::models::TimeEntry, ::time_tracking_core::models::TimeEntryChanges,
+    ::time_tracking_core::models::TimeEntryPage,
+    ::time_tracking_core::models::TimeEntryPageRequest,
+    ::time_tracking_core::models::TimeEntrySource, ::time_tracking_core::models::TimeTrackingError,
+    ::time_tracking_core::models::TimerState, ::time_tracking_core::service::TaskEditReceipt,
+    ::time_tracking_core::service::TaskViewReceipt,
+    ::time_tracking_core::service::TimeTrackingService,
+};
+use {
+    ::time_tracking_core::report::TimeBreakdown, ::time_tracking_core::report::TimeExport,
+    ::time_tracking_core::report::TimeGroup, ::time_tracking_core::report::TimeGroupKey,
+    ::time_tracking_core::report::TimePeriod, ::time_tracking_core::report::TimeScope,
+    ::time_tracking_core::report::TimeSummary,
+    ::time_tracking_core::report_service::TimeReportService,
 };
 
 use super::*;
@@ -154,8 +172,7 @@ impl TimeReportAuthorizer for EditsEveryTask {
         &self,
         user: &MacroUserIdStr<'static>,
         project_id: Uuid,
-    ) -> Result<EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>, AccessError>
-    {
+    ) -> Result<EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>, AccessError> {
         EntityAccessReceipt::try_new_authenticated_user(
             user.clone(),
             entity_access_core::models::Entity {

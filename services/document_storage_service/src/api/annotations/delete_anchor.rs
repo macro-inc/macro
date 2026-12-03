@@ -10,13 +10,16 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use connection_gateway_client::ConnectionGatewayClient;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::{
     annotations::{
         AnnotationIncrementalUpdate,
         delete::{DeleteUnthreadedAnchorRequest, DeleteUnthreadedAnchorResponse},
     },
     response::ErrorResponse,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 /// Deletes a highlight and any attached discussion under the annotation policy.

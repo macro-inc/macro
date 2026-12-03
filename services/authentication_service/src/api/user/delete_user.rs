@@ -4,8 +4,11 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::MacroAuthorizationExtractor};
 use tower_cookies::Cookies;
+use {
+    macro_authorization_inbound::AccountHolderOrInternal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::api::{
     context::{ApiContext, AuthorizationService},

@@ -1,7 +1,11 @@
 use super::*;
 use crate::outbound::backfill_jobs::outbox::PgBackfillOutbox;
 use crm_core::email_policy::*;
-use {email_core::backfill_jobs::outbox::BackfillOutboxRepository, email_core::backfill_jobs::outbox::CrmOutboxTransaction, email_core::backfill_jobs::outbox::OutboxTransaction};
+use {
+    email_core::backfill_jobs::outbox::BackfillOutboxRepository,
+    email_core::backfill_jobs::outbox::CrmOutboxTransaction,
+    email_core::backfill_jobs::outbox::OutboxTransaction,
+};
 
 async fn schedule(
     repo: &CompaniesRepositoryImpl,

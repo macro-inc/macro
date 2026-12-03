@@ -6,10 +6,13 @@ mod tracking;
 use super::super::metering::ProviderSupport;
 use super::*;
 use ai_usage_core::financial::*;
-use {ai_usage_core::AiFeature, ai_usage_core::FinancialFuture, ai_usage_core::FinancialUsage, ai_usage_core::UsageContext};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use {
+    ai_usage_core::AiFeature, ai_usage_core::FinancialFuture, ai_usage_core::FinancialUsage,
+    ai_usage_core::UsageContext,
+};
 
 #[derive(Default)]
 struct Journal {

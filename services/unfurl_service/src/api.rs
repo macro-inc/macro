@@ -1,9 +1,12 @@
 use crate::api::context::ApiContext;
-use {::unfurl_core::ports::UnfurlFetcher, ::unfurl_core::service::UnfurlServiceImpl, ::unfurl_inbound::axum_router::UnfurlRouterState};
 use anyhow::Context;
 use axum::Router;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use {
+    ::unfurl_core::ports::UnfurlFetcher, ::unfurl_core::service::UnfurlServiceImpl,
+    ::unfurl_inbound::axum_router::UnfurlRouterState,
+};
 
 pub mod context;
 mod health;

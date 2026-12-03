@@ -183,9 +183,17 @@ pub struct ImportReport {
 
 /// What happened to an agent's browser network, for its Activity.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::Display,
+    strum::EnumString,
+    utoipa::ToSchema,
 )]
-#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum BrowserNetworkEventKind {
@@ -207,9 +215,17 @@ pub enum BrowserNetworkEventKind {
 
 /// Why an agent's browser network changed.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::Display,
+    strum::EnumString,
+    utoipa::ToSchema,
 )]
-#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum BrowserNetworkEventReason {
@@ -248,8 +264,7 @@ impl From<FallbackReason> for BrowserNetworkEventReason {
 }
 
 /// One change of an agent's browser network.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserNetworkEvent {
     /// Its id (v7), the cursor's tiebreak.
@@ -266,8 +281,7 @@ pub struct BrowserNetworkEvent {
 }
 
 /// Where a page of events continues: before this event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EventCursor {
     /// The last event's time.
@@ -278,8 +292,7 @@ pub struct EventCursor {
 }
 
 /// A page of an agent's browser network events, newest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserNetworkEvents {
     /// The events.

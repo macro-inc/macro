@@ -8,11 +8,14 @@ use documents_core::{
     models::{DocumentError, EditDocumentServiceArgs},
     ports::{DocumentService, create::DocumentCreationService, editing::EditingWorkerService},
 };
-use {entity_access_core::models::BotAccessScope, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
 use permissions_types::share_permission::access_level::EditAccessLevel;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {
+    entity_access_core::models::BotAccessScope, entity_access_core::models::EntityType,
+    entity_access_core::ports::EntityAccessService,
+};
 
 use super::DocumentToolContext;
 

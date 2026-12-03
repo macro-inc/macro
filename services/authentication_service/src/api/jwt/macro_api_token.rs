@@ -6,9 +6,13 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use macro_auth::macro_api_token::EncodeMacroApiTokenArgs;
-use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::is_program_run};
 use sqlx::PgPool;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::AccountHolderOrInternal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::is_program_run,
+};
 
 #[cfg(test)]
 mod test;

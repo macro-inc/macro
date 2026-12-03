@@ -1,8 +1,5 @@
 //! Served Codex byte streams folded by the same replacement machine as the app.
 use agent_client_protocol::RawJsonRpcMessage;
-use {agent_fold_core::fold::FoldMachineImpl, agent_fold_core::fold::fold, agent_fold_core::log::AgentSessionId, agent_fold_core::log::AgentSessionLog, agent_fold_core::log::Message, agent_fold_core::model::FoldEvent, agent_fold_core::model::FoldedMessage, agent_fold_core::model::StopReason, agent_fold_core::ports::FoldMachine as _};
-use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
-use {codex_cloud_agents_core::acp_session::SessionService, codex_cloud_agents_core::acp_session::SessionStore, codex_cloud_agents_core::acp_session::StoredSession, codex_cloud_agents_core::cloud::CloudEvent, codex_cloud_agents_core::cloud::CloudEventStream, codex_cloud_agents_core::cloud::CloudId, codex_cloud_agents_core::cloud::CreatedTask, codex_cloud_agents_core::cloud::ExternalPullRequest, codex_cloud_agents_core::cloud::Launch, codex_cloud_agents_core::cloud::NativeRecord, codex_cloud_agents_core::cloud::TaskSnapshot, codex_cloud_agents_core::cloud::TurnId, codex_cloud_agents_core::cloud::TurnSnapshot, codex_cloud_agents_core::journal::JournalEntry, codex_cloud_agents_core::journal::JournalInput, codex_cloud_agents_core::runtime::CloudRuntime, codex_cloud_agents_core::runtime::RuntimeIdentity, codex_cloud_agents_inbound::acp::serve};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -13,6 +10,31 @@ use std::{
     time::Duration,
 };
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, DuplexStream};
+use {
+    agent_fold_core::fold::FoldMachineImpl, agent_fold_core::fold::fold,
+    agent_fold_core::log::AgentSessionId, agent_fold_core::log::AgentSessionLog,
+    agent_fold_core::log::Message, agent_fold_core::model::FoldEvent,
+    agent_fold_core::model::FoldedMessage, agent_fold_core::model::StopReason,
+    agent_fold_core::ports::FoldMachine as _,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::AcpMessage,
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {
+    codex_cloud_agents_core::acp_session::SessionService,
+    codex_cloud_agents_core::acp_session::SessionStore,
+    codex_cloud_agents_core::acp_session::StoredSession,
+    codex_cloud_agents_core::cloud::CloudEvent, codex_cloud_agents_core::cloud::CloudEventStream,
+    codex_cloud_agents_core::cloud::CloudId, codex_cloud_agents_core::cloud::CreatedTask,
+    codex_cloud_agents_core::cloud::ExternalPullRequest, codex_cloud_agents_core::cloud::Launch,
+    codex_cloud_agents_core::cloud::NativeRecord, codex_cloud_agents_core::cloud::TaskSnapshot,
+    codex_cloud_agents_core::cloud::TurnId, codex_cloud_agents_core::cloud::TurnSnapshot,
+    codex_cloud_agents_core::journal::JournalEntry, codex_cloud_agents_core::journal::JournalInput,
+    codex_cloud_agents_core::runtime::CloudRuntime,
+    codex_cloud_agents_core::runtime::RuntimeIdentity, codex_cloud_agents_inbound::acp::serve,
+};
 
 type Result<T> = std::result::Result<T, rootcause::Report>;
 

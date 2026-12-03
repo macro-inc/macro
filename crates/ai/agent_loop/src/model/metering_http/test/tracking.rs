@@ -260,7 +260,8 @@ async fn captured_financial_session_cannot_be_downgraded_by_an_observational_rec
 #[tokio::test]
 async fn legacy_scope_does_not_disable_injected_observation_and_children_can_inherit_it() {
     let journal = Arc::new(Observations::default());
-    let recorder = ai_usage_core::with_tracking(Arc::new(ai_usage_core::NoOpUsageRecorder), journal.clone());
+    let recorder =
+        ai_usage_core::with_tracking(Arc::new(ai_usage_core::NoOpUsageRecorder), journal.clone());
     let parent_usage = usage("macro|a@example.com", AiFeature::Chat);
     let child_usage = usage("macro|b@example.com", AiFeature::ChatRename);
     let legacy = MeteringContext::new(
@@ -274,9 +275,11 @@ async fn legacy_scope_does_not_disable_injected_observation_and_children_can_inh
             let parent = MeteringContext::for_operation(recorder.as_ref(), &parent_usage).unwrap();
             parent
                 .scope(async {
-                    let child =
-                        MeteringContext::for_operation(&ai_usage_core::NoOpUsageRecorder, &child_usage)
-                            .unwrap();
+                    let child = MeteringContext::for_operation(
+                        &ai_usage_core::NoOpUsageRecorder,
+                        &child_usage,
+                    )
+                    .unwrap();
                     child
                         .scope(async {
                             let client = MeteredHttpClient::new(
@@ -301,7 +304,8 @@ async fn legacy_scope_does_not_disable_injected_observation_and_children_can_inh
 #[tokio::test]
 async fn scope_bridge_preserves_financial_mode_and_rebinds_observational_children() {
     let journal = Arc::new(Observations::default());
-    let recorder = ai_usage_core::with_tracking(Arc::new(ai_usage_core::NoOpUsageRecorder), journal.clone());
+    let recorder =
+        ai_usage_core::with_tracking(Arc::new(ai_usage_core::NoOpUsageRecorder), journal.clone());
     let parent_usage = usage("macro|a@example.com", AiFeature::Automation);
     let child_usage = usage("macro|b@example.com", AiFeature::Import);
     let parent = MeteringContext::for_operation(recorder.as_ref(), &parent_usage).unwrap();

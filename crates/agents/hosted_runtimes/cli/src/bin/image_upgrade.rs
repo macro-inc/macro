@@ -20,11 +20,21 @@ use std::time::Duration;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use hosted_runtimes_core::ids::ComputerId;
-use {hosted_runtimes_core::image_upgrade::ComputerUpgrade, hosted_runtimes_core::image_upgrade::ComputerUpgradeState, hosted_runtimes_core::image_upgrade::ImageSource, hosted_runtimes_core::image_upgrade::ImageUpgrade, hosted_runtimes_core::image_upgrade::ImageUpgrades, hosted_runtimes_core::image_upgrade::ImageVersion, hosted_runtimes_core::image_upgrade::NewImageUpgrade, hosted_runtimes_core::image_upgrade::UpgradeId, hosted_runtimes_core::image_upgrade::UpgradeState};
 use hosted_runtimes_core::operator::start_image_upgrade;
 use hosted_runtimes_outbound::pg::PgComputerRepo;
 use rootcause::Report;
 use serde::Deserialize;
+use {
+    hosted_runtimes_core::image_upgrade::ComputerUpgrade,
+    hosted_runtimes_core::image_upgrade::ComputerUpgradeState,
+    hosted_runtimes_core::image_upgrade::ImageSource,
+    hosted_runtimes_core::image_upgrade::ImageUpgrade,
+    hosted_runtimes_core::image_upgrade::ImageUpgrades,
+    hosted_runtimes_core::image_upgrade::ImageVersion,
+    hosted_runtimes_core::image_upgrade::NewImageUpgrade,
+    hosted_runtimes_core::image_upgrade::UpgradeId,
+    hosted_runtimes_core::image_upgrade::UpgradeState,
+};
 
 /// Where to roll out. Production is not a choice: its rollouts need their
 /// own approval.

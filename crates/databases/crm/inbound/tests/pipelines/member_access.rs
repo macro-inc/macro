@@ -185,7 +185,16 @@ async fn deny_crm_access(pool: &PgPool, team: Uuid, member: &str) {
 /// The pipeline routes, with `owner` and `member` bearer tokens for those users.
 fn pipeline_app(service: Arc<Service>, access: Arc<Access>) -> axum::Router {
     use {crm_inbound::pipelines::PipelineRouterState, crm_inbound::pipelines::router};
-    use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
+    use {
+        macro_authorization_core::models::InternalAuthConfig,
+        macro_authorization_core::models::MacroAuthorizationError,
+        macro_authorization_core::models::ValidatedIdentity,
+        macro_authorization_core::ports::JwtValidator,
+        macro_authorization_core::ports::NoBotAuthorizer,
+        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+        macro_authorization_core::service::MacroAuthorizationServiceImpl,
+        macro_authorization_inbound::MacroAuthorizationState,
+    };
     #[derive(Clone)]
     struct Token;
     impl JwtValidator for Token {

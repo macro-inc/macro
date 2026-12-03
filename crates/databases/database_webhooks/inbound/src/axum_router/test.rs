@@ -168,10 +168,13 @@ async fn an_unknown_or_orphaned_webhook_answers_its_status() {
 mod creation_by_programs {
     use super::*;
     use axum::http::{Request, header};
-    use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
     use model_user::UserContext;
     use rootcause::Report;
     use tower::ServiceExt;
+    use {
+        macro_authorization_core::models::InternalIdentityClaims,
+        macro_authorization_core::models::MacroAuthorizationError,
+    };
 
     /// `valid` is a person's session; `agent` and `routine` stand for a
     /// Macro API JWT signed for an agent or a routine run, as the same user.
@@ -197,17 +200,22 @@ mod creation_by_programs {
         async fn authorize_identity(
             &self,
             jwt: &str,
-        ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>>
-        {
+        ) -> Result<
+            macro_authorization_core::models::ValidatedCredential,
+            Report<MacroAuthorizationError>,
+        > {
             let context = self.authorize(jwt).await?;
-            let mut credential = macro_authorization_core::models::ValidatedCredential::session(context);
+            let mut credential =
+                macro_authorization_core::models::ValidatedCredential::session(context);
             match jwt {
                 "agent" => {
-                    credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
+                    credential.origin =
+                        macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
                     credential.identity.agent_id = Some(bot_id::MACRO_AI_BOT_ID);
                 }
                 "routine" => {
-                    credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
+                    credential.origin =
+                        macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
                     credential.identity.routine_id = Some(Uuid::nil());
                 }
                 _ => {}

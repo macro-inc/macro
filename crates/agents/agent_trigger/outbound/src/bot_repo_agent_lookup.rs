@@ -1,11 +1,11 @@
 //! Adapting the bots repository to the trigger domain's bot-facts port.
 
-use {agent_session_core::error::AgentSessionError, agent_session_core::error::Result};
 use bot_id::BotId;
-use {bots_core::models::Agent, bots_core::models::Bot};
 use bots_core::ports::BotRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
+use {agent_session_core::error::AgentSessionError, agent_session_core::error::Result};
+use {bots_core::models::Agent, bots_core::models::Bot};
 
 use agent_trigger_core::service::{
     AgentBotLookup, ChannelParticipationLookup, TeamMembershipLookup,

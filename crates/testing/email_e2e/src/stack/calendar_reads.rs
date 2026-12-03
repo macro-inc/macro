@@ -11,22 +11,44 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::Router;
-use {calendar_events_core::join_requests::CalendarJoinRequest, calendar_events_core::join_requests::CalendarJoinRequestServiceImpl};
-use {calendar_events_core::ports::CalendarJoinRequestNotifier, calendar_events_core::ports::CalendarRefreshNotifier};
 use calendar_events_core::service::CalendarService;
 use calendar_events_core::team::CalendarTeamServiceImpl;
-use {calendar_events_inbound::axum_router::CalendarRouterState, calendar_events_inbound::axum_router::calendar_router};
-use {calendar_events_inbound::join_request_router::CalendarJoinRequestRouterState, calendar_events_inbound::join_request_router::calendar_join_request_router};
-use {calendar_events_inbound::team_router::CalendarTeamRouterState, calendar_events_inbound::team_router::team_calendar_router};
 use calendar_events_outbound::pg::PgCalendarRepository;
 use calendar_events_outbound::pg_team::PgCalendarTeamRepository;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer};
 use rootcause::prelude::*;
 use sqlx::PgPool;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
+use {
+    calendar_events_core::join_requests::CalendarJoinRequest,
+    calendar_events_core::join_requests::CalendarJoinRequestServiceImpl,
+};
+use {
+    calendar_events_core::ports::CalendarJoinRequestNotifier,
+    calendar_events_core::ports::CalendarRefreshNotifier,
+};
+use {
+    calendar_events_inbound::axum_router::CalendarRouterState,
+    calendar_events_inbound::axum_router::calendar_router,
+};
+use {
+    calendar_events_inbound::join_request_router::CalendarJoinRequestRouterState,
+    calendar_events_inbound::join_request_router::calendar_join_request_router,
+};
+use {
+    calendar_events_inbound::team_router::CalendarTeamRouterState,
+    calendar_events_inbound::team_router::team_calendar_router,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+};
 
 /// Something the calendar read routes told another service: what
 /// `document_storage_service` sends to the notification service and the

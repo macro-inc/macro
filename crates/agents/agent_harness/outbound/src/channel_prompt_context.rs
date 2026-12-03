@@ -9,10 +9,16 @@ use agent_harness_core::{
     model::AnnounceOrigin,
     ports::MessagePromptContext,
 };
-use {entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
-use {messages_core::api::MessageReader, messages_core::models::MessageParent, messages_core::ports::MessageError, messages_core::service::MessageWrite};
 use std::sync::Arc;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService,
+};
+use {
+    messages_core::api::MessageReader, messages_core::models::MessageParent,
+    messages_core::ports::MessageError, messages_core::service::MessageWrite,
+};
 
 trait ContextAuthorizer: Send + Sync + 'static {
     fn capability(

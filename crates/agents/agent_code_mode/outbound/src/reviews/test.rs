@@ -102,8 +102,7 @@ async fn review_revision_claim_is_atomic_and_session_deletion_removes_reviews(po
             subject_id: record.id.0.to_string(),
             event: agent_runtime_protocol_core::notification::NotificationEvent::ReviewDecided(
                 agent_runtime_protocol_core::notification::ReviewOutcome {
-                    outcome:
-                        agent_runtime_protocol_core::notification::DecisionOutcome::Approved,
+                    outcome: agent_runtime_protocol_core::notification::DecisionOutcome::Approved,
                     by: "macro|owner@example.com".into(),
                     via: agent_runtime_protocol_core::notification::DecisionVia::Card,
                     items: vec![],

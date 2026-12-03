@@ -4,17 +4,20 @@
 use crate::api;
 use crate::composition::api::{ApiDependencies, api_context};
 use anyhow::Context;
-use service_urls::{
-    AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl, StaticFileServiceUrl,
-};
 use document_storage_service_client::DocumentStorageServiceClient;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_env::Environment;
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
+use service_urls::{
+    AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl, StaticFileServiceUrl,
+};
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
 use std::time::Duration;
 use tokio_util::task::TaskTracker;
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 /// Build the service from the environment and serve until shutdown.
 // Not a `pub async fn`: see CS-73.

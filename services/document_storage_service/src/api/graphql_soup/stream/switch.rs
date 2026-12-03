@@ -5,11 +5,11 @@
 //! every open client within [`FLAG_TTL`] of a flip, hidden tabs and dev
 //! builds (where the client flag is forced on) included.
 
-use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
 use macro_env::Environment;
 use std::time::Duration;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
+use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
 
 #[cfg(test)]
 mod test;

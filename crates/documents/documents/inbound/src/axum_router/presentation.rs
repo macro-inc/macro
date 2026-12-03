@@ -16,11 +16,20 @@ use documents_core::{
     ports::{DocumentService, create::DocumentCreationService},
     presentation::{PresentationEditOutcome, PresentationError},
 };
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::DocumentAccessExtractor, entity_access_inbound::axum_extractors::principal_entity_access_receipt};
 use entity_registry_inbound::CreationPrincipalExtractor;
-use {macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
 use pptx_engine::EditOp;
 use shared_types::document::{DocumentBasic, FileType};
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::DocumentAccessExtractor,
+    entity_access_inbound::axum_extractors::principal_entity_access_receipt,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::AnyPrincipal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 /// Which slides to read.
 #[derive(Debug, Default, serde::Deserialize, utoipa::IntoParams)]

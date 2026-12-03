@@ -11,7 +11,6 @@ use axum::{
     routing::get,
 };
 use frecency_core::models::AggregateFrecency;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{
     CursorOptionExt, CursorWithValAndFilter, PaginateOn, Paginated, SimpleSortMethod,
@@ -21,6 +20,12 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use channels_core::{
     models::{

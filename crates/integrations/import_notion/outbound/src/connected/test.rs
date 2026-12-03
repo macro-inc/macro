@@ -2,10 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use connectors_core::models::ApiResponse;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use http::{HeaderMap, Method, StatusCode};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::time::Instant;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 use super::ConnectedNotion;
 use import_notion_core::model::NotionId;
@@ -185,7 +185,9 @@ async fn a_timeout_and_a_refused_connection_are_told_apart_from_other_failures()
     );
     assert_eq!(
         super::transport_class(&connectors_core::models::ConnectorsError::NeedsReauth(
-            connectors_core::models::ConnectorKey::App(connectors_core::models::ConnectorId::parse("notion").unwrap())
+            connectors_core::models::ConnectorKey::App(
+                connectors_core::models::ConnectorId::parse("notion").unwrap()
+            )
         )),
         TransportClass::NeedsReauth
     );

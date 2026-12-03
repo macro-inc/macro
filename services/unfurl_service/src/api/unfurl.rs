@@ -1,5 +1,8 @@
-use {::unfurl_core::ports::UnfurlFetcher, ::unfurl_core::service::UnfurlServiceImpl, ::unfurl_inbound::axum_router::UnfurlRouterState, ::unfurl_inbound::axum_router::unfurl_router};
 use axum::{Router, routing::post};
+use {
+    ::unfurl_core::ports::UnfurlFetcher, ::unfurl_core::service::UnfurlServiceImpl,
+    ::unfurl_inbound::axum_router::UnfurlRouterState, ::unfurl_inbound::axum_router::unfurl_router,
+};
 
 use crate::api::context::ApiContext;
 

@@ -8,7 +8,10 @@ pub mod references;
 #[cfg(test)]
 mod test;
 
-use {import_core::models::ImportTargetKey, import_core::models::ImportTargetKind, import_core::models::SlackConversationId};
+use {
+    import_core::models::ImportTargetKey, import_core::models::ImportTargetKind,
+    import_core::models::SlackConversationId,
+};
 use {slack_integration_core::models::*, slack_integration_core::ports::PortResult};
 
 fn target_key(team: TeamId, source: &ConversationId) -> PortResult<ImportTargetKey> {

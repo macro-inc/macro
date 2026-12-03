@@ -10,10 +10,15 @@ use calendar_events_core::{
     models::{CalendarEventPatch, EventReminders, EventTime, EventTransparency, EventVisibility},
     replacement::{CalendarReplacementService, CalendarReplacementView},
 };
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Shared replacement use case and authentication boundary.
 pub struct CalendarReplacementRouterState<S, Auth> {

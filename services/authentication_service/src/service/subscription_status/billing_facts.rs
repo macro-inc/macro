@@ -3,8 +3,8 @@ use super::billing::{
     BillingInterval, SubscriptionBilling, SubscriptionBillingLineItem, SubscriptionBillingLineKind,
     SubscriptionNextInvoice, SubscriptionSeatTotal,
 };
-use {teams_core::model::SeatPlan, teams_core::model::TeamRole};
 use teams_outbound::sdk::SeatPrices;
+use {teams_core::model::SeatPlan, teams_core::model::TeamRole};
 
 #[derive(Clone)]
 pub enum BillingAccess {

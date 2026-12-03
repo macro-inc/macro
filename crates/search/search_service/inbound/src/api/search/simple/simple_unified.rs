@@ -29,7 +29,6 @@ use axum::{
 };
 use crm_core::auth::CrmTeamReceipt;
 use entity_access_core::models::MemberTeamRole;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use opensearch_client::search::model::SearchHit;
 use search_cursor_types::SearchCursor;
@@ -39,6 +38,11 @@ use search_types::{MatchType, SearchOn, SimpleSearchResponse, unified::UnifiedSe
 use shared_types::{response::ErrorResponse, user::UserContext};
 use tracing::Instrument as _;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use crate::api::search::terms::{
     drop_wordless_terms, record_term_counts, requested_document_term_matching, split_search_terms,

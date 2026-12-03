@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ai_billing_core::BillingService;
-use {ai_billing_outbound::stripe_gateway::PAYER_METADATA_KEY, ai_billing_outbound::stripe_gateway::PURPOSE_AI_CREDIT_RELOAD, ai_billing_outbound::stripe_gateway::PURPOSE_AI_CREDITS, ai_billing_outbound::stripe_gateway::PURPOSE_AI_OVERAGE, ai_billing_outbound::stripe_gateway::PURPOSE_METADATA_KEY, ai_billing_outbound::stripe_gateway::RELOAD_METADATA_KEY};
 use analytics_client::{AnalyticsClient, MetaActionSource, MetaUserData};
 use gtm_invite_core::ports::GtmInviteService;
 use macro_user_id::cowlike::CowLike;
@@ -16,15 +15,32 @@ use roles_and_permissions_core::model::SubscriptionStatus as RoleStatus;
 use roles_and_permissions_core::port::UserRolesAndPermissionsService;
 use serde::Serialize;
 use stripe::{CustomerId, EventId};
-use stripe_sdk_types::StripeSdk;
-use {stripe_inbox_core::model::ApplyError, stripe_inbox_core::model::Consumer};
-use {stripe_inbox_core::ports::EventConsumers, stripe_inbox_core::ports::InboxRepo, stripe_inbox_core::ports::StripeReader};
 use stripe_inbox_outbound::sdk::customers::StripeCustomers;
-use {stripe_inbox_outbound::sdk::model::BillingInboxEvent, stripe_inbox_outbound::sdk::model::CheckoutFacts, stripe_inbox_outbound::sdk::model::Delivery, stripe_inbox_outbound::sdk::model::InvoiceFacts, stripe_inbox_outbound::sdk::model::SubscriptionChange, stripe_inbox_outbound::sdk::model::SubscriptionFacts};
+use stripe_sdk_types::StripeSdk;
 use team_id::TeamId;
 use teams_core::model::TeamError;
 use teams_core::team_repo::TeamService;
 use teams_outbound::sdk::SeatPrices;
+use {
+    ai_billing_outbound::stripe_gateway::PAYER_METADATA_KEY,
+    ai_billing_outbound::stripe_gateway::PURPOSE_AI_CREDIT_RELOAD,
+    ai_billing_outbound::stripe_gateway::PURPOSE_AI_CREDITS,
+    ai_billing_outbound::stripe_gateway::PURPOSE_AI_OVERAGE,
+    ai_billing_outbound::stripe_gateway::PURPOSE_METADATA_KEY,
+    ai_billing_outbound::stripe_gateway::RELOAD_METADATA_KEY,
+};
+use {stripe_inbox_core::model::ApplyError, stripe_inbox_core::model::Consumer};
+use {
+    stripe_inbox_core::ports::EventConsumers, stripe_inbox_core::ports::InboxRepo,
+    stripe_inbox_core::ports::StripeReader,
+};
+use {
+    stripe_inbox_outbound::sdk::model::BillingInboxEvent,
+    stripe_inbox_outbound::sdk::model::CheckoutFacts, stripe_inbox_outbound::sdk::model::Delivery,
+    stripe_inbox_outbound::sdk::model::InvoiceFacts,
+    stripe_inbox_outbound::sdk::model::SubscriptionChange,
+    stripe_inbox_outbound::sdk::model::SubscriptionFacts,
+};
 
 use crate::domain::stripe_consumers::{
     Conversion, PersonalAccess, PersonalDecision, PersonalUpdate, TeamBinding, TeamState,

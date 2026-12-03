@@ -12,11 +12,15 @@ use axum::{
     extract::{Query, State},
 };
 use documents_core::adapters::DocumentAdapters;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType};
 use entity_access_core::ports::EntityAccessService;
 use entity_access_inbound::axum_extractors::principal_entity_access_receipt;
 use entity_registry_inbound::CreationPrincipalExtractor;
-use {macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::AnyPrincipal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use super::DocumentRouterState;
 use documents_core::create::upload::NewFileUpload;

@@ -3,10 +3,16 @@ use macro_uuid::Uuid;
 
 use super::*;
 use bot_id::BotId;
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
 use macro_user_id::lowercased::Lowercase;
 use macro_user_id::user_id::MacroUserId;
 use messages_core::models::Message;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole,
+    entity_access_core::models::UserTeamInfo,
+};
 
 fn announcement() -> SessionAnnouncement {
     SessionAnnouncement {
@@ -567,7 +573,10 @@ async fn shared_thread_and_dm_snapshots_omit_raw_tool_details() {
 /// it, while the step's detail stays in authorized live views.
 #[test]
 fn a_stored_step_keeps_the_view_it_presented() {
-    use {agent_fold_core::model::ActivityCard, agent_fold_core::model::ActivityRow, agent_fold_core::model::Segment};
+    use {
+        agent_fold_core::model::ActivityCard, agent_fold_core::model::ActivityRow,
+        agent_fold_core::model::Segment,
+    };
     let view = dynamic_ui::View {
         title: Some("Launch notes".to_owned()),
         widgets: vec![dynamic_ui::Widget::Md {

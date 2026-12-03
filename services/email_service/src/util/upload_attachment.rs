@@ -21,10 +21,17 @@ use shared_types::document::{FileTypeExt, MAX_DOCUMENT_NAME_GRAPHEMES};
 use static_file_service_client::StaticFileServiceClient;
 use std::str::FromStr;
 use std::sync::Arc;
-use {system_properties_core::model::EmailAttachmentInput, system_properties_core::model::EmailAttachmentProperty, system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::model::SourceEntity, system_properties_core::service::SystemPropertiesService, system_properties_core::service::SystemPropertiesServiceImpl};
 use thiserror::Error;
 use unicode_segmentation::UnicodeSegmentation;
 use uuid::Uuid;
+use {
+    system_properties_core::model::EmailAttachmentInput,
+    system_properties_core::model::EmailAttachmentProperty,
+    system_properties_core::model::SourceEntity,
+    system_properties_core::service::SystemPropertiesService,
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 #[cfg(test)]
 mod test;

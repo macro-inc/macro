@@ -7,11 +7,14 @@ use axum::{
     response::{IntoResponse, Json, Response},
 };
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::OwnerAccessLevel;
 use shared_types::response::GenericErrorResponse;
 use shared_types::version::ApiVersionEnum;
 use sqlx::PgPool;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(serde::Deserialize)]
 pub struct Params {

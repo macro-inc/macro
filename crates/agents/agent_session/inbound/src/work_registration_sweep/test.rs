@@ -1,8 +1,10 @@
 use std::sync::Mutex;
 
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt};
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt,
+};
 
 use super::*;
 use agent_session_core::error::Result;

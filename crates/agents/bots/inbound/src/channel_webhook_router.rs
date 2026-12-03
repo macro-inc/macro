@@ -18,13 +18,32 @@ use bots_core::{
     },
     ports::{BotError, BotService},
 };
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberParticipantRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ChannelAccessLevelExtractor};
-use {macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotAuthentication, macro_authorization_inbound::BotOnly, macro_authorization_core::models::CredentialAttribution, macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::MacroAuthorizationRejection, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::OptionalMacroAuthorizationExtractor};
 use macro_user_id::user_id::MacroUserIdStr;
-use {messages_core::api::MessageCommands, messages_core::models::MessageAttribution, messages_core::models::PostMessage, messages_core::ports::MessageError, messages_core::service::MessageWrite};
 use model_error_response::ErrorResponse;
 use std::{marker::PhantomData, sync::Arc};
 use uuid::Uuid;
+use {
+    entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::MemberParticipantRole,
+    entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::ChannelAccessLevelExtractor,
+};
+use {
+    macro_authorization_core::models::BotAuthentication,
+    macro_authorization_core::models::CredentialAttribution,
+    macro_authorization_core::models::MacroAuthorization,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::BOT_TOKEN_HEADER,
+    macro_authorization_inbound::BotOnly, macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationRejection,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+};
+use {
+    messages_core::api::MessageCommands, messages_core::models::MessageAttribution,
+    messages_core::models::PostMessage, messages_core::ports::MessageError,
+    messages_core::service::MessageWrite,
+};
 
 /// Header used to authenticate channel bot webhook requests.
 pub const CHANNEL_BOT_TOKEN_HEADER: &str = "x-macro-channel-bot-token";

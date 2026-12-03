@@ -9,9 +9,15 @@ use agent_session_core::ports::{
 };
 use agent_session_core::service::AgentSessionServiceImpl;
 use agent_session_core::testing::InMemoryAgentSessionRepo;
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
 use entity_access_core::ports::EntityAccessService;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::CallChannelInfo,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission,
+    entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo,
+};
 
 const CREDENTIAL: &str = "Bearer placeholder-session-credential";
 

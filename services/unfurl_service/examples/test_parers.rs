@@ -1,4 +1,7 @@
-use {unfurl_core::url_parsers::parse_custom_title, unfurl_core::url_parsers::parse_figma_title, unfurl_core::url_parsers::parse_linear_title, unfurl_core::url_parsers::parse_notion_title};
+use {
+    unfurl_core::url_parsers::parse_custom_title, unfurl_core::url_parsers::parse_figma_title,
+    unfurl_core::url_parsers::parse_linear_title, unfurl_core::url_parsers::parse_notion_title,
+};
 
 fn main() {
     println!("Testing Custom URL Parsers\n");

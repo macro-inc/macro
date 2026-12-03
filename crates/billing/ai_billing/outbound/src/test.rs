@@ -19,7 +19,11 @@ async fn assert_upgrade_resets_snapshot_and_gate(pool: sqlx::PgPool, from: PlanT
     use crate::{PgBillingRepo, PgUsageReader};
     use ai_billing_core::plan_change::PlanChange;
     use ai_usage_outbound::PgUsageRepo;
-    use {ai_usage_core::AiFeature, ai_usage_core::CompletionUsage, ai_usage_core::ModelPricing, ai_usage_core::Price, ai_usage_core::Usage, ai_usage_core::UsageAmount, ai_usage_core::UsageRepo};
+    use {
+        ai_usage_core::AiFeature, ai_usage_core::CompletionUsage, ai_usage_core::ModelPricing,
+        ai_usage_core::Price, ai_usage_core::Usage, ai_usage_core::UsageAmount,
+        ai_usage_core::UsageRepo,
+    };
     let payer = user(&format!("upgrade-{from:?}-{to:?}@x.com"));
     let ents = FakeEntitlements::default().with(Entitlement::personal(payer.clone(), from));
     let pricing = crate::pricing_fixture::pricing();

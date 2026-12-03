@@ -1,11 +1,21 @@
 use super::*;
 use axum::body::{Body, to_bytes};
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
 use rootcause::Report;
 use serde_json::{Value, json};
 use std::{future::Future, pin::Pin, sync::Mutex};
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+};
 
 const USER: &str = "macro|coding-owner@example.com";
 const KEY: &str = "coding-test-internal-key";
@@ -17,7 +27,10 @@ impl JwtValidator for UserCredentials {
     fn validate_credential(
         &self,
         _: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         Ok(macro_authorization_core::models::ValidatedCredential {
             origin: macro_authorization_core::models::CredentialOrigin::Session,
             identity: ValidatedIdentity {

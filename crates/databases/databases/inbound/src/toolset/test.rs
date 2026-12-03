@@ -8,7 +8,6 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
 use chrono::Utc;
 use databases_types::position::Position;
 use databases_types::{ColumnId, DatabaseId, TableId, ViewId};
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity as AccessEntity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType as AccessEntityType, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
 use macro_user_id::lowercased::Lowercase;
 use macro_user_id::user_id::MacroUserId;
 use properties_types::service::property_definition::PropertyDefinition;
@@ -16,6 +15,16 @@ use properties_types::service::property_definition_with_options::PropertyDefinit
 use properties_types::service::property_option::{PropertyOption, PropertyOptionValue};
 use properties_types::shared::{DataType, PropertyOwner};
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::CallChannelInfo,
+    entity_access_core::models::Entity as AccessEntity,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType as AccessEntityType,
+    entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission,
+    entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo,
+};
 
 use super::*;
 mod receipts;

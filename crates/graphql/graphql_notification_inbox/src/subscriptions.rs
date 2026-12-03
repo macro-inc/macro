@@ -1,10 +1,13 @@
 use std::{marker::PhantomData, time::Duration};
 
 use async_graphql::{Context, Subscription};
-use {attention_feed_core::live::COALESCE_WINDOW, attention_feed_core::live::coalesce, attention_feed_core::models::CandidateKeying};
 use futures::{Stream, StreamExt};
 use graphql_common::require_authenticated_user;
 use graphql_soup::SoupEntityEdges;
+use {
+    attention_feed_core::live::COALESCE_WINDOW, attention_feed_core::live::coalesce,
+    attention_feed_core::models::CandidateKeying,
+};
 
 use crate::{
     context::NotificationInboxGraphqlContext,

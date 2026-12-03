@@ -14,14 +14,21 @@ use axum::{Json, Router};
 use harness_id::HarnessId;
 use harnessd_protocol::{AgentProvider, ErrorKind, Request};
 use harnesses_core::account_logins::HarnessAccountLogin;
-use {harnesses_core::models::ClaudeMode, harnesses_core::models::HarnessPermission};
-use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
 use hosted_runtimes_core::ids::ComputerId;
-use {hosted_runtimes_core::models::FleetAttachment, hosted_runtimes_core::models::FleetUnavailable};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument as _;
+use {harnesses_core::models::ClaudeMode, harnesses_core::models::HarnessPermission};
+use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
+use {
+    hosted_runtimes_core::models::FleetAttachment, hosted_runtimes_core::models::FleetUnavailable,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[cfg(test)]
 mod test;

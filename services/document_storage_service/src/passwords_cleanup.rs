@@ -2,10 +2,10 @@
 //! cleanup, committed agent access-request event delivery and unfinished team
 //! vault setups.
 
-use {passwords_core::agent::service::AgentVaultService, passwords_core::service::PasswordService};
 use std::{sync::Arc, time::Duration};
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
+use {passwords_core::agent::service::AgentVaultService, passwords_core::service::PasswordService};
 
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(60);
 /// Setups that a write started and could not finish wait for this pass; their

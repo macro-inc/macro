@@ -3,10 +3,14 @@
 #![cfg(feature = "outbound")]
 
 use bytes::Bytes;
-use {dictation_core::DictationError, dictation_core::Recording, dictation_core::TranscriptionProvider, dictation_outbound::OpenaiApiKey, dictation_outbound::WhisperTranscriber};
 use serde_json::json;
 use tracing::instrument::WithSubscriber;
 use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
+use {
+    dictation_core::DictationError, dictation_core::Recording,
+    dictation_core::TranscriptionProvider, dictation_outbound::OpenaiApiKey,
+    dictation_outbound::WhisperTranscriber,
+};
 
 #[derive(Clone, Default)]
 struct CapturedLogs(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);

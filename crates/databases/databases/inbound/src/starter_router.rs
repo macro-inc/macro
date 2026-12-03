@@ -7,7 +7,12 @@ use axum::{
     extract::{FromRef, State},
     routing::post,
 };
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use crate::axum_router::{DatabaseApiError, viewer_of};
 use databases_core::starter::{DatabaseStarterService, StarterDatabase};

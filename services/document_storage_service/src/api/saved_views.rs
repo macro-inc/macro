@@ -4,16 +4,21 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, patch, post};
 use axum::{Router, routing::get};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use saved_views_core::Error as DomainError;
-use {saved_views_core::ExcludedDefaultViewStorage, saved_views_outbound::PgViewStorage};
 use shared_types::response::ErrorResponse;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
+use {saved_views_core::ExcludedDefaultViewStorage, saved_views_outbound::PgViewStorage};
 
-pub use {saved_views_core::ExcludedDefaultView, saved_views_core::View, saved_views_core::ViewPatch};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use utoipa::ToSchema;
 use uuid::Uuid;
+pub use {
+    saved_views_core::ExcludedDefaultView, saved_views_core::View, saved_views_core::ViewPatch,
+};
 
 use crate::api::ApiContext;
 use crate::api::context::AuthorizationService;

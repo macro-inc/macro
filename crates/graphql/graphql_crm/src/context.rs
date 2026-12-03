@@ -2,9 +2,13 @@
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
-use {crm_core::pipelines::PipelineEntry, crm_core::pipelines::PipelineError, crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineRowReference, crm_core::pipelines::PipelineService};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {
+    crm_core::pipelines::PipelineEntry, crm_core::pipelines::PipelineError,
+    crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineRowReference,
+    crm_core::pipelines::PipelineService,
+};
 
 /// Object-safe forwarding future for the request's concrete domain service.
 type ApiFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, PipelineError>> + Send + 'a>>;

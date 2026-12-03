@@ -22,9 +22,14 @@ use documents_core::{
     models::DocumentError,
     ports::DocumentService,
 };
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::DocumentAccessExtractor};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use std::collections::BTreeMap;
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::DocumentAccessExtractor,
+};
 
 /// Which part of the scene to read.
 #[derive(Debug, Default, serde::Deserialize, utoipa::ToSchema)]

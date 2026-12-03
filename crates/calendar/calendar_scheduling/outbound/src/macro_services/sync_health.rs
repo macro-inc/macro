@@ -1,7 +1,12 @@
 //! Whether a host's calendars are current enough to offer their free time.
-use {calendar_events_core::models::CalendarFreshness, calendar_events_core::models::CalendarSyncFailure, calendar_events_core::models::CalendarSyncHealth, calendar_events_core::models::VisibleCalendar};
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
+use {
+    calendar_events_core::models::CalendarFreshness,
+    calendar_events_core::models::CalendarSyncFailure,
+    calendar_events_core::models::CalendarSyncHealth,
+    calendar_events_core::models::VisibleCalendar,
+};
 
 /// How long after a calendar's last successful sync booking keeps offering
 /// time from its stored events while its sync fails transiently. Measured in

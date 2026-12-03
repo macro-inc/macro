@@ -4,12 +4,18 @@
 use connectors_core::discovery::{AppDirectory, AppTool, Catalog, CatalogApp, CatalogPage};
 use connectors_core::models::ConnectorId;
 use connectors_outbound::fake::FakeConnectors;
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedCredential};
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
 use rootcause::Report;
 use std::sync::Arc;
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedCredential,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 type Connectors =
     connectors_core::service::Connectors<connectors_outbound::mcp_runtime::RmcpRuntime>;

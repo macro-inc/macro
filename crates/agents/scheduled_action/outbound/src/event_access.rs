@@ -3,10 +3,14 @@
 //! GitHub deliveries are the owner's when they hold a claim to the delivering
 //! installation, as the GitHub domain decides it.
 
-use {entity_access_core::models::AccessError, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::models::ViewOnly, entity_access_core::ports::EntityAccessService};
 use github_core::ports::GithubInstallationClaims;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::EntityType,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::models::ViewOnly,
+    entity_access_core::ports::EntityAccessService,
+};
 
 use scheduled_action_core::{
     event_runs::{CurrentOwnerAccess, EventAccessCapability},

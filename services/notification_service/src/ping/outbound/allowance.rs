@@ -6,7 +6,10 @@ mod test;
 use std::time::Duration;
 
 use macro_user_id::user_id::MacroUserIdStr;
-use {rate_limit_core::RateBudgetPort, rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitPort};
+use {
+    rate_limit_core::RateBudgetPort, rate_limit_core::RateLimitConfig,
+    rate_limit_core::RateLimitKey, rate_limit_core::RateLimitPort,
+};
 
 use crate::ping::{AllowanceExceeded, SendAllowance};
 

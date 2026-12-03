@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use {entity_access_core::models::AccessError, entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType as AccessEntityType};
 use entity_access_core::ports::EntityAccessService;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -11,6 +10,12 @@ use permissions_types::share_permission::access_level::AccessLevel;
 use properties_types::EntityType as StorageEntityType;
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType as AccessEntityType,
+};
 
 use super::permission_queries;
 use properties_core::model::{EditReceipt, ViewReceipt};

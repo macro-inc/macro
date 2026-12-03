@@ -24,7 +24,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolCallError};
-use {entity_access_core::models::AccessError, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use properties_core::PropertiesService;
 use properties_types::DataType;
 use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
@@ -32,8 +31,17 @@ use properties_types::service::property_option::PropertyOptionValue;
 use properties_types::service::property_value::PropertyValue;
 use schemars::JsonSchema;
 use serde::Serialize;
-use {system_properties_core::model::StageOption, system_properties_core::model::SystemPropertyKey};
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+};
+use {
+    system_properties_core::model::StageOption, system_properties_core::model::SystemPropertyKey,
+};
 
 use crm_core::{
     auth::{CrmCompanyReceipt, CrmReceiptError, CrmTeamReceipt},

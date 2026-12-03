@@ -3,10 +3,13 @@ mod api;
 mod config;
 mod http_safety;
 mod unfurl;
-use {::unfurl_core::service::UnfurlServiceImpl, ::unfurl_inbound::axum_router::UnfurlRouterState, ::unfurl_outbound::ReqwestUnfurlFetcher};
 use anyhow::Context;
 use config::Config;
 use macro_entrypoint::MacroEntrypoint;
+use {
+    ::unfurl_core::service::UnfurlServiceImpl, ::unfurl_inbound::axum_router::UnfurlRouterState,
+    ::unfurl_outbound::ReqwestUnfurlFetcher,
+};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {

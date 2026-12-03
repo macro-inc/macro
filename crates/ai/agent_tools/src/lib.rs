@@ -1,7 +1,10 @@
 #![recursion_limit = "256"]
 
-use {agent_session_inbound::toolset::ReadAgentSession, agent_session_inbound::toolset::coding_agent_toolset};
 use ai_toolset::AsyncToolCollection;
+use {
+    agent_session_inbound::toolset::ReadAgentSession,
+    agent_session_inbound::toolset::coding_agent_toolset,
+};
 mod frontend_compat;
 
 use ai_toolset::schema::{FrontendSchemas, ToolSchemaGenerator, frontend_schemas_builder};
@@ -33,17 +36,11 @@ pub mod user_tool_review;
 
 use bots_inbound::toolset::bot_toolset;
 use calendar_events_inbound::team_toolset::team_calendar_toolset;
-use {calendar_events_inbound::toolset::calendar_toolset, calendar_events_inbound::toolset::mcp_toolset as calendar_mcp_toolset};
-use {calendar_scheduling_inbound::toolset::booking_link_toolset, calendar_scheduling_inbound::toolset::booking_management_toolset, calendar_scheduling_inbound::toolset::mcp_toolset as booking_link_mcp_toolset};
 use call_inbound::toolset::call_toolset;
 use channels_inbound::toolset::channel_toolset;
 use cognition_inbound::toolset::cognition_toolset;
-use {crm_inbound::toolset::crm_toolset, crm_inbound::toolset::pipelines::pipeline_toolset};
-use {database_sql_runner_inbound::toolset::QueryDatabase, database_sql_runner_inbound::toolset::databases_sql_toolset};
-use {databases_inbound::toolset::databases_read_only_toolset, databases_inbound::toolset::databases_toolset};
 use display_results::DisplayResults;
 use documents_inbound::toolset::document_toolset;
-use {email_inbound::toolset::email_toolset, email_inbound::toolset::mcp_toolset as email_mcp_toolset};
 use favorites_inbound::toolset::favorites_toolset;
 use folder_inbound::toolset::project_toolset;
 use import_core::toolset::import_toolset;
@@ -55,10 +52,31 @@ use schemas::read;
 use search_tools::{LoadTools, SearchTools};
 use self_knowledge::SelfKnowledge;
 use skills_inbound::toolset::skill_toolset;
-use {soup_inbound::toolset::ListEntities, soup_inbound::toolset::SoupToolContext};
 use std::sync::Arc;
 use teams_inbound::toolset::team_toolset;
 use time_tracking_inbound::toolset::time_tracking_toolset;
+use {
+    calendar_events_inbound::toolset::calendar_toolset,
+    calendar_events_inbound::toolset::mcp_toolset as calendar_mcp_toolset,
+};
+use {
+    calendar_scheduling_inbound::toolset::booking_link_toolset,
+    calendar_scheduling_inbound::toolset::booking_management_toolset,
+    calendar_scheduling_inbound::toolset::mcp_toolset as booking_link_mcp_toolset,
+};
+use {crm_inbound::toolset::crm_toolset, crm_inbound::toolset::pipelines::pipeline_toolset};
+use {
+    database_sql_runner_inbound::toolset::QueryDatabase,
+    database_sql_runner_inbound::toolset::databases_sql_toolset,
+};
+use {
+    databases_inbound::toolset::databases_read_only_toolset,
+    databases_inbound::toolset::databases_toolset,
+};
+use {
+    email_inbound::toolset::email_toolset, email_inbound::toolset::mcp_toolset as email_mcp_toolset,
+};
+use {soup_inbound::toolset::ListEntities, soup_inbound::toolset::SoupToolContext};
 
 pub use build_context::{
     build_cognition_tool_context, build_image_generator_from_env,
@@ -310,8 +328,7 @@ fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
     // Only Macro's own agents connect servers for the user.
     let toolset = match host {
         AiHost::Chat | AiHost::AgentSession => toolset
-            .add_tool::<connectors_inbound::toolset::ConnectMcpServer, ToolConnectorToolContext>(
-        ),
+            .add_tool::<connectors_inbound::toolset::ConnectMcpServer, ToolConnectorToolContext>(),
         AiHost::ChannelBot | AiHost::Mcp => toolset,
     };
     let toolset = match host {

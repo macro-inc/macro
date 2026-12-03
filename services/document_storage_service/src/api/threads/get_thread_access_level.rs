@@ -5,10 +5,13 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use entity_access_core::ports::EntityAccessService;
 use entity_kind::EntityType;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::AccessLevel;
 use shared_types::response::GenericResponse;
 use shared_types::thread::response::GetThreadUserAccessLevelResponse;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(serde::Deserialize)]
 pub struct Params {

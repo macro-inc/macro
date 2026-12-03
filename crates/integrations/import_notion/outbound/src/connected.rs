@@ -5,9 +5,13 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use {connectors_core::service::ApiConnectionsService, connectors_core::models::ApiHandle, connectors_core::models::ApiRequest, connectors_core::models::ConnectorId, connectors_core::models::ConnectorsError};
 use http::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    connectors_core::models::ApiHandle, connectors_core::models::ApiRequest,
+    connectors_core::models::ConnectorId, connectors_core::models::ConnectorsError,
+    connectors_core::service::ApiConnectionsService,
+};
 
 use super::rest::{
     NOTION_REQUEST_INTERVAL, NOTION_VERSION, NotionRead, NotionRestClient, NotionTransport,

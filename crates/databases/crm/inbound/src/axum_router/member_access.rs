@@ -5,10 +5,14 @@ use super::CrmHttpError;
 use super::CrmRouterState;
 use axum::{Json, extract::State};
 use crm_core::service::CrmService;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Current authority for the authenticated viewer; contribution consent is separate.
 #[derive(Serialize, ToSchema)]

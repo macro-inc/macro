@@ -1,7 +1,5 @@
 use documents_core::content::DocumentContent;
-use {documents_core::legacy_office_upgrade::LegacyOfficeUpgradeRepoPort, documents_core::legacy_office_upgrade::LegacyOfficeUpgradeRequest, documents_core::legacy_office_upgrade::LegacyOfficeUpgradeStoragePort, documents_core::legacy_office_upgrade::UpgradedObjectDestination};
 use documents_core::models::DocumentError;
-use {documents_core::upload_finalize::RepoUploadFinalizePort, documents_core::upload_finalize::UploadFinalizeDocumentPort};
 use documents_outbound::pg_document_repo::PgDocumentRepo;
 use documents_outbound::s3_utf8_object_reader::S3Utf8ObjectReader;
 use entity_registry_core::BotFacts;
@@ -14,6 +12,16 @@ use s3_key::{
 use sha2::{Digest, Sha256};
 use shared_types::convert::ConvertQueueMessage;
 use shared_types::document::{DocumentBasic, FileType};
+use {
+    documents_core::legacy_office_upgrade::LegacyOfficeUpgradeRepoPort,
+    documents_core::legacy_office_upgrade::LegacyOfficeUpgradeRequest,
+    documents_core::legacy_office_upgrade::LegacyOfficeUpgradeStoragePort,
+    documents_core::legacy_office_upgrade::UpgradedObjectDestination,
+};
+use {
+    documents_core::upload_finalize::RepoUploadFinalizePort,
+    documents_core::upload_finalize::UploadFinalizeDocumentPort,
+};
 
 use crate::ports::{DocumentObjectReader, DocumentUploadMetadataPort};
 
@@ -61,8 +69,7 @@ impl<B: BotFacts + Clone + 'static> DocumentUploadMetadataPort for PgDocumentUpl
         &self,
         document_id: &str,
     ) -> Result<Option<DocumentBasic>, DocumentError> {
-        match documents_core::ports::DocumentRepo::get_basic_document(&self.repo, document_id)
-            .await
+        match documents_core::ports::DocumentRepo::get_basic_document(&self.repo, document_id).await
         {
             Ok(document) => Ok(Some(document)),
             Err(sqlx::Error::RowNotFound) => Ok(None),

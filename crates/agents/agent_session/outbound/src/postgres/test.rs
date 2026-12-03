@@ -11,18 +11,21 @@ mod work_registration;
 mod working_branch;
 use agent_client_protocol::RawJsonRpcMessage;
 use agent_client_protocol::schema::v1::RequestId;
-use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::SystemEvent};
 use agent_session_core::model::{
     AgentMcpServer, DEFAULT_AGENT_SESSION_NAME, SessionSource, SessionVisibility,
 };
 use agent_session_core::ports::AgentSessionRepo;
-use {bots_core::models::BotOwner, bots_core::models::CreateBotRequest};
 use bots_core::ports::BotRepo;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use entity_access_db_utils::AccessLevel;
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use {
+    agent_runtime_protocol_core::schema::v0::AcpMessage,
+    agent_runtime_protocol_core::schema::v0::SystemEvent,
+};
+use {bots_core::models::BotOwner, bots_core::models::CreateBotRequest};
 
 const CREDENTIAL: &str = "Bearer placeholder-session-credential";
 
@@ -2765,7 +2768,10 @@ async fn pull_request_waiting_on_takeover_cannot_overwrite_successor(pool: PgPoo
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_document_session_preserves_its_origin_and_inherits_live_document_access(pool: PgPool) {
     use entity_access_core::ports::EntityAccessService as _;
-    use {messages_core::models::PostMessage, messages_core::ports::CreateMessage, messages_core::ports::MessageRepository};
+    use {
+        messages_core::models::PostMessage, messages_core::ports::CreateMessage,
+        messages_core::ports::MessageRepository,
+    };
     let bot = create_test_bot(&pool).await;
     let document = macro_uuid::generate_uuid_v7();
     let document_id = document.to_string();
@@ -3624,10 +3630,15 @@ async fn a_turn_keeps_its_prompters_tab_and_only_theirs(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn system_action_history_and_loads_retain_trusted_provenance(pool: PgPool) {
     use agent_client_protocol::schema::v1::SessionId;
-    use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId, agent_runtime_protocol_core::notification::Notification, agent_runtime_protocol_core::notification::NotificationEvent};
     use agent_session_core::{
         model::{AgentSessionLog, Message},
         ports::AgentSessionLogRepo,
+    };
+    use {
+        agent_runtime_protocol_core::action::AgentAction,
+        agent_runtime_protocol_core::action::AgentActionId,
+        agent_runtime_protocol_core::notification::Notification,
+        agent_runtime_protocol_core::notification::NotificationEvent,
     };
     sqlx::raw_sql("INSERT INTO agent_session (id, owner_id, bot_id, model, harness, workspace) VALUES ('00000000-0000-0000-0000-000000000001','macro|owner@example.com','00000000-0000-0000-0000-00000000a9e7','test','macrod','/workspace')").execute(&pool).await.unwrap();
     let session = AgentSessionId::new_from_uuid(Uuid::from_u128(1));
@@ -3717,7 +3728,12 @@ async fn system_action_history_and_loads_retain_trusted_provenance(pool: PgPool)
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_notification_after_a_load_reads_across_the_boundary(pool: PgPool) {
     use agent_client_protocol::schema::v1::SessionId;
-    use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId, agent_runtime_protocol_core::notification::Notification, agent_runtime_protocol_core::notification::NotificationEvent};
+    use {
+        agent_runtime_protocol_core::action::AgentAction,
+        agent_runtime_protocol_core::action::AgentActionId,
+        agent_runtime_protocol_core::notification::Notification,
+        agent_runtime_protocol_core::notification::NotificationEvent,
+    };
     let repo = test_repo(&pool);
     let bot = create_test_bot(&pool).await;
     let session = create_session(&repo, new_session(bot, None, None)).await;

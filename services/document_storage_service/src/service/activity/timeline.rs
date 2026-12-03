@@ -2,10 +2,10 @@
 use activity_core::timeline::TimelineActivity;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use futures::StreamExt;
-use {messages_core::delivery::MessageAudienceAccess, messages_core::delivery::MessageRealtime};
 use messages_core::models::MessageParent;
 use std::collections::{HashMap, HashSet};
 use tokio::sync::mpsc;
+use {messages_core::delivery::MessageAudienceAccess, messages_core::delivery::MessageRealtime};
 
 const QUEUE_CAPACITY: usize = 256;
 const DELIVERY_CONCURRENCY: usize = 16;

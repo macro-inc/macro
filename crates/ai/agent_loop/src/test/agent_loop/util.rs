@@ -12,7 +12,6 @@ use crate::Session;
 use crate::error::AgentError;
 use crate::stream::{ChatCompletionStream, StreamPart, ToolCall, ToolResponse};
 use ai_toolset::{AsyncTool, AsyncToolCollection, ToolAnnotated, ToolSet as AiToolSet};
-use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder};
 use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
 use rig_core::completion::{CompletionModel, GetTokenUsage};
@@ -20,6 +19,10 @@ use rig_core::message::Message;
 use schemars::JsonSchema;
 use serde::Serialize;
 use std::sync::Arc;
+use {
+    ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageEvent,
+    ai_usage_core::UsageRecorder,
+};
 
 /// A [`UsageRecorder`] that drops every event. Used when token accounting is not
 /// what the test is checking.

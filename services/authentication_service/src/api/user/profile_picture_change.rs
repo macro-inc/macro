@@ -4,9 +4,13 @@
 use axum::{Json, http::StatusCode};
 use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
-use {rate_limit_core::models::RateLimitConfig, rate_limit_core::models::RateLimitExceeded, rate_limit_core::models::RateLimitKey, rate_limit_core::models::RateLimitResult, rate_limit_core::ports::RateLimitService};
 use shared_types::response::ErrorResponse;
 use user_events::{UserMacroEvent, UserPictureChangedMetadata};
+use {
+    rate_limit_core::models::RateLimitConfig, rate_limit_core::models::RateLimitExceeded,
+    rate_limit_core::models::RateLimitKey, rate_limit_core::models::RateLimitResult,
+    rate_limit_core::ports::RateLimitService,
+};
 
 use crate::api::{context::ApiContext, middleware::rate_limit::RATE_LIMIT_ENABLED};
 

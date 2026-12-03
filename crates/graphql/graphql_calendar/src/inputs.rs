@@ -1,8 +1,13 @@
 use async_graphql::{ID, InputObject};
-use {calendar_events_core::changes::CalendarLinkWatermark, calendar_events_core::changes::CalendarWatermark, calendar_events_core::models::CalendarOccurrenceCursor, calendar_events_core::models::OccurrenceRange};
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use graphql_common::parse_id;
 use pagination_types::Base64Str;
+use {
+    calendar_events_core::changes::CalendarLinkWatermark,
+    calendar_events_core::changes::CalendarWatermark,
+    calendar_events_core::models::CalendarOccurrenceCursor,
+    calendar_events_core::models::OccurrenceRange,
+};
 
 use crate::bad_input;
 

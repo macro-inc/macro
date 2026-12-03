@@ -4,10 +4,20 @@ use account_manager_core::{
     ports::ClaimedCredential,
 };
 use axum::{body::Body, http::Request};
-use {macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedCredential, macro_authorization_core::models::ValidatedIdentity};
 use rootcause::Report;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::CredentialOrigin,
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedCredential,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+};
 
 const PERSON: &str = "macro|owner@example.com";
 const NOBODY: &str = "macro|nobody@example.com";

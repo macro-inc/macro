@@ -5,7 +5,10 @@
 //! meters Macro's own calls with, so both bill a provider's counters the
 //! same way. Only usage, identity and stop facts are read; content never is.
 
-use {ai_usage_core::financial::ProviderOutcome, ai_usage_core::financial::ProviderRequestId, ai_usage_core::financial::UnresolvedReason, ai_usage_core::financial::UsageEvidence};
+use {
+    ai_usage_core::financial::ProviderOutcome, ai_usage_core::financial::ProviderRequestId,
+    ai_usage_core::financial::UnresolvedReason, ai_usage_core::financial::UsageEvidence,
+};
 
 use super::{Facts, SseDecoder, WireProtocol};
 

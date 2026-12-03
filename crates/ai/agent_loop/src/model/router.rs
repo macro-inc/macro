@@ -21,9 +21,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use ai_toolset::RequestContext;
-use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use futures::StreamExt;
-use service_urls::GoogleGenerativeAiApiUrl;
 use macro_env_var::env_var;
 use rig_agent::agent::{Agent, AgentBuilder, MultiTurnStreamItem};
 use rig_agent::streaming::StreamingPrompt;
@@ -33,7 +31,9 @@ use rig_core::http_client::{HttpClientExt, ReqwestClient};
 use rig_core::message::Message;
 use rig_core::providers::{anthropic, gemini, openai};
 use rig_core::streaming::StreamedAssistantContent;
+use service_urls::GoogleGenerativeAiApiUrl;
 use tracing::Instrument as _;
+use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 
 use super::anthropic::{AnthropicModel, DeferredTools, LaidOutModel, SessionLayout};
 use super::anthropic_prompt_layout::AnthropicPromptLayout;

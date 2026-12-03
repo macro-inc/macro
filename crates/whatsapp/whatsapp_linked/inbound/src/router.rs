@@ -9,12 +9,19 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use {external_chat_inbound::router::ApiError, external_chat_inbound::router::authority, external_chat_inbound::router::no_store};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
 use whatsapp_linked_core::{models::*, service::WhatsAppService};
+use {
+    external_chat_inbound::router::ApiError, external_chat_inbound::router::authority,
+    external_chat_inbound::router::no_store,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
+};
 
 /// Capabilities supplied by DSS.
 pub struct WhatsAppRouterState<Auth> {

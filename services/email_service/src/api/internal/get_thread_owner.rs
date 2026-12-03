@@ -4,9 +4,12 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use email_core::message_reads::ThreadOwnerError;
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use shared_types::response::ErrorResponse;
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 #[tracing::instrument(skip(ctx))]
 pub async fn handler(

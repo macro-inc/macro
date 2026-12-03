@@ -1,8 +1,8 @@
 use std::sync::Mutex;
 
-use {collab_surface_core::models::CollabSurface, collab_surface_core::models::SurfaceState};
 use entity_kind::Entity;
 use uuid::Uuid;
+use {collab_surface_core::models::CollabSurface, collab_surface_core::models::SurfaceState};
 
 use super::*;
 

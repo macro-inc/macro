@@ -4,7 +4,6 @@
 //! or harness - the same shape as the harness service's own Kafka inbound.
 
 use agent_session_core::model::AgentSessionId;
-use {agent_trigger_core::broker_events::AgentSessionRequestedEvent, agent_trigger_core::broker_events::AgentTriggerEventName, agent_trigger_core::broker_events::AgentTriggerTopicEvent, agent_trigger_core::broker_events::NewAgentSessionEvent, agent_trigger_core::broker_events::OpeningMention, agent_trigger_core::broker_events::SessionMessage};
 use agent_trigger_core::task_assignment::assignment_instructions;
 use bot_id::BotId;
 use macro_event_broker_core::Event;
@@ -14,6 +13,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use strum::IntoEnumIterator as _;
 use trigger_context::{TriggerContext, TriggerOrigin};
 use webhook_core::models::WebhookFilter;
+use {
+    agent_trigger_core::broker_events::AgentSessionRequestedEvent,
+    agent_trigger_core::broker_events::AgentTriggerEventName,
+    agent_trigger_core::broker_events::AgentTriggerTopicEvent,
+    agent_trigger_core::broker_events::NewAgentSessionEvent,
+    agent_trigger_core::broker_events::OpeningMention,
+    agent_trigger_core::broker_events::SessionMessage,
+};
 
 use crate::telemetry::operational::{self, OperationalLogs, Record, TriggerDetails};
 

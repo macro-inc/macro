@@ -22,8 +22,12 @@ use axum::{
 };
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use serde::{Deserialize, Serialize};
-use {team_agents_core::activity::ActivityAudience, team_agents_core::activity::ActivityKind, team_agents_core::activity::ActivityLine, team_agents_core::activity::ActivityReport, team_agents_core::activity::ActivityReports, team_agents_core::activity::ActivityStore};
 use tracing::{Instrument as _, field::Empty};
+use {
+    team_agents_core::activity::ActivityAudience, team_agents_core::activity::ActivityKind,
+    team_agents_core::activity::ActivityLine, team_agents_core::activity::ActivityReport,
+    team_agents_core::activity::ActivityReports, team_agents_core::activity::ActivityStore,
+};
 
 use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainRollout, PgBrainAuthenticator};
 

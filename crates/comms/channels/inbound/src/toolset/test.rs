@@ -293,8 +293,7 @@ impl messages_core::api::MessageReader for RecordingMessages {
         &self,
         _: EntityAccessReceipt<messages_core::service::MessageView>,
         _: Uuid,
-    ) -> Result<messages_core::models::MessageThread, messages_core::ports::MessageError>
-    {
+    ) -> Result<messages_core::models::MessageThread, messages_core::ports::MessageError> {
         unimplemented!("read path unused by mutation tools")
     }
     async fn timeline(
@@ -312,8 +311,7 @@ impl messages_core::api::MessageReader for RecordingMessages {
         &self,
         _: EntityAccessReceipt<messages_core::service::MessageView>,
         _: messages_core::ports::MessageTimelineQuery,
-    ) -> Result<messages_core::ports::MessageTimelinePage, messages_core::ports::MessageError>
-    {
+    ) -> Result<messages_core::ports::MessageTimelinePage, messages_core::ports::MessageError> {
         unimplemented!("read path unused by mutation tools")
     }
     async fn preceding(
@@ -335,10 +333,8 @@ impl messages_core::api::MessageReader for RecordingMessages {
     async fn parent_of(
         &self,
         _: Uuid,
-    ) -> Result<
-        Option<messages_core::models::MessageParent>,
-        messages_core::ports::MessageError,
-    > {
+    ) -> Result<Option<messages_core::models::MessageParent>, messages_core::ports::MessageError>
+    {
         unimplemented!("read path unused by mutation tools")
     }
 }
@@ -1312,8 +1308,7 @@ async fn send_channel_message_posts_as_the_context_actor_for_the_user() {
         panic!("expected two posts, got {}", posts.len());
     };
     let bot_of =
-        |access: &EntityAccessReceipt<messages_core::service::MessageWrite>| match access.auth()
-        {
+        |access: &EntityAccessReceipt<messages_core::service::MessageWrite>| match access.auth() {
             entity_access_core::models::EntityAccessAuth::Bot(bot) => Some(bot.bot_id()),
             _ => None,
         };

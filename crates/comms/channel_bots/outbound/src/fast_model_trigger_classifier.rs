@@ -112,7 +112,10 @@ impl InferredTriggerClassifier for FastModelTriggerClassifier {
             vec![Message::user(prompt)],
             schema,
             self.recorder.as_ref(),
-            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::ChannelBot, requesting_user.clone()),
+            ai_usage_core::UsageContext::new(
+                ai_usage_core::AiFeature::ChannelBot,
+                requesting_user.clone(),
+            ),
         )
         .await?;
 

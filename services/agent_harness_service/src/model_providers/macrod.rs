@@ -1,11 +1,13 @@
 //! Model discovery over the existing Redis runtime bus.
 
-use {agent_harness_core::capability_discovery::CapabilityProbeError, agent_harness_core::capability_discovery::RawCapabilityProbe};
 use std::sync::Arc;
+use {
+    agent_harness_core::capability_discovery::CapabilityProbeError,
+    agent_harness_core::capability_discovery::RawCapabilityProbe,
+};
 
 use std::time::Duration;
 
-use {agent_harness_core::model_load::MacrodModelProbe, agent_harness_core::model_load::ModelProbeError, agent_harness_core::model_load::RawModelProbe};
 use agent_harness_inbound::runtime_gateway::GatewaySender;
 use agent_harness_outbound::forward::COMMAND_CHANNEL;
 use agent_harness_outbound::runtime_registry::RuntimeRegistry;
@@ -13,6 +15,10 @@ use agent_runtime_protocol_core::schema::v0::ModelProbeResult;
 use harness_id::HarnessId;
 use redis::AsyncCommands as _;
 use tokio::sync::broadcast;
+use {
+    agent_harness_core::model_load::MacrodModelProbe,
+    agent_harness_core::model_load::ModelProbeError, agent_harness_core::model_load::RawModelProbe,
+};
 
 #[cfg(test)]
 mod test;

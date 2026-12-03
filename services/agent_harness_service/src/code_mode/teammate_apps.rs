@@ -4,17 +4,30 @@
 //! session and nothing held for approval.
 
 use agent_code_mode_core::CodeModeError;
-use {agent_code_mode_core::connected_apps::CallConnectedTool, agent_code_mode_core::connected_apps::ConnectedApp, agent_code_mode_core::connected_apps::ConnectedAppKind, agent_code_mode_core::connected_apps::ConnectedAppRef, agent_code_mode_core::connected_apps::ConnectedTool, agent_code_mode_core::connected_apps::ConnectedToolResult};
-use {agent_code_mode_core::teammate_apps::OwnConnectedApps, agent_code_mode_core::teammate_apps::Teammates};
-use {agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpDestination, agent_egress_core::model::McpServerSlug};
 use agent_egress_core::service::AccountMcpExchange;
 use async_trait::async_trait;
-use {connectors_core::models::ConnectorKey, connectors_core::service::McpConnectionsService};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use team_agents_core::models::TeamAgentManager;
 use team_agents_core::ports::TeamAgentManagers;
+use {
+    agent_code_mode_core::connected_apps::CallConnectedTool,
+    agent_code_mode_core::connected_apps::ConnectedApp,
+    agent_code_mode_core::connected_apps::ConnectedAppKind,
+    agent_code_mode_core::connected_apps::ConnectedAppRef,
+    agent_code_mode_core::connected_apps::ConnectedTool,
+    agent_code_mode_core::connected_apps::ConnectedToolResult,
+};
+use {
+    agent_code_mode_core::teammate_apps::OwnConnectedApps,
+    agent_code_mode_core::teammate_apps::Teammates,
+};
+use {
+    agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpDestination,
+    agent_egress_core::model::McpServerSlug,
+};
+use {connectors_core::models::ConnectorKey, connectors_core::service::McpConnectionsService};
 
 use super::connected_apps::{MAX_TOOL_PAGES, egress_error, listed_tools};
 

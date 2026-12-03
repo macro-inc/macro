@@ -4,11 +4,14 @@
 
 use std::sync::Arc;
 
-use {entity_access_core::models::TeamRole, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
-use {team_agents_core::ports::TeamAgentRepository, team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo};
 use teammate_work_log_core::ports::TeamMembership;
 use uuid::Uuid;
+use {entity_access_core::models::TeamRole, entity_access_core::ports::EntityAccessService};
+use {
+    team_agents_core::ports::TeamAgentRepository,
+    team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+};
 
 use super::Access;
 

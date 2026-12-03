@@ -3,8 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Font family.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpreadsheetFont {
     /// Sans.
@@ -16,8 +15,7 @@ pub enum SpreadsheetFont {
 }
 
 /// Horizontal alignment.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpreadsheetHorizontalAlign {
     /// Auto.
@@ -31,8 +29,7 @@ pub enum SpreadsheetHorizontalAlign {
 }
 
 /// Vertical alignment.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpreadsheetVerticalAlign {
     /// Top.
@@ -44,8 +41,7 @@ pub enum SpreadsheetVerticalAlign {
 }
 
 /// Number interpretation and display; currency and accounting are USD and dates use UTC.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpreadsheetNumberFormat {
     /// General.
@@ -69,8 +65,7 @@ pub enum SpreadsheetNumberFormat {
 }
 
 /// Excel border line style.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum SpreadsheetBorderStyle {
     /// Restore the default border style.
@@ -105,8 +100,7 @@ pub enum SpreadsheetBorderStyle {
 }
 
 /// Sparse cell styling patch. Omitted fields remain unchanged.
-#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SpreadsheetStyle {
     /// Exact Excel number format, up to 512 characters; it overrides the display of `format`.
@@ -204,8 +198,7 @@ pub struct SpreadsheetStyle {
 }
 
 /// Source text for one cell. Formulas start with =; a leading apostrophe forces literal text.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SpreadsheetCellInput {
     /// A1 address, from A1 through XFD100000.
@@ -215,8 +208,7 @@ pub struct SpreadsheetCellInput {
 }
 
 /// A cell's new input, typed as the caller has it.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(untagged)]
 pub enum SpreadsheetCellValue {
     /// TRUE or FALSE.
@@ -236,8 +228,7 @@ pub enum SpreadsheetCellValue {
 }
 
 /// A scratch formula evaluated without persisting it.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SpreadsheetFormula {
     /// Optional label echoed with the result.
@@ -248,8 +239,7 @@ pub struct SpreadsheetFormula {
 }
 
 /// Hypothetical inputs applied only to the calculation's disposable workbook.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SpreadsheetOverride {
     /// Stable sheet ID or exact sheet name from ReadSpreadsheet.
@@ -259,8 +249,7 @@ pub struct SpreadsheetOverride {
 }
 
 /// A column width.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SpreadsheetColumnWidth {
     /// Column letter A through XFD.
@@ -270,8 +259,7 @@ pub struct SpreadsheetColumnWidth {
 }
 
 /// A dropdown choice's color. Cells showing the choice draw it as a chip of this color.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SpreadsheetDropdownColor {
     /// The choice, matched to cell text ignoring case.
@@ -281,8 +269,7 @@ pub struct SpreadsheetDropdownColor {
 }
 
 /// One operation in an atomic workbook edit. All operations validate before any write.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SpreadsheetOperation {
     /// Set raw values/formulas while preserving existing formatting.
@@ -432,8 +419,7 @@ pub enum SpreadsheetOperation {
 }
 
 /// A table column's type, by its header name.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpreadsheetTableColumnType {
     /// Header name of the column, ignoring case.
@@ -444,8 +430,9 @@ pub struct SpreadsheetTableColumnType {
 }
 
 /// What a table column holds, as Google Sheets types table columns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema, utoipa::ToSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum SpreadsheetColumnType {
     /// Any text.
@@ -471,8 +458,7 @@ pub enum SpreadsheetColumnType {
 }
 
 /// The deterministic spreadsheet execution request.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum SpreadsheetRequest {
     /// Inspect the live workbook.
@@ -511,8 +497,7 @@ pub enum SpreadsheetRequest {
 }
 
 /// A calculated scalar with its display text and optional error explanation.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpreadsheetValue {
     /// Scalar kind: blank, number, text, boolean, or error.
@@ -528,8 +513,7 @@ pub struct SpreadsheetValue {
 }
 
 /// The calculation result kind.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpreadsheetValueKind {
     /// Empty cell.
@@ -545,8 +529,7 @@ pub enum SpreadsheetValueKind {
 }
 
 /// Cell source and calculated result.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpreadsheetReadCell {
     /// A1 address.
@@ -565,8 +548,7 @@ pub struct SpreadsheetReadCell {
 }
 
 /// Compact metadata for a sheet.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpreadsheetSheetSummary {
     /// Stable sheet identity for future calls.
@@ -591,8 +573,7 @@ pub struct SpreadsheetSheetSummary {
 }
 
 /// A named table (an Excel table) that formulas address with structured references.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpreadsheetTableSummary {
     /// Table name, as in Sales[Amount].
@@ -612,8 +593,7 @@ pub struct SpreadsheetTableSummary {
 }
 
 /// Addressed range with explicit truncation.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpreadsheetReadRange {
     /// Stable sheet identity.
@@ -632,8 +612,7 @@ pub struct SpreadsheetReadRange {
 }
 
 /// A data validation rule; list rules are dropdowns.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpreadsheetReadValidation {
     /// Cells the rule covers, as space-separated A1 ranges.
@@ -664,8 +643,7 @@ pub struct SpreadsheetReadValidation {
 }
 
 /// One hypothetical formula result.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpreadsheetFormulaResult {
     /// Caller-supplied label.
@@ -679,8 +657,7 @@ pub struct SpreadsheetFormulaResult {
 }
 
 /// Applied edit summary.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpreadsheetChange {
     /// Operation type.
@@ -696,8 +673,7 @@ pub struct SpreadsheetChange {
 }
 
 /// Structured output from a deterministic workbook operation.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum SpreadsheetResponse {
     /// Workbook inspection result.

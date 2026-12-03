@@ -12,10 +12,16 @@ use axum::{
     extract::{FromRef, FromRequest, FromRequestParts, Request},
     http::request::Parts,
 };
-use {macro_authorization_inbound::AnyPrincipal, macro_authorization_core::models::MacroAuthorization, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::OptionalMacroAuthorizationExtractor};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use tracing::Level;
+use {
+    macro_authorization_core::models::MacroAuthorization,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::AnyPrincipal,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+};
 
 use super::{ExtractorError, RequiredPermission, bot::generate_bot_entity_access_receipt};
 use entity_access_core::{

@@ -1,8 +1,12 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
-use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl, system_properties_core::model::SystemPropertyKey};
 use uuid::Uuid;
+use {
+    system_properties_core::model::SystemPropertyKey,
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 use super::*;
 

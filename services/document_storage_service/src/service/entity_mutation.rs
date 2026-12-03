@@ -25,7 +25,6 @@ use channels_core::ports::ChannelService;
 use databases_core::ports::DatabasesService;
 use documents_core::ports::DocumentService;
 use email_core::ports::EmailService;
-use {entity_access_core::models::AccessError, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService};
 use entity_kind::{Entity, EntityAppearance, EntityType};
 use entity_mutation_core::{
     DeleteEntityPermanently, DuplicateEntity, DuplicateEntityRequest, EntityMutationActor,
@@ -40,9 +39,14 @@ use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::{
     UpdateSharePermissionRequestV2, access_level::AccessLevel,
 };
-use {project_core::models::InitiativeError, project_core::ports::InitiativeService};
-use {folder_core::duplicate::ProjectDuplicator, folder_core::ports::ProjectService};
 use tracing::Instrument;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::OwnerAccessLevel,
+    entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService,
+};
+use {folder_core::duplicate::ProjectDuplicator, folder_core::ports::ProjectService};
+use {project_core::models::InitiativeError, project_core::ports::InitiativeService};
 
 use project_contents::DssProjectContents;
 

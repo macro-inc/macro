@@ -3,12 +3,16 @@ use crate::cognition::api::context::test::{
     ADMISSION_TEST_USER, TestAdmission, admission_errors, authorized_request, test_api_context,
 };
 use axum::Router;
-use {jev_classifier_core::Probability, jev_classifier_core::YesNoClassifier, jev_classifier_core::YesNoQuestion, jev_classifier_core::decisions::DecisionService, jev_classifier_core::decisions::DecisionServiceImpl};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
+use {
+    jev_classifier_core::Probability, jev_classifier_core::YesNoClassifier,
+    jev_classifier_core::YesNoQuestion, jev_classifier_core::decisions::DecisionService,
+    jev_classifier_core::decisions::DecisionServiceImpl,
+};
 
 fn request_body() -> Value {
     json!({"input": {"subject": "Invoice"}, "questions": {"billing": "Is this about billing?"}})

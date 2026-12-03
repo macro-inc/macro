@@ -9,10 +9,20 @@ use axum::{
     response::IntoResponse,
     routing::get,
 };
-use {entity_access_core::models::MemberTeamRole, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ForeignEntityAccessLevelExtractor, entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2};
 use foreign_entity_core::models::ForeignEntityError;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use model_error_response::ErrorResponse;
+use {
+    entity_access_core::models::MemberTeamRole, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::ForeignEntityAccessLevelExtractor,
+    entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use github_pull_requests_core::{
     models::{GithubPullRequestError, GithubPullRequestFacets, StoredGithubPullRequest},

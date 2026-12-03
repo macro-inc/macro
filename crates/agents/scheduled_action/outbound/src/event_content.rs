@@ -6,19 +6,13 @@
 //! is logged: the content is the user's, and only the classifier and the
 //! routine's agent see it.
 
-use {call_core::models::CallError, call_core::models::CallRecord, call_core::ports::CallRecordReader};
 use channel_id::ChannelId;
-use {channels_core::models::ChannelMetadata, channels_core::models::ChannelType, channels_core::ports::ChannelService};
 use documents_core::ports::DocumentRepo;
-use {email_core::models::ContactInfo, email_core::models::ParsedMessage, email_core::ports::EmailContentService};
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::models::ViewOnly};
 use github_core::models::GithubWebhookReceived;
 use lexical_client::{LexicalClient, parse_markdown::MarkdownTarget};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use mention_utils::parse::{ParsedXmlText, PlainTextFormatter, XmlFormatter};
-use {messages_core::api::MessageReader, messages_core::models::Message, messages_core::models::MessageThread, messages_core::ports::MessageError, messages_core::service::MessageView};
-use {properties_core::EntityPropertyInfo, properties_core::PropertiesService};
 use properties_types::service::{
     property_option::PropertyOptionValue, property_value::PropertyValue,
 };
@@ -26,6 +20,27 @@ use rootcause::{Report, compat::IntoRootcause};
 use serde_json::{Map, Value, json};
 use shared_types::document::DocumentBasic;
 use trigger_context::RoutineEvent;
+use {
+    call_core::models::CallError, call_core::models::CallRecord, call_core::ports::CallRecordReader,
+};
+use {
+    channels_core::models::ChannelMetadata, channels_core::models::ChannelType,
+    channels_core::ports::ChannelService,
+};
+use {
+    email_core::models::ContactInfo, email_core::models::ParsedMessage,
+    email_core::ports::EmailContentService,
+};
+use {
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::models::ViewOnly,
+};
+use {
+    messages_core::api::MessageReader, messages_core::models::Message,
+    messages_core::models::MessageThread, messages_core::ports::MessageError,
+    messages_core::service::MessageView,
+};
+use {properties_core::EntityPropertyInfo, properties_core::PropertiesService};
 
 use scheduled_action_core::{
     event_runs::{AuthorizedEventRun, EventAccessCapability, condition::EventContentReader},

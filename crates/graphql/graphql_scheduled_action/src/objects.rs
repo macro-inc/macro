@@ -1,8 +1,14 @@
 use async_graphql::{Enum, ID, SimpleObject, Union};
 use chrono::{DateTime, Utc};
 use rootcause::Report;
-use {scheduled_action_core::event_trigger::ActionTrigger, scheduled_action_core::event_trigger::EventName, scheduled_action_core::event_trigger::RoutineTrigger, scheduled_action_core::models::ActionKind, scheduled_action_core::models::ResolvedTaskTarget, scheduled_action_core::models::ScheduledAction};
 use serde_json::Value;
+use {
+    scheduled_action_core::event_trigger::ActionTrigger,
+    scheduled_action_core::event_trigger::EventName,
+    scheduled_action_core::event_trigger::RoutineTrigger,
+    scheduled_action_core::models::ActionKind, scheduled_action_core::models::ResolvedTaskTarget,
+    scheduled_action_core::models::ScheduledAction,
+};
 
 /// An AI routine the authenticated user can access.
 #[derive(SimpleObject)]

@@ -4,7 +4,6 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use futures::stream::BoxStream;
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
 use rootcause::Report;
@@ -14,6 +13,12 @@ use webhook_core::models::{NormalizedWebhookEvent, WebhookFilters, WebhookScope}
 use webhook_core::stream::{
     DeliveredEvent, StreamAudience, StreamCandidateEvent, StreamCursor, StreamItem,
     WebhookEventStreamService, WebhookStreamError,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
 };
 
 const SUBSCRIBER_ID: &str = "macro|reader@example.com";
@@ -195,7 +200,10 @@ impl MacroAuthorizationService for SignedIn {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)
@@ -206,7 +214,8 @@ impl MacroAuthorizationService for SignedIn {
         _bot_token: &str,
         _bot_scope: macro_authorization_core::models::BotScope,
         _acting_user: Option<macro_authorization_core::models::BotActingUserClaims>,
-    ) -> Result<macro_authorization_core::models::BotAuthentication, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::BotAuthentication, Report<MacroAuthorizationError>>
+    {
         Err(Report::new(MacroAuthorizationError::InvalidCredentials))
     }
 

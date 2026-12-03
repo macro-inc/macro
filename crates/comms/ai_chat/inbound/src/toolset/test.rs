@@ -26,11 +26,19 @@ mod self_read_guard {
     use ai_chat_core::ports::ChatService;
     use ai_toolset::tool_object::UserToolResponse;
     use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
-    use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
     use entity_access_core::ports::EntityAccessService;
     use macro_user_id::lowercased::Lowercase;
     use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
     use uuid::Uuid;
+    use {
+        entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+        entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+        entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity,
+        entity_access_core::models::EntityAccessReceipt,
+        entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+        entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole,
+        entity_access_core::models::UserTeamInfo,
+    };
 
     /// A [`ChatService`] that panics if any method is invoked — used to prove
     /// the self-read guard returns before ever touching the service.
@@ -284,9 +292,7 @@ mod self_read_guard {
 
         async fn get_metadata(
             &self,
-            entity_access_receipt: EntityAccessReceipt<
-                entity_access_core::models::ViewAccessLevel,
-            >,
+            entity_access_receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
         ) -> Result<shared_types::chat::Chat> {
             #[allow(deprecated)]
             let chat_id = entity_access_receipt.entity().entity_id.clone();
@@ -306,9 +312,7 @@ mod self_read_guard {
 
         async fn get_chat(
             &self,
-            entity_access_receipt: EntityAccessReceipt<
-                entity_access_core::models::ViewAccessLevel,
-            >,
+            entity_access_receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
         ) -> Result<GetChatResponse> {
             #[allow(deprecated)]
             let chat_id = entity_access_receipt.entity().entity_id.clone();

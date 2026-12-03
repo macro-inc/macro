@@ -5,11 +5,20 @@ use axum::{
     routing::get,
 };
 use harness_id::HarnessId;
-use {macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotScope, macro_authorization_core::models::HarnessAuthentication, macro_authorization_core::models::HarnessAuthorizationOwner, macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::MacroAuthorization, macro_authorization_core::models::MacroUserAuthentication};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::BotScope,
+    macro_authorization_core::models::HarnessAuthentication,
+    macro_authorization_core::models::HarnessAuthorizationOwner,
+    macro_authorization_core::models::MacroAuthorization,
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+};
 
 use super::*;
 use crate::axum_extractors::test_support::{

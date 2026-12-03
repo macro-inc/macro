@@ -1,9 +1,12 @@
-use {activity_core::models::TimeLog, activity_core::models::TimeLogSource};
-use {activity_core::Action, activity_core::CallStart, activity_core::PropertyChange, activity_core::RecordedAction};
 use chrono::{NaiveDate, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
 use uuid::Uuid;
+use {
+    activity_core::Action, activity_core::CallStart, activity_core::PropertyChange,
+    activity_core::RecordedAction,
+};
+use {activity_core::models::TimeLog, activity_core::models::TimeLogSource};
 
 use super::*;
 

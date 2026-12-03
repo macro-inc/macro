@@ -2,8 +2,11 @@ use item_filters::CallStatus;
 use opensearch_client::search::calendar_events::OrganizerCalendars;
 use search_types::MatchType;
 use search_types::unified::SearchEntityFilters;
-use {system_properties_core::model::PriorityOption, system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 use uuid::Uuid;
+use {
+    system_properties_core::model::PriorityOption, system_properties_core::model::StatusOption,
+    system_properties_core::model::SystemPropertyKey,
+};
 
 use super::{
     Kinds, LeftOut, MAX_CHANNEL_NAMES, MAX_PERSON_NAMES, MailFrom, Name, SearchOperators,

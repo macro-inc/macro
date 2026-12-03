@@ -1,13 +1,16 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use agent_egress_core::error::EgressError;
-use {agent_egress_core::model::EgressTarget, agent_egress_core::model::ProxyRequest, agent_egress_core::model::ProxyResponse, agent_egress_core::model::SessionToken};
 use agent_egress_core::service::EgressService;
 use bytes::Bytes;
 use http::StatusCode;
 use http_body_util::{BodyExt, Empty, Full};
 use rmcp::transport::common::http_header::{HEADER_SESSION_ID, JSON_MIME_TYPE};
 use serde_json::{Value, json};
+use {
+    agent_egress_core::model::EgressTarget, agent_egress_core::model::ProxyRequest,
+    agent_egress_core::model::ProxyResponse, agent_egress_core::model::SessionToken,
+};
 
 use super::super::egress_mcp::EgressMcpClient;
 use super::*;

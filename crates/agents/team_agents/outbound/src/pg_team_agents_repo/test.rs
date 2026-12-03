@@ -289,9 +289,9 @@ async fn removing_an_agent_keeps_what_it_owns_and_its_key_stops_working(pool: Pg
     use std::sync::Arc;
 
     use user_api_key_core::models::UserApiKey;
-    use {user_api_key_core::ports::UserApiKeyService, user_api_key_core::ports::UserApiKeysRepo};
     use user_api_key_core::service::UserApiKeyServiceImpl;
     use user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo;
+    use {user_api_key_core::ports::UserApiKeyService, user_api_key_core::ports::UserApiKeysRepo};
 
     use crate::agent_api_keys::UserApiKeys;
     use team_agents_core::ports::AgentApiKeys;

@@ -1,8 +1,6 @@
 //! Cross-domain composition tests: real reservations, onboarding ledger and channel persistence.
 
-use {channels_core::historical::HistoricalChannel, channels_core::historical::HistoricalChannelKind, channels_core::models::GetChannelsRequest, channels_core::ports::ChannelListRepo, channels_core::ports::HistoricalChannelRepo, channels_core::service::ChannelServiceImpl};
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
-use {import_core::models::ImportEntity, import_core::models::ImportKind, import_core::models::ImportSource, import_core::models::ImportStatus, import_core::models::ImportTargetKey, import_core::models::ImportTargetKind, import_core::models::ImportTargetReservation, import_core::models::Initiator, import_core::models::SlackConversationId, import_core::ports::CanonicalImportRepo, import_core::ports::EntityCreator, import_core::ports::ImportRepo, import_core::ports::ImportedDocumentProperties, import_core::ports::ImportedTaskProperties, import_core::ports::NotionLinks, import_core::service::ImportService, import_core::service::ImportServiceImpl, import_outbound::pg_import_repo::PgImportRepo};
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{Query, SimpleSortMethod};
 use std::{
@@ -14,6 +12,22 @@ use std::{
     time::Duration,
 };
 use uuid::Uuid;
+use {
+    channels_core::historical::HistoricalChannel, channels_core::historical::HistoricalChannelKind,
+    channels_core::models::GetChannelsRequest, channels_core::ports::ChannelListRepo,
+    channels_core::ports::HistoricalChannelRepo, channels_core::service::ChannelServiceImpl,
+};
+use {
+    import_core::models::ImportEntity, import_core::models::ImportKind,
+    import_core::models::ImportSource, import_core::models::ImportStatus,
+    import_core::models::ImportTargetKey, import_core::models::ImportTargetKind,
+    import_core::models::ImportTargetReservation, import_core::models::Initiator,
+    import_core::models::SlackConversationId, import_core::ports::CanonicalImportRepo,
+    import_core::ports::EntityCreator, import_core::ports::ImportRepo,
+    import_core::ports::ImportedDocumentProperties, import_core::ports::ImportedTaskProperties,
+    import_core::ports::NotionLinks, import_core::service::ImportService,
+    import_core::service::ImportServiceImpl, import_outbound::pg_import_repo::PgImportRepo,
+};
 
 /// Connectors for a user with no connections: deterministic Slack imports
 /// never invoke MCP.

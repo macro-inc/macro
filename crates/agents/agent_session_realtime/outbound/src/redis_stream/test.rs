@@ -1,7 +1,11 @@
-use {agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use agent_session_core::events::{LogAppendedEntry, LogAppendedMetadata};
 use agent_session_core::model::{AgentSessionId, Message};
 use macro_uuid::Uuid;
+use {
+    agent_runtime_protocol_core::schema::v0::SystemEvent,
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
 
 use super::*;
 

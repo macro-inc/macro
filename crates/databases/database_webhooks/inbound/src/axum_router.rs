@@ -18,11 +18,14 @@ use databases_types::{DatabaseId, RowId, TableId};
 use entity_access_core::models::EditAccessLevel;
 use entity_access_core::ports::EntityAccessService;
 use entity_access_inbound::axum_extractors::DatabaseAccessLevelExtractor;
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use utoipa::OpenApi;
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use database_webhooks_core::models::{
     CreatedWebhook, DatabaseWebhook, DatabaseWebhookError, Delivery, PayloadProblem, WebhookId,

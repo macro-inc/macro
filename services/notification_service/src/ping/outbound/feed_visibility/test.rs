@@ -1,10 +1,13 @@
 use attention_feed_core::models::CandidateRequest;
 use attention_feed_inbound::viewers::FeedViewerResolver;
-use {attention_feed_core::test_support::FakeSource, attention_feed_core::test_support::candidate, attention_feed_core::test_support::entity};
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole};
 use entity_kind::EntityType;
 use futures::future::BoxFuture;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    attention_feed_core::test_support::FakeSource, attention_feed_core::test_support::candidate,
+    attention_feed_core::test_support::entity,
+};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole};
 
 use super::{FeedCandidateVisibility, SharedName, channel_name, shared};
 use crate::ping::FeedVisibility;

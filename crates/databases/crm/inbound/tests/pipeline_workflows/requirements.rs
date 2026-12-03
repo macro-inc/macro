@@ -1,5 +1,10 @@
 use super::*;
-use {crm_core::crm_transfer::CrmTransferRecords, crm_core::crm_transfer::CrmTransferService, crm_core::crm_transfer::CrmTransferServiceImpl, crm_core::crm_transfer::CsvFile, crm_core::crm_transfer::CsvFiles, crm_core::crm_transfer::CsvInput, crm_core::crm_transfer::TransferError};
+use {
+    crm_core::crm_transfer::CrmTransferRecords, crm_core::crm_transfer::CrmTransferService,
+    crm_core::crm_transfer::CrmTransferServiceImpl, crm_core::crm_transfer::CsvFile,
+    crm_core::crm_transfer::CsvFiles, crm_core::crm_transfer::CsvInput,
+    crm_core::crm_transfer::TransferError,
+};
 
 struct TextOnly;
 impl CsvFiles for TextOnly {

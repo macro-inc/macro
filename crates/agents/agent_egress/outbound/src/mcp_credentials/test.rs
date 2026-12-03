@@ -7,11 +7,11 @@ use agent_egress_core::model::{CONNECT_TOOL_NAME, EgressTarget};
 use agent_egress_core::ports::{Forwarder, GithubTokens, SessionAuthority};
 use agent_egress_core::service::{EgressService, EgressServiceImpl};
 use bot_id::BotId;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use http::header::AUTHORIZATION;
 use http::{Method, StatusCode};
 use http_body_util::{BodyExt, Empty, Full};
 use std::sync::Mutex;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 const WIKI: &str = "https://wiki.example.com/mcp";
 

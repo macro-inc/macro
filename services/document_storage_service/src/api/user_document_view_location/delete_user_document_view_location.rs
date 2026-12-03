@@ -6,9 +6,12 @@ use axum::{
     response::{IntoResponse, Json},
 };
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::ViewAccessLevel;
 use shared_types::response::{EmptyResponse, GenericErrorResponse, GenericResponse};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(serde::Deserialize)]
 pub struct Params {

@@ -1,11 +1,11 @@
 use super::*;
 use chrono::Utc;
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEventBroker};
 use messages_core::{
     models::{Message, MessageAttachment, MessageParent, SimpleMention},
     ports::{MessageChange, MessageEvent, MessageEventPublisher},
 };
 use std::sync::{Arc, Mutex};
+use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEventBroker};
 
 #[derive(Clone, Default)]
 struct RecordingBroker {

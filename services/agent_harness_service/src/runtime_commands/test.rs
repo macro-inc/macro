@@ -1,10 +1,10 @@
 use super::*;
-use {agent_harness_core::error::HarnessError, agent_harness_core::error::Result};
-use {agent_harness_core::model::CommandOutcome, agent_harness_core::model::HarnessCommand};
-use {agent_harness_core::ports::CommandForwarder as _, agent_harness_core::ports::CommandTarget};
 use agent_harness_outbound::forward::RedisCommandForwarder;
 use agent_session_core::model::AgentSessionId;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use {agent_harness_core::error::HarnessError, agent_harness_core::error::Result};
+use {agent_harness_core::model::CommandOutcome, agent_harness_core::model::HarnessCommand};
+use {agent_harness_core::ports::CommandForwarder as _, agent_harness_core::ports::CommandTarget};
 
 struct RecordingHarness {
     calls: AtomicUsize,

@@ -6,13 +6,28 @@ use crate::outbound::inbox_source::inbox_source;
 use crate::util::upload_attachment::{
     UploadAttachmentContext, UploadAttachmentError, upload_attachment,
 };
-use {contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress};
-use {crm_core::email_policy::EmailPolicyGeneration, crm_core::email_policy_work::EmailHistoryAuthority, crm_core::email_policy_work::EmailPolicyHistoryContact, crm_core::email_policy_work::EmailPolicyHistoryPage, crm_core::email_policy_work::EmailPolicyWorkRequest, crm_core::email_policy_work::EmailPolicyWorkService, crm_core::email_privacy::EmailContributionMailbox, crm_core::model::CrmError, crm_core::model::DepopulateContactOutcome, crm_core::service::CrmService};
 use email_types::api::refresh::{BackfillStatus, RefreshEmailEvent};
 use email_types::service::{backfill::*, link::Link};
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashSet;
+use {
+    contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress,
+    contacts_core::ports::ContactsIngress,
+};
+use {
+    crm_core::email_policy::EmailPolicyGeneration,
+    crm_core::email_policy_work::EmailHistoryAuthority,
+    crm_core::email_policy_work::EmailPolicyHistoryContact,
+    crm_core::email_policy_work::EmailPolicyHistoryPage,
+    crm_core::email_policy_work::EmailPolicyWorkRequest,
+    crm_core::email_policy_work::EmailPolicyWorkService,
+    crm_core::email_privacy::EmailContributionMailbox, crm_core::model::CrmError,
+    crm_core::model::DepopulateContactOutcome, crm_core::service::CrmService,
+};
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent,
+    macro_event_broker_core::MacroEventBroker,
+};
 
 impl BackfillEffects for BackfillWorkerEffects {
     type Permit = crate::util::redis::backfill_write_slots::BackfillWriteSlot;

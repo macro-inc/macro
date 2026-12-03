@@ -81,8 +81,13 @@ fn effects_with_contacts<
         attachments,
         invitations: email_outbound::invitation_pg::InvitationPgRepository(db.clone()),
         broker: macro_event_broker_core::MacroEventBrokerService::new(
-            macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new("127.0.0.1:9").unwrap(),
-            macro_event_broker_outbound::spawner::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
+            macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new(
+                "127.0.0.1:9",
+            )
+            .unwrap(),
+            macro_event_broker_outbound::spawner::TrackedSpawner::new(
+                tokio_util::task::TaskTracker::new(),
+            ),
         ),
         notification: Arc::new(notification_core::service::SqsNotificationIngress {
             queue: notification_outbound::queue::SqsQueue::new(sqs.clone(), UNUSED_URL.to_string()),

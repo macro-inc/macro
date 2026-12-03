@@ -1,7 +1,13 @@
-use {calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarAttendeeInput};
-use {calendar_events_core::outlook::automatic_decline::AutomaticDeclineProvider, calendar_events_core::outlook::automatic_decline::AwaySubmissionOutcome};
 use calendar_events_core::ports::CalendarMutationProvider;
 use serde_json::json;
+use {
+    calendar_events_core::models::AttendeeResponseStatus,
+    calendar_events_core::models::CalendarAttendeeInput,
+};
+use {
+    calendar_events_core::outlook::automatic_decline::AutomaticDeclineProvider,
+    calendar_events_core::outlook::automatic_decline::AwaySubmissionOutcome,
+};
 
 use super::super::{ADA, BOB, start};
 use super::{draft, refreshed, stored, stored_id, target, timed};

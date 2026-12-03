@@ -2,9 +2,12 @@ use crate::api::context::{ApiContext, AuthorizationService};
 use crate::model::response::history::GetUserHistoryResponse;
 use axum::extract::State;
 use axum::{Extension, http::StatusCode, response::IntoResponse};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::{GenericErrorResponse, GenericResponse};
 use shared_types::version::ApiVersionEnum;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Gets the users history
 #[utoipa::path(

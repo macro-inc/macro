@@ -35,15 +35,18 @@
 //! - `RUST_LOG`: tracing filter (default `info`; `debug` logs every frame
 //!   and SSE event).
 
-use {cursor_cloud_agents_outbound::api::ApiKey, cursor_cloud_agents_outbound::api::CursorClient, cursor_cloud_agents_outbound::api::CursorConfig};
 use cursor_cloud_agents_core::ports::NoRepositoryChooser;
 use cursor_cloud_agents_core::service::CursorSessionService;
-use {cursor_cloud_agents_inbound::acp::AcpNotifier, cursor_cloud_agents_inbound::acp::serve};
 use macro_env_var::{env_var, maybe_env_var};
 use std::process::ExitCode;
 use std::sync::Arc;
 use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::util::SubscriberInitExt as _;
+use {cursor_cloud_agents_inbound::acp::AcpNotifier, cursor_cloud_agents_inbound::acp::serve};
+use {
+    cursor_cloud_agents_outbound::api::ApiKey, cursor_cloud_agents_outbound::api::CursorClient,
+    cursor_cloud_agents_outbound::api::CursorConfig,
+};
 
 env_var! {
     /// The Cursor API key.

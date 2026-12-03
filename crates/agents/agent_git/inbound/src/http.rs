@@ -16,10 +16,15 @@ use axum::{
 };
 use futures::TryStreamExt;
 use futures::future::BoxFuture;
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 use tracing::Instrument as _;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
+};
 
 use agent_git_core::api::{
     CloneTokenResponse, CreateCloneTokenRequest, CreateRepoRequest, CreatedRepoResponse,

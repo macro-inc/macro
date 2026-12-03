@@ -12,5 +12,5 @@ pub mod swagger;
 
 // The Postgres-backed harness the family's tests share; see `tests/support`.
 #[cfg(test)]
-#[path = "../../tests/support/mod.rs"]
+#[path = "../tests/support/mod.rs"]
 mod support;

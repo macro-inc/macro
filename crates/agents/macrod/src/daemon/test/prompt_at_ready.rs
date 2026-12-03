@@ -11,13 +11,17 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use agent_session_core::model::AgentSessionId;
-use {agent_trigger_core::broker_events::AgentSessionRequestedEvent, agent_trigger_core::broker_events::AgentTriggerTopicEvent, agent_trigger_core::broker_events::NewAgentSessionEvent};
 use bot_id::BotId;
 use futures::StreamExt as _;
 use macro_uuid::Uuid;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, broadcast, mpsc};
+use {
+    agent_trigger_core::broker_events::AgentSessionRequestedEvent,
+    agent_trigger_core::broker_events::AgentTriggerTopicEvent,
+    agent_trigger_core::broker_events::NewAgentSessionEvent,
+};
 
 use super::*;
 
@@ -293,7 +297,9 @@ async fn computer_ready(
 }
 
 /// The composer asking `AGENT` for a new session.
-fn session_request(session: AgentSessionId) -> macro_event_broker_core::Event<AgentTriggerTopicEvent> {
+fn session_request(
+    session: AgentSessionId,
+) -> macro_event_broker_core::Event<AgentTriggerTopicEvent> {
     macro_event_broker_core::Event::new(AgentTriggerTopicEvent::New(
         NewAgentSessionEvent::Requested(AgentSessionRequestedEvent {
             repo_url: None,

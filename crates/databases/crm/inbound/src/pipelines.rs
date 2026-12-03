@@ -15,12 +15,23 @@ use crm_core::{
         records::{MAX_RECORD_PREVIEWS, PipelineRecord},
     },
 };
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissionRequestV2};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole,
+    entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Services used by pipeline routes.
 pub struct PipelineRouterState<P, E, A> {

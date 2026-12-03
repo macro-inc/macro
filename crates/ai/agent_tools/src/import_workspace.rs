@@ -3,22 +3,44 @@
 
 use crate::ToolEntityCreator;
 use crate::tool_context::ImportedContent;
-use {databases_core::models::CreateDatabase, databases_core::models::DatabaseDetail, databases_core::models::DatabaseError, databases_core::models::DatabaseId, databases_core::models::OpBatch, databases_core::models::Viewer};
-use {databases_core::ports::DatabasesProjectService as _, databases_core::ports::DatabasesService as _};
 use databases_core::receipt::database_receipt;
 use databases_core::sharing::DatabaseSharingService as _;
 use documents_core::models::DocumentError;
-use {documents_core::notion_markdown::NotionMarkdown, documents_core::notion_markdown::NotionPageLink, documents_core::notion_markdown::NotionUserLink};
 use documents_core::ports::DocumentService as _;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService as _;
 use folder_core::ports::ProjectService as _;
-use {import_core::ports::CreatedImportDocument, import_core::ports::DatabaseWriteFailure, import_core::ports::ImportedDocumentProperties, import_core::ports::ImportedLinkBody, import_core::ports::ImportedTarget, import_core::ports::ImportedTaskProperties, import_core::ports::NewDatabase, import_core::ports::NotionLinkDestination, import_core::ports::NotionLinkReference, import_core::ports::NotionLinks, import_core::ports::SharedEntity, import_core::ports::SourceDates, import_core::ports::TeamMember};
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::UpdateSharePermissionRequestV2;
 use permissions_types::share_permission::access_level::AccessLevel;
 use shared_types::project::request::{CreateProjectRequest, PatchProjectRequestV2};
 use uuid::Uuid;
+use {
+    databases_core::models::CreateDatabase, databases_core::models::DatabaseDetail,
+    databases_core::models::DatabaseError, databases_core::models::DatabaseId,
+    databases_core::models::OpBatch, databases_core::models::Viewer,
+};
+use {
+    databases_core::ports::DatabasesProjectService as _,
+    databases_core::ports::DatabasesService as _,
+};
+use {
+    documents_core::notion_markdown::NotionMarkdown,
+    documents_core::notion_markdown::NotionPageLink,
+    documents_core::notion_markdown::NotionUserLink,
+};
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel,
+    entity_access_core::models::ViewAccessLevel,
+};
+use {
+    import_core::ports::CreatedImportDocument, import_core::ports::DatabaseWriteFailure,
+    import_core::ports::ImportedDocumentProperties, import_core::ports::ImportedLinkBody,
+    import_core::ports::ImportedTarget, import_core::ports::ImportedTaskProperties,
+    import_core::ports::NewDatabase, import_core::ports::NotionLinkDestination,
+    import_core::ports::NotionLinkReference, import_core::ports::NotionLinks,
+    import_core::ports::SharedEntity, import_core::ports::SourceDates,
+    import_core::ports::TeamMember,
+};
 
 mod lifecycle;
 
@@ -119,8 +141,15 @@ pub(crate) fn notion_markdown(markdown: &str, links: &NotionLinks) -> NotionMark
             .databases
             .iter()
             .map(|occurrence| {
-                use {documents_core::notion_markdown::NotionDatabaseFallback as Fallback, documents_core::notion_markdown::NotionDatabaseOccurrence, documents_core::notion_markdown::NotionDatabaseTarget as Target};
-                use {import_core::ports::NotionDatabaseFallback as Reason, import_core::ports::NotionDatabaseTarget as Source};
+                use {
+                    documents_core::notion_markdown::NotionDatabaseFallback as Fallback,
+                    documents_core::notion_markdown::NotionDatabaseOccurrence,
+                    documents_core::notion_markdown::NotionDatabaseTarget as Target,
+                };
+                use {
+                    import_core::ports::NotionDatabaseFallback as Reason,
+                    import_core::ports::NotionDatabaseTarget as Source,
+                };
                 let target = match &occurrence.target {
                     Source::Resolved {
                         database_id,
@@ -893,9 +922,7 @@ fn database_folder_access_failure(
     DatabaseWriteFailure::FolderUnavailable
 }
 
-fn database_access_failure(
-    error: entity_access_core::models::AccessError,
-) -> DatabaseWriteFailure {
+fn database_access_failure(error: entity_access_core::models::AccessError) -> DatabaseWriteFailure {
     use entity_access_core::models::AccessError;
     match error {
         AccessError::Unauthorized | AccessError::UnauthorizedWithMessage(_) => {

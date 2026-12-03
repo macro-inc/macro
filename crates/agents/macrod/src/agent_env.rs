@@ -51,7 +51,10 @@ pub fn stage_agent_env(
     installed: &Path,
     environment: &BTreeMap<String, String>,
 ) -> rootcause::Result<Staged> {
-    use {hosted_runtimes_core::agent::AgentEnv, hosted_runtimes_core::agent::AgentEnvKey, hosted_runtimes_core::agent::InvalidAgentEnvKey};
+    use {
+        hosted_runtimes_core::agent::AgentEnv, hosted_runtimes_core::agent::AgentEnvKey,
+        hosted_runtimes_core::agent::InvalidAgentEnvKey,
+    };
 
     let inbox = path
         .parent()
@@ -88,9 +91,9 @@ pub fn stage_agent_env(
 /// a later one (a redelivery's) leaves it, and a malformed or absent one
 /// stages nothing rather than failing the hand-off. Not a secret.
 pub fn stage_setup_traceparent(path: &Path, traceparent: Option<&str>) -> rootcause::Result<()> {
-    let Some(traceparent) = traceparent.filter(|traceparent| {
-        hosted_runtimes_core::telemetry::is_valid_traceparent(traceparent)
-    }) else {
+    let Some(traceparent) = traceparent
+        .filter(|traceparent| hosted_runtimes_core::telemetry::is_valid_traceparent(traceparent))
+    else {
         return Ok(());
     };
     // Without the inbox the environment's staging refuses, with the reason.

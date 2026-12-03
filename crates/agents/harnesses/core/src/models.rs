@@ -13,8 +13,7 @@ use uuid::Uuid;
 ///
 /// Always one person: a machine is someone's computer. A team machine is a
 /// person's machine with a grant to the team, never one owned by the team.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case", tag = "type")]
 pub enum HarnessOwner {
     /// The person whose machine this is.
@@ -25,8 +24,7 @@ pub enum HarnessOwner {
 }
 
 /// What one caller may do with a machine.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum HarnessAccess {
     /// The caller owns it: they manage who else can use it.
@@ -43,8 +41,7 @@ pub enum HarnessAccess {
 /// An agent that lives on a machine, as opposed to a coding agent directed
 /// there turn by turn. Anyone who can reach it can talk to it; it stays up only
 /// while its own owner can use the machine.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct HarnessResident {
     /// Bot id.
     pub bot_id: BotId,
@@ -57,8 +54,7 @@ pub struct HarnessResident {
 }
 
 /// Request to open or close a machine to one of the owner's teams.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SetHarnessTeamAccessRequest {
     /// The team, which the owner must belong to.
     pub team_id: Uuid,
@@ -69,8 +65,7 @@ pub struct SetHarnessTeamAccessRequest {
 /// A registered user-run harness.
 ///
 /// Clients deserialize this, so both derives are used.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Harness {
     /// Whether agents may bypass ACP permission requests on this harness.
     #[serde(default)]
@@ -118,8 +113,7 @@ pub struct Harness {
 
 /// How Claude Code on a Macro computer is paid for: its own Claude account
 /// when it has an active Claude login, otherwise Macro credits.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ClaudeMode {
     /// Macro credits, through Macro's Anthropic gateway.
@@ -192,8 +186,7 @@ pub const RUNTIME_CONNECTED_HEADER: &str = "x-macro-harness-runtime-connected";
 /// Request to open a pairing: the daemon asks for a code the user approves.
 ///
 /// The daemon serializes this, so both derives are used.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CreatePairingRequest {
     /// Requested harness display name (typically the machine's hostname).
     pub name: String,
@@ -205,8 +198,7 @@ pub struct CreatePairingRequest {
 ///
 /// `device_secret` is returned exactly once and never stored raw; the daemon
 /// keeps it to claim the harness credential after approval.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CreatedPairing {
     /// Pairing id used to poll for the claim.
     pub pairing_id: PairingId,
@@ -221,8 +213,7 @@ pub struct CreatedPairing {
 }
 
 /// A pending pairing, as shown to the approving user.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PairingDetails {
     /// The pairing code, normalized to `XXXX-XXXX`.
     pub code: String,
@@ -237,8 +228,7 @@ pub struct PairingDetails {
 }
 
 /// Request to approve a pairing and register the harness.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ApprovePairingRequest {
     /// Whether agents may bypass ACP permission requests on this harness.
     #[serde(default)]
@@ -250,8 +240,7 @@ pub struct ApprovePairingRequest {
 }
 
 /// Request to change a registered harness. Omitted fields stay as they are.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PatchHarnessRequest {
     /// New display name.
     #[serde(default)]
@@ -265,8 +254,7 @@ pub struct PatchHarnessRequest {
 /// Request to claim an approved pairing's credential.
 ///
 /// The daemon serializes this, so both derives are used.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ClaimPairingRequest {
     /// The claim credential returned when the pairing was created.
     pub device_secret: String,
@@ -282,8 +270,7 @@ pub enum ClaimOutcome {
 }
 
 /// The credential released to the daemon when a pairing is claimed.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ClaimedPairing {
     /// The registered harness.
     pub harness: Harness,
@@ -292,8 +279,7 @@ pub struct ClaimedPairing {
 }
 
 /// An agent bound to a harness, as listed for the daemon.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct HarnessAgent {
     /// The agent's bot id.
     pub bot_id: BotId,
@@ -304,8 +290,7 @@ pub struct HarnessAgent {
 }
 
 /// An agent session running on a harness, as listed for the daemon's UI.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct HarnessSession {
     /// The session id.
     pub session_id: Uuid,

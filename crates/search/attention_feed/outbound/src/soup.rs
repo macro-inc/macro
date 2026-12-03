@@ -4,13 +4,18 @@ use std::sync::Arc;
 
 use cowlike::CowLike;
 use email_core::ports::EmailService;
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole};
 use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
-use {soup_core::models::AttentionKeying, soup_core::models::AttentionPagePosition, soup_core::models::AttentionSoupPage, soup_core::models::AttentionSoupRequest, soup_core::models::SoupErr, soup_core::models::SoupProjectionHydration, soup_core::ports::SoupService};
 use soup_types::item::SoupItem;
 use uuid::Uuid;
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole};
+use {
+    soup_core::models::AttentionKeying, soup_core::models::AttentionPagePosition,
+    soup_core::models::AttentionSoupPage, soup_core::models::AttentionSoupRequest,
+    soup_core::models::SoupErr, soup_core::models::SoupProjectionHydration,
+    soup_core::ports::SoupService,
+};
 
 use attention_feed_core::{
     models::{

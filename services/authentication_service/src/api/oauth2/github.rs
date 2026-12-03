@@ -4,10 +4,10 @@ use axum::{
     http::StatusCode,
     response::{Html, IntoResponse, Redirect, Response},
 };
-use {github_core::models::GithubError, github_core::ports::GithubLinkService};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserId};
 use shared_types::response::ErrorResponse;
 use tower_cookies::Cookies;
+use {github_core::models::GithubError, github_core::ports::GithubLinkService};
 
 use crate::api::{
     context::ApiContext,

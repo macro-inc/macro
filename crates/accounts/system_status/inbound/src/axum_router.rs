@@ -19,10 +19,13 @@ use std::sync::Arc;
 use axum::{
     Json, Router, extract::FromRef, http::StatusCode, response::IntoResponse, routing::get,
 };
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use serde::Serialize;
 use utoipa::ToSchema;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use system_status_core::{
     models::{StatusUpdate, SystemStatusError},

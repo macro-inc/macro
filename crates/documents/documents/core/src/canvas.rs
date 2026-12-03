@@ -68,8 +68,7 @@ pub enum CanvasRequest {
 }
 
 /// Scene representation requested by a reader.
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CanvasReadFormat {
     /// Exact object data and geometry.
@@ -79,8 +78,7 @@ pub enum CanvasReadFormat {
 }
 
 /// World-space crop or object bounds.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 pub struct CanvasBounds {
     /// World x coordinate.
     pub x: f64,
@@ -105,8 +103,7 @@ pub struct CanvasImage {
 }
 
 /// Stable object-to-image mapping.
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 pub struct CanvasRenderObject {
     /// Canvas item ID.
     pub id: String,
@@ -115,8 +112,7 @@ pub struct CanvasRenderObject {
 }
 
 /// Explicitly unavailable referenced content.
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 pub struct CanvasUnavailable {
     /// Canvas item ID.
     pub id: String,
@@ -125,8 +121,7 @@ pub struct CanvasUnavailable {
 }
 
 /// Actual browser text bounds and overflow for a read-only render.
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Deserialize, Serialize, JsonSchema, utoipa::ToSchema)]
 pub struct CanvasTextLayout {
     /// Stable item ID.
     pub id: String,

@@ -28,9 +28,12 @@ use axum::{
     Router,
     routing::{delete, get, post, put},
 };
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use macro_middleware::cloud_storage::{
     document::ensure_document_exists, thread::ensure_thread_exists,
+};
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
 };
 
 /// Internal routes authenticate through extractors on each handler.

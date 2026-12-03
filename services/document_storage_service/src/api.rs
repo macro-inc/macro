@@ -261,8 +261,8 @@ fn api_router(state: ApiContext) -> Router {
         )
         .nest(
             "/projects",
-            folder_inbound::axum_router::projects_router(state.projects_state.clone())
-                .layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
+            folder_inbound::axum_router::projects_router(state.projects_state.clone()).layer(
+                ServiceBuilder::new().layer(axum::middleware::from_fn(
                     |req: Request, next: Next| async move {
                         match req.method() {
                             &Method::PUT | &Method::POST | &Method::PATCH | &Method::DELETE => {
@@ -282,7 +282,8 @@ fn api_router(state: ApiContext) -> Router {
                             _ => next.run(req).await,
                         }
                     },
-                ))),
+                )),
+            ),
         )
         .nest(
             "/annotations",
@@ -298,8 +299,11 @@ fn api_router(state: ApiContext) -> Router {
         .nest(
             "/search",
             hide_sign_in_emails_from_programs(
-                search_service_inbound::api::router()
-                    .with_state(SearchHandlerState::<PgSearchAdapters>::from_ref(&state)),
+                search_service_inbound::api::router().with_state(SearchHandlerState::<
+                    PgSearchAdapters,
+                >::from_ref(
+                    &state
+                )),
                 &state,
             ),
         )
@@ -492,9 +496,7 @@ fn api_router(state: ApiContext) -> Router {
                 .merge(crm_inbound::pipeline_workflows::router(
                     state.pipeline_workflow_state.clone(),
                 ))
-                .merge(crm_inbound::record_merge::router(
-                    state.merge_state.clone(),
-                ))
+                .merge(crm_inbound::record_merge::router(state.merge_state.clone()))
                 .merge(crm_inbound::mailbox_removal::router(
                     state.removal_state.clone(),
                 )),
@@ -545,9 +547,7 @@ fn api_router(state: ApiContext) -> Router {
         .nest(
             "/passwords",
             passwords_inbound::router::router(state.passwords_state.clone()).merge(
-                passwords_inbound::agent_router::review_router(
-                    state.passwords_agent_state.clone(),
-                ),
+                passwords_inbound::agent_router::review_router(state.passwords_agent_state.clone()),
             ),
         )
         .nest(

@@ -138,11 +138,9 @@ fn computer_router_state(
 
 fn api_router(state: ApiContext) -> Router<ApiContext> {
     Router::new()
-        .merge(native_app_service_inbound::native_app_router(
-            RouterState {
-                inner: state.native_app_service.clone(),
-            },
-        ))
+        .merge(native_app_service_inbound::native_app_router(RouterState {
+            inner: state.native_app_service.clone(),
+        }))
         .nest(
             "/internal",
             internal::router().merge(team_agents_inbound::axum_router::agent_enrollment_router(
@@ -175,13 +173,11 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         .nest("/github_pull_requests", github_pull_requests::router())
         .nest(
             "/team",
-            teams_inbound::axum_router::teams_router(
-                teams_inbound::axum_router::TeamRouterState {
-                    service: state.teams_service.clone(),
-                    entity_access_service: state.entity_access_service.clone(),
-                    authorization_state: state.authorization_state.clone(),
-                },
-            ),
+            teams_inbound::axum_router::teams_router(teams_inbound::axum_router::TeamRouterState {
+                service: state.teams_service.clone(),
+                entity_access_service: state.entity_access_service.clone(),
+                authorization_state: state.authorization_state.clone(),
+            }),
         )
         .merge(hosted_runtimes_inbound::axum_router::team_router(
             computer_router_state(&state),

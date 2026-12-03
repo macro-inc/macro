@@ -1,8 +1,12 @@
 use super::{NotificationTitle, alert_apns};
 use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
-use {notification_core::models::apple::APNSPushNotification, notification_core::models::apple::PushNotificationData, notification_core::models::apple::PushNotificationNavigation};
 use uuid::Uuid;
+use {
+    notification_core::models::apple::APNSPushNotification,
+    notification_core::models::apple::PushNotificationData,
+    notification_core::models::apple::PushNotificationNavigation,
+};
 
 #[cfg(test)]
 mod test;

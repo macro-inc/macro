@@ -372,7 +372,10 @@ async fn recovery_finishes_a_turn_interrupted_before_an_acp_response() {
         .collect::<Vec<_>>()
         .join("\n")
         .replace("prompt-1", &source.to_string());
-    repo.extend_log(agent_fold_core::testing::parse_log_as(session.id, &interrupted));
+    repo.extend_log(agent_fold_core::testing::parse_log_as(
+        session.id,
+        &interrupted,
+    ));
     store
         .rows
         .lock()

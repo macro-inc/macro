@@ -11,8 +11,11 @@ use email_core::{
     ports::NoOpEnqueuer,
     service::EmailServiceImpl,
 };
-use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
 use macro_event_broker_core::NoopMacroEventBroker;
+use {
+    frecency_core::services::FrecencyQueryServiceImpl,
+    frecency_outbound::postgres::FrecencyPgStorage,
+};
 
 const PRIMARY_INBOX: Uuid = Uuid::from_u128(0xa1111111_1111_1111_1111_111111111111);
 const ALT_INBOX: Uuid = Uuid::from_u128(0xa2222222_2222_2222_2222_222222222222);

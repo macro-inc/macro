@@ -1,20 +1,35 @@
 use super::*;
 use agent_fold_core::service::FoldedMessageService;
 use agent_harness_core::model::SandboxEgress;
-use agent_harness_outbound::daytona::AnthropicApiKey;
-use {agent_harness_outbound::local::LocalContainerManager, agent_harness_outbound::local::LocalSettings};
 use agent_harness_core::testing::helpers::egress::test_egress;
-use {agent_inmem_core::engine::TurnEngine, agent_inmem_core::engine::TurnRequest};
+use agent_harness_outbound::daytona::AnthropicApiKey;
 use agent_inmem_core::mcp::NoMcpServers;
-use {agent_inmem_core::model_access::InMemModelAccess, agent_inmem_core::model_access::ModelAccess, agent_inmem_core::model_access::ModelAccessError};
 use agent_inmem_outbound::log_frames::LogFrameSource;
-use {agent_session_core::model::ClaimOutcome, agent_session_core::model::ReplicaId};
-use {agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::NoOpRealtime, agent_session_core::ports::SessionOwnership};
-use {agent_session_core::ports::NoOpAgentSessionNameGenerator, agent_session_core::ports::NoOpTurnObserver, agent_session_core::ports::NoopLifecyclePublisher};
 use agent_session_core::service::AgentSessionServiceImpl;
-use {agent_session_core::testing::InMemoryAgentSessionRepo, agent_session_core::testing::test_agent_session};
 use bot_id::BotId;
 use std::sync::Arc;
+use {
+    agent_harness_outbound::local::LocalContainerManager,
+    agent_harness_outbound::local::LocalSettings,
+};
+use {agent_inmem_core::engine::TurnEngine, agent_inmem_core::engine::TurnRequest};
+use {
+    agent_inmem_core::model_access::InMemModelAccess, agent_inmem_core::model_access::ModelAccess,
+    agent_inmem_core::model_access::ModelAccessError,
+};
+use {agent_session_core::model::ClaimOutcome, agent_session_core::model::ReplicaId};
+use {
+    agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::NoOpRealtime,
+    agent_session_core::ports::SessionOwnership,
+};
+use {
+    agent_session_core::ports::NoOpAgentSessionNameGenerator,
+    agent_session_core::ports::NoOpTurnObserver, agent_session_core::ports::NoopLifecyclePublisher,
+};
+use {
+    agent_session_core::testing::InMemoryAgentSessionRepo,
+    agent_session_core::testing::test_agent_session,
+};
 
 /// A sandbox provider the tests never reach: every case here is decided by
 /// `route` before the provider is asked for anything.

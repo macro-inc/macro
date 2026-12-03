@@ -11,8 +11,6 @@ use bots_core::models::{
 };
 use channels_core::models::Sender;
 use entity_access_core::models::TeamRole;
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberParticipantRole, entity_access_core::models::ParticipantRole as EntityParticipantRole, entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
-use {macro_authorization_inbound::BOT_FOR_FUSIONAUTH_USER_ID_HEADER, macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER, macro_authorization_inbound::BOT_FOR_ORGANIZATION_ID_HEADER, macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims as AuthorizationBotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::ports::BotAuthorizer, macro_authorization_core::models::BotScope, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use rootcause::Report;
 use std::sync::{
@@ -20,6 +18,33 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 use tower::ServiceExt;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::MemberParticipantRole,
+    entity_access_core::models::ParticipantRole as EntityParticipantRole,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo,
+    entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::models::BotActingUserClaims as AuthorizationBotActingUserClaims,
+    macro_authorization_core::models::BotAuthentication,
+    macro_authorization_core::models::BotScope,
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::BotAuthorizer, macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::BOT_FOR_FUSIONAUTH_USER_ID_HEADER,
+    macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::BOT_FOR_ORGANIZATION_ID_HEADER,
+    macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 const DEFAULT_BEARER_TOKEN: &str = "macro|bot-admin@example.com";
 
@@ -726,7 +751,10 @@ impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         Ok(macro_authorization_core::models::ValidatedCredential {
             origin: macro_authorization_core::models::CredentialOrigin::Session,
             identity: ValidatedIdentity {

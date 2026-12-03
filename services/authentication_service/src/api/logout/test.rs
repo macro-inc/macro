@@ -10,12 +10,18 @@ use axum::{
 };
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
     matchers::{any, method, path, query_param},
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
 };
 
 use super::*;

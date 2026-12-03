@@ -2,7 +2,6 @@
 
 use anyhow::Context;
 use email_core::attachment_access::AuthorizedAttachmentBytes;
-use {email_core::scheduled_delivery::attachments::ApprovedAttachments, email_core::scheduled_delivery::attachments::AttachmentSnapshotMismatch};
 use email_types::service::{
     attachment::{AttachmentDraft, AttachmentToSend},
     message::MessageToSend,
@@ -10,6 +9,10 @@ use email_types::service::{
 use futures::{StreamExt, TryStreamExt};
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    email_core::scheduled_delivery::attachments::ApprovedAttachments,
+    email_core::scheduled_delivery::attachments::AttachmentSnapshotMismatch,
+};
 
 /// Assemble attachments from one validated metadata snapshot. No provider send
 /// occurs here, so every error leaves delivery safe to cancel or retry.

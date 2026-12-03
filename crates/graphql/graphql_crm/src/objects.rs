@@ -3,12 +3,16 @@
 use std::sync::Arc;
 
 use async_graphql::{Enum, ID, Object};
-use {crm_core::pipelines::AccessiblePipeline, crm_core::pipelines::PipelineEntry, crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineRowReference, crm_core::pipelines::PipelineSharing};
 use databases_core::models::ColumnDetail;
 use entity_access_core::models::AccessLevel;
 use graphql_common::GraphqlPropertyEntityType;
 use graphql_properties::{GraphqlPropertyDataType, GraphqlPropertyOption, GraphqlPropertyValue};
 use properties_types::service::property_value::PropertyValue;
+use {
+    crm_core::pipelines::AccessiblePipeline, crm_core::pipelines::PipelineEntry,
+    crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineRowReference,
+    crm_core::pipelines::PipelineSharing,
+};
 
 /// Which CRM record a pipeline's rows reference.
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,6 +1,12 @@
 use super::*;
-use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityPermission};
-use {messages_core::api::MockMessageReader, messages_core::models::Message, messages_core::models::MessageThread, messages_core::models::ThreadState};
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::Entity,
+    entity_access_core::models::EntityPermission,
+};
+use {
+    messages_core::api::MockMessageReader, messages_core::models::Message,
+    messages_core::models::MessageThread, messages_core::models::ThreadState,
+};
 
 struct Authorizer {
     allowed: bool,

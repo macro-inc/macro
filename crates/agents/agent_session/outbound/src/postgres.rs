@@ -24,7 +24,6 @@ mod working_branch;
 
 use crate::connection_gateway_realtime::SessionAudience;
 use agent_client_protocol::schema::v1::SessionId;
-use {agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use agent_session_core::coding_preferences::CodingPreferences;
 use agent_session_core::error::{AgentSessionError, Result};
 use agent_session_core::model::{
@@ -60,6 +59,11 @@ use macro_uuid::Uuid;
 use model_owner::Owner;
 use sqlx::PgPool;
 use std::num::NonZeroUsize;
+use {
+    agent_runtime_protocol_core::schema::v0::SystemEvent,
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
 
 /// Postgres implementation of [`AgentSessionRepo`] and [`AgentSessionLogRepo`].
 #[derive(Clone)]

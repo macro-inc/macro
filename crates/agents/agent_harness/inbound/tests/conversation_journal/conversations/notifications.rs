@@ -2,13 +2,16 @@ use super::*;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_running_quiet_batch_leaves_the_next_conversation_message_queued(pool: sqlx::PgPool) {
-    use {agent_harness_core::conversation_turns::ConversationTurnState, agent_harness_core::conversation_turns::ConversationTurnStore};
     use agent_runtime_protocol_core::notification::NotificationEvent;
     use agent_session_core::agent_conversation::AgentConversationRepo;
     use agent_session_core::notifications::{
         NotificationStore, PendingNotification, ProduceNotification,
     };
     use channels_core::agent_dm::AgentDmRepo;
+    use {
+        agent_harness_core::conversation_turns::ConversationTurnState,
+        agent_harness_core::conversation_turns::ConversationTurnStore,
+    };
     let journal = Arc::new(
         agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
     );

@@ -10,10 +10,10 @@ use crm_core::{
     model::{CompanyDomainHolder, CrmCompanyWithContacts, CrmError, DomainMetadata},
     service::{CrmService, CrmServiceImpl},
 };
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::TeamRole};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::TeamRole};
 
 const OWNER: &str = "macro|user@macro.com";
 const MAILBOX: &str = "user@macro.com";

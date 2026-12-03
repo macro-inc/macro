@@ -3,7 +3,6 @@
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use {email_core::models::PreviewView, email_core::ports::EmailService};
 use filter_ast::Expr;
 use item_filters::{
     SharedEmailFilter,
@@ -39,6 +38,7 @@ use soup_types::{
     item::SoupItem,
 };
 use uuid::Uuid;
+use {email_core::models::PreviewView, email_core::ports::EmailService};
 
 use cowlike::CowLike;
 use std::collections::HashMap;

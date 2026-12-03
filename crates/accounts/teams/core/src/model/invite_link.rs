@@ -42,8 +42,7 @@ impl TeamInviteLinkToken {
 }
 
 /// The team an invite link joins, shown before the user accepts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct TeamInviteLinkTeam {
     /// Id of the team the link joins.
     pub team_id: uuid::Uuid,

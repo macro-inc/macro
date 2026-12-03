@@ -68,8 +68,8 @@ async fn configured_recorders_preserve_analytics_and_count_only_enabled_billable
     pool: PgPool,
 ) {
     use ai_billing_core::{BillingPeriod, UsageReader, cost_cents};
-    use {ai_usage_core::UsageApiParams, ai_usage_core::UsageContext, ai_usage_core::UsageRepo};
     use std::time::Duration;
+    use {ai_usage_core::UsageApiParams, ai_usage_core::UsageContext, ai_usage_core::UsageRepo};
 
     let user = MacroUserIdStr::try_from("macro|quota@example.com".to_owned()).unwrap();
     let disabled = ai_usage_outbound::composition::pg_recorder_with_enforcement(

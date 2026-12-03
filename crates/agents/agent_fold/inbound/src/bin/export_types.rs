@@ -7,11 +7,11 @@
 //! ```
 
 use agent_fold_core::model::SessionMetadata;
-use {agent_fold_inbound::wire::FoldedMessage, agent_fold_inbound::wire::FoldedStreamEvent};
 use specta::Types;
 use specta_typescript::Typescript;
 use std::fs;
 use std::path::Path;
+use {agent_fold_inbound::wire::FoldedMessage, agent_fold_inbound::wire::FoldedStreamEvent};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let types = Types::default()

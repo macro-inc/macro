@@ -1,9 +1,12 @@
 use super::*;
-use {activity_core::ports::ActivityReads, activity_core::ports::EntityActivityReads};
-use {activity_core::Action, activity_core::Actor, activity_core::Attribution, activity_core::RecordedAction};
 use entity_kind::{AppearanceColor, EntityAppearance};
 use scheduled_action_core::appearance::{AppearanceChooser, AppearanceSet, ChangeAppearance};
 use std::num::NonZeroU32;
+use {
+    activity_core::Action, activity_core::Actor, activity_core::Attribution,
+    activity_core::RecordedAction,
+};
+use {activity_core::ports::ActivityReads, activity_core::ports::EntityActivityReads};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn appearance_and_history_commit_without_changing_scheduling(pool: PgPool) {

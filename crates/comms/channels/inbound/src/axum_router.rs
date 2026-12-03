@@ -40,7 +40,6 @@ use entity_access_core::{
     ports::EntityAccessService,
 };
 use entity_access_inbound::axum_extractors::ChannelAccessLevelExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use pagination_types::{
@@ -49,6 +48,12 @@ use pagination_types::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// State for the channels router.
 pub struct ChannelsRouterState<S, Svc, Auth> {

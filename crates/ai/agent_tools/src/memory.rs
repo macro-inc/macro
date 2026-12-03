@@ -1,9 +1,13 @@
 //! Memory composition root. The domain never depends on the combined tool host.
 use crate::{ToolEmailToolContext, ToolServiceContext, base_toolset};
 use macro_user_id::user_id::MacroUserIdStr;
-use {memory_core::ports::*, memory_core::service::MemoryServiceImpl, memory_outbound::generator::AgentMemoryGenerator, memory_outbound::jev_judge::JevMemoryJudge, memory_outbound::jev_judge::UnconfiguredJudge, memory_outbound::pg_memory_repo::PgMemoryRepo};
 use std::sync::Arc;
 use teams_core::team_repo::TeamRepository;
+use {
+    memory_core::ports::*, memory_core::service::MemoryServiceImpl,
+    memory_outbound::generator::AgentMemoryGenerator, memory_outbound::jev_judge::JevMemoryJudge,
+    memory_outbound::jev_judge::UnconfiguredJudge, memory_outbound::pg_memory_repo::PgMemoryRepo,
+};
 
 pub type ToolMemoryContext = memory_inbound::toolset::MemoryToolContext<PgMemoryRepo>;
 

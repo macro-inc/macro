@@ -1,14 +1,22 @@
 use super::*;
 use agent_harness_core::sandbox::SandboxResizeEffect;
 use agent_harness_core::testing::helpers::egress::test_egress;
-use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use agent_session_core::coding_preferences::CodingPreferences;
 use agent_session_core::error::Result as SessionResult;
-use {agent_session_core::model::AgentSession, agent_session_core::model::CreateAgentSessionParams, agent_session_core::model::DEFAULT_AGENT_SESSION_NAME, agent_session_core::model::SandboxSize, agent_session_core::model::SessionBot, agent_session_core::model::SessionStatus, agent_session_core::model::ThreadSession};
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
+use {
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {
+    agent_session_core::model::AgentSession, agent_session_core::model::CreateAgentSessionParams,
+    agent_session_core::model::DEFAULT_AGENT_SESSION_NAME, agent_session_core::model::SandboxSize,
+    agent_session_core::model::SessionBot, agent_session_core::model::SessionStatus,
+    agent_session_core::model::ThreadSession,
+};
 
 /// A transport that only exists to be told apart from the other provider's.
 struct TaggedTransport;

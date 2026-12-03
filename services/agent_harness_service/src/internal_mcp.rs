@@ -1,12 +1,16 @@
 //! Macro Internal MCP: session tools served by the harness, separate from workspace MCP.
 
-use {agent_code_mode_core::SessionCodeMode, agent_code_mode_inbound::toolset::CodeModeToolContext};
-use {agent_code_mode_core::reviews::ReviewService, agent_code_mode_inbound::reviews::ReviewToolContext};
 use std::sync::{Arc, OnceLock};
 use tracing::Instrument as _;
+use {
+    agent_code_mode_core::SessionCodeMode, agent_code_mode_inbound::toolset::CodeModeToolContext,
+};
+use {
+    agent_code_mode_core::reviews::ReviewService,
+    agent_code_mode_inbound::reviews::ReviewToolContext,
+};
 
 use agent_session_core::ports::AgentSessionRepo;
-use {agent_session_core::pull_request::SessionPullRequests, agent_session_core::session_task::SessionTasks, agent_session_inbound::toolset::LinkTask, agent_session_inbound::toolset::SessionToolContext, agent_session_inbound::toolset::SetPullRequest, agent_session_inbound::toolset::TaskPullRequestsTool};
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolSet};
 use axum::{
     Router,
@@ -24,6 +28,13 @@ use rmcp::{
     transport::streamable_http_server::{
         StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
     },
+};
+use {
+    agent_session_core::pull_request::SessionPullRequests,
+    agent_session_core::session_task::SessionTasks, agent_session_inbound::toolset::LinkTask,
+    agent_session_inbound::toolset::SessionToolContext,
+    agent_session_inbound::toolset::SetPullRequest,
+    agent_session_inbound::toolset::TaskPullRequestsTool,
 };
 
 mod authenticated_session;

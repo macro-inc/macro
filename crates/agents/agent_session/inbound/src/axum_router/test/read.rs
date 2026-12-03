@@ -97,8 +97,10 @@ async fn detached_session_returns_saved_metadata() {
 }
 #[tokio::test]
 async fn folded_log_serves_the_folded_conversation() {
-    let recorded =
-        agent_fold_core::testing::parse_log_as(AgentSessionId::TEST_A, agent_fold_core::testing::TURN);
+    let recorded = agent_fold_core::testing::parse_log_as(
+        AgentSessionId::TEST_A,
+        agent_fold_core::testing::TURN,
+    );
     let expected = agent_fold_core::fold::fold(recorded.clone());
     let response = view_router_with_log(recorded)
         .await

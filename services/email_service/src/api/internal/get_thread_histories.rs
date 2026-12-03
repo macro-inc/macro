@@ -7,9 +7,12 @@ use axum::{
 };
 use email_core::message_reads::SummaryReadError;
 use email_types::service::message::ThreadHistoryRequest;
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use strum_macros::AsRefStr;
 use thiserror::Error;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 #[derive(Debug, Error, AsRefStr)]
 pub enum GetThreadHistoriesError {

@@ -5,14 +5,21 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use {email_core::mailbox::connection::ConnectionError, email_core::mailbox::connection::ConnectionFailureObserver, email_core::mailbox::connection::ConnectionRequest};
-use email_core::mailbox::initialization::InitializationError;
 use email_api_client_core::models::EmailApiError;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
+use email_core::mailbox::initialization::InitializationError;
 use shared_types::response::ErrorResponse;
 use thiserror::Error;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    email_core::mailbox::connection::ConnectionError,
+    email_core::mailbox::connection::ConnectionFailureObserver,
+    email_core::mailbox::connection::ConnectionRequest,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[cfg(test)]
 mod test;

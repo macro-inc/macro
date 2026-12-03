@@ -15,9 +15,13 @@ use axum::extract::{FromRef, Json, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
+};
 
 use agent_harness_core::error::HarnessError;
 use agent_harness_core::model::ReachableRepository;

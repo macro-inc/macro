@@ -6,10 +6,10 @@ mod test;
 use std::sync::Arc;
 
 use agent_session_core::error::Result;
-use {ai_usage_core::AiFeature, ai_usage_core::UsageContext};
-use {jev_classifier_core::YesNoClassifier, jev_classifier_core::YesNoQuestion};
 use messages_core::events::MessagePostedMetadata;
 use serde_json::{Value, json};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext};
+use {jev_classifier_core::YesNoClassifier, jev_classifier_core::YesNoQuestion};
 
 use agent_trigger_core::service::ImplicitTriggerJudge;
 

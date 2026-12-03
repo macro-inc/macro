@@ -5,9 +5,11 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use ai_toolset::{RequestContext, ToolSet};
-use {connectors_core::service::McpConnectionsService, connectors_outbound::mcp_runtime::UserMcpTools};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
+use {
+    connectors_core::service::McpConnectionsService, connectors_outbound::mcp_runtime::UserMcpTools,
+};
 
 use import_core::models::{
     ImportSource, SlackConversationId, SlackConversationPage, SlackMemberPage, SlackUserPage,

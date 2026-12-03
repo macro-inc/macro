@@ -10,9 +10,19 @@ use axum::{
     http::request::Parts,
     response::{IntoResponse, Response},
 };
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ExtractorError, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use serde::Deserialize;
+use {
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType,
+    entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::ExtractorError,
+    entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use super::DocumentRouterState;
 use documents_core::models::DocumentError;

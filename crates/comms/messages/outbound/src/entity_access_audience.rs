@@ -1,7 +1,10 @@
-use {entity_access_core::models::AccessError, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
 use messages_core::{delivery::MessageAudienceAccess, models::MessageParent, service::MessageView};
 use std::collections::HashSet;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::EntityType,
+    entity_access_core::ports::EntityAccessService,
+};
 
 /// Uses the existing access service to mint fresh view capabilities for delivery.
 #[derive(Clone)]
@@ -67,7 +70,11 @@ impl<A: EntityAccessService> messages_core::ports::MessageReferenceAccess
         Box<dyn Future<Output = Result<bool, messages_core::ports::MessageError>> + Send + 'a>,
     > {
         Box::pin(async move {
-            use {entity_access_core::models::BotAccessScope, entity_access_core::models::BotReceiptScope, entity_access_core::models::EntityAccessAuth};
+            use {
+                entity_access_core::models::BotAccessScope,
+                entity_access_core::models::BotReceiptScope,
+                entity_access_core::models::EntityAccessAuth,
+            };
             let result = match auth {
                 EntityAccessAuth::Authenticated(user) => {
                     self.0

@@ -6,13 +6,22 @@ use axum::{
     http::Request,
 };
 use chrono::NaiveDate;
-use {jev_classifier_core::JevError, jev_classifier_core::Probability, jev_classifier_core::YesNoQuestion};
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::models::ValidatedCredential};
 use model_user::UserContext;
 use rootcause::Report;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use universal_input_core::temporal::thread_due_date::{DeadlineFact, ExtractedFacts, ThreadFacts};
+use {
+    jev_classifier_core::JevError, jev_classifier_core::Probability,
+    jev_classifier_core::YesNoQuestion,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedCredential,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+};
 
 #[derive(Clone)]
 struct Identity;

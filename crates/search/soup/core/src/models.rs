@@ -1505,8 +1505,7 @@ pub enum SoupErr {
 }
 
 /// Property fields that can be flattened into property-bearing Soup items.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SoupPropertiesField {
     /// Properties attached to the entity.
     pub properties: Vec<SoupProperty>,

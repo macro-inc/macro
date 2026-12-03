@@ -4,8 +4,30 @@ use std::{
 };
 
 use async_graphql::{Enum, ID, SimpleObject, Union};
-use {calendar_events_core::changes::CalendarChangesPage, calendar_events_core::changes::CalendarEventChange, calendar_events_core::changes::CalendarWatermark, calendar_events_core::changes::EventOccurrence, calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarAttendee, calendar_events_core::models::CalendarCapabilities, calendar_events_core::models::CalendarEvent, calendar_events_core::models::CalendarEventSourceContent, calendar_events_core::models::CalendarOccurrence, calendar_events_core::models::CalendarProvider, calendar_events_core::models::CalendarSyncStatus, calendar_events_core::models::ConferenceProvider, calendar_events_core::models::EventReminderOverride, calendar_events_core::models::EventReminders, calendar_events_core::models::EventStatus, calendar_events_core::models::EventTime, calendar_events_core::models::EventTransparency, calendar_events_core::models::EventType, calendar_events_core::models::EventVisibility, calendar_events_core::models::GuestPolicy, calendar_events_core::models::OccurrenceException, calendar_events_core::models::OccurrenceListing, calendar_events_core::models::ViewerCapabilities, calendar_events_core::models::VisibleCalendar};
 use uuid::Uuid;
+use {
+    calendar_events_core::changes::CalendarChangesPage,
+    calendar_events_core::changes::CalendarEventChange,
+    calendar_events_core::changes::CalendarWatermark,
+    calendar_events_core::changes::EventOccurrence,
+    calendar_events_core::models::AttendeeResponseStatus,
+    calendar_events_core::models::CalendarAttendee,
+    calendar_events_core::models::CalendarCapabilities,
+    calendar_events_core::models::CalendarEvent,
+    calendar_events_core::models::CalendarEventSourceContent,
+    calendar_events_core::models::CalendarOccurrence,
+    calendar_events_core::models::CalendarProvider,
+    calendar_events_core::models::CalendarSyncStatus,
+    calendar_events_core::models::ConferenceProvider,
+    calendar_events_core::models::EventReminderOverride,
+    calendar_events_core::models::EventReminders, calendar_events_core::models::EventStatus,
+    calendar_events_core::models::EventTime, calendar_events_core::models::EventTransparency,
+    calendar_events_core::models::EventType, calendar_events_core::models::EventVisibility,
+    calendar_events_core::models::GuestPolicy, calendar_events_core::models::OccurrenceException,
+    calendar_events_core::models::OccurrenceListing,
+    calendar_events_core::models::ViewerCapabilities,
+    calendar_events_core::models::VisibleCalendar,
+};
 
 #[cfg(test)]
 mod test;

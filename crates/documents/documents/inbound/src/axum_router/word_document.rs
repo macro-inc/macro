@@ -17,9 +17,14 @@ use documents_core::{
         WordDocumentOperation, WordDocumentRejected, WordDocumentResponse, WordEditOptions,
     },
 };
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::DocumentAccessExtractor};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessAuth,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::DocumentAccessExtractor,
+};
 
 /// Which blocks to read.
 #[derive(Debug, serde::Deserialize, utoipa::IntoParams)]

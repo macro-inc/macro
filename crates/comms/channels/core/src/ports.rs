@@ -1,3 +1,4 @@
+use crate::ThreadId;
 #[cfg(feature = "attachment")]
 use crate::models::RecentChannelMessage;
 use crate::models::{
@@ -30,7 +31,6 @@ use entity_access_core::models::{EntityAccessReceipt, MemberParticipantRole};
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{CreatedAt, Query};
 use std::collections::{HashMap, HashSet};
-use crate::ThreadId;
 use uuid::Uuid;
 
 /// Verified channel participation required to change a channel picture.

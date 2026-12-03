@@ -1,5 +1,9 @@
 use super::*;
-use {crm_core::import_requests::ImportRequest, crm_core::pipelines::records::PipelineRecord, crm_core::record_import::CrmRecordImports, crm_core::record_import::ImportedDeal, crm_core::record_import::ImportedOutcome};
+use {
+    crm_core::import_requests::ImportRequest, crm_core::pipelines::records::PipelineRecord,
+    crm_core::record_import::CrmRecordImports, crm_core::record_import::ImportedDeal,
+    crm_core::record_import::ImportedOutcome,
+};
 
 async fn grant_pipeline(pool: &PgPool, pipeline: Uuid, user: &str, level: &str) {
     sqlx::query!(

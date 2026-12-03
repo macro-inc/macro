@@ -1,8 +1,8 @@
 use super::*;
 use crate::models::OnboardingStatus;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use connectors_outbound::composition::Connectors;
 use std::sync::Mutex;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from("macro|tester@macro.com".to_string()).expect("valid test user id")

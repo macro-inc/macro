@@ -1,9 +1,12 @@
 use super::*;
-use {agent_code_mode_core::ExecutionId, agent_code_mode_core::ExecutionStore, agent_code_mode_outbound::postgres::PgExecutionStore};
 use async_trait::async_trait;
 use code_execution_core::{ExecutionService, Limits};
 use code_execution_outbound::deno::DenoRunner;
 use serde_json::json;
+use {
+    agent_code_mode_core::ExecutionId, agent_code_mode_core::ExecutionStore,
+    agent_code_mode_outbound::postgres::PgExecutionStore,
+};
 
 /// Programs here return no images.
 struct NoImages;

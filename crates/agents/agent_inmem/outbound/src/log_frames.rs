@@ -1,8 +1,8 @@
 //! The production [`FrameSource`]: the session's durable Postgres log.
 
-use {agent_session_core::model::AgentSessionId, agent_session_core::model::Message};
 use agent_session_core::ports::AgentSessionLogRepo;
 use futures::future::BoxFuture;
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::Message};
 
 use agent_inmem_core::replay::FrameSource;
 

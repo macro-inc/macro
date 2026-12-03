@@ -71,8 +71,7 @@ impl From<StatusMessage> for String {
 }
 
 /// The platform status. Only the non-operational statuses carry a message.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum SystemStatus {
     /// Everything works; no banner is shown.
@@ -102,8 +101,7 @@ impl SystemStatus {
 }
 
 /// One status a staff member set. The newest is the current status.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusUpdate {
     /// UUIDv7, so ids sort by creation.
@@ -119,8 +117,7 @@ pub struct StatusUpdate {
 }
 
 /// The status every user sees, without who set it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CurrentSystemStatus {
     /// The status and its message.

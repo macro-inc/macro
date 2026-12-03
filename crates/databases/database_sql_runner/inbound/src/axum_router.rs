@@ -9,12 +9,22 @@ use axum::{
     routing::post,
 };
 use contacts_core::ports::ContactsService;
-use {databases_core::models::DatabaseId, databases_core::models::QueryDefinition, databases_core::models::SavedQuery, databases_core::models::TableId, databases_core::models::TableVersion, databases_core::models::Viewer, databases_core::ports::DatabasesService};
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use soup_core::ports::SoupService;
+use {
+    databases_core::models::DatabaseId, databases_core::models::QueryDefinition,
+    databases_core::models::SavedQuery, databases_core::models::TableId,
+    databases_core::models::TableVersion, databases_core::models::Viewer,
+    databases_core::ports::DatabasesService,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use database_sql_runner_core::ChartColumns;
 use database_sql_runner_core::DatabasesSql;

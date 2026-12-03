@@ -66,9 +66,11 @@ use sqlx::{
     PgConnection, PgPool, Postgres, QueryBuilder, Row, Transaction, postgres::PgRow,
     prelude::FromRow,
 };
-use {system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 use tracing::Instrument;
 use uuid::Uuid;
+use {
+    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
+};
 
 use crate::pg_soup_repo::candidate_gates::PER_CANDIDATE;
 use crate::pg_soup_repo::grouping::{

@@ -1,8 +1,11 @@
 //! Consistency wiring for the shared REST/GraphQL Soup email reader.
 
-use {email_core::models::EmailErr, email_core::models::EnrichedEmailThreadPreview, email_core::models::GetEmailsRequest, email_core::ports::EmailPreviewServiceReadOnly};
 use pagination_types::{PaginatedCursor, SimpleSortMethod};
 use uuid::Uuid;
+use {
+    email_core::models::EmailErr, email_core::models::EnrichedEmailThreadPreview,
+    email_core::models::GetEmailsRequest, email_core::ports::EmailPreviewServiceReadOnly,
+};
 
 /// CRM eligibility contains revocable grants. Route the whole preview read to
 /// primary so its candidate SQL and enrichment observe committed policy changes.
@@ -41,10 +44,10 @@ impl<P: EmailPreviewServiceReadOnly, R: EmailPreviewServiceReadOnly> EmailPrevie
 #[cfg(test)]
 mod test {
     use super::*;
-    use {email_core::models::PreviewView, email_core::models::PreviewViewStandardLabel};
     use macro_user_id::user_id::MacroUserIdStr;
     use pagination_types::{Cursor, CursorVal, Query};
     use std::sync::Mutex;
+    use {email_core::models::PreviewView, email_core::models::PreviewViewStandardLabel};
 
     #[derive(Default)]
     struct Reader {

@@ -52,9 +52,15 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, patch, post},
 };
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService};
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
+use {
+    entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use teams_core::{
     model::{

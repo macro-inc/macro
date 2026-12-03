@@ -1,9 +1,9 @@
 //! Generation-scoped Microsoft credentials and the email domain's provider adapter.
 
 use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
-use {email_core::mailbox::MailboxGateway, email_core::mailbox::MailboxKey};
 use email_api_client_core::{models::*, ports::*, service::mailbox::MailboxApiService};
 use tracing::Instrument;
+use {email_core::mailbox::MailboxGateway, email_core::mailbox::MailboxKey};
 
 mod contacts;
 mod drafts;

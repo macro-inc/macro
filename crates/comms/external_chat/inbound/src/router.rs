@@ -13,16 +13,27 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use {entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
-use {entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ExternalChatAccessLevelExtractor};
 use external_chat_core::{
     models::*, ports::ChatProvider, service::ExternalChatService, timeline::*,
 };
-use {macro_authorization_core::models::CredentialAttribution, macro_authorization_core::models::CredentialOrigin, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_inbound::UserOnly, macro_authorization_inbound::is_agent_run};
 use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissionRequestV2};
 use serde::Deserialize;
 use std::sync::Arc;
 use uuid::Uuid;
+use {entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
+use {
+    entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::ExternalChatAccessLevelExtractor,
+};
+use {
+    macro_authorization_core::models::CredentialAttribution,
+    macro_authorization_core::models::CredentialOrigin,
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
+    macro_authorization_inbound::is_agent_run,
+};
 
 /// Capabilities supplied by DSS.
 pub struct ExternalChatRouterState<P, Eas, Auth> {

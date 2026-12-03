@@ -7,10 +7,13 @@ use axum::{
     http::StatusCode,
     response::IntoResponse,
 };
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use serde::Deserialize;
 use shared_types::response::{
     GenericErrorResponse, GenericResponse, GenericSuccessResponse, SuccessResponse,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 #[derive(Deserialize)]

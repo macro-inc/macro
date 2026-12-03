@@ -10,7 +10,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use {ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder};
 use axum::Router;
 use axum::body::Body;
 use axum::http::{StatusCode, header};
@@ -19,6 +18,7 @@ use axum::routing::post;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::json;
 use uuid::Uuid;
+use {ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder};
 
 use super::{Capsolver, MAX_RESPONSE_BYTES};
 use crate::anthropic_gateway::brain::BrainCaller;

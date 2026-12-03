@@ -3,12 +3,15 @@ use std::sync::Mutex;
 use axum::body::Body;
 use axum::http::{Request, header};
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::AdminTeamRole, entity_access_core::models::EntityAccessReceipt};
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
 use rootcause::Report;
 use tower::ServiceExt;
+use {entity_access_core::models::AdminTeamRole, entity_access_core::models::EntityAccessReceipt};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+};
 
 use super::*;
 use team_agents_core::browser_network::key::BrowserNetworkKey;
@@ -115,9 +118,13 @@ impl MacroAuthorizationService for FakeAuthorization {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         let context = self.authorize(jwt).await?;
-        let mut credential = macro_authorization_core::models::ValidatedCredential::session(context);
+        let mut credential =
+            macro_authorization_core::models::ValidatedCredential::session(context);
         credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
         Ok(credential)
     }
@@ -167,7 +174,10 @@ async fn an_import_encrypts_nothing_for_anyone_but_an_internal_caller() {
 
     for credential in [
         (header::AUTHORIZATION.as_str(), "Bearer agent-key"),
-        (macro_authorization_inbound::INTERNAL_API_KEY_HEADER, "wrong-key"),
+        (
+            macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+            "wrong-key",
+        ),
     ] {
         let response = router(service.clone())
             .oneshot(import_request(credential, body.clone()))
@@ -193,7 +203,10 @@ async fn an_internal_import_lands_every_line_and_answers_counts_only() {
     let service = Arc::new(Recording::default());
     let response = router(service.clone())
         .oneshot(import_request(
-            (macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY),
+            (
+                macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+                INTERNAL_KEY,
+            ),
             serde_json::json!({
                 "country": "US",
                 "scheme": "http",
@@ -243,7 +256,10 @@ async fn a_malformed_list_is_refused_by_line_number_without_its_text() {
     let service = Arc::new(Recording::default());
     let response = router(service.clone())
         .oneshot(import_request(
-            (macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY),
+            (
+                macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+                INTERNAL_KEY,
+            ),
             serde_json::json!({
                 "country": "US",
                 "scheme": "http",
@@ -268,7 +284,10 @@ async fn status_and_drain_answer_the_pools_counts() {
     let service = Arc::new(Recording::default());
     let internal = |request: axum::http::request::Builder| {
         request
-            .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+            .header(
+                macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+                INTERNAL_KEY,
+            )
             .body(Body::empty())
             .unwrap()
     };

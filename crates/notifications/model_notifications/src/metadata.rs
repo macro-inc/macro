@@ -30,7 +30,6 @@ use macro_user_id::{email::ReadEmailParts, user_id::MacroUserIdStr};
 use mention_utils::parse::{ParsedXmlText, PlainTextFormatter, XmlFormatter};
 use model_owner::Owner;
 pub use notification_core::models::NotificationTitle;
-use {notification_core::models::MobilePushPreference, notification_core::models::NotifCollapseKey, notification_core::models::Notification, notification_core::models::NotificationExtIos, notification_core::models::apple::APNSPushNotification, notification_core::models::apple::Alert, notification_core::models::apple::AlertDictionary, notification_core::models::apple::Aps, notification_core::models::apple::InterruptionLevel, notification_core::models::apple::PushNotificationData};
 pub use password_access_request::PasswordAccessRequestedMetadata;
 pub use ping::{PingAgent, PingMessage, PingMetadata};
 use rootcause::Report;
@@ -39,6 +38,14 @@ use serde::{Deserialize, Serialize};
 use unicode_segmentation::UnicodeSegmentation;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    notification_core::models::MobilePushPreference, notification_core::models::NotifCollapseKey,
+    notification_core::models::Notification, notification_core::models::NotificationExtIos,
+    notification_core::models::apple::APNSPushNotification,
+    notification_core::models::apple::Alert, notification_core::models::apple::AlertDictionary,
+    notification_core::models::apple::Aps, notification_core::models::apple::InterruptionLevel,
+    notification_core::models::apple::PushNotificationData,
+};
 
 #[cfg(test)]
 mod test;

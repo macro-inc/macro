@@ -1,7 +1,10 @@
 use super::*;
-use {activity_core::Actor, activity_core::Attribution, activity_core::CommonAction, activity_core::EntityType};
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    activity_core::Actor, activity_core::Attribution, activity_core::CommonAction,
+    activity_core::EntityType,
+};
 
 macro_env_var::maybe_env_var! {
     struct RedisUrl;

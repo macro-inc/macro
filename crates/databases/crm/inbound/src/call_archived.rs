@@ -10,7 +10,6 @@
 
 use std::{future::Future, time::Duration};
 
-use {call_core::events::CallMacroEvent, call_core::events::CallTopicEvent, call_core::ports::CallRecordQueryService};
 use kafka_util::{GroupName, KafkaEventConsumer};
 use macro_event_broker_core::{MacroEvent as _, MacroEventCollection, MacroEventConsumerService};
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
@@ -19,6 +18,10 @@ use rdkafka::message::{BorrowedMessage, Message as _};
 use rootcause::prelude::{Report, ResultExt as _};
 use tracing::Instrument as _;
 use uuid::Uuid;
+use {
+    call_core::events::CallMacroEvent, call_core::events::CallTopicEvent,
+    call_core::ports::CallRecordQueryService,
+};
 
 use crm_core::call_links::{CallRecordLinkStore, CallRecordLinker};
 

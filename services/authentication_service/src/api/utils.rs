@@ -1,11 +1,11 @@
 use crate::api::context::ApiContext;
 use cookie::{Cookie, SameSite};
-use {email_core::ports::FirstInboxProvisionOutcome, email_core::ports::FirstInboxProvisioner};
 use macro_auth::constant::{MACRO_ACCESS_TOKEN_COOKIE, MACRO_REFRESH_TOKEN_COOKIE};
 use macro_env::Environment;
 use macro_env_var::maybe_env_vars;
 use rand::{Rng, seq::SliceRandom};
 use url::Url;
+use {email_core::ports::FirstInboxProvisionOutcome, email_core::ports::FirstInboxProvisioner};
 
 maybe_env_vars! {
     struct FrontendPort;

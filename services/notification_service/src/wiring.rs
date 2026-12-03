@@ -9,10 +9,8 @@ use call_outbound::pg_call_repo::PgCallRepo;
 use channels_core::list_service::ChannelListServiceImpl;
 use channels_outbound::channel_name::PgChannelNames;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
-use {crm_core::service::CrmServiceImpl, crm_core::service::NoOpCrmService};
 use crm_outbound::companies_repo::CompaniesRepositoryImpl;
 use crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver;
-use {email_core::ports::NoOpEnqueuer, email_core::ports::ReadonlyEmailPreviewAdapter};
 use email_core::service::EmailServiceImpl;
 use email_outbound::EmailPgRepo;
 use entity_access_management_core::service::EntityAccessManagementServiceImpl;
@@ -27,6 +25,8 @@ use readonly_pool::ReadOnlyPool;
 use soup_core::service::SoupImpl;
 use soup_outbound::pg_soup_repo::PgSoupRepo;
 use sqlx::PgPool;
+use {crm_core::service::CrmServiceImpl, crm_core::service::NoOpCrmService};
+use {email_core::ports::NoOpEnqueuer, email_core::ports::ReadonlyEmailPreviewAdapter};
 
 type Frecency = FrecencyQueryServiceImpl<FrecencyPgStorage>;
 type Mail = EmailServiceImpl<

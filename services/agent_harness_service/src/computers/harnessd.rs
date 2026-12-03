@@ -20,10 +20,13 @@ use std::time::Duration;
 
 use harness_id::HarnessId;
 use harnessd_protocol::{AgentProvider, ClaudeAccount, Request, Response};
-use {harnesses_core::account_logins::AccountLoginChange, harnesses_core::account_logins::ProviderAccountIdentity};
-use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
 use hosted_runtimes_core::ids::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    harnesses_core::account_logins::AccountLoginChange,
+    harnesses_core::account_logins::ProviderAccountIdentity,
+};
+use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
 
 /// The program the control plane runs in a guest.
 pub(crate) const HARNESSD: &str = "harnessd";

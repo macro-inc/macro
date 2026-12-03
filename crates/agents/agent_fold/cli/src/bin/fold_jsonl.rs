@@ -10,8 +10,6 @@
 //! ```
 
 use agent_fold_core::fold::FoldMachineImpl;
-use {agent_fold_core::log::AgentSessionId, agent_fold_core::log::AgentSessionLog, agent_fold_core::log::Message};
-use {agent_fold_core::model::AnsweredField, agent_fold_core::model::AnsweredValue, agent_fold_core::model::Author, agent_fold_core::model::Control, agent_fold_core::model::ControlOutcome, agent_fold_core::model::ElicitationOutcome, agent_fold_core::model::ElicitationPropertySchema, agent_fold_core::model::ElicitationRequest, agent_fold_core::model::ElicitationSchema, agent_fold_core::model::FoldedMessage, agent_fold_core::model::MessagePart, agent_fold_core::model::PermissionOption, agent_fold_core::model::PermissionOutcome, agent_fold_core::model::PlanEntryStatus, agent_fold_core::model::StopReason, agent_fold_core::model::ToolDetail, agent_fold_core::model::ToolStatus, agent_fold_core::model::ToolUseId};
 use agent_fold_core::ports::FoldMachine;
 use agent_fold_core::ports::LogRepo;
 use agent_runtime_protocol_core::schema::v0::ToServerMessage;
@@ -22,6 +20,21 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
+use {
+    agent_fold_core::log::AgentSessionId, agent_fold_core::log::AgentSessionLog,
+    agent_fold_core::log::Message,
+};
+use {
+    agent_fold_core::model::AnsweredField, agent_fold_core::model::AnsweredValue,
+    agent_fold_core::model::Author, agent_fold_core::model::Control,
+    agent_fold_core::model::ControlOutcome, agent_fold_core::model::ElicitationOutcome,
+    agent_fold_core::model::ElicitationPropertySchema, agent_fold_core::model::ElicitationRequest,
+    agent_fold_core::model::ElicitationSchema, agent_fold_core::model::FoldedMessage,
+    agent_fold_core::model::MessagePart, agent_fold_core::model::PermissionOption,
+    agent_fold_core::model::PermissionOutcome, agent_fold_core::model::PlanEntryStatus,
+    agent_fold_core::model::StopReason, agent_fold_core::model::ToolDetail,
+    agent_fold_core::model::ToolStatus, agent_fold_core::model::ToolUseId,
+};
 
 /// A [`LogRepo`] over a session recording read from a JSONL file.
 ///

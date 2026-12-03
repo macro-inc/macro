@@ -1,8 +1,11 @@
 //! PostgreSQL outbox. Only this adapter touches agent_session_notification.
-use {agent_runtime_protocol_core::action::AgentActionId, agent_runtime_protocol_core::notification::Notification};
 use agent_session_core::{error::AgentSessionError, model::AgentSessionId, notifications::*};
 use macro_uuid::Uuid;
 use sqlx::{PgConnection, PgPool, types::Json};
+use {
+    agent_runtime_protocol_core::action::AgentActionId,
+    agent_runtime_protocol_core::notification::Notification,
+};
 
 /// Shared pool-backed outbox; clones share no delivery state.
 #[derive(Clone)]

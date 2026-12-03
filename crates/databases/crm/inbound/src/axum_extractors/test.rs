@@ -8,8 +8,6 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedIdentity};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{
     lowercased::Lowercase,
@@ -19,6 +17,25 @@ use rootcause::Report;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::{CrmCompanyAccessLevelExtractor, CrmContactAccessLevelExtractor};
 use crate::axum_router::CrmRouterState;
@@ -47,7 +64,10 @@ impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         match jwt {
             VALID_TOKEN => Ok(macro_authorization_core::models::ValidatedCredential {
                 origin: macro_authorization_core::models::CredentialOrigin::Session,

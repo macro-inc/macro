@@ -1,12 +1,12 @@
 //! Whether a person can open a suggestion's item, as the owning entity-access
 //! service decides it, and whether a part named with it is one of its own.
 
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use sqlx::PgPool;
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel};
 
 use suggestions_core::model::Target;
 use suggestions_core::ports::SuggestionAccess;

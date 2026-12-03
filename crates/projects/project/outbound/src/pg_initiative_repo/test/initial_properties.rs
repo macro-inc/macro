@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::resources::ProjectResources;
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use project_core::{
     models::{CreateInitiativeRequest, InitialPropertyValue, InitiativeError},
@@ -11,10 +10,24 @@ use project_core::{
     resources::InitiativeResources,
     service::InitiativeServiceImpl,
 };
-use {properties_outbound::permission_service::PermissionServiceImpl, properties_outbound::properties_pg_repo::PropertiesPgRepo, properties_core::PropertiesService, properties_core::PropertiesServiceImpl, properties_core::model::TaskAssignedNotification};
 use properties_types::{api::requests::SetPropertyValue, service::property_value::PropertyValue};
 use std::sync::Arc;
-use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::model::StatusOption, system_properties_core::service::SystemPropertiesServiceImpl, system_properties_core::model::SystemPropertyKey};
+use {
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_core::service::EntityAccessServiceImpl,
+};
+use {
+    properties_core::PropertiesService, properties_core::PropertiesServiceImpl,
+    properties_core::model::TaskAssignedNotification,
+    properties_outbound::permission_service::PermissionServiceImpl,
+    properties_outbound::properties_pg_repo::PropertiesPgRepo,
+};
+use {
+    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 /// Initial values do not assign anyone here, so nothing is ever notified.
 pub(super) struct NoNotifications;

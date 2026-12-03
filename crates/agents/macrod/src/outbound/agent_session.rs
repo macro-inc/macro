@@ -2,12 +2,20 @@
 //! them. Both calls act as the harness, and control calls additionally act
 //! for the user whose mention they forward.
 
-use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId};
 use agent_session_core::model::AgentSessionId;
-use {agent_session_inbound::axum_router::ControlRequest, agent_session_inbound::axum_router::CreateAgentSessionRequest, agent_session_inbound::axum_router::CreateAgentSessionResponse, agent_session_inbound::axum_router::ThreadSessionExistsResponse};
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::StatusCode;
 use trigger_context::TriggerContext;
+use {
+    agent_runtime_protocol_core::action::AgentAction,
+    agent_runtime_protocol_core::action::AgentActionId,
+};
+use {
+    agent_session_inbound::axum_router::ControlRequest,
+    agent_session_inbound::axum_router::CreateAgentSessionRequest,
+    agent_session_inbound::axum_router::CreateAgentSessionResponse,
+    agent_session_inbound::axum_router::ThreadSessionExistsResponse,
+};
 
 use crate::config::{HarnessCredentials, MacroApi};
 

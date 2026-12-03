@@ -12,7 +12,6 @@ use async_graphql::{
 };
 use entity_access_core::ports::EntityAccessService;
 use graphql_common::{GraphqlCacheDeletion, GraphqlPropertyEntityType};
-use {properties_core::PropertiesErr, properties_core::PropertiesService, properties_core::model::TagScope, properties_core::model::TagSet, properties_core::service::TeamReceipt};
 use properties_types::{
     api::requests::{
         AddNumberOptionRequest, AddPropertyOptionRequest, AddStringOptionRequest,
@@ -22,6 +21,11 @@ use properties_types::{
     service::{property_definition::PropertyDefinition, property_option::PropertyOption},
 };
 use uuid::Uuid;
+use {
+    properties_core::PropertiesErr, properties_core::PropertiesService,
+    properties_core::model::TagScope, properties_core::model::TagSet,
+    properties_core::service::TeamReceipt,
+};
 
 use crate::{
     EntityPropertyReader, EntityPropertyWriter, GraphqlPropertyDataType, GraphqlPropertyDefinition,

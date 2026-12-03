@@ -3,12 +3,16 @@ use ai_billing_core::{
     AllowanceDecision, AutoReloadThresholds, BillingPeriod, BillingSettings, Entitlement, PlanTier,
     Result, UsageSnapshot, ledger::build_snapshot,
 };
-use {ai_usage_core::Result as UsageResult, ai_usage_core::UsageError};
-use {ai_usage_core::AiFeature, ai_usage_core::AiUsageEnforcement, ai_usage_core::CompletionUsage, ai_usage_core::ModelPricing, ai_usage_core::SYSTEM_USER_ID, ai_usage_core::UsageApiParams, ai_usage_core::UsageContext};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::Notify;
+use {
+    ai_usage_core::AiFeature, ai_usage_core::AiUsageEnforcement, ai_usage_core::CompletionUsage,
+    ai_usage_core::ModelPricing, ai_usage_core::SYSTEM_USER_ID, ai_usage_core::UsageApiParams,
+    ai_usage_core::UsageContext,
+};
+use {ai_usage_core::Result as UsageResult, ai_usage_core::UsageError};
 
 #[derive(Clone, Default)]
 struct FakeUsageRepo {

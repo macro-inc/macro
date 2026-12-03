@@ -6,10 +6,13 @@ use async_graphql::{
     Context,
     dataloader::{DataLoader, Loader},
 };
-use {crm_core::pipelines::PipelineEntry, crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineRowReference};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;
+use {
+    crm_core::pipelines::PipelineEntry, crm_core::pipelines::PipelineRecordType,
+    crm_core::pipelines::PipelineRowReference,
+};
 
 use crate::{
     CrmGraphqlContext, GraphqlCrmPipelineEntry, GraphqlCrmPipelineRowReference, graphql_error,

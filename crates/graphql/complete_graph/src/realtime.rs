@@ -5,10 +5,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use activity_core::ActivityRecord;
-use {agent_correlation_core::CorrelationRepository as _, agent_correlation_outbound::PgCorrelationRepository};
-use {agent_session_core::model::AgentSessionId, agent_session_core::model::StoredAgentSessionLog};
 use agent_session_realtime_core::ports::AgentSessionLogSubscriptionService;
 use uuid::Uuid;
+use {
+    agent_correlation_core::CorrelationRepository as _,
+    agent_correlation_outbound::PgCorrelationRepository,
+};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::StoredAgentSessionLog};
 
 /// One resolved correlation, initialized at most once per pod.
 type CachedSession = Arc<tokio::sync::OnceCell<Option<Uuid>>>;

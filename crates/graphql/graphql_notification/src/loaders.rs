@@ -3,9 +3,12 @@ use std::{collections::HashMap, sync::Arc};
 use async_graphql::dataloader::{DataLoader, Loader};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::NotifEvent;
-use {notification_core::models::UserNotificationRow, notification_core::models::entity_query::EntityNotificationQuery};
 use rootcause::markers::{Cloneable, Dynamic};
 use tracing::Instrument;
+use {
+    notification_core::models::UserNotificationRow,
+    notification_core::models::entity_query::EntityNotificationQuery,
+};
 
 /// Tests for notification entity batching.
 #[cfg(test)]

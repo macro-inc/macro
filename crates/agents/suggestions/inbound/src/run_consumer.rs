@@ -15,16 +15,20 @@ mod test;
 use std::future::Future;
 use std::time::Duration;
 
-use {agent_session_core::events::AgentSessionLifecycleEvent, agent_session_core::events::AgentSessionLifecycleMacroEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker_core::{
-    EventConsumer, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService, MessageWrapper,
+    EventConsumer, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+    MessageWrapper,
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
 use rootcause::Report;
 use tracing::Instrument as _;
+use {
+    agent_session_core::events::AgentSessionLifecycleEvent,
+    agent_session_core::events::AgentSessionLifecycleMacroEvent,
+};
 
 use suggestions_core::ports::{RunEventOutcome, SuggestionRuns};
 use suggestions_core::run::{SessionEvent, SessionNews};

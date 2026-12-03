@@ -6,12 +6,18 @@ use axum::http::StatusCode;
 use axum::{Json, extract::State};
 use axum_extra::extract::Cached;
 use ip_extractor::ClientIp;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::MacroAuthorizationRejection, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::email::EmailStr;
 use rate_limit_inbound::RateLimitExtractable;
-use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey};
 use serde::Deserialize;
 use std::time::Duration;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationRejection,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
+use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey};
 
 use super::{ReferralApiError, ReferralRouterState};
 use referral_core::ports::ReferralService;

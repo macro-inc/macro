@@ -1,6 +1,9 @@
 use super::*;
 use agent_fold_core::model::{ProjectedSegment, Segment, SegmentKind};
-use {agent_harness_core::conversation_turns::ConversationTurnState, agent_harness_core::conversation_turns::ConversationTurnStore};
+use {
+    agent_harness_core::conversation_turns::ConversationTurnState,
+    agent_harness_core::conversation_turns::ConversationTurnStore,
+};
 
 fn passage(index: u32, text: &str) -> ProjectedSegment {
     ProjectedSegment {

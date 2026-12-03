@@ -33,8 +33,11 @@ impl activity_core::ActivityMetadataResolver for ToolActivityMetadataResolver {
         viewer: &MacroUserIdStr<'_>,
         property_ids: &[String],
     ) -> std::collections::HashMap<String, activity_core::ActivityPropertyMetadata> {
-        use {entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType};
         use properties_core::service::PropertiesService as _;
+        use {
+            entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt,
+            entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+        };
 
         if property_ids.is_empty() {
             return std::collections::HashMap::new();

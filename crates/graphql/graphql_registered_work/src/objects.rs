@@ -1,6 +1,9 @@
-use {agent_session_core::work_registration::WorkRegistration, agent_session_core::work_registration::WorkRegistrationId};
 use async_graphql::{ID, SimpleObject, Union};
 use graphql_soup::{GraphqlSoupAgentSession, SoupEntityEdges};
+use {
+    agent_session_core::work_registration::WorkRegistration,
+    agent_session_core::work_registration::WorkRegistrationId,
+};
 
 /// An agent session an account registered as its work.
 #[derive(SimpleObject)]

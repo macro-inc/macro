@@ -37,7 +37,6 @@ use axum::{
     routing::get,
 };
 use futures::{Stream, StreamExt as _};
-use {macro_authorization_inbound::ActingUser, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use std::convert::Infallible;
 use std::time::Duration;
@@ -47,6 +46,12 @@ use webhook_core::models::{
 };
 use webhook_core::stream::{
     StreamCursor, StreamItem, WebhookEventStreamService, WebhookStreamError,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::ActingUser,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
 };
 
 /// Interval between SSE comment keep-alives.

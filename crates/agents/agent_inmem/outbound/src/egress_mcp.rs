@@ -18,7 +18,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use agent_egress_core::error::EgressError;
-use {agent_egress_core::model::EgressTarget, agent_egress_core::model::McpDestination, agent_egress_core::model::ProxyBody, agent_egress_core::model::ProxyRequest, agent_egress_core::model::ProxyResponse, agent_egress_core::model::SessionToken};
 use agent_egress_core::service::EgressService;
 use bytes::Bytes;
 use futures::StreamExt as _;
@@ -35,6 +34,11 @@ use rmcp::transport::streamable_http_client::{
     SseError, StreamableHttpClient, StreamableHttpError, StreamableHttpPostResponse,
 };
 use sse_stream::{Sse, SseStream};
+use {
+    agent_egress_core::model::EgressTarget, agent_egress_core::model::McpDestination,
+    agent_egress_core::model::ProxyBody, agent_egress_core::model::ProxyRequest,
+    agent_egress_core::model::ProxyResponse, agent_egress_core::model::SessionToken,
+};
 
 #[cfg(test)]
 mod test;

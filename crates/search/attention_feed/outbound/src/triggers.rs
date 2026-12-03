@@ -3,12 +3,18 @@
 
 use std::sync::Arc;
 
-use {activity_core::Action, activity_core::ActivitySubscriptionService, activity_core::ActivitySubscriptionUpdate, activity_core::RecordedAction};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::NotifEvent;
-use {notification_core::models::NotificationSubscriptionUpdate, notification_core::ports::WebSocketNotificationSubscriptionService};
 use soup_realtime_core::{models::Patch, ports::SoupRealtimeSubscriptionService};
 use tokio::sync::mpsc;
+use {
+    activity_core::Action, activity_core::ActivitySubscriptionService,
+    activity_core::ActivitySubscriptionUpdate, activity_core::RecordedAction,
+};
+use {
+    notification_core::models::NotificationSubscriptionUpdate,
+    notification_core::ports::WebSocketNotificationSubscriptionService,
+};
 
 use attention_feed_core::{
     keying::trigger_keys,

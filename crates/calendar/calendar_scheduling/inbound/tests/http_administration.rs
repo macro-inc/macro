@@ -8,11 +8,16 @@ use calendar_scheduling_core::{
 };
 use calendar_scheduling_inbound::router::{RouterState, router};
 use calendar_scheduling_outbound::administration_client::SchedulingAdministrationClient;
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_user::UserContext;
 use rootcause::Report;
 use std::sync::Arc;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 #[derive(Clone)]
 struct Identity;
@@ -24,7 +29,10 @@ impl MacroAuthorizationService for Identity {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)

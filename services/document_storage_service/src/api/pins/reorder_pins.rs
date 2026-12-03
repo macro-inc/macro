@@ -4,10 +4,13 @@ use axum::{
     http::StatusCode,
     response::IntoResponse,
 };
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::{
     pin::request::ReorderPinRequest,
     response::{GenericErrorResponse, GenericResponse, GenericSuccessResponse, SuccessResponse},
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 /// Saves the updated order of the pins for the user

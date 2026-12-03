@@ -20,18 +20,43 @@ use crate::cognition::model::{
 use ai_usage_inbound::axum_router as ai_usage_api;
 use connectors_inbound::axum_router as connectors_api;
 use connectors_inbound::callbacks as connectors_callbacks;
-use {connectors_inbound::dto::AddServerRequest, connectors_inbound::dto::CatalogAppResponse, connectors_inbound::dto::CatalogPageResponse, connectors_inbound::dto::ConnectStepResponse, connectors_inbound::dto::ConnectorKind, connectors_inbound::dto::ConnectorResponse, connectors_inbound::dto::ConnectorStatus, connectors_inbound::dto::ConnectorTarget, connectors_inbound::dto::UpdateConnectorRequest};
 use image_generation_inbound::axum_router as image_generation_api;
+use {
+    connectors_inbound::dto::AddServerRequest, connectors_inbound::dto::CatalogAppResponse,
+    connectors_inbound::dto::CatalogPageResponse, connectors_inbound::dto::ConnectStepResponse,
+    connectors_inbound::dto::ConnectorKind, connectors_inbound::dto::ConnectorResponse,
+    connectors_inbound::dto::ConnectorStatus, connectors_inbound::dto::ConnectorTarget,
+    connectors_inbound::dto::UpdateConnectorRequest,
+};
 use {import_inbound::axum_router as import_api, import_inbound::axum_router::RunImportRequest};
-use {memory_inbound::axum_router as memory_api, memory_inbound::axum_router::MemoryErrorBody, memory_inbound::axum_router::MemoryResponse, memory_inbound::axum_router::UpdateExplicitMemoryRequest};
-use {onboarding_inbound::axum_router as onboarding_api, onboarding_inbound::axum_router::CompleteOnboardingRequest};
+use {
+    memory_inbound::axum_router as memory_api, memory_inbound::axum_router::MemoryErrorBody,
+    memory_inbound::axum_router::MemoryResponse,
+    memory_inbound::axum_router::UpdateExplicitMemoryRequest,
+};
+use {
+    onboarding_inbound::axum_router as onboarding_api,
+    onboarding_inbound::axum_router::CompleteOnboardingRequest,
+};
 
 use crate::cognition::api::preview::get_batch_preview::{
     GetBatchPreviewRequest, GetBatchPreviewResponse,
 };
 
-use {ai_chat_core::models::ChatResponse, ai_chat_core::models::FreeTierModel, ai_chat_core::models::GetChatResponse, ai_chat_core::models::WebCitation};
-use {ai_chat_inbound::http::router as chat_router, ai_chat_inbound::http::router::CallToolRequest, ai_chat_inbound::http::router::CallToolResponse, ai_chat_inbound::http::router::CreateChatRequest, ai_chat_inbound::http::router::GetChatPermissionsResponse, ai_chat_inbound::http::router::PatchChatRequest, ai_chat_inbound::http::router::RejectToolCallRequest, ai_chat_inbound::http::router::UpdateToolCallRequest, ai_chat_inbound::http::router::UpdateToolResponseRequest};
+use {
+    ai_chat_core::models::ChatResponse, ai_chat_core::models::FreeTierModel,
+    ai_chat_core::models::GetChatResponse, ai_chat_core::models::WebCitation,
+};
+use {
+    ai_chat_inbound::http::router as chat_router, ai_chat_inbound::http::router::CallToolRequest,
+    ai_chat_inbound::http::router::CallToolResponse,
+    ai_chat_inbound::http::router::CreateChatRequest,
+    ai_chat_inbound::http::router::GetChatPermissionsResponse,
+    ai_chat_inbound::http::router::PatchChatRequest,
+    ai_chat_inbound::http::router::RejectToolCallRequest,
+    ai_chat_inbound::http::router::UpdateToolCallRequest,
+    ai_chat_inbound::http::router::UpdateToolResponseRequest,
+};
 
 use shared_types::{
     chat::{

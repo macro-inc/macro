@@ -4,9 +4,12 @@ use agent_session_core::events::{
     AgentSessionLifecycleEvent, SessionDeletedMetadata, SessionIdentity,
 };
 use bots_core::models::BotId;
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker};
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent,
+    macro_event_broker_core::MacroEventBroker,
+};
 
 use super::BrokerLifecyclePublisher;
 use agent_session_core::model::AgentSessionId;

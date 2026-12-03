@@ -2,8 +2,6 @@
 
 use crate::composition::workers::CrmServiceType;
 use chrono::{DateTime, Utc};
-use {crm_core::model::CrmError, crm_core::model::DepopulateContactOutcome, crm_core::service::CrmService};
-use {email_core::crm_cleanup::CleanupCandidates, email_core::crm_cleanup::CleanupClock, email_core::crm_cleanup::CleanupCrm, email_core::crm_cleanup::CleanupJobs, email_core::crm_cleanup::CleanupMailbox, email_core::crm_cleanup::CleanupQueue};
 use email_db_client::crm_cleanup::{candidates, job};
 use email_types::service::{
     crm_cleanup::{
@@ -14,6 +12,15 @@ use email_types::service::{
 };
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    crm_core::model::CrmError, crm_core::model::DepopulateContactOutcome,
+    crm_core::service::CrmService,
+};
+use {
+    email_core::crm_cleanup::CleanupCandidates, email_core::crm_cleanup::CleanupClock,
+    email_core::crm_cleanup::CleanupCrm, email_core::crm_cleanup::CleanupJobs,
+    email_core::crm_cleanup::CleanupMailbox, email_core::crm_cleanup::CleanupQueue,
+};
 
 /// Cleanup tables and mailbox facts through the unchanged database leaves.
 pub struct PgCrmCleanup(pub PgPool);

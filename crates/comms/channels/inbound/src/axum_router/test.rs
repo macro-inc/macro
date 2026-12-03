@@ -25,8 +25,6 @@ use entity_access_core::{
     ports::EntityAccessService,
 };
 use http_body_util::BodyExt;
-#[allow(deprecated)]
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_ORGANIZATION_ID_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_inbound::LEGACY_DSS_INTERNAL_API_KEY_HEADER, macro_authorization_inbound::LEGACY_DSS_INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedIdentity};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
@@ -37,6 +35,20 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 use tower::util::ServiceExt;
+#[allow(deprecated)]
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_ORGANIZATION_ID_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::LEGACY_DSS_INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::LEGACY_DSS_INTERNAL_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 const TEST_USER_ID: &str = "macro|test@example.com";
 const INTERNAL_USER_ID: &str = "macro|internal@example.com";
@@ -734,7 +746,10 @@ impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.validation_count.fetch_add(1, Ordering::SeqCst);
 
         let organization_id = match jwt {

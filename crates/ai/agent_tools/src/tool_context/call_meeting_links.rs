@@ -6,14 +6,18 @@
 
 use std::sync::Arc;
 
-use {call_core::meetings::CreateMeetingRequest, call_core::meetings::MAX_MEETING_TITLE_CHARS};
 use call_core::models::CallError;
 use call_core::ports::CallService;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {call_core::meetings::CreateMeetingRequest, call_core::meetings::MAX_MEETING_TITLE_CHARS};
 
-use {calendar_events_core::meeting_links::MeetingLink, calendar_events_core::meeting_links::MeetingLinkError, calendar_events_core::meeting_links::MeetingLinkRequest};
 use calendar_events_core::ports::MeetingLinkProvider;
+use {
+    calendar_events_core::meeting_links::MeetingLink,
+    calendar_events_core::meeting_links::MeetingLinkError,
+    calendar_events_core::meeting_links::MeetingLinkRequest,
+};
 
 /// Router path of the meeting setup page, relative to the app origin.
 const MEETING_JOIN_PATH: &str = "/app/meet/join/";

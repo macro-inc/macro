@@ -3,6 +3,7 @@ mod interactions;
 mod mention_fallback;
 
 use super::*;
+use crate::ThreadId;
 use crate::{
     events::ReactionNotificationContext,
     models::{BotId, ChannelType, EntityMention, ParticipantRole, Sender},
@@ -13,7 +14,6 @@ use crate::{
 };
 use chrono::Utc;
 use std::sync::{Arc, Mutex};
-use crate::ThreadId;
 
 #[derive(Clone)]
 struct FakeContext {

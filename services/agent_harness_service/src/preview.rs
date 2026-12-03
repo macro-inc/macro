@@ -1,7 +1,6 @@
 //! Replicated SSH/HTTP preview gateway, isolated from Macro's browser cookie domain.
 mod adapters;
 pub mod config;
-use {agent_preview_core::PreviewService, agent_preview_core::Settings, agent_preview_inbound::control, agent_preview_inbound::control::ControlState, agent_preview_inbound::http, agent_preview_inbound::ssh, agent_preview_inbound::toolset, agent_preview_outbound::ssh_tunnel::SshTunnel};
 use axum::Router;
 use axum::{
     body::Body,
@@ -12,9 +11,24 @@ use axum::{
 };
 use config::Config;
 use service_urls::ConnectionGatewayUrl;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgBotAuthorizationRepo, macro_authorization_outbound::PgBotAuthorizer, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use std::{sync::Arc, time::Duration};
 use tokio::net::TcpListener;
+use {
+    agent_preview_core::PreviewService, agent_preview_core::Settings,
+    agent_preview_inbound::control, agent_preview_inbound::control::ControlState,
+    agent_preview_inbound::http, agent_preview_inbound::ssh, agent_preview_inbound::toolset,
+    agent_preview_outbound::ssh_tunnel::SshTunnel,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgBotAuthorizationRepo,
+    macro_authorization_outbound::PgBotAuthorizer,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
 
 pub async fn build(
     config: Config,
@@ -42,11 +56,9 @@ pub async fn build(
     let aws = macro_aws_config::get_macro_aws_config().await;
     let secrets =
         secretsmanager_client::SecretsManager::new(aws_sdk_secretsmanager::Client::new(&aws));
-    let access = Arc::new(
-        entity_access_core::service::EntityAccessServiceImpl::new(
-            entity_access_outbound::PgAccessRepository::new(pool.clone()),
-        ),
-    );
+    let access = Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
+        entity_access_outbound::PgAccessRepository::new(pool.clone()),
+    ));
     let auth = MacroAuthorizationServiceImpl::new(
         MacroAuthJwtValidator::new(
             macro_auth::middleware::decode_jwt::JwtValidationArgs::new_with_secret_manager(

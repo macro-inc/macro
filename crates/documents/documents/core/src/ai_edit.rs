@@ -17,8 +17,7 @@ use shared_types::document::{DocumentBasic, FileType};
 mod test;
 
 /// A completed edit by instructions.
-#[derive(Debug, PartialEq, Eq, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentAiEdited {
     /// The document's version after the edit, as sync-service encodes it.

@@ -6,10 +6,10 @@ mod test;
 
 use ai_billing_core::{AiUsageBilling, BillingService, SettlementTrigger};
 use ai_usage_core::service::UsageServiceImpl;
-use {ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder, ai_usage_core::UsageRepo};
 use std::sync::Arc;
 use std::time::Duration;
 use tracing::Instrument;
+use {ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder, ai_usage_core::UsageRepo};
 
 /// Pauses between attempts to land a usage row; the length is the number of
 /// retries after the first attempt.

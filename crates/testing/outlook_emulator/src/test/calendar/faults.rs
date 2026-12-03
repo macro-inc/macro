@@ -1,6 +1,12 @@
 use calendar_events_core::outlook::OutlookCalendarReader;
-use {calendar_events_core::outlook::automatic_decline::AutomaticDeclineProvider, calendar_events_core::outlook::automatic_decline::AwaySubmissionOutcome};
-use {calendar_events_core::ports::CalendarMutationProvider, calendar_events_core::ports::CalendarProviderErrorKind};
+use {
+    calendar_events_core::outlook::automatic_decline::AutomaticDeclineProvider,
+    calendar_events_core::outlook::automatic_decline::AwaySubmissionOutcome,
+};
+use {
+    calendar_events_core::ports::CalendarMutationProvider,
+    calendar_events_core::ports::CalendarProviderErrorKind,
+};
 
 use super::super::{ADA, start};
 use super::{SEED, access_token, binding, retitle, stored_id, target};

@@ -2,10 +2,14 @@
 
 use std::collections::HashSet;
 
-use {channels_core::models::ChannelType, channels_core::models::CreateChannelRequest, channels_core::models::Sender, channels_core::ports::ChannelMutationErr, channels_core::ports::ChannelService};
 use macro_user_id::user_id::MacroUserIdStr;
 use teams_core::team_channels::TeamChannels;
 use uuid::Uuid;
+use {
+    channels_core::models::ChannelType, channels_core::models::CreateChannelRequest,
+    channels_core::models::Sender, channels_core::ports::ChannelMutationErr,
+    channels_core::ports::ChannelService,
+};
 
 #[cfg(test)]
 mod test;

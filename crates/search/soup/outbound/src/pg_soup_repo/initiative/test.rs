@@ -222,7 +222,8 @@ async fn initiatives_grouping_and_property_enrichment(pool: PgPool) -> anyhow::R
             exclude_frecency: false,
             grouping: GroupingConfig {
                 field: GroupByField::Property {
-                    property_definition_id: system_properties_core::model::SystemPropertyKey::STATUS_UUID,
+                    property_definition_id:
+                        system_properties_core::model::SystemPropertyKey::STATUS_UUID,
                     entity_type: Some("INITIATIVE".into()),
                     bucketing: None,
                 },

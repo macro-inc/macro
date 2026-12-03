@@ -7,12 +7,23 @@ mod occurrences;
 mod sync;
 mod write;
 
-use {calendar_events_core::models::CalendarEventDraft, calendar_events_core::models::CalendarEventPatch, calendar_events_core::models::CalendarEventUpsert, calendar_events_core::models::CalendarGrantBinding, calendar_events_core::models::CalendarProvider, calendar_events_core::models::EventTime, calendar_events_core::models::OccurrenceRange, calendar_events_core::models::ProviderCalendarTarget};
-use {calendar_events_core::outlook::OutlookCalendarReader, calendar_events_core::outlook::OutlookEventRefresh};
 use chrono::{DateTime, TimeZone, Utc};
 use email_api_client_outbound::OutlookApiClientRepository;
 use serde_json::Value;
 use uuid::Uuid;
+use {
+    calendar_events_core::models::CalendarEventDraft,
+    calendar_events_core::models::CalendarEventPatch,
+    calendar_events_core::models::CalendarEventUpsert,
+    calendar_events_core::models::CalendarGrantBinding,
+    calendar_events_core::models::CalendarProvider, calendar_events_core::models::EventTime,
+    calendar_events_core::models::OccurrenceRange,
+    calendar_events_core::models::ProviderCalendarTarget,
+};
+use {
+    calendar_events_core::outlook::OutlookCalendarReader,
+    calendar_events_core::outlook::OutlookEventRefresh,
+};
 
 use super::ADA;
 use crate::{NewEvent, OutlookEmulator};

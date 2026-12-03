@@ -8,7 +8,6 @@ use attachment::{
     AttachmentContent, AttachmentError, AttachmentPart, AttachmentService, Attachments,
     ResolutionError,
 };
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use entity_kind::{Entity, EntityType};
 use futures::future::join_all;
 use lexical_client::LexicalClient;
@@ -16,6 +15,10 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model_file_type::{FileAssociation, FileType};
 use non_empty::NonEmpty;
 use shared_types::document::DocumentBasic;
+use {
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
 
 use documents_core::{
     models::LocationQueryParams, ports::DocumentService, response::LocationResponseV3,

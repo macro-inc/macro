@@ -1,10 +1,14 @@
 use std::sync::Mutex;
 
-use {agent_session_core::model::AgentSessionId, agent_session_core::ports::AgentSessionRepo, agent_session_core::testing::InMemoryAgentSessionRepo, agent_session_core::testing::test_agent_session};
 use ai_billing_core::DisabledAiAdmissionService;
-use {ai_usage_core::UsageAmount, ai_usage_core::UsageEvent};
 use axum::{body::to_bytes, http::Request as HttpRequest};
 use tower::ServiceExt;
+use {
+    agent_session_core::model::AgentSessionId, agent_session_core::ports::AgentSessionRepo,
+    agent_session_core::testing::InMemoryAgentSessionRepo,
+    agent_session_core::testing::test_agent_session,
+};
+use {ai_usage_core::UsageAmount, ai_usage_core::UsageEvent};
 
 use super::*;
 
@@ -568,8 +572,11 @@ mod brain_route {
     use crate::anthropic_gateway::brain::{
         BrainAuthenticator, BrainCaller, BrainLookup, BrainRollout,
     };
-    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
     use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+    use {
+        feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+        feature_flags_outbound::fake::FakeFeatureFlags,
+    };
 
     const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
     const CREATOR: &str = "macro|admin@macro.com";
@@ -942,7 +949,10 @@ mod brain_route {
 
     /// The agent's computer was driven and handed back: a notice waits.
     async fn handed_back(screens: &crate::computers::screen::Screens) {
-        use {computer_screen_core::models::Mode, computer_screen_core::models::ScreenGrant, computer_screen_core::models::Surface, computer_screen_core::models::Transport};
+        use {
+            computer_screen_core::models::Mode, computer_screen_core::models::ScreenGrant,
+            computer_screen_core::models::Surface, computer_screen_core::models::Transport,
+        };
         let grant = ScreenGrant {
             harness_id: harness_id::HarnessId::TEST_A,
             computer_id: COMPUTER,

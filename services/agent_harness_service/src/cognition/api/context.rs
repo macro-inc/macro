@@ -21,7 +21,6 @@ use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use entity_registry_core::NonUserOwners;
 use macro_auth::InternalApiKey;
-use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
 use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
 use notification_outbound::websocket::ConnectionGatewayClient;
@@ -31,6 +30,11 @@ use static_file_inbound::attachment::StaticFileAttachmentService;
 use static_file_outbound::CdnStaticFileRepo;
 use std::sync::{Arc, OnceLock};
 use stream_core::StreamRepo;
+use {
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+};
 
 /// Type alias for the entity access service.
 pub type DcsEntityAccessService = EntityAccessServiceImpl<PgAccessRepository>;
@@ -91,8 +95,7 @@ pub type DcsMemoryService =
     memory_core::service::MemoryServiceImpl<memory_outbound::pg_memory_repo::PgMemoryRepo>;
 
 /// The AI cost service wired to the Postgres usage repo.
-pub type DcsUsageService =
-    ai_usage_core::service::UsageServiceImpl<ai_usage_outbound::PgUsageRepo>;
+pub type DcsUsageService = ai_usage_core::service::UsageServiceImpl<ai_usage_outbound::PgUsageRepo>;
 
 /// The `/connectors` routes' state over the process's connectors.
 pub type DcsConnectorsRouterState = connectors_inbound::axum_router::ConnectorsRouterState<
@@ -116,8 +119,9 @@ pub type DcsOnboardingService = onboarding_core::service::OnboardingServiceImpl<
 >;
 
 /// Redis-backed rate limiting for the web routes.
-pub type WebRateLimiter =
-    rate_limit_core::RateLimitServiceImpl<rate_limit_outbound::redis::RedisRateLimitAdapter<redis::Client>>;
+pub type WebRateLimiter = rate_limit_core::RateLimitServiceImpl<
+    rate_limit_outbound::redis::RedisRateLimitAdapter<redis::Client>,
+>;
 
 #[derive(Clone, FromRef)]
 pub struct ApiContext {

@@ -3,7 +3,6 @@
 //! name, as the viewer sees it, matches; the page of hits is then resolved to
 //! those names and highlighted.
 
-use {channels_core::channel_names::ChannelNameSearch, channels_core::channel_names::ChannelNames};
 use channels_core::models::ChannelType;
 use macro_user_id::{
     lowercased::Lowercase,
@@ -11,6 +10,7 @@ use macro_user_id::{
 };
 use search_cursor_types::{SearchCursorOption, SearchMethodCursor};
 use uuid::Uuid;
+use {channels_core::channel_names::ChannelNameSearch, channels_core::channel_names::ChannelNames};
 
 use crate::{
     NameSearchError, NameSearchResult, PaginatedResult, SearchEntityType, escape_like,

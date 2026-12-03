@@ -1,7 +1,11 @@
 //! Lifecycle events trigger an authoritative reread, including deletion.
 
-use {::agent_session_core::events::AgentSessionLifecycleEvent, ::agent_session_core::events::AgentSessionLifecycleEventName, ::agent_session_core::events::AgentSessionLifecycleMacroEvent};
 use macro_event_broker_core::MacroEvent as _;
+use {
+    ::agent_session_core::events::AgentSessionLifecycleEvent,
+    ::agent_session_core::events::AgentSessionLifecycleEventName,
+    ::agent_session_core::events::AgentSessionLifecycleMacroEvent,
+};
 
 use super::{Attempted, Attempts, KafkaProcessingContext};
 use crate::domain::agent_session_index::ReconcileTrigger;

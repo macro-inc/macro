@@ -1,10 +1,10 @@
 //! PostgreSQL mechanics for the harness-owned conversation turn journal.
 
 use agent_runtime_protocol_core::action::AgentActionId;
-use {agent_session_core::error::Result, agent_session_core::model::AgentSessionId};
 use bot_id::BotId;
 use macro_uuid::Uuid;
 use sqlx::PgPool;
+use {agent_session_core::error::Result, agent_session_core::model::AgentSessionId};
 
 #[cfg(test)]
 mod test;

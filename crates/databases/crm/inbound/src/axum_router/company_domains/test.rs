@@ -7,11 +7,15 @@ use axum::{
 };
 use chrono::Utc;
 use entity_access_core::models::AccessLevel;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::{add_handler, remove_handler};
 use crate::{

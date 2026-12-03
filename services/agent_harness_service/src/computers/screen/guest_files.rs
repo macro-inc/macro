@@ -18,7 +18,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use {computer_screen_core::models::AgentNotPaused, computer_screen_core::models::Lease};
 use computer_screen_core::ports::DriverSignal;
 use futures::StreamExt as _;
 use harness_id::HarnessId;
@@ -28,6 +27,7 @@ use tokio::io::AsyncReadExt as _;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument as _;
+use {computer_screen_core::models::AgentNotPaused, computer_screen_core::models::Lease};
 
 use super::tunnel::GuestExec;
 

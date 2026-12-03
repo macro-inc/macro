@@ -36,8 +36,11 @@ use axum::{
     response::IntoResponse,
     routing::{delete, get, post},
 };
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 use {rate_limit_core::RateLimitService, rate_limit_inbound::rate_limit_middleware};
 
 use gtm_invite_core::{models::GtmInviteError, ports::GtmInviteService};

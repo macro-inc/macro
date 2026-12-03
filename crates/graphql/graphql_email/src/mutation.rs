@@ -3,7 +3,13 @@ use std::{future::Future, marker::PhantomData, pin::Pin, sync::Arc};
 
 use async_graphql::{Context, ErrorExtensions, ID, InputObject, Object, OutputType};
 use chrono::Utc;
-use {email_core::models::ContactInfo, email_core::models::CreateDraftInput, email_core::models::CreatedDraft, email_core::models::DeletedUserDraft, email_core::models::EmailErr, email_core::models::Message, email_core::models::SavedUserDraft, email_core::models::SetThreadsArchivedResult, email_core::models::UpdateThreadLabelsResult, email_core::ports::EmailService};
+use {
+    email_core::models::ContactInfo, email_core::models::CreateDraftInput,
+    email_core::models::CreatedDraft, email_core::models::DeletedUserDraft,
+    email_core::models::EmailErr, email_core::models::Message, email_core::models::SavedUserDraft,
+    email_core::models::SetThreadsArchivedResult, email_core::models::UpdateThreadLabelsResult,
+    email_core::ports::EmailService,
+};
 
 use crate::loaders::EmailContentMessage;
 use crate::objects::GraphqlSoupEmailMessage;
@@ -790,7 +796,10 @@ where
         ctx: &Context<'_>,
         input: ResolveEmailMessageOperationInput,
     ) -> async_graphql::Result<O::Thread> {
-        use {email_core::models::mailbox_operation::MessageResolutionAction, email_core::models::mailbox_operation::MessageResolutionRequest};
+        use {
+            email_core::models::mailbox_operation::MessageResolutionAction,
+            email_core::models::mailbox_operation::MessageResolutionRequest,
+        };
         let user = require_authenticated_user(ctx)?;
         let message_id = parse_id(input.message_id, "messageId")?;
         let revision = input

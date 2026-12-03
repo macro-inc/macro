@@ -2,11 +2,17 @@
 use crate::api::context::{ApiContext, AuthorizationService};
 use anyhow::Context;
 use config::{Config, Environment};
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::NoopMacroAuthJwtValidator, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;
 use process::runner::run_worker;
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::NoopMacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
 
 mod api;
 mod config;

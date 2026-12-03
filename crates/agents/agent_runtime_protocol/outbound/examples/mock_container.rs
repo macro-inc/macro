@@ -31,11 +31,21 @@ use agent_client_protocol::schema::v1::{
     RequestPermissionRequest, RequestPermissionResponse, SessionNotification, TextContent,
 };
 use agent_client_protocol::{AcpAgent, Agent, Channel, Client, ConnectTo, ConnectionTo};
-use {agent_runtime_protocol_core::connection::RuntimeConnection, agent_runtime_protocol_core::connection::ServerChannel, agent_runtime_protocol_core::connection::ServerConnection};
-use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
-use {agent_runtime_protocol_outbound::websocket::ServerTransport, agent_runtime_protocol_outbound::websocket::connect_runtime};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::Notify;
+use {
+    agent_runtime_protocol_core::connection::RuntimeConnection,
+    agent_runtime_protocol_core::connection::ServerChannel,
+    agent_runtime_protocol_core::connection::ServerConnection,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {
+    agent_runtime_protocol_outbound::websocket::ServerTransport,
+    agent_runtime_protocol_outbound::websocket::connect_runtime,
+};
 
 #[cfg(test)]
 #[path = "mock_container/test.rs"]

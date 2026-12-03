@@ -9,11 +9,14 @@ use axum::{
 };
 
 use entity_access_inbound::axum_extractors::PinAccessLevelExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::ViewAccessLevel;
 use serde::Deserialize;
 use shared_types::response::{
     GenericErrorResponse, GenericResponse, GenericSuccessResponse, SuccessResponse,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 #[derive(Deserialize)]

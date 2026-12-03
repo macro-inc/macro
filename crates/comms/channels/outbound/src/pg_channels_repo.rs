@@ -13,6 +13,7 @@ mod one_to_one_dms;
 use anyhow::Context;
 use channel_sender::ChannelSender;
 use channel_types::{ChannelType, ParticipantRole};
+use channels_core::ThreadId;
 #[cfg(feature = "attachment")]
 use channels_core::ports::ChannelAttachmentRepo;
 use channels_core::ports::{ChannelListRepo, ChannelListUserRepo};
@@ -42,7 +43,6 @@ use recursion::CollapsibleExt;
 use sqlx::{Executor, PgPool, Postgres};
 use sqlx::{QueryBuilder, Row, postgres::PgRow};
 use std::collections::{HashMap, HashSet};
-use channels_core::ThreadId;
 
 use indexmap::IndexMap;
 use uuid::Uuid;

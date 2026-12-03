@@ -1,27 +1,120 @@
 //! OpenAPI document for the agent harness service's session routes.
 
-use {agent_changes_inbound::axum_router as changes_router, agent_changes_inbound::axum_router::AgentSessionChangesPatchResponse, agent_changes_inbound::axum_router::AgentSessionChangesResponse, agent_changes_inbound::axum_router::CaptureAttemptDto, agent_changes_inbound::axum_router::CaptureOutcomeDto, agent_changes_inbound::axum_router::ChangedFileDto, agent_changes_inbound::axum_router::ChangesetDto, agent_changes_inbound::axum_router::ChangesetSourceDto, agent_changes_inbound::axum_router::FileChangeKindDto, agent_changes_inbound::axum_router::GitRefDto};
 use agent_harness_core::mode_choice::AgentMode;
-use {agent_harness_inbound::app_connections, agent_harness_inbound::app_connections::AppConnectedRequest};
 use agent_harness_inbound::capability_discovery;
-use {agent_harness_inbound::mode_choice, agent_harness_inbound::mode_choice::AgentModeChoiceRequest, agent_harness_inbound::mode_choice::AgentModeChoiceResponse};
-use {agent_harness_inbound::model_load, agent_harness_inbound::model_load::AgentModelDto, agent_harness_inbound::model_load::AgentModelsStatusDto, agent_harness_inbound::model_load::CredentialRejectedResponse, agent_harness_inbound::model_load::LoadAgentModelsRequest, agent_harness_inbound::model_load::LoadAgentModelsResponse, agent_harness_inbound::model_load::ModelHarnessDto};
-use {agent_harness_inbound::repositories, agent_harness_inbound::repositories::AgentRepositoriesResponse, agent_harness_inbound::repositories::AgentRepositoryBranchesResponse, agent_harness_inbound::repositories::AgentRepositoryDto};
-use {agent_harness_inbound::tool_approvals, agent_harness_inbound::tool_approvals::AnswerToolApprovalRequest, agent_harness_inbound::tool_approvals::AnswerToolApprovalResponse, agent_harness_inbound::tool_approvals::ToolApprovalAnswerDto, agent_harness_inbound::tool_approvals::ToolApprovalStatusDto};
-use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId, agent_runtime_protocol_core::action::PromptAttachment};
 use agent_session_core::coding_agents::CodingAgent;
-use {agent_session_core::model::ArchiveCause, agent_session_core::model::SandboxSize, agent_session_core::model::SessionBot};
-use {agent_session_core::pull_request_links::PullRequestLinkSource, agent_session_core::pull_request_links::PullRequestLinkedSession, agent_session_core::pull_request_links::PullRequestSessions, agent_session_core::pull_request_links::SessionPullRequestLink};
-use {agent_session_core::updates::AgentUpdate, agent_session_core::updates::AgentUpdateKind, agent_session_core::updates::AgentUpdates};
-use {agent_session_inbound::axum_router::auto_archive::AutoArchiveOverridesBody, agent_session_inbound::axum_router::auto_archive::AutoArchivePreferencesBody, agent_session_inbound::axum_router::auto_archive::SessionAutoArchiveResponse};
-use {agent_session_inbound::axum_router::pull_requests::PullRequestSessionsResponse, agent_session_inbound::axum_router::pull_requests::PullRequestUrl, agent_session_inbound::axum_router::pull_requests::PullRequestUrls, agent_session_inbound::axum_router::pull_requests::PullRequestsSessionsResponse, agent_session_inbound::axum_router::pull_requests::SessionPullRequestsResponse};
-use {agent_session_inbound::axum_router::task::LinkTaskRequest, agent_session_inbound::axum_router::task::LinkedTaskResponse};
 use agent_session_inbound::axum_router::work_registration::WorkRegistrationResponse;
-use {agent_session_inbound::axum_router, agent_session_inbound::axum_router::AgentSessionFoldedLogResponse, agent_session_inbound::axum_router::AgentSessionLogEntryDto, agent_session_inbound::axum_router::AgentSessionLogResponse, agent_session_inbound::axum_router::AgentSessionPreviewData, agent_session_inbound::axum_router::AgentSessionPreviewDto, agent_session_inbound::axum_router::AgentSessionQueueResponse, agent_session_inbound::axum_router::AgentSessionResponse, agent_session_inbound::axum_router::CodingPreferencesBody, agent_session_inbound::axum_router::ControlRequest, agent_session_inbound::axum_router::ControlResponse, agent_session_inbound::axum_router::ControlStatusDto, agent_session_inbound::axum_router::CreateAgentSessionRequest, agent_session_inbound::axum_router::CreateAgentSessionResponse, agent_session_inbound::axum_router::CreateSessionThread, agent_session_inbound::axum_router::EditQueuedActionRequest, agent_session_inbound::axum_router::LogDirectionDto, agent_session_inbound::axum_router::LogFrameDto, agent_session_inbound::axum_router::PreviewAgentSessionsRequest, agent_session_inbound::axum_router::PreviewAgentSessionsResponse, agent_session_inbound::axum_router::QueuedActionDto, agent_session_inbound::axum_router::RenameAgentSessionRequest, agent_session_inbound::axum_router::SandboxSizeBody, agent_session_inbound::axum_router::SessionStatusDto, agent_session_inbound::axum_router::SetAgentSessionArchivedRequest, agent_session_inbound::axum_router::WithAgentSessionId};
-use {agent_session_inbound::coding_agents, agent_session_inbound::coding_agents::CodingAgentsResponse};
 use utoipa::{
     Modify, OpenApi,
     openapi::security::{Http, HttpAuthScheme, SecurityScheme},
+};
+use {
+    agent_changes_inbound::axum_router as changes_router,
+    agent_changes_inbound::axum_router::AgentSessionChangesPatchResponse,
+    agent_changes_inbound::axum_router::AgentSessionChangesResponse,
+    agent_changes_inbound::axum_router::CaptureAttemptDto,
+    agent_changes_inbound::axum_router::CaptureOutcomeDto,
+    agent_changes_inbound::axum_router::ChangedFileDto,
+    agent_changes_inbound::axum_router::ChangesetDto,
+    agent_changes_inbound::axum_router::ChangesetSourceDto,
+    agent_changes_inbound::axum_router::FileChangeKindDto,
+    agent_changes_inbound::axum_router::GitRefDto,
+};
+use {
+    agent_harness_inbound::app_connections,
+    agent_harness_inbound::app_connections::AppConnectedRequest,
+};
+use {
+    agent_harness_inbound::mode_choice, agent_harness_inbound::mode_choice::AgentModeChoiceRequest,
+    agent_harness_inbound::mode_choice::AgentModeChoiceResponse,
+};
+use {
+    agent_harness_inbound::model_load, agent_harness_inbound::model_load::AgentModelDto,
+    agent_harness_inbound::model_load::AgentModelsStatusDto,
+    agent_harness_inbound::model_load::CredentialRejectedResponse,
+    agent_harness_inbound::model_load::LoadAgentModelsRequest,
+    agent_harness_inbound::model_load::LoadAgentModelsResponse,
+    agent_harness_inbound::model_load::ModelHarnessDto,
+};
+use {
+    agent_harness_inbound::repositories,
+    agent_harness_inbound::repositories::AgentRepositoriesResponse,
+    agent_harness_inbound::repositories::AgentRepositoryBranchesResponse,
+    agent_harness_inbound::repositories::AgentRepositoryDto,
+};
+use {
+    agent_harness_inbound::tool_approvals,
+    agent_harness_inbound::tool_approvals::AnswerToolApprovalRequest,
+    agent_harness_inbound::tool_approvals::AnswerToolApprovalResponse,
+    agent_harness_inbound::tool_approvals::ToolApprovalAnswerDto,
+    agent_harness_inbound::tool_approvals::ToolApprovalStatusDto,
+};
+use {
+    agent_runtime_protocol_core::action::AgentAction,
+    agent_runtime_protocol_core::action::AgentActionId,
+    agent_runtime_protocol_core::action::PromptAttachment,
+};
+use {
+    agent_session_core::model::ArchiveCause, agent_session_core::model::SandboxSize,
+    agent_session_core::model::SessionBot,
+};
+use {
+    agent_session_core::pull_request_links::PullRequestLinkSource,
+    agent_session_core::pull_request_links::PullRequestLinkedSession,
+    agent_session_core::pull_request_links::PullRequestSessions,
+    agent_session_core::pull_request_links::SessionPullRequestLink,
+};
+use {
+    agent_session_core::updates::AgentUpdate, agent_session_core::updates::AgentUpdateKind,
+    agent_session_core::updates::AgentUpdates,
+};
+use {
+    agent_session_inbound::axum_router,
+    agent_session_inbound::axum_router::AgentSessionFoldedLogResponse,
+    agent_session_inbound::axum_router::AgentSessionLogEntryDto,
+    agent_session_inbound::axum_router::AgentSessionLogResponse,
+    agent_session_inbound::axum_router::AgentSessionPreviewData,
+    agent_session_inbound::axum_router::AgentSessionPreviewDto,
+    agent_session_inbound::axum_router::AgentSessionQueueResponse,
+    agent_session_inbound::axum_router::AgentSessionResponse,
+    agent_session_inbound::axum_router::CodingPreferencesBody,
+    agent_session_inbound::axum_router::ControlRequest,
+    agent_session_inbound::axum_router::ControlResponse,
+    agent_session_inbound::axum_router::ControlStatusDto,
+    agent_session_inbound::axum_router::CreateAgentSessionRequest,
+    agent_session_inbound::axum_router::CreateAgentSessionResponse,
+    agent_session_inbound::axum_router::CreateSessionThread,
+    agent_session_inbound::axum_router::EditQueuedActionRequest,
+    agent_session_inbound::axum_router::LogDirectionDto,
+    agent_session_inbound::axum_router::LogFrameDto,
+    agent_session_inbound::axum_router::PreviewAgentSessionsRequest,
+    agent_session_inbound::axum_router::PreviewAgentSessionsResponse,
+    agent_session_inbound::axum_router::QueuedActionDto,
+    agent_session_inbound::axum_router::RenameAgentSessionRequest,
+    agent_session_inbound::axum_router::SandboxSizeBody,
+    agent_session_inbound::axum_router::SessionStatusDto,
+    agent_session_inbound::axum_router::SetAgentSessionArchivedRequest,
+    agent_session_inbound::axum_router::WithAgentSessionId,
+};
+use {
+    agent_session_inbound::axum_router::auto_archive::AutoArchiveOverridesBody,
+    agent_session_inbound::axum_router::auto_archive::AutoArchivePreferencesBody,
+    agent_session_inbound::axum_router::auto_archive::SessionAutoArchiveResponse,
+};
+use {
+    agent_session_inbound::axum_router::pull_requests::PullRequestSessionsResponse,
+    agent_session_inbound::axum_router::pull_requests::PullRequestUrl,
+    agent_session_inbound::axum_router::pull_requests::PullRequestUrls,
+    agent_session_inbound::axum_router::pull_requests::PullRequestsSessionsResponse,
+    agent_session_inbound::axum_router::pull_requests::SessionPullRequestsResponse,
+};
+use {
+    agent_session_inbound::axum_router::task::LinkTaskRequest,
+    agent_session_inbound::axum_router::task::LinkedTaskResponse,
+};
+use {
+    agent_session_inbound::coding_agents,
+    agent_session_inbound::coding_agents::CodingAgentsResponse,
 };
 
 struct SecurityAddon;

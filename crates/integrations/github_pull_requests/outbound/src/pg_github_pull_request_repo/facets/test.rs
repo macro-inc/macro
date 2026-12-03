@@ -1,8 +1,12 @@
-use {foreign_entity_core::models::CreateForeignEntity, foreign_entity_core::models::SourceId, foreign_entity_core::ports::ForeignEntityRepository, foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    foreign_entity_core::models::CreateForeignEntity, foreign_entity_core::models::SourceId,
+    foreign_entity_core::ports::ForeignEntityRepository,
+    foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
+};
 
 use super::super::PgGithubPullRequestRepo;
 use github_pull_requests_core::{

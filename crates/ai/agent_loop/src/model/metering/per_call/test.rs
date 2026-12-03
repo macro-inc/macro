@@ -1,7 +1,7 @@
 use super::*;
-use {ai_usage_core::financial::TrustedTokenUsage, ai_usage_core::financial::UnresolvedReason};
-use {ai_usage_core::AiFeature, ai_usage_core::UsageEvent};
 use std::sync::Mutex;
+use {ai_usage_core::AiFeature, ai_usage_core::UsageEvent};
+use {ai_usage_core::financial::TrustedTokenUsage, ai_usage_core::financial::UnresolvedReason};
 
 #[derive(Default)]
 struct Recorder(Mutex<Vec<UsageEvent>>);

@@ -1,11 +1,14 @@
 use super::*;
 use axum::{body::Body, http::Request};
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use memory_core::{Memory, Result, models::Activity};
 use model_user::UserContext;
 use rootcause::Report;
 use std::sync::Mutex;
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+};
 
 const CALLER: &str = "macro|caller@example.com";
 

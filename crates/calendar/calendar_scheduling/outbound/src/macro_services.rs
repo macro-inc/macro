@@ -1,5 +1,4 @@
 //! Reuses calendar writes, sync projections, and current team membership.
-use {calendar_events_core::labels::CalendarLabels, calendar_events_core::labels::attends_meeting, calendar_events_core::meeting_links::MacroCallEventError, calendar_events_core::meeting_links::create_event_with_macro_call, calendar_events_core::meeting_links::first_macro_call_url, calendar_events_core::models::CalendarAttendeeInput, calendar_events_core::models::CalendarEvent, calendar_events_core::models::CalendarEventDraft, calendar_events_core::models::ConferenceChange, calendar_events_core::models::EventTime, calendar_events_core::models::EventTransparency, calendar_events_core::models::OccurrenceRange, calendar_events_core::models::VisibleCalendar, calendar_events_core::ports::CalendarCreationRecoveryService, calendar_events_core::ports::CalendarDeletionScope, calendar_events_core::ports::CalendarMutationError, calendar_events_core::ports::CalendarOccurrenceService, calendar_events_core::ports::CalendarSyncHealthReader, calendar_events_core::ports::MeetingLinkProvider, calendar_events_core::ports::UnavailableMeetingLinks};
 use calendar_scheduling_core::{
     booking_link_models::BookingAccount,
     models::*,
@@ -8,8 +7,26 @@ use calendar_scheduling_core::{
 use chrono::{DateTime, Duration, Utc};
 use std::sync::Arc;
 use sync_health::HostCalendars;
-use {teams_core::model::TeamRole, teams_core::team_repo::TeamRepository};
 use uuid::Uuid;
+use {
+    calendar_events_core::labels::CalendarLabels, calendar_events_core::labels::attends_meeting,
+    calendar_events_core::meeting_links::MacroCallEventError,
+    calendar_events_core::meeting_links::create_event_with_macro_call,
+    calendar_events_core::meeting_links::first_macro_call_url,
+    calendar_events_core::models::CalendarAttendeeInput,
+    calendar_events_core::models::CalendarEvent, calendar_events_core::models::CalendarEventDraft,
+    calendar_events_core::models::ConferenceChange, calendar_events_core::models::EventTime,
+    calendar_events_core::models::EventTransparency, calendar_events_core::models::OccurrenceRange,
+    calendar_events_core::models::VisibleCalendar,
+    calendar_events_core::ports::CalendarCreationRecoveryService,
+    calendar_events_core::ports::CalendarDeletionScope,
+    calendar_events_core::ports::CalendarMutationError,
+    calendar_events_core::ports::CalendarOccurrenceService,
+    calendar_events_core::ports::CalendarSyncHealthReader,
+    calendar_events_core::ports::MeetingLinkProvider,
+    calendar_events_core::ports::UnavailableMeetingLinks,
+};
+use {teams_core::model::TeamRole, teams_core::team_repo::TeamRepository};
 
 /// Adapter composed from existing domain services, never their outbound implementations.
 pub struct MacroCalendars<O, M, L = UnavailableMeetingLinks> {

@@ -8,9 +8,14 @@ use axum::{Json, Router};
 use entity_access_core::models::OwnerAccessLevel;
 use entity_access_core::ports::EntityAccessService;
 use entity_access_inbound::axum_extractors::ScheduledActionAccessExtractor;
-use {entity_registry_inbound::CreationPrincipalExtractor, entity_registry_core::NonUserOwners};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_uuid::Uuid;
+use {entity_registry_core::NonUserOwners, entity_registry_inbound::CreationPrincipalExtractor};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use crate::axum_router::{RoutineLimitErrorBody, ScheduledActionApiError, ScheduledActionResponse};
 use scheduled_action_core::models::ActionConfiguration;
@@ -198,7 +203,10 @@ pub async fn activate_template<T, Svc, Auth>(
     Path(id): Path<Uuid>,
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     user: Result<
-        macro_authorization_inbound::MacroAuthorizationExtractor<Auth, macro_authorization_inbound::UserOrInternal>,
+        macro_authorization_inbound::MacroAuthorizationExtractor<
+            Auth,
+            macro_authorization_inbound::UserOrInternal,
+        >,
         macro_authorization_inbound::MacroAuthorizationRejection,
     >,
     headers: axum::http::HeaderMap,

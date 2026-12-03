@@ -19,8 +19,7 @@ const KEY_SECRET_BYTES: usize = 32;
 pub const MAX_KEY_NAME_LEN: usize = 100;
 
 /// Opaque identifier for a stored user API key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(transparent)]
 pub struct UserApiKeyId(Uuid);
 
@@ -111,8 +110,7 @@ impl fmt::Debug for UserApiKey {
 }
 
 /// Safe metadata for a stored key. Never contains the secret or its hash.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserApiKeyInfo {
     /// Opaque identifier used to address the key after create.
@@ -124,8 +122,7 @@ pub struct UserApiKeyInfo {
 }
 
 /// A newly minted key: safe metadata plus the secret, shown only once.
-#[derive(Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Clone, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedUserApiKey {
     /// Opaque identifier used to address the key after create.

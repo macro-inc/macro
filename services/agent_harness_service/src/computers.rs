@@ -4,36 +4,56 @@
 //! Purchases and the team routes live in authentication_service; both share
 //! the `hosted_runtime*` tables.
 
-use {hosted_runtimes_core::ids::ComputerId, hosted_runtimes_core::ids::PairingId};
 use hosted_runtimes_core::image::GuestImages;
+use {hosted_runtimes_core::ids::ComputerId, hosted_runtimes_core::ids::PairingId};
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use {agent_harness_core::ports::ConnectionRecorded, agent_harness_core::ports::HarnessConnection, agent_harness_core::ports::HarnessPresence, agent_harness_core::ports::RuntimeAccepts, agent_harness_core::ports::RuntimeConnectionId};
 use anyhow::Context;
 use harness_id::HarnessId;
 use harnesses_core::models::CreateHostedPairing;
-use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
 use harnesses_core::service::HarnessServiceImpl;
-use {hosted_runtimes_core::enrollment::Deployment, hosted_runtimes_core::enrollment::DeploymentSource, hosted_runtimes_core::enrollment::DeploymentUnavailable};
-use {hosted_runtimes_core::models::Computer, hosted_runtimes_core::models::ControlPlaneId};
 use hosted_runtimes_core::operator::ComputerOperator;
 use hosted_runtimes_core::operator::MacrodConnected;
-use {hosted_runtimes_core::ports::DefaultAgent, hosted_runtimes_core::ports::Harnesses, hosted_runtimes_core::ports::HostedPairing};
 use hosted_runtimes_core::service::SystemClock;
 use hosted_runtimes_outbound::configured_fleet::ConfiguredFleet;
-use {hosted_runtimes_outbound::docker_fleet::DockerFleet, hosted_runtimes_outbound::docker_fleet::DockerFleetConfig};
 use hosted_runtimes_outbound::firecracker_fleet;
-use {hosted_runtimes_outbound::host_fleets::FirecrackerSettings, hosted_runtimes_outbound::host_fleets::HostFleets};
-use {hosted_runtimes_outbound::pg::PgComputerAgents, hosted_runtimes_outbound::pg::PgComputerRepo, hosted_runtimes_outbound::pg::PgEffectSignals};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
+use {
+    agent_harness_core::ports::ConnectionRecorded, agent_harness_core::ports::HarnessConnection,
+    agent_harness_core::ports::HarnessPresence, agent_harness_core::ports::RuntimeAccepts,
+    agent_harness_core::ports::RuntimeConnectionId,
+};
+use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
+use {
+    hosted_runtimes_core::enrollment::Deployment,
+    hosted_runtimes_core::enrollment::DeploymentSource,
+    hosted_runtimes_core::enrollment::DeploymentUnavailable,
+};
+use {hosted_runtimes_core::models::Computer, hosted_runtimes_core::models::ControlPlaneId};
+use {
+    hosted_runtimes_core::ports::DefaultAgent, hosted_runtimes_core::ports::Harnesses,
+    hosted_runtimes_core::ports::HostedPairing,
+};
+use {
+    hosted_runtimes_outbound::docker_fleet::DockerFleet,
+    hosted_runtimes_outbound::docker_fleet::DockerFleetConfig,
+};
+use {
+    hosted_runtimes_outbound::host_fleets::FirecrackerSettings,
+    hosted_runtimes_outbound::host_fleets::HostFleets,
+};
+use {
+    hosted_runtimes_outbound::pg::PgComputerAgents, hosted_runtimes_outbound::pg::PgComputerRepo,
+    hosted_runtimes_outbound::pg::PgEffectSignals,
+};
 
 use crate::config::{ComputerFleetConfig, Config};
 
@@ -196,8 +216,10 @@ impl screen::tunnel::GuestExec for Operator {
                 + 'a,
         >,
     > {
-        use {hosted_runtimes_core::ports::Fleet as _, hosted_runtimes_core::ports::FleetError as _};
         use screen::tunnel::{GuestProgram, TunnelError};
+        use {
+            hosted_runtimes_core::ports::Fleet as _, hosted_runtimes_core::ports::FleetError as _,
+        };
         Box::pin(async move {
             let (fleet, image) = self
                 .fleet_and_image_of(computer)

@@ -2,11 +2,15 @@
 
 use cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use {notification_core::section_settings::ChannelSection, notification_core::section_settings::ChannelSectionMembership, notification_core::section_settings::ChannelSectionMembershipReader};
 use rootcause::Report;
 use sqlx::PgPool;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
+use {
+    notification_core::section_settings::ChannelSection,
+    notification_core::section_settings::ChannelSectionMembership,
+    notification_core::section_settings::ChannelSectionMembershipReader,
+};
 
 /// Reads section membership with the same scope and rule matching the
 /// section listing uses, so a notification follows the sections the user

@@ -4,11 +4,11 @@
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 use properties_core::PropertiesService;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 
 use crm_core::{model::CrmCompanyWithContacts, service::CrmService};
 

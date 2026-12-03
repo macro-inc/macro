@@ -1,10 +1,14 @@
 //! Persistence and queue adapters for scheduled delivery recovery.
 
-use {email_core::scheduled_delivery::recovery::PendingDelivery, email_core::scheduled_delivery::recovery::ScheduledRecoveryQueue, email_core::scheduled_delivery::recovery::ScheduledRecoveryRepo};
 use email_types::service::pubsub::ScheduledPubsubMessage;
 use futures::{Stream, TryStreamExt};
 use sqlx::PgPool;
 use std::sync::Arc;
+use {
+    email_core::scheduled_delivery::recovery::PendingDelivery,
+    email_core::scheduled_delivery::recovery::ScheduledRecoveryQueue,
+    email_core::scheduled_delivery::recovery::ScheduledRecoveryRepo,
+};
 
 #[derive(Clone)]
 pub struct RecoveryRepository(pub PgPool);

@@ -1,20 +1,36 @@
 use std::sync::{Arc, Mutex};
 
-use {ai_billing_core::AiAdmissionError, ai_billing_core::AiAdmissionService, ai_billing_core::DenyReason, ai_billing_core::DisabledAiAdmissionService};
-use {ai_usage_core::AiFeature, ai_usage_core::UsageAmount, ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder};
 use async_trait::async_trait;
 use axum::{
     Router,
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedCredential};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
-use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitExceeded, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitResult, rate_limit_core::RateLimitService, rate_limit_core::models::RateLimitOk};
 use rootcause::Report;
 use serde_json::{Value, json};
 use tower::ServiceExt;
+use {
+    ai_billing_core::AiAdmissionError, ai_billing_core::AiAdmissionService,
+    ai_billing_core::DenyReason, ai_billing_core::DisabledAiAdmissionService,
+};
+use {
+    ai_usage_core::AiFeature, ai_usage_core::UsageAmount, ai_usage_core::UsageEvent,
+    ai_usage_core::UsageRecorder,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedCredential,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
+use {
+    rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitExceeded,
+    rate_limit_core::RateLimitKey, rate_limit_core::RateLimitResult,
+    rate_limit_core::RateLimitService, rate_limit_core::models::RateLimitOk,
+};
 
 use super::{WebRouterState, web_router};
 use web_search_core::models::{

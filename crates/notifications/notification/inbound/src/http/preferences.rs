@@ -6,12 +6,16 @@ use axum::{
     http::{HeaderMap, StatusCode, header, uri::PathAndQuery},
     response::Html,
 };
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
-use service_urls::NotificationServiceUrl;
 use serde::{Deserialize, Serialize};
+use service_urls::NotificationServiceUrl;
 use utoipa::ToSchema;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use notification_core::{
     models::signing::{self, SignedUrl},

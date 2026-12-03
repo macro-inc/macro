@@ -1,8 +1,8 @@
 use anyhow::{Context, Result};
-use {channels_core::models::ChannelParticipant, channels_core::models::ChannelSender};
 use sqlx::Transaction;
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
+use {channels_core::models::ChannelParticipant, channels_core::models::ChannelSender};
 
 #[derive(sqlx::Type, Debug)]
 #[sqlx(rename_all = "lowercase")]

@@ -17,9 +17,12 @@
 
 use agent_session_core::model::AgentSession;
 use agent_session_core::ports::AgentSessionRepo;
-use {agent_session_core::credentials::authenticate_session, agent_session_core::credentials::open_session, agent_session_core::error::AgentSessionError};
 use model_owner::Owner;
 use tracing::Level;
+use {
+    agent_session_core::credentials::authenticate_session,
+    agent_session_core::credentials::open_session, agent_session_core::error::AgentSessionError,
+};
 
 use agent_egress_core::error::EgressError;
 use agent_egress_core::model::{

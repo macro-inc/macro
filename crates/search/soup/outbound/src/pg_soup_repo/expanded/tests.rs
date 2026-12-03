@@ -26,8 +26,10 @@ use soup_types::item::SoupItem;
 use sqlx::{PgPool, Pool, Postgres};
 use std::collections::HashSet;
 use std::sync::Arc;
-use {system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 use uuid::Uuid;
+use {
+    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
+};
 
 /// The unfiltered soup pages used to be served by two hand-written queries in
 /// `expanded::by_cursor`. They are now answered by the dynamic builder with an

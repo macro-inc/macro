@@ -7,11 +7,15 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use properties_types::api::{AddPropertyOptionRequest, UpdatePropertyOptionRequest};
 use properties_types::service::property_option::PropertyOption;
 use thiserror::Error;
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use super::{PropertiesRouterState, PropertyTeamExtractor, properties_err_status};
 use properties_core::error::PropertiesErr;

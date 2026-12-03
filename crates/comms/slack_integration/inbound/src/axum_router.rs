@@ -11,7 +11,10 @@ use axum::{
     routing::{get, post},
 };
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use slack_integration_core::{models::ImportError, ports::ImportService};
 

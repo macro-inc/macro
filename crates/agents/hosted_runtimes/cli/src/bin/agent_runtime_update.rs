@@ -5,9 +5,13 @@ use std::time::Duration;
 
 use clap::Parser;
 use hosted_runtimes_core::ids::ComputerId;
-use {hosted_runtimes_core::runtime_update::RuntimeBundle, hosted_runtimes_core::runtime_update::RuntimeUpdateOutcome, hosted_runtimes_core::runtime_update::RuntimeUpdates};
 use hosted_runtimes_outbound::pg::PgComputerRepo;
 use rootcause::Report;
+use {
+    hosted_runtimes_core::runtime_update::RuntimeBundle,
+    hosted_runtimes_core::runtime_update::RuntimeUpdateOutcome,
+    hosted_runtimes_core::runtime_update::RuntimeUpdates,
+};
 
 #[derive(Clone, clap::ValueEnum)]
 enum Environment {

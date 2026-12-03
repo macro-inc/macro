@@ -1,7 +1,7 @@
 //! Global rollout for CRM preference writes during membership-writer upgrades.
 
-use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
 use std::{future::Future, pin::Pin};
+use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
 use {teams_core::crm_member_access::CrmAccessRollout, teams_core::model::TeamError};
 
 const FLAG: &str = "enable-crm-member-access-changes";
@@ -36,7 +36,10 @@ impl<F: ServiceFeatureFlags + 'static> CrmAccessRollout for FlaggedCrmAccessRoll
 #[cfg(test)]
 mod test {
     use super::*;
-    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
+    use {
+        feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+        feature_flags_outbound::fake::FakeFeatureFlags,
+    };
 
     #[tokio::test]
     async fn missing_disabled_or_failed_decisions_refuse_writes() {

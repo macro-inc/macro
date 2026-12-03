@@ -2,8 +2,12 @@
 
 use axum::{Json, extract::State};
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use shared_types::{project::response::GetProjectsResponse, response::TypedSuccessResponse};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use super::ProjectRouterState;
 use folder_core::{models::ProjectError, ports::ProjectService};

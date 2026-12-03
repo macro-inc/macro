@@ -1,5 +1,8 @@
-use {rate_limit_core::RateLimitCheckResult, rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitPort};
 use rootcause::Report;
+use {
+    rate_limit_core::RateLimitCheckResult, rate_limit_core::RateLimitConfig,
+    rate_limit_core::RateLimitKey, rate_limit_core::RateLimitPort,
+};
 
 /// Rate limit port that always allows (no-op for sandbox).
 pub struct NoOpRateLimitPort;

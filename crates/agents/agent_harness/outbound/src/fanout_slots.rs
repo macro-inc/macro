@@ -1,9 +1,9 @@
 //! PostgreSQL running slots for the agent teammates' fan-out cap.
 
-use {agent_session_core::error::Result, agent_session_core::model::AgentSessionId};
 use anyhow::Context as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
+use {agent_session_core::error::Result, agent_session_core::model::AgentSessionId};
 
 use agent_harness_core::fanout::{FanoutSlots, MaxLiveFanout, SlotClaim};
 

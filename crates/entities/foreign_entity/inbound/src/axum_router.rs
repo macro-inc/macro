@@ -12,9 +12,18 @@ use axum::{
     response::IntoResponse,
     routing::get,
 };
-use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ForeignEntityAccessLevelExtractor};
-use {macro_authorization_inbound::AnyPrincipal, macro_authorization_core::models::MacroAuthorization, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::OptionalMacroAuthorizationExtractor};
 use model_error_response::ErrorResponse;
+use {
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::ForeignEntityAccessLevelExtractor,
+};
+use {
+    macro_authorization_core::models::MacroAuthorization,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::AnyPrincipal,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+};
 
 use foreign_entity_core::{
     models::{ForeignEntity, ForeignEntityError, ForeignEntityLookupCaller},

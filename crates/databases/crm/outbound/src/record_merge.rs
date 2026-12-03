@@ -14,20 +14,33 @@ mod test;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use {activity_core::models::DroppedPropertyValue, activity_core::models::MergedRecordName, activity_core::models::RecordMerge};
-use {activity_core::Action, activity_core::Activity, activity_core::Actor, activity_core::DomainActivity};
-use {databases_core::models::DatabaseId, databases_core::models::OpBatch, databases_core::models::Viewer};
 use databases_core::storage::DatabaseStorageTransactions;
 use databases_types::{
     CellValue, CellWrite, ColumnId, DatabaseOp, EntityKind, EntityRef, RowChange, RowChanges,
     RowId, RowsChange, TableId,
 };
 use entity_kind::EntityType as FavoriteEntityType;
-use {properties_outbound::record_merge as property_merge, properties_outbound::record_merge::MergeEntityValue, properties_outbound::record_merge::ValueScope};
 use properties_types::{EntityType as PropertyEntityType, service::property_value::PropertyValue};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
+use {
+    activity_core::Action, activity_core::Activity, activity_core::Actor,
+    activity_core::DomainActivity,
+};
+use {
+    activity_core::models::DroppedPropertyValue, activity_core::models::MergedRecordName,
+    activity_core::models::RecordMerge,
+};
+use {
+    databases_core::models::DatabaseId, databases_core::models::OpBatch,
+    databases_core::models::Viewer,
+};
+use {
+    properties_outbound::record_merge as property_merge,
+    properties_outbound::record_merge::MergeEntityValue,
+    properties_outbound::record_merge::ValueScope,
+};
 
 use messages_outbound::record_merge::MergedParent;
 
@@ -2364,7 +2377,10 @@ where
     Broker: macro_event_broker_core::MacroEventBroker + Send + Sync,
 {
     fn properties_changed(&self, changes: &[ChangedEntityProperty]) {
-        use {properties_core::events::EntityPropertyUpdatedMetadata, properties_core::events::PropertyMacroEvent};
+        use {
+            properties_core::events::EntityPropertyUpdatedMetadata,
+            properties_core::events::PropertyMacroEvent,
+        };
         for change in changes {
             let event =
                 PropertyMacroEvent::entity_property_updated(EntityPropertyUpdatedMetadata {

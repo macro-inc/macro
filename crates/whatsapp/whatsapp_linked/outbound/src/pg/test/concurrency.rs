@@ -1,8 +1,8 @@
 use super::*;
-use {external_chat_core::ports::ChatProvider, external_chat_core::ports::SendIntent};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::Barrier;
 use whatsapp_linked_core::{ports::SendRepository, provider::WhatsAppProvider};
+use {external_chat_core::ports::ChatProvider, external_chat_core::ports::SendIntent};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn sends_and_roster_refreshes_share_a_consistent_lock_order(pool: PgPool) {

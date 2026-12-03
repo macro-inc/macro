@@ -8,13 +8,16 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use {documents_core::docx_export::DocxExport, documents_core::docx_export::export_docx};
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use model_owner::Owner;
 use shared_types::{
     document::{DocumentBasic, FileType, response::LocationResponseData},
     response::{ErrorResponse, GenericErrorResponse},
+};
+use {documents_core::docx_export::DocxExport, documents_core::docx_export::export_docx};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 use permissions_types::share_permission::access_level::ViewAccessLevel;

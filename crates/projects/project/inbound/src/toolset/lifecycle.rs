@@ -3,11 +3,11 @@
 use super::*;
 use ai_toolset::{AsyncTool, ServiceContext, ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel};
 use project_core::models::{CreateInitiativeRequest, UpdateInitiativeRequest};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use uuid::Uuid;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel};
 
 /// Create a project with the same defaults as the application.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]

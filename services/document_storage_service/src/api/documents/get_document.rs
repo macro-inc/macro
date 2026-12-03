@@ -1,9 +1,12 @@
 use crate::api::context::AuthorizationService;
 use axum::{Extension, Json, extract::Path, http::StatusCode, response::IntoResponse};
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use serde::Deserialize;
 use shared_types::document::DocumentBasic;
 use shared_types::response::GenericErrorResponse;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 #[derive(Deserialize)]
 pub struct Params {

@@ -2,10 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use axum::http::{StatusCode, header};
 use chrono::{DateTime, TimeZone, Utc};
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use http_body_util::BodyExt;
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::{
     lowercased::Lowercase,
@@ -16,6 +14,22 @@ use permissions_types::share_permission::SharePermissionV2;
 use rootcause::Report;
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission,
+    entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo,
+    entity_access_core::models::ViewAccessLevel,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::*;
 use project_core::{
@@ -131,7 +145,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)
@@ -670,8 +687,8 @@ async fn update_returns_200() {
 /// access (`pg_initiative_repo` tests).
 #[tokio::test]
 async fn a_scoped_session_edits_an_initiative_but_not_its_sharing() {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let service = FakeInitiativeService::default();
     let router = build_router(service.clone(), FakeEntityAccessService::default());

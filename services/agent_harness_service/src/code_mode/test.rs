@@ -746,7 +746,10 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
 #[tokio::test]
 async fn the_egress_flag_fails_closed_to_direct() {
     use code_execution_core::Egress;
-    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
+    use {
+        feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+        feature_flags_outbound::fake::FakeFeatureFlags,
+    };
     let user = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
     let flags = |result: Result<FlagSnapshot, String>| {
         let mut flags = FakeFeatureFlags::default();
@@ -826,8 +829,8 @@ async fn a_scoped_session_calls_no_connected_apps_tool_directly() {
 #[tokio::test(start_paused = true)]
 async fn the_egress_flag_is_read_once_per_user_for_a_while() {
     use code_execution_core::Egress;
-    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
     /// Counts its loads; fails while `failing`.
     struct Counted {

@@ -3,8 +3,8 @@
 //!       StreamEvents are notifcations about the state of a stream
 //!       while StreamItems represent stream data itself
 
-use {stream_core::StreamEvent, stream_core::StreamId};
 use tokio::{sync::mpsc::Sender, task::AbortHandle};
+use {stream_core::StreamEvent, stream_core::StreamId};
 
 use crate::model::{
     connection::ConnectionContext, message::OutgoingMessage, websocket::StreamEvents,

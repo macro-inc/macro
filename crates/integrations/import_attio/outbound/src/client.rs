@@ -9,12 +9,14 @@ use async_trait::async_trait;
 use chrono::{DateTime, SecondsFormat, Utc};
 use connectors_core::service::ApiConnectionsService;
 use http::{Method, StatusCode};
-use {import_tracker_core::model::ForbiddenReason, import_tracker_core::model::TrackerError};
-use {import_tracker_outbound::connection::Connections, import_tracker_outbound::connection::Session};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use tracing::Instrument;
 use uuid::Uuid;
+use {import_tracker_core::model::ForbiddenReason, import_tracker_core::model::TrackerError};
+use {
+    import_tracker_outbound::connection::Connections, import_tracker_outbound::connection::Session,
+};
 
 use import_attio_core::{
     AttioCode, AttioConnections, AttioError, Company, ConnectionCheck, CustomAttributes, Deal,

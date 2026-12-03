@@ -26,9 +26,7 @@ use crate::{
 use anyhow::Context;
 use config::{Config, Environment};
 use lexical_client::LexicalClient;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::NoopMacroAuthJwtValidator, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use opensearch_client::OpensearchClient;
 #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
 use rust_embed::RustEmbed;
@@ -37,6 +35,17 @@ use sqlx::postgres::PgPoolOptions;
 #[cfg(feature = "processing")]
 use tokio_retry::{Retry, strategy::FixedInterval};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::NoopMacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 mod api;
 mod config;
@@ -264,9 +273,9 @@ async fn main() -> anyhow::Result<()> {
     let session_repo = agent_session_outbound::postgres::PgAgentSessionRepo::new(
         db.clone(),
         entity_registry_db_utils::OwnedEntityRegistrar::new(
-            entity_registry_core::OwnerGrantPolicy::new(bots_outbound::pg_bots_repo::PgBotsRepo::new(
-                db.clone(),
-            )),
+            entity_registry_core::OwnerGrantPolicy::new(
+                bots_outbound::pg_bots_repo::PgBotsRepo::new(db.clone()),
+            ),
         ),
     );
     // Waiting advisory locks must not exhaust the pool used to read ACP logs.

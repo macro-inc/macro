@@ -2,8 +2,6 @@ use crate::outbound::email_api::GmailApi;
 use crate::outbound::inbox_source::inbox_source;
 use crate::pubsub::util::publish_email_event;
 use anyhow::{Context, anyhow};
-use {contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress};
-use {email_core::events::EmailMacroEvent, email_core::events::ThreadsReindexReason, email_core::events::ThreadsReindexRequestedMetadata};
 use email_api_client_core::models::EmailApiError;
 use email_types::service::contact::{Contact, ContactList};
 use email_types::service::link::Link;
@@ -17,6 +15,14 @@ use sqs_client::SQS;
 use std::collections::HashSet;
 use std::time::Instant;
 use uuid::Uuid;
+use {
+    contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress,
+    contacts_core::ports::ContactsIngress,
+};
+use {
+    email_core::events::EmailMacroEvent, email_core::events::ThreadsReindexReason,
+    email_core::events::ThreadsReindexRequestedMetadata,
+};
 
 #[cfg(test)]
 mod test;

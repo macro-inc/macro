@@ -3,13 +3,18 @@
 use crate::pubsub::util::cg_refresh_email;
 use crate::util::process_pre_insert::sfs_map::fetch_and_upload_to_sfs;
 use connection_gateway_client::client::ConnectionGatewayClient;
-use {email_core::mailbox::contacts::sfs_upload::PhotoSyncedNotifier, email_core::mailbox::contacts::sfs_upload::SfsPhotoContacts, email_core::mailbox::contacts::sfs_upload::SfsPhotoMappings, email_core::mailbox::contacts::sfs_upload::SfsPhotoUploader};
 use email_types::api::refresh::RefreshEmailEvent;
 use email_types::service::{contact::Contact, link::Link};
 use sqlx::PgPool;
 use static_file_service_client::StaticFileServiceClient;
 use std::collections::HashMap;
 use uuid::Uuid;
+use {
+    email_core::mailbox::contacts::sfs_upload::PhotoSyncedNotifier,
+    email_core::mailbox::contacts::sfs_upload::SfsPhotoContacts,
+    email_core::mailbox::contacts::sfs_upload::SfsPhotoMappings,
+    email_core::mailbox::contacts::sfs_upload::SfsPhotoUploader,
+};
 
 /// Original source/destination mapping queries.
 pub struct PgSfsPhotoMappings(pub PgPool);

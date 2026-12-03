@@ -1,8 +1,8 @@
 use super::*;
 use activity_core::ports::ActivityRealtimePublisher;
+use uuid::Uuid;
 use {activity_core::Activity, activity_core::Actor};
 use {channels_core::activity::ChannelAction, channels_core::activity::ChannelActivity};
-use uuid::Uuid;
 
 const CHANNEL: Uuid = Uuid::from_u128(10);
 

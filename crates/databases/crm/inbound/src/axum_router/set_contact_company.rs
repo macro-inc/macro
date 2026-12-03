@@ -10,12 +10,12 @@ use axum::{
 };
 use crm_core::model::CrmError;
 use crm_core::service::CrmService;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 
 /// Link a contact without a company, or switch the company of a contact
 /// whose primary email is at a known personal provider. A contact with an

@@ -1,8 +1,11 @@
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl};
 use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
+use {
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+};
 
 use properties_core::PropertiesServiceImpl;
 use properties_inbound::axum_router::PropertiesRouterState;

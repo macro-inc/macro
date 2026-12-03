@@ -24,9 +24,12 @@ use databases_types::position::{Position, PositionError, key_between};
 use uuid::Uuid;
 
 use macro_user_id::user_id::MacroUserIdStr;
-use {properties_core::database_definition_writer::DatabaseDefinitionWriter, properties_core::database_definition_writer::NewDatabaseDefinition};
 use properties_types::DataType;
 use sqlx::{PgPool, Postgres, Transaction};
+use {
+    properties_core::database_definition_writer::DatabaseDefinitionWriter,
+    properties_core::database_definition_writer::NewDatabaseDefinition,
+};
 
 use entity_access_db_utils::{AccessLevel, EntityAccessSourceType};
 use entity_kind::EntityType;

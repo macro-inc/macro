@@ -5,7 +5,6 @@
     reason = "test support: database DDL and seed rows are not checked against the query cache"
 )]
 
-use {activity_core::SeenLog, activity_outbound::pg_activity_repo::PgActivityRepo};
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::Method;
@@ -13,6 +12,7 @@ use rootcause::prelude::*;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
+use {activity_core::SeenLog, activity_outbound::pg_activity_repo::PgActivityRepo};
 
 use crate::api::{ApiClient, ApiResponse};
 use crate::calendar::Calendar;

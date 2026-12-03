@@ -1,18 +1,32 @@
 use std::sync::Mutex;
 
 use agent_client_protocol::RawJsonRpcMessage;
-use {agent_egress_core::approval::ApprovalAnswer, agent_egress_core::approval::ToolApprovalError, agent_egress_core::approval::ToolApprovalId};
 use agent_egress_core::error::EgressError;
 use agent_egress_core::model::AgentSessionId;
 use agent_runtime_protocol_core::action::AgentActionId;
-use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
-use {agent_runtime_protocol_core::tool_approval::ToolApprovalNotice, agent_runtime_protocol_core::tool_approval::ToolApprovalStatus};
 use agent_session_core::error::AgentSessionError;
-use {agent_session_core::events::SessionDeletedMetadata, agent_session_core::events::SessionIdentity, agent_session_core::events::SessionRenamedMetadata, agent_session_core::events::SessionStoppedMetadata};
 use agent_session_core::service::MockAgentSessionService;
 use agent_session_core::testing::RecordingLifecyclePublisher;
 use bot_id::BotId;
 use macro_uuid::Uuid;
+use {
+    agent_egress_core::approval::ApprovalAnswer, agent_egress_core::approval::ToolApprovalError,
+    agent_egress_core::approval::ToolApprovalId,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::AcpMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {
+    agent_runtime_protocol_core::tool_approval::ToolApprovalNotice,
+    agent_runtime_protocol_core::tool_approval::ToolApprovalStatus,
+};
+use {
+    agent_session_core::events::SessionDeletedMetadata,
+    agent_session_core::events::SessionIdentity,
+    agent_session_core::events::SessionRenamedMetadata,
+    agent_session_core::events::SessionStoppedMetadata,
+};
 
 use super::*;
 use agent_harness_core::notifications::PlannedNotification;

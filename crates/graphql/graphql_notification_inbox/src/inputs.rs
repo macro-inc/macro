@@ -1,8 +1,13 @@
 use async_graphql::{Enum, ID, InputObject};
-use {attention_feed_core::models::FeedPosition, attention_feed_core::models::FeedRevision};
 use chrono::{DateTime, Utc};
-use {notification_inbox_core::models::InboxClearRequest, notification_inbox_core::models::InboxQuery, notification_inbox_core::models::InboxRowId, notification_inbox_core::models::InboxRowTarget, notification_inbox_core::models::InboxRowType, notification_inbox_core::models::InboxScope};
 use uuid::Uuid;
+use {attention_feed_core::models::FeedPosition, attention_feed_core::models::FeedRevision};
+use {
+    notification_inbox_core::models::InboxClearRequest,
+    notification_inbox_core::models::InboxQuery, notification_inbox_core::models::InboxRowId,
+    notification_inbox_core::models::InboxRowTarget, notification_inbox_core::models::InboxRowType,
+    notification_inbox_core::models::InboxScope,
+};
 
 #[cfg(test)]
 mod test;

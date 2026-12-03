@@ -133,8 +133,8 @@ async fn disabled_admission_allows_authorized_request_to_reach_chat_creation(poo
 /// before admission, and a tool-free chat goes on to admission as before.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_scoped_session_chats_without_tools(pool: sqlx::PgPool) {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let ctx = test_api_context(pool).await;
     let send = |scope: SessionScope, toolset: ToolSet| {
@@ -176,7 +176,9 @@ async fn a_scoped_session_chats_without_tools(pool: sqlx::PgPool) {
     let (error, admitted) = send(SessionScope::NoSend, ToolSet::None).await;
     assert_eq!(
         error.status,
-        Some(admission_status(ai_billing_core::AiAdmissionError::Unavailable))
+        Some(admission_status(
+            ai_billing_core::AiAdmissionError::Unavailable
+        ))
     );
     assert_eq!(admitted, 1);
 }

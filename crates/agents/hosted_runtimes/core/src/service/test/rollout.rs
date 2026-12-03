@@ -1,7 +1,10 @@
 use super::*;
 use crate::rollout::{ComputerRollout, ENABLE_MACRO_COMPUTERS};
-use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_outbound::fake::FakeFeatureFlags,
+};
 
 pub(crate) fn enabled_rollout() -> ComputerRollout {
     let mut flags = FakeFeatureFlags::default();

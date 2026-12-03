@@ -9,11 +9,19 @@ use std::{sync::Arc, time::Duration};
 use bot_id::BotId;
 use bots_core::ports::TeamBotRoster;
 use document_storage_service_client::DocumentStorageServiceClient;
-use {entity_registry_core::EntityRecord, entity_registry_core::EntityRegistryService, entity_registry_core::Owner, entity_registry_core::RegisteredEntityType};
 use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use rootcause::{Report, compat::ReportAsError, prelude::*};
-use {teams_core::owned_entity_cleanup::OwnedEntityCleanup, teams_core::owned_entity_cleanup::OwnedEntityRef, teams_core::owned_entity_cleanup::TeamDeletionGuard, teams_core::owned_entity_cleanup::TeamDeletionOwner};
 use uuid::Uuid;
+use {
+    entity_registry_core::EntityRecord, entity_registry_core::EntityRegistryService,
+    entity_registry_core::Owner, entity_registry_core::RegisteredEntityType,
+};
+use {
+    teams_core::owned_entity_cleanup::OwnedEntityCleanup,
+    teams_core::owned_entity_cleanup::OwnedEntityRef,
+    teams_core::owned_entity_cleanup::TeamDeletionGuard,
+    teams_core::owned_entity_cleanup::TeamDeletionOwner,
+};
 
 /// Internal service endpoints and the shared credential used for team cleanup.
 pub struct TeamOwnedEntityCleanupConfig {

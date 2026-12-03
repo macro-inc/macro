@@ -2,7 +2,6 @@
 //! adds access and the helpers that revoke a direct grant refuse to; a refused
 //! write writes nothing, and grants that add no access are still written.
 
-use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 use agent_attribution::scope::SessionScope;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -12,6 +11,7 @@ use permissions_types::share_permission::channel_share_permission::{
     UpdateChannelSharePermission, UpdateOperation,
 };
 use sqlx::{PgPool, Postgres, Transaction};
+use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
 use crate::{AccessLevel, EntityAccessSourceType, EntityType};
 

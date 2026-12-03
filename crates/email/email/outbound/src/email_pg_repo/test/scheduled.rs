@@ -217,7 +217,10 @@ async fn scheduled_source_rejects_delete_and_migration_into_existing_reply(
     use crm_core::service::NoOpCrmService;
     use email_core::models::CreateDraftInput;
     use email_core::ports::NoOpEnqueuer;
-    use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
+    use {
+        frecency_core::services::FrecencyQueryServiceImpl,
+        frecency_outbound::postgres::FrecencyPgStorage,
+    };
 
     let service = EmailServiceImpl::from(email_core::service::EmailServiceParts {
         sender_provider: std::sync::Arc::new(email_core::senders::UnavailableEmailSenderProvider),

@@ -635,7 +635,9 @@ async fn history_failure_rolls_back_appearance(pool: PgPool) {
                     color: Some(entity_kind::AppearanceColor::Blue),
                 },
                 attribution: Some(activity_core::Attribution::direct(
-                    activity_core::Actor::new_from_user(MacroUserIdStr::parse_from_str(USER).unwrap())
+                    activity_core::Actor::new_from_user(
+                        MacroUserIdStr::parse_from_str(USER).unwrap()
+                    )
                 )),
                 event_id: Uuid::now_v7(),
                 occurred_at: chrono::Utc::now(),

@@ -5,11 +5,14 @@ use futures::channel::oneshot;
 
 use entity_access_management_core::models::EntityAccessManagementError;
 use entity_access_management_core::ports::EntityAccessManagementService;
-use {entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult, entity_registry_core::OwnerGrantPolicy};
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::NoopMacroEventBroker;
 use sqlx::PgPool;
+use {
+    entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult,
+    entity_registry_core::OwnerGrantPolicy,
+};
 
 use crate::PgProjectRepo;
 use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};

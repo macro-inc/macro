@@ -1,11 +1,17 @@
 use super::*;
-use {agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionId, agent_code_mode_core::ExecutionReceipt, agent_code_mode_core::ExecutionRecord, agent_code_mode_core::SessionCodeMode};
 use agent_session_core::model::AgentSession;
 use ai_toolset::actor::ToolActor;
 use async_trait::async_trait;
 use code_execution_core::ExecuteRequest;
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel};
 use serde_json::json;
+use {
+    agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionId,
+    agent_code_mode_core::ExecutionReceipt, agent_code_mode_core::ExecutionRecord,
+    agent_code_mode_core::SessionCodeMode,
+};
+use {
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel,
+};
 
 /// Records the role each execution was asked to run as, then refuses to run.
 #[derive(Clone, Default)]

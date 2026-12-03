@@ -2,8 +2,6 @@
 
 use crate::outbound::inbox_source::inbox_provider;
 use chrono::{DateTime, Utc};
-use {contacts_core::models::list::InboxSource, contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress};
-use {email_core::events::EmailMacroEvent, email_core::invitation_extraction::InvitationExtractionRepository, email_core::mailbox::EffectFailure, email_core::mailbox::MailboxError, email_core::mailbox::MailboxKey, email_core::mailbox::projection::*, email_core::mailbox::telemetry::defer_reason, email_core::models::calendar_invitation::CalendarInvitation};
 use email_db_client::attachments::provider::upload::ClaimedAttachment;
 use email_types::{
     api::refresh::RefreshEmailEvent,
@@ -18,10 +16,28 @@ use entity_kind::EntityType;
 use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::NewEmailMetadata;
-use {notification_core::models::SendNotificationRequestBuilder, notification_core::service::NotificationIngress};
 use std::{collections::HashSet, sync::Arc};
-use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl};
 use uuid::Uuid;
+use {
+    contacts_core::models::list::InboxSource, contacts_core::models::messages::ContactConnection,
+    contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress,
+};
+use {
+    email_core::events::EmailMacroEvent,
+    email_core::invitation_extraction::InvitationExtractionRepository,
+    email_core::mailbox::EffectFailure, email_core::mailbox::MailboxError,
+    email_core::mailbox::MailboxKey, email_core::mailbox::projection::*,
+    email_core::mailbox::telemetry::defer_reason,
+    email_core::models::calendar_invitation::CalendarInvitation,
+};
+use {
+    notification_core::models::SendNotificationRequestBuilder,
+    notification_core::service::NotificationIngress,
+};
+use {
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 #[cfg(test)]
 mod test;

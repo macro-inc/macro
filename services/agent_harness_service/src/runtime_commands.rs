@@ -5,13 +5,17 @@ use std::sync::Arc;
 use crate::model_providers::{MacrodModels, ModelProbeEvent};
 
 use agent_harness_core::service::ForwardedCommands;
-use {agent_harness_outbound::forward::COMMAND_CHANNEL, agent_harness_outbound::forward::RuntimeCommandRequest, agent_harness_outbound::forward::RuntimeCommandTarget};
 use agent_session_core::model::ReplicaId;
 use futures::StreamExt as _;
 use harness_id::HarnessId;
 use redis::AsyncCommands as _;
 use redis::{ExistenceCheck, SetExpiry, SetOptions};
 use tracing::Instrument as _;
+use {
+    agent_harness_outbound::forward::COMMAND_CHANNEL,
+    agent_harness_outbound::forward::RuntimeCommandRequest,
+    agent_harness_outbound::forward::RuntimeCommandTarget,
+};
 
 #[cfg(test)]
 mod test;
@@ -103,9 +107,7 @@ pub(crate) async fn deliver_agent_to_runtime(
     agents: Arc<dyn hosted_runtimes_core::agent::AgentEnrollmentSource>,
     issued: Arc<IssuedAgents>,
     connection_of: Arc<
-        dyn Fn(HarnessId) -> Option<agent_harness_core::ports::RuntimeConnectionId>
-            + Send
-            + Sync,
+        dyn Fn(HarnessId) -> Option<agent_harness_core::ports::RuntimeConnectionId> + Send + Sync,
     >,
     send: SendAgent,
 ) {

@@ -8,10 +8,19 @@ use crate::outbound::{
     email_api::{GmailApi, MicrosoftCredentialsClient},
     inbox_health::{PgInboxHealth, ProviderInboxHealth},
 };
-use {contacts_core::list_writes::ContactListWrites, contacts_core::list_writes::ListWritesGate, contacts_core::service::SqsContactsIngress, contacts_outbound::ingress::SqsContactsQueue};
-use {email_core::mailbox::credentials::MailboxCredentials, email_core::mailbox::health::InboxHealthService, email_outbound::mailbox_pg::PgMailboxSync};
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
+use {
+    contacts_core::list_writes::ContactListWrites, contacts_core::list_writes::ListWritesGate,
+    contacts_core::service::SqsContactsIngress, contacts_outbound::ingress::SqsContactsQueue,
+};
+use {
+    email_core::mailbox::credentials::MailboxCredentials,
+    email_core::mailbox::health::InboxHealthService, email_outbound::mailbox_pg::PgMailboxSync,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 /// The contacts queue every email path publishes through: legacy messages
 /// always, list-aware ones only once `contacts-list-writes` is on.
@@ -61,7 +70,10 @@ pub type InboxHealth = InboxHealthService<
     PgInboxHealth,
     ProviderInboxHealth<
         MicrosoftTokens,
-        MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>,
+        MacroEventBrokerService<
+            KafkaEventPublisher,
+            macro_event_broker_outbound::spawner::TrackedSpawner,
+        >,
         ContactsProducer,
     >,
 >;
@@ -72,7 +84,10 @@ pub fn inbox_health(
     auth: authentication_service_client::AuthServiceClient,
     redis: crate::util::redis::RedisClient,
     queue: sqs_client::SQS,
-    broker: MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>,
+    broker: MacroEventBrokerService<
+        KafkaEventPublisher,
+        macro_event_broker_outbound::spawner::TrackedSpawner,
+    >,
     contacts: std::sync::Arc<ContactsProducer>,
 ) -> InboxHealth {
     InboxHealthService::new(

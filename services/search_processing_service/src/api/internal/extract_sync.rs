@@ -4,10 +4,16 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentSyncContentUpdatedMetadata};
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use macro_event_broker_core::MacroEventBroker as _;
 use shared_types::document::FileType;
+use {
+    documents_core::events::DocumentMacroEvent,
+    documents_core::events::DocumentSyncContentUpdatedMetadata,
+};
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 #[cfg(test)]
 mod test;

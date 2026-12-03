@@ -1,8 +1,11 @@
-use {email_core::scheduled_delivery::PreparationError, email_core::scheduled_delivery::SubmissionError};
 use email_api_client_core::models::{EmailApiError, RateLimitOrigin, SentIds};
 use email_types::service::message::MessageToSend;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use uuid::Uuid;
+use {
+    email_core::scheduled_delivery::PreparationError,
+    email_core::scheduled_delivery::SubmissionError,
+};
 
 use super::{apply_sent_ids, classify_preparation_error, classify_submission_error};
 

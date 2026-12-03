@@ -2,8 +2,11 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use chrono::DateTime;
-use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
 use serde_json::{Map, json};
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_outbound::fake::FakeFeatureFlags,
+};
 
 use super::model::CheckedSuggestion;
 use super::ports::{BriefPart, InboxMessage, RoutineSuggestionApi, WorkModel};

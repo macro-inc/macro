@@ -1,7 +1,10 @@
 use super::*;
-use {external_chat_core::media::MediaService, external_chat_core::ports::FileImport, external_chat_core::ports::FileStore, external_chat_core::ports::MediaRepository};
 use sha2::{Digest, Sha256};
 use std::sync::Mutex;
+use {
+    external_chat_core::media::MediaService, external_chat_core::ports::FileImport,
+    external_chat_core::ports::FileStore, external_chat_core::ports::MediaRepository,
+};
 
 /// A stored static file: its id, the blob it came from, its owner and bytes.
 #[derive(Clone)]

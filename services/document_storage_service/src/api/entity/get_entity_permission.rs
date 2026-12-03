@@ -1,8 +1,12 @@
 use crate::api::context::{AuthorizationService, EntityAccessService};
 use axum::{Json, http::StatusCode, response::IntoResponse};
-use {entity_access_core::models::EntityPermission, entity_access_inbound::axum_extractors::EntityPermissionExtractor, entity_access_inbound::axum_extractors::ExtractorError};
 use serde::Serialize;
 use utoipa::ToSchema;
+use {
+    entity_access_core::models::EntityPermission,
+    entity_access_inbound::axum_extractors::EntityPermissionExtractor,
+    entity_access_inbound::axum_extractors::ExtractorError,
+};
 
 /// API response envelope for entity permissions.
 #[derive(Debug, Serialize, ToSchema)]

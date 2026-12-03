@@ -20,13 +20,16 @@ use email_outbound::EmailPgRepo;
 use email_types::email::service::cache::TokenCacheKey;
 use frecency_core::services::FrecencyQueryServiceImpl;
 use frecency_outbound::postgres::FrecencyPgStorage;
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 pub const INBOX: &str = "INBOX";
 pub const UNREAD: &str = "UNREAD";
@@ -67,7 +70,10 @@ pub type EmailSvc = EmailServiceImpl<
     entity_access_management_core::service::EntityAccessManagementServiceImpl<
         entity_access_management_outbound::PgRepository,
     >,
-    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>,
+    MacroEventBrokerService<
+        KafkaEventPublisher,
+        macro_event_broker_outbound::spawner::TrackedSpawner,
+    >,
 >;
 
 pub struct Queues {
@@ -291,9 +297,13 @@ impl World {
                     "key".to_string(),
                     services_url.to_string(),
                 ),
-                Arc::new(system_properties_core::service::SystemPropertiesServiceImpl::new(
-                    system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(db.clone()),
-                )),
+                Arc::new(
+                    system_properties_core::service::SystemPropertiesServiceImpl::new(
+                        system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(
+                            db.clone(),
+                        ),
+                    ),
+                ),
                 crm_service.clone(),
                 broker.clone(),
                 false,
@@ -354,9 +364,13 @@ impl World {
                     "key".to_string(),
                     services_url.to_string(),
                 ),
-                Arc::new(system_properties_core::service::SystemPropertiesServiceImpl::new(
-                    system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(db.clone()),
-                )),
+                Arc::new(
+                    system_properties_core::service::SystemPropertiesServiceImpl::new(
+                        system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(
+                            db.clone(),
+                        ),
+                    ),
+                ),
                 crm_service.clone(),
                 broker.clone(),
                 false,

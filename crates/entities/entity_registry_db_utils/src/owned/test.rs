@@ -1,9 +1,9 @@
 use super::*;
 use bot_id::{BotId, MACRO_AI_BOT_ID};
-use {entity_registry_core::Owner, entity_registry_core::RegisteredEntityType};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {entity_registry_core::Owner, entity_registry_core::RegisteredEntityType};
 
 const OWNED_BOT: BotId = BotId::new_from_uuid(Uuid::from_u128(42));
 

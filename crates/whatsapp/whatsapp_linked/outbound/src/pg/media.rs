@@ -121,7 +121,12 @@ impl PgWhatsAppRepository {
         .execute(&mut *tx)
         .await
         .map_err(failure)?;
-        notify(&mut tx, external_chat_outbound::signals::MEDIA_READY, row.blob_id).await?;
+        notify(
+            &mut tx,
+            external_chat_outbound::signals::MEDIA_READY,
+            row.blob_id,
+        )
+        .await?;
         tx.commit().await.map_err(failure)
     }
 

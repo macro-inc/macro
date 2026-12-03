@@ -11,9 +11,18 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
 use serde_json::{Value, json};
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 #[derive(Clone, Copy)]
 struct Token;
@@ -22,8 +31,10 @@ impl JwtValidator for Token {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, rootcause::Report<MacroAuthorizationError>>
-    {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        rootcause::Report<MacroAuthorizationError>,
+    > {
         let user_id = match jwt {
             "owner" => OWNER,
             "viewer" => VIEWER,

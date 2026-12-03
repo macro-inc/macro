@@ -37,11 +37,17 @@ use super::tail::Cursor;
 use agent_client_protocol::schema::v1::{
     ListSessionsRequest, ListSessionsResponse, SessionId, SessionInfo,
 };
-use {agent_fold_core::transcript::Fold, agent_fold_core::transcript::LogEvent};
-use {agent_runtime_protocol_core::credential::SESSION_CREDENTIAL_CAPABILITY, agent_runtime_protocol_core::credential::SESSION_CREDENTIAL_METHOD};
-use {agent_runtime_protocol_core::turn::FailureNotice, agent_runtime_protocol_core::turn::FailureNoticeKind};
 use claude_fold::ClaudeLog;
 use codex_fold::CodexLog;
+use {agent_fold_core::transcript::Fold, agent_fold_core::transcript::LogEvent};
+use {
+    agent_runtime_protocol_core::credential::SESSION_CREDENTIAL_CAPABILITY,
+    agent_runtime_protocol_core::credential::SESSION_CREDENTIAL_METHOD,
+};
+use {
+    agent_runtime_protocol_core::turn::FailureNotice,
+    agent_runtime_protocol_core::turn::FailureNoticeKind,
+};
 
 mod commands;
 mod credential;

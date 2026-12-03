@@ -7,7 +7,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use properties_types::EntityType;
 use properties_types::api::CreatePropertyDefinitionRequest;
 use properties_types::service::property_definition::PropertyDefinition;
@@ -16,6 +15,11 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use super::{PropertiesRouterState, PropertyTeamExtractor, properties_err_status};
 use properties_core::error::PropertiesErr;

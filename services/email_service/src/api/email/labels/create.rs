@@ -5,9 +5,12 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use email_types::service;
 use email_types::service::link::Link;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]
 pub struct CreateLabelRequest {

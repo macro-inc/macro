@@ -12,11 +12,18 @@
 //! The bearer and scoping headers it stamps are the owner's, which is why
 //! this traffic flows through the proxy: the sandbox never holds them.
 
-use {connectors_outbound::composition::McpConnections, connectors_outbound::composition::Permitted};
-use {connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey, connectors_core::models::ConnectorsError, connectors_core::service::McpConnectionsService, connectors_core::models::PermitRefused, connectors_core::models::Selection, connectors_core::models::Sought, connectors_core::models::Upstream};
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use std::sync::Arc;
+use {
+    connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey,
+    connectors_core::models::ConnectorsError, connectors_core::models::PermitRefused,
+    connectors_core::models::Selection, connectors_core::models::Sought,
+    connectors_core::models::Upstream, connectors_core::service::McpConnectionsService,
+};
+use {
+    connectors_outbound::composition::McpConnections, connectors_outbound::composition::Permitted,
+};
 
 use agent_egress_core::error::EgressError;
 use agent_egress_core::model::{

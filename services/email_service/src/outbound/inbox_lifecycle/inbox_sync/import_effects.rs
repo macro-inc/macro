@@ -4,7 +4,6 @@ use crate::outbound::inbox_source::inbox_source;
 use crate::util::upload_attachment::{
     UploadAttachmentContext, UploadAttachmentError, upload_attachment,
 };
-use {contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress};
 use email_api_client_core::models::{CalendarPart, ChangeBatch};
 use email_types::service::{
     attachment::{Attachment, AttachmentUploadArgs},
@@ -12,6 +11,10 @@ use email_types::service::{
     thread::Thread,
 };
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress,
+    contacts_core::ports::ContactsIngress,
+};
 
 impl InboxSyncHistory for InboxSyncEffects {
     type Jobs = PgBackfillJobs;

@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use filter_ast::Expr;
-use {foreign_entity_core::models::ForeignEntity, foreign_entity_core::models::SourceId, foreign_entity_core::ports::ForeignEntityListQuery};
 use item_filters::ast::{
     LiteralTree,
     foreign_entity::ForeignEntityLiteral,
@@ -16,6 +15,10 @@ use item_filters::ast::{
 };
 use pagination_types::SimpleSortMethod;
 use uuid::Uuid;
+use {
+    foreign_entity_core::models::ForeignEntity, foreign_entity_core::models::SourceId,
+    foreign_entity_core::ports::ForeignEntityListQuery,
+};
 
 use super::PgGithubPullRequestRepo;
 use github_pull_requests_core::{

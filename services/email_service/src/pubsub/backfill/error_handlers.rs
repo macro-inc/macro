@@ -1,8 +1,11 @@
 use super::{deferral, worker::BackfillContext};
-use {email_core::backfill_jobs::worker::BackfillDeferral, email_core::backfill_jobs::worker::handle_retryable_error};
 use email_types::service::{backfill::BackfillPubsubMessage, pubsub::DetailedError};
 use sqs_worker::cleanup_message;
 use std::time::Duration;
+use {
+    email_core::backfill_jobs::worker::BackfillDeferral,
+    email_core::backfill_jobs::worker::handle_retryable_error,
+};
 
 #[tracing::instrument(skip_all)]
 pub(super) async fn handle_non_retryable_error(

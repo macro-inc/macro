@@ -1,8 +1,8 @@
 use super::*;
-use {calendar_events_core::labels::EventLabels, calendar_events_core::labels::EventRole};
 use calendar_events_core::meeting_links::attach_macro_call;
 use chrono::{NaiveDate, TimeZone, Utc};
 use opensearch_client::search::model::{Highlight, SearchHit};
+use {calendar_events_core::labels::EventLabels, calendar_events_core::labels::EventRole};
 
 const CALL_URL: &str = "https://macro.com/app/meet/join/0123456789abcdef0123456789abcdef";
 

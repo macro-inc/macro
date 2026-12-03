@@ -4,7 +4,6 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use bot_id::BotId;
-use {entity_access_core::models::AccessError, entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::RequiredPermission};
 use entity_access_core::ports::EntityAccessService;
 use entity_kind::{Entity, EntityType};
 use entity_mutation_core::{
@@ -13,6 +12,11 @@ use entity_mutation_core::{
 use macro_user_id::user_id::MacroUserIdStr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::BotAccessScope,
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::RequiredPermission,
+};
 
 use super::{DocumentCapabilities, ProjectCapabilities, ProjectToolContext};
 

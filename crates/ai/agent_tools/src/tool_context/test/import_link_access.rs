@@ -1,11 +1,16 @@
 //! Access regressions through the real importer writer, document service and database.
-use {entity_access_core::models::AccessLevel, entity_access_core::ports::AccessRepository};
 use entity_access_outbound::PgAccessRepository;
-use {import_core::models::ImportSource, import_core::models::RunStatus, import_core::ports::ImportRepo, import_core::ports::ImportVisibility, import_core::ports::NotionRunRepo, import_core::ports::SharedEntity, import_core::ports::WorkspaceWriter};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 use std::sync::Arc;
 use uuid::Uuid;
+use {entity_access_core::models::AccessLevel, entity_access_core::ports::AccessRepository};
+use {
+    import_core::models::ImportSource, import_core::models::RunStatus,
+    import_core::ports::ImportRepo, import_core::ports::ImportVisibility,
+    import_core::ports::NotionRunRepo, import_core::ports::SharedEntity,
+    import_core::ports::WorkspaceWriter,
+};
 mod host;
 
 struct Users {
@@ -533,7 +538,11 @@ async fn shared_imports_keep_assignee_access_with_links_off(pool: PgPool) -> any
 async fn omitted_personal_assignees_are_counted_once_in_the_import_report(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    use {import_core::models::ImportKind, import_core::models::Initiator, import_core::ports::TaskImportNoticeReason, import_core::ports::WrittenObjects, import_core::service::NotionWorkspaceImporter};
+    use {
+        import_core::models::ImportKind, import_core::models::Initiator,
+        import_core::ports::TaskImportNoticeReason, import_core::ports::WrittenObjects,
+        import_core::service::NotionWorkspaceImporter,
+    };
     let users = users(&pool).await?;
     let host = host::host(&pool).await;
     let creator = Arc::new(host.creator);

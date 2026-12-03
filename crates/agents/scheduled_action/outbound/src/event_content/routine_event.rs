@@ -5,11 +5,8 @@ use std::collections::HashMap;
 
 use call_core::models::CallRecord;
 use channel_sender::ChannelSender;
-use {channels_core::models::ChannelMetadata, channels_core::models::ChannelType as ChannelKind};
-use {email_core::models::ContactInfo, email_core::models::ParsedMessage};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use {messages_core::models::Message, messages_core::models::MessageThread};
 use properties_core::EntityPropertyInfo;
 use properties_types::service::{
     property_change_source::PropertyChangeSource, property_option::PropertyOptionValue,
@@ -24,6 +21,9 @@ use trigger_context::{
     EmailSnapshot, GithubDelivery, PullRequestChange, ReplyTarget, RoutineEvent, TaskSnapshot,
     TranscriptLine,
 };
+use {channels_core::models::ChannelMetadata, channels_core::models::ChannelType as ChannelKind};
+use {email_core::models::ContactInfo, email_core::models::ParsedMessage};
+use {messages_core::models::Message, messages_core::models::MessageThread};
 
 use super::{
     ChannelMessage, EventContent, MAX_TRANSCRIPT_CHARS, email_body, truncate, truncate_to,

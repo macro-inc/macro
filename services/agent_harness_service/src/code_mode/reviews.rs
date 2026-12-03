@@ -1,15 +1,22 @@
 //! Compose persistent reviews with existing tool actions and the session queue.
-use {agent_code_mode_core::CodeModeError, agent_code_mode_core::reviews::*};
 use agent_runtime_protocol_core::review::ReviewUpdatedNotification;
-use {agent_session_core::model::AgentSessionId, agent_session_core::ports::AgentSessionNotificationRecipient, agent_session_core::ports::AgentSessionRepo, agent_session_core::service::AgentSessionService};
 use ai_toolset::RequestContext;
 use async_trait::async_trait;
-use {import_core::models::NotionImportReport, import_core::models::NotionWriteChoices, import_core::models::RunStatus};
 use import_core::ports::UnreviewableRun;
 use import_core::service::WorkspaceImporter;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Serialize, de::DeserializeOwned};
 use std::sync::Arc;
+use {agent_code_mode_core::CodeModeError, agent_code_mode_core::reviews::*};
+use {
+    agent_session_core::model::AgentSessionId,
+    agent_session_core::ports::AgentSessionNotificationRecipient,
+    agent_session_core::ports::AgentSessionRepo, agent_session_core::service::AgentSessionService,
+};
+use {
+    import_core::models::NotionImportReport, import_core::models::NotionWriteChoices,
+    import_core::models::RunStatus,
+};
 
 #[cfg(test)]
 mod test;
@@ -63,10 +70,7 @@ fn attach_error(
 
 /// The agent hears why an import review cannot be shown, and tells the user.
 /// Nothing was saved, so the message names no review.
-fn refused(
-    source: import_core::models::ImportSource,
-    refusal: &UnreviewableRun,
-) -> CodeModeError {
+fn refused(source: import_core::models::ImportSource, refusal: &UnreviewableRun) -> CodeModeError {
     tracing::info!(refusal = ?refusal, "import review refused before it was saved");
     CodeModeError::Invalid(format!(
         "The import review was not created: {}. Tell the user why instead of presenting it again.",
@@ -82,12 +86,9 @@ fn start_error(
     error: import_core::ports::ImportError,
 ) -> CodeModeError {
     match error {
-        import_core::ports::ImportError::RunNotReviewable(refusal) => {
-            CodeModeError::NotApprovable(format!(
-                "The import was not started: {}.",
-                refusal.describe(source)
-            ))
-        }
+        import_core::ports::ImportError::RunNotReviewable(refusal) => CodeModeError::NotApprovable(
+            format!("The import was not started: {}.", refusal.describe(source)),
+        ),
         // Refused before anything about the plan changed: the import is not
         // rolled out to this user. The item goes back to pending.
         import_core::ports::ImportError::NotRolledOut(source) => {
@@ -379,8 +380,10 @@ impl<S, L, H> Actions<S, L, H> {
         let arguments = serde_json::to_value(draft)
             .map_err(|_| CodeModeError::Invalid("Could not submit the reviewed action.".into()))?;
         let mut context = self.context.clone();
-        context.usage_context =
-            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::AgentSession, account_holder.clone());
+        context.usage_context = ai_usage_core::UsageContext::new(
+            ai_usage_core::AiFeature::AgentSession,
+            account_holder.clone(),
+        );
         let result = self
             .tools
             .try_user_tool_call(

@@ -8,13 +8,16 @@ use std::sync::Arc;
 use calendar_events_core::ports::CalendarEventLabelReader;
 use channels_core::channel_names::ChannelNameSearch;
 use channels_core::models::ChannelType;
-use {channels_outbound::channel_name::batch_resolve_channel_names, channels_outbound::channel_name::match_channel_names};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use name_search::escape_regex;
 use readonly_pool::ReadOnlyPool;
 use rootcause::Report;
 use uuid::Uuid;
+use {
+    channels_outbound::channel_name::batch_resolve_channel_names,
+    channels_outbound::channel_name::match_channel_names,
+};
 
 use crate::email_search::caller_tag_options;
 use search_service_core::email_search::TagOption;

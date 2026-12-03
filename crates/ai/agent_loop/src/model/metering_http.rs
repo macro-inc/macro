@@ -10,7 +10,6 @@
 
 use std::time::Duration;
 
-use {ai_usage_core::financial::ProviderModel, ai_usage_core::financial::ProviderOutcome, ai_usage_core::financial::ProviderRequestId, ai_usage_core::financial::TrustedTokenUsage, ai_usage_core::financial::UnresolvedReason, ai_usage_core::financial::UsageEvidence};
 use bytes::Bytes;
 use futures::StreamExt;
 use genai_telemetry::{GenAiSpanExt as _, attr};
@@ -18,6 +17,11 @@ use rig_core::http_client::{
     self, HeaderValue, HttpClientExt, LazyBody, MultipartForm, Request, Response, StreamingResponse,
 };
 use serde_json::Value;
+use {
+    ai_usage_core::financial::ProviderModel, ai_usage_core::financial::ProviderOutcome,
+    ai_usage_core::financial::ProviderRequestId, ai_usage_core::financial::TrustedTokenUsage,
+    ai_usage_core::financial::UnresolvedReason, ai_usage_core::financial::UsageEvidence,
+};
 
 use super::gemini_replay::{Capture as GeminiReplayCapture, GeminiReplaySession};
 use super::metering::{Attempt, MeteringContext, MeteringError, WireProtocol};

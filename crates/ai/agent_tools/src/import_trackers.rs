@@ -4,15 +4,21 @@
 use crate::{ToolEntityCreator, tool_context::ImportedContent};
 use documents_core::ports::DocumentService;
 use documents_core::ports::TaskPropertiesPort;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
-use {import_core::ports::ImportedDocumentProperties, import_core::ports::ImportedTaskProperties, import_core::ports::TrackerTaskRelations};
 use macro_user_id::user_id::MacroUserIdStr;
-use {project_core::models::CreateInitiativeRequest, project_core::models::InitiativeId, project_core::models::MAX_INITIATIVE_NAME_GRAPHEMES};
 use properties_types::{EntityReference, EntityType, api::SetPropertyValue};
 use shared_types::document::MAX_DOCUMENT_NAME_GRAPHEMES;
 use system_properties_core::model::SystemPropertyKey;
 use unicode_segmentation::UnicodeSegmentation;
 use uuid::Uuid;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
+use {
+    import_core::ports::ImportedDocumentProperties, import_core::ports::ImportedTaskProperties,
+    import_core::ports::TrackerTaskRelations,
+};
+use {
+    project_core::models::CreateInitiativeRequest, project_core::models::InitiativeId,
+    project_core::models::MAX_INITIATIVE_NAME_GRAPHEMES,
+};
 
 /// `name` cut to `max` graphemes; source trackers allow longer titles than
 /// Macro, and the body links back to the full source item.

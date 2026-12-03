@@ -7,9 +7,12 @@ use crm_core::{
     model::CrmTeamSettingsPatch,
     service::{CrmService, CrmServiceImpl},
 };
-use {entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService,
+    entity_access_core::service::EntityAccessServiceImpl,
+};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn linked_personal_parent_consent_and_domain_matrix(pool: PgPool) -> anyhow::Result<()> {

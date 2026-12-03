@@ -7,12 +7,24 @@ use chrono::Utc;
 use clap::{Args as ClapArgs, Parser, Subcommand};
 use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::ports::ReleaseChannels;
-use {hosted_runtimes_core::release_channel::BatchPlan, hosted_runtimes_core::release_channel::ChannelName, hosted_runtimes_core::release_channel::ChannelSettings, hosted_runtimes_core::release_channel::MaxUnavailableMs, hosted_runtimes_core::release_channel::NewReleaseChannel, hosted_runtimes_core::release_channel::PauseReason, hosted_runtimes_core::release_channel::ReleaseChannel, hosted_runtimes_core::release_channel::ReleaseChannelError, hosted_runtimes_core::release_channel::RuntimeMajor};
 use hosted_runtimes_core::runtime_release::parse_version;
-use {hosted_runtimes_outbound::pg::PgComputerError, hosted_runtimes_outbound::pg::PgReleaseChannels};
 use rootcause::Report;
 use semver::Version;
 use url::Url;
+use {
+    hosted_runtimes_core::release_channel::BatchPlan,
+    hosted_runtimes_core::release_channel::ChannelName,
+    hosted_runtimes_core::release_channel::ChannelSettings,
+    hosted_runtimes_core::release_channel::MaxUnavailableMs,
+    hosted_runtimes_core::release_channel::NewReleaseChannel,
+    hosted_runtimes_core::release_channel::PauseReason,
+    hosted_runtimes_core::release_channel::ReleaseChannel,
+    hosted_runtimes_core::release_channel::ReleaseChannelError,
+    hosted_runtimes_core::release_channel::RuntimeMajor,
+};
+use {
+    hosted_runtimes_outbound::pg::PgComputerError, hosted_runtimes_outbound::pg::PgReleaseChannels,
+};
 
 #[derive(Parser)]
 struct Args {

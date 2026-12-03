@@ -1,9 +1,12 @@
 use super::*;
-use {bots_core::models::CreateBotRequest, bots_core::service::BotServiceImpl, bots_outbound::pg_bots_repo::PgBotsRepo};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::NoopMacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
+use {
+    bots_core::models::CreateBotRequest, bots_core::service::BotServiceImpl,
+    bots_outbound::pg_bots_repo::PgBotsRepo,
+};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn agents_are_named_by_their_own_bot_rows(pool: PgPool) -> anyhow::Result<()> {

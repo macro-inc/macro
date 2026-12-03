@@ -22,12 +22,7 @@
 use std::sync::{Arc, OnceLock};
 
 use agent_client_protocol::schema::v1::SessionId;
-use {agent_session_core::model::AgentSession, agent_session_core::model::AgentSessionId, agent_session_core::model::ExternalSession, agent_session_core::model::ReplicaId};
-use {agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::ExternalSessionRepo};
-use {cursor_cloud_agents_outbound::api::ApiKey, cursor_cloud_agents_outbound::api::CursorClient, cursor_cloud_agents_outbound::api::CursorConfig};
-use {cursor_cloud_agents_core::artifact::ArtifactListing, cursor_cloud_agents_core::artifact::FetchedArtifact};
 use cursor_cloud_agents_core::model::RepoUrl as CursorRepoUrl;
-use {cursor_cloud_agents_core::model::CursorAgentId, cursor_cloud_agents_core::model::CursorModel, cursor_cloud_agents_core::model::CursorRunId, cursor_cloud_agents_core::model::McpServer, cursor_cloud_agents_core::model::ModelChoice};
 use cursor_cloud_agents_core::ports::{
     AcpServer, ArtifactStore, CursorAgents, CursorArtifacts, NoArtifactStore, PullRequestReporter,
     RunStream, WorkingBranchReporter,
@@ -35,6 +30,24 @@ use cursor_cloud_agents_core::ports::{
 use cursor_cloud_agents_core::service::CursorSessionService;
 use futures::Stream;
 use tracing::Instrument as _;
+use {
+    agent_session_core::model::AgentSession, agent_session_core::model::AgentSessionId,
+    agent_session_core::model::ExternalSession, agent_session_core::model::ReplicaId,
+};
+use {agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::ExternalSessionRepo};
+use {
+    cursor_cloud_agents_core::artifact::ArtifactListing,
+    cursor_cloud_agents_core::artifact::FetchedArtifact,
+};
+use {
+    cursor_cloud_agents_core::model::CursorAgentId, cursor_cloud_agents_core::model::CursorModel,
+    cursor_cloud_agents_core::model::CursorRunId, cursor_cloud_agents_core::model::McpServer,
+    cursor_cloud_agents_core::model::ModelChoice,
+};
+use {
+    cursor_cloud_agents_outbound::api::ApiKey, cursor_cloud_agents_outbound::api::CursorClient,
+    cursor_cloud_agents_outbound::api::CursorConfig,
+};
 
 use super::keys::CursorApiKeys;
 use super::pipe::PipeTransport;
@@ -162,8 +175,7 @@ pub struct CursorContainerManager<Sessions, Keys, Repositories, Store, Acp> {
     usage: Arc<dyn ai_usage_core::UsageRecorder>,
     admission: Arc<dyn ai_billing_core::AiAdmissionService>,
     pull_requests: Option<Arc<dyn agent_session_core::pull_request::SessionPullRequests>>,
-    working_branches:
-        Option<Arc<dyn agent_session_core::working_branch::SessionWorkingBranches>>,
+    working_branches: Option<Arc<dyn agent_session_core::working_branch::SessionWorkingBranches>>,
     journal_storage: JournalStorage,
     /// Sessions the harness has a command in flight for right now, shared
     /// with `AgentHarnessService` so the idle reaper below never closes a
@@ -324,7 +336,10 @@ where
     }
 
     /// Configure admission for Macro-funded helpers, not the owner's Cursor runtime.
-    pub fn with_admission(mut self, admission: Arc<dyn ai_billing_core::AiAdmissionService>) -> Self {
+    pub fn with_admission(
+        mut self,
+        admission: Arc<dyn ai_billing_core::AiAdmissionService>,
+    ) -> Self {
         self.admission = admission;
         self
     }

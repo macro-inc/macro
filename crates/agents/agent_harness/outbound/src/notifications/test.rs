@@ -1,15 +1,25 @@
 use std::sync::{Arc, Mutex};
 
 use agent_runtime_protocol_core::action::AgentActionId;
-use {agent_session_core::events::AgentSessionLifecycleEvent, agent_session_core::events::SessionIdentity, agent_session_core::events::SessionSettledMetadata, agent_session_core::events::TurnSummary};
-use {agent_session_core::model::AgentSessionId, agent_session_core::model::TurnId};
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use {notification_core::models::Notification, notification_core::models::NotificationResult, notification_core::models::SendNotificationRequest};
-use {notification_core::service::NotificationIngress, notification_core::service::SendNotificationError};
 use rootcause::Report;
 use serde::Serialize;
+use {
+    agent_session_core::events::AgentSessionLifecycleEvent,
+    agent_session_core::events::SessionIdentity,
+    agent_session_core::events::SessionSettledMetadata, agent_session_core::events::TurnSummary,
+};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::TurnId};
+use {
+    notification_core::models::Notification, notification_core::models::NotificationResult,
+    notification_core::models::SendNotificationRequest,
+};
+use {
+    notification_core::service::NotificationIngress,
+    notification_core::service::SendNotificationError,
+};
 
 use super::IngressAgentSessionNotifier;
 use agent_harness_core::notifications::plan;

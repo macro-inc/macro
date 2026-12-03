@@ -5,10 +5,18 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use {calendar_events_core::invitations::InvitationResolution, calendar_events_core::models::CalendarEvent, calendar_events_inbound::mutation_router::CalendarMutationApiError, calendar_events_inbound::mutation_router::CopyCalendarEventRequest};
-use {entity_access_core::models::ViewAccessLevel, entity_access_inbound::axum_extractors::ThreadAccessLevelExtractor};
 use std::collections::HashMap;
 use uuid::Uuid;
+use {
+    calendar_events_core::invitations::InvitationResolution,
+    calendar_events_core::models::CalendarEvent,
+    calendar_events_inbound::mutation_router::CalendarMutationApiError,
+    calendar_events_inbound::mutation_router::CopyCalendarEventRequest,
+};
+use {
+    entity_access_core::models::ViewAccessLevel,
+    entity_access_inbound::axum_extractors::ThreadAccessLevelExtractor,
+};
 
 #[utoipa::path(get, path = "/email/threads/{thread_id}/calendar-invitations", tag = "email",
     operation_id = "get_thread_calendar_invitations",

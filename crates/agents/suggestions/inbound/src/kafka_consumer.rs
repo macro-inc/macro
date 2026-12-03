@@ -14,22 +14,26 @@ use std::future::Future;
 use std::str::FromStr as _;
 use std::time::Duration;
 
-use {channels_core::broker_events::ChannelMacroEvent, channels_core::broker_events::ChannelTopicEvent};
-use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentTopicEvent};
-use {email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent};
 use entity_kind::EntityType;
-use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker_core::{
-    EventConsumer, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService, MessageWrapper,
+    EventConsumer, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+    MessageWrapper,
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
-use messages_core::models::MessageParent;
 use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
+use messages_core::models::MessageParent;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
 use rootcause::Report;
 use tracing::Instrument as _;
+use {
+    channels_core::broker_events::ChannelMacroEvent,
+    channels_core::broker_events::ChannelTopicEvent,
+};
+use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentTopicEvent};
+use {email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent};
+use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
 
 use suggestions_core::ports::ResolveSuggestions;
 use suggestions_core::resolution::{Item, ResolutionEvent};

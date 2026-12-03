@@ -6,9 +6,12 @@ use std::sync::LazyLock;
 use agent_loop::types::AssistantMessagePart;
 use ai_toolset::ToolKind;
 use ai_toolset::schema::generate_validated_input_schema;
-use {database_sql_runner_inbound::toolset::QueryDatabase, database_sql_runner_inbound::toolset::SaveDatabaseQuery};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use {
+    database_sql_runner_inbound::toolset::QueryDatabase,
+    database_sql_runner_inbound::toolset::SaveDatabaseQuery,
+};
 
 #[cfg(test)]
 mod test;

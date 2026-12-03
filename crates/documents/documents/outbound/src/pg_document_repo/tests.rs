@@ -1,5 +1,4 @@
 use entity_kind::EntityType;
-use {entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult, entity_registry_core::OwnerGrantPolicy};
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
@@ -12,6 +11,10 @@ use permissions_types::share_permission::{
     LinkShare, SharePermissionV2, TeamLinkShareDefault, UpdateSharePermissionRequestV2,
 };
 use sqlx::{Pool, Postgres, Row};
+use {
+    entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult,
+    entity_registry_core::OwnerGrantPolicy,
+};
 
 mod email_import_deleted;
 mod email_link_trashed;
@@ -3851,8 +3854,8 @@ async fn document_count(pool: &Pool<Postgres>) -> i64 {
     fixtures(path = "../../../fixtures", scripts("documents_test_data"))
 )]
 async fn a_scoped_session_cant_share_a_document_through_creation_or_a_folder(pool: Pool<Postgres>) {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let project = uuid::Uuid::parse_str(SHARED_PROJECT_ID).unwrap();
     sqlx::query!(
@@ -3953,8 +3956,8 @@ fn move_args(document_id: &str, project_id: &str) -> EditDocumentRepoArgs {
 async fn a_scoped_session_cant_file_an_unregistered_document_in_a_shared_folder(
     pool: Pool<Postgres>,
 ) {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let project = uuid::Uuid::parse_str(SHARED_PROJECT_ID).unwrap();
     sqlx::query!(

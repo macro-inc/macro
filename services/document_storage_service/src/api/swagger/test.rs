@@ -54,9 +54,11 @@ fn dss_registers_all_database_webhook_operations_and_schemas() {
 
 #[test]
 fn email_policy_schemas_reject_unknown_fields_like_the_handlers() {
-    use {crm_core::email_policy_api::EmailPolicyChange, crm_core::email_policy_api::EmailPolicyToken};
     use crm_core::email_rules::EmailInclusionRule;
     use serde_json::json;
+    use {
+        crm_core::email_policy_api::EmailPolicyChange, crm_core::email_policy_api::EmailPolicyToken,
+    };
 
     for value in [
         json!({"kind": "thread", "thread_id": uuid::Uuid::nil(), "unexpected": true}),

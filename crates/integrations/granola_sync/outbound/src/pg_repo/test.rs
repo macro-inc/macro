@@ -108,12 +108,19 @@ async fn encryption_is_bound_to_the_connection() {
 }
 
 use crate::{accounts::ConnectedAccounts, api::GranolaApi};
-use {call_core::imports::CallImportService, call_core::imports::ImportedCall, call_core::imports::ImportedCallPreview, call_core::imports::ImportedCallRecord, call_core::records::CallEntityRecord, call_core::records::CallProvider};
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use connectors_outbound::composition::Connectors;
-use {connectors_core::service::ConnectionManagementService, connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey};
 use granola_sync_core::service::{Service, SyncService};
 use std::sync::Arc;
+use {
+    call_core::imports::CallImportService, call_core::imports::ImportedCall,
+    call_core::imports::ImportedCallPreview, call_core::imports::ImportedCallRecord,
+    call_core::records::CallEntityRecord, call_core::records::CallProvider,
+};
+use {
+    connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey,
+    connectors_core::service::ConnectionManagementService,
+};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 /// Granola's answer to every call: a webhook registered for a personal key.
 const REGISTERED: &str = r#"{"id":"whe_test","signing_secret":"whsec_c2VjcmV0"}"#;

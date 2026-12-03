@@ -5,11 +5,14 @@
 use std::time::Duration;
 
 use tracing::Instrument;
-use {whatsapp_linked_core::events::PictureAnswer, whatsapp_linked_core::events::PictureCheck};
-use {whatsapp_linked_core::models::PICTURE_LIMIT_BYTES, whatsapp_linked_core::models::PICTURE_MIME_LIMIT_BYTES};
 use whatsmeow::types::Jid;
 use whatsmeow::user::GetProfilePictureParams;
 use whatsmeow::{Client, ClientError};
+use {whatsapp_linked_core::events::PictureAnswer, whatsapp_linked_core::events::PictureCheck};
+use {
+    whatsapp_linked_core::models::PICTURE_LIMIT_BYTES,
+    whatsapp_linked_core::models::PICTURE_MIME_LIMIT_BYTES,
+};
 
 /// Longest a picture download may take.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30);

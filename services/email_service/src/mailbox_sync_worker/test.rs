@@ -1,10 +1,10 @@
 use super::*;
-use email_core::mailbox::MailboxKey;
-use email_outbound::mailbox_pg::PgMailboxSync;
 use email_api_client_core::models::{
     MailFolder, MailFolderCatalog, MailboxChangePage, MailboxMessage, ProviderId, RoundStart,
     StreamPosition, StreamToken,
 };
+use email_core::mailbox::MailboxKey;
+use email_outbound::mailbox_pg::PgMailboxSync;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use std::sync::{Arc, Mutex};

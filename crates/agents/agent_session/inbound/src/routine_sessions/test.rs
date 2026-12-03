@@ -3,13 +3,31 @@ use agent_session_core::routines::RoutinePendingReason;
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use bot_id::BotId;
-use {macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::ports::BotAuthorizer, macro_authorization_core::models::BotScope, macro_authorization_inbound::HARNESS_TOKEN_HEADER, macro_authorization_core::models::HarnessAuthentication, macro_authorization_core::models::HarnessAuthorizationOwner, macro_authorization_core::ports::HarnessAuthorizer, macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::BotActingUserClaims,
+    macro_authorization_core::models::BotAuthentication,
+    macro_authorization_core::models::BotScope,
+    macro_authorization_core::models::HarnessAuthentication,
+    macro_authorization_core::models::HarnessAuthorizationOwner,
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::BotAuthorizer,
+    macro_authorization_core::ports::HarnessAuthorizer,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER,
+    macro_authorization_inbound::HARNESS_TOKEN_HEADER,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+};
 
 const OWNER: &str = "macro|owner@example.com";
 const INTERNAL_KEY: &str = "routine-test-internal";
@@ -24,7 +42,10 @@ impl JwtValidator for Credentials {
     fn validate_credential(
         &self,
         _: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         Ok(macro_authorization_core::models::ValidatedCredential {
             origin: macro_authorization_core::models::CredentialOrigin::Session,
             identity: ValidatedIdentity {

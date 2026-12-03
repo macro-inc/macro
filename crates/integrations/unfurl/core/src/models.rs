@@ -9,8 +9,7 @@ use url::Url;
 use super::url_parsers::{EmbedInfo, EmbedType, parse_custom_title, parse_embed_info};
 
 /// The type of embeddable content for services that support iframe embedding.
-#[derive(Debug, Serialize, Deserialize, Default, Clone, Eq, PartialEq)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize, Default, Clone, Eq, PartialEq, utoipa::ToSchema)]
 pub enum UnfurlEmbedType {
     /// No embeddable content.
     #[default]
@@ -30,8 +29,7 @@ impl From<EmbedType> for UnfurlEmbedType {
 /// Unfurl response for a single URL: the URL itself plus any metadata that
 /// was extracted from the page's `<head>` (title, description, image,
 /// favicon).
-#[derive(Debug, Serialize, Deserialize, Default, Clone, Eq, PartialEq)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize, Default, Clone, Eq, PartialEq, utoipa::ToSchema)]
 pub struct GetUnfurlResponse {
     /// The URL that was unfurled.
     pub url: String,

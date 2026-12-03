@@ -86,8 +86,18 @@ fn claude_routes(
     Arc<crate::computers::harnessd::fakes::FakeHarnessd>,
     tokio_util::task::TaskTracker,
 ) {
-    use {harnesses_core::models::ClaudeMode, harnesses_core::models::Harness, harnesses_core::models::HarnessOwner, harnesses_core::ports::MockComputerTeamAgents, harnesses_core::ports::MockHarnessRepo, harnesses_core::service::HarnessServiceImpl};
-    use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer};
+    use {
+        harnesses_core::models::ClaudeMode, harnesses_core::models::Harness,
+        harnesses_core::models::HarnessOwner, harnesses_core::ports::MockComputerTeamAgents,
+        harnesses_core::ports::MockHarnessRepo, harnesses_core::service::HarnessServiceImpl,
+    };
+    use {
+        macro_authorization_core::models::InternalAuthConfig,
+        macro_authorization_core::ports::NoBotAuthorizer,
+        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+        macro_authorization_core::service::MacroAuthorizationServiceImpl,
+        macro_authorization_inbound::MacroAuthorizationState,
+    };
 
     let mut repo = MockHarnessRepo::new();
     repo.expect_get_harness().returning(|id| {
@@ -118,29 +128,27 @@ fn claude_routes(
     repo.expect_active_account_login()
         .returning(|harness_id, provider| {
             Box::pin(async move {
-                Ok(Some(
-                    harnesses_core::account_logins::HarnessAccountLogin {
-                        id: uuid::Uuid::from_u128(0x1001),
-                        harness_id,
-                        account: harnesses_core::account_logins::ProviderAccount {
-                            id: uuid::Uuid::from_u128(0x2001),
-                            provider,
-                            identity: harnesses_core::account_logins::ProviderAccountIdentity {
-                                external_account_id: "sha256:0123456789abcdef0123456789abcdef"
-                                    .to_owned(),
-                            },
+                Ok(Some(harnesses_core::account_logins::HarnessAccountLogin {
+                    id: uuid::Uuid::from_u128(0x1001),
+                    harness_id,
+                    account: harnesses_core::account_logins::ProviderAccount {
+                        id: uuid::Uuid::from_u128(0x2001),
+                        provider,
+                        identity: harnesses_core::account_logins::ProviderAccountIdentity {
+                            external_account_id: "sha256:0123456789abcdef0123456789abcdef"
+                                .to_owned(),
                         },
-                        signed_in_by: Some(
-                            macro_user_id::user_id::MacroUserIdStr::try_from(
-                                "macro|owner@example.com".to_owned(),
-                            )
-                            .unwrap(),
-                        ),
-                        signed_in_at: "2026-01-02T00:00:00Z".parse().unwrap(),
-                        expires_at: None,
-                        signed_out_at: None,
                     },
-                ))
+                    signed_in_by: Some(
+                        macro_user_id::user_id::MacroUserIdStr::try_from(
+                            "macro|owner@example.com".to_owned(),
+                        )
+                        .unwrap(),
+                    ),
+                    signed_in_at: "2026-01-02T00:00:00Z".parse().unwrap(),
+                    expires_at: None,
+                    signed_out_at: None,
+                }))
             })
         });
     repo.expect_harness_access().returning(|_, caller| {
@@ -552,7 +560,9 @@ async fn a_completion_whose_caller_left_still_records_its_signer() {
         ),
         fleet_attachment: FleetAttachment::Attached,
         cleanup: cleanup.clone(),
-        authorization_state: macro_authorization_inbound::MacroAuthorizationState::new(Arc::new(())),
+        authorization_state: macro_authorization_inbound::MacroAuthorizationState::new(
+            Arc::new(()),
+        ),
     };
     let signer =
         macro_user_id::user_id::MacroUserIdStr::try_from("macro|owner@example.com".to_owned())
@@ -633,10 +643,21 @@ async fn claude_sign_in_follows_the_computer_teams_admins_not_its_buyer() {
         http::{Request, StatusCode},
     };
     use harness_id::HarnessId;
-    use {harnesses_core::models::ClaudeMode, harnesses_core::models::Harness, harnesses_core::models::HarnessAccess, harnesses_core::models::HarnessOwner, harnesses_core::ports::MockComputerTeamAgents, harnesses_core::ports::MockHarnessRepo, harnesses_core::service::HarnessServiceImpl};
-    use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer};
     use std::sync::Arc;
     use tower::ServiceExt as _;
+    use {
+        harnesses_core::models::ClaudeMode, harnesses_core::models::Harness,
+        harnesses_core::models::HarnessAccess, harnesses_core::models::HarnessOwner,
+        harnesses_core::ports::MockComputerTeamAgents, harnesses_core::ports::MockHarnessRepo,
+        harnesses_core::service::HarnessServiceImpl,
+    };
+    use {
+        macro_authorization_core::models::InternalAuthConfig,
+        macro_authorization_core::ports::NoBotAuthorizer,
+        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+        macro_authorization_core::service::MacroAuthorizationServiceImpl,
+        macro_authorization_inbound::MacroAuthorizationState,
+    };
 
     let mut repo = MockHarnessRepo::new();
     repo.expect_get_harness().returning(|id| {

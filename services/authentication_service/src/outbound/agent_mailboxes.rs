@@ -5,12 +5,24 @@
 use std::time::Duration;
 
 use agent_mailbox_core::models::MessageList;
-use {agent_mailbox_core::wire::AgentMailboxErrorBody, agent_mailbox_core::wire::AgentMailboxErrorCode, agent_mailbox_core::wire::ExistingAgentMailboxResponse};
-use service_urls::EmailServiceUrl;
 use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::{Report, prelude::ResultExt};
-use {team_agents_core::models::TeamAgentError, team_agents_core::oversight::AgentMailboxReader, team_agents_core::oversight::MailList, team_agents_core::oversight::MailPageRequest, team_agents_core::oversight::TeamAgentMail, team_agents_core::oversight::TeamAgentMailDirection, team_agents_core::oversight::TeamAgentMailbox, team_agents_core::oversight::TeamAgentMailboxFailure, team_agents_core::oversight::TeamAgentMailboxSetup, team_agents_core::ports::AgentMailboxes};
+use service_urls::EmailServiceUrl;
+use {
+    agent_mailbox_core::wire::AgentMailboxErrorBody,
+    agent_mailbox_core::wire::AgentMailboxErrorCode,
+    agent_mailbox_core::wire::ExistingAgentMailboxResponse,
+};
+use {
+    team_agents_core::models::TeamAgentError, team_agents_core::oversight::AgentMailboxReader,
+    team_agents_core::oversight::MailList, team_agents_core::oversight::MailPageRequest,
+    team_agents_core::oversight::TeamAgentMail,
+    team_agents_core::oversight::TeamAgentMailDirection,
+    team_agents_core::oversight::TeamAgentMailbox,
+    team_agents_core::oversight::TeamAgentMailboxFailure,
+    team_agents_core::oversight::TeamAgentMailboxSetup, team_agents_core::ports::AgentMailboxes,
+};
 
 use crate::outbound::internal_cleanup::InternalCleanup;
 

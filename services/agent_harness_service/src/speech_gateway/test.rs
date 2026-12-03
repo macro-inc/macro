@@ -1,7 +1,6 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use {ai_billing_core::AiAdmissionService, ai_billing_core::admission::AdmissionFuture};
 use ai_usage_core::UsageEvent;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use jsonwebtoken::{DecodingKey, Validation};
@@ -9,11 +8,15 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use team_agents_core::voice::VoiceProvider;
 use tokio_tungstenite::connect_async;
 use uuid::Uuid;
+use {ai_billing_core::AiAdmissionService, ai_billing_core::admission::AdmissionFuture};
 
 use super::protocol::{GenerationConfig, check_event, check_query};
 use super::*;
 use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainLookup, BrainRollout};
-use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_outbound::fake::FakeFeatureFlags,
+};
 
 const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
 const AGENT_KEY: &str = "mak_agent";

@@ -75,11 +75,11 @@ fn registry_rows_of_teams_and_bots_become_purgeable_and_a_users_row_is_refused()
 async fn empty_team_skips_disabled_vault_rpc_but_existing_state_requires_acknowledged_purge(
     pool: sqlx::PgPool,
 ) {
-    use {passwords_core::models::TeamId, passwords_core::ports::Repository};
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
         matchers::{method, path},
     };
+    use {passwords_core::models::TeamId, passwords_core::ports::Repository};
     let repository =
         Arc::new(passwords_outbound::postgres::PgRepository::new(pool.clone()).unwrap());
     let team = Uuid::now_v7();
@@ -94,7 +94,9 @@ async fn empty_team_skips_disabled_vault_rpc_but_existing_state_requires_acknowl
         repository.clone(),
         bots_outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
         entity_registry_core::EntityRegistryServiceImpl::new(
-            entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository::new(pool.clone()),
+            entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository::new(
+                pool.clone(),
+            ),
         ),
         Arc::new(DocumentStorageServiceClient::new(
             "internal-key".into(),
@@ -132,9 +134,12 @@ async fn empty_team_skips_disabled_vault_rpc_but_existing_state_requires_acknowl
 async fn empty_deletion_proof_keeps_first_create_lease_admission_closed_until_deletion_finishes(
     pool: sqlx::PgPool,
 ) {
-    use {passwords_core::models::Error, passwords_core::models::ItemId, passwords_core::models::TeamId, passwords_core::ports::Repository};
     use teams_core::owned_entity_cleanup::clear_team;
     use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
+    use {
+        passwords_core::models::Error, passwords_core::models::ItemId,
+        passwords_core::models::TeamId, passwords_core::ports::Repository,
+    };
     let repository =
         Arc::new(passwords_outbound::postgres::PgRepository::new(pool.clone()).unwrap());
     let server = MockServer::start().await;
@@ -147,7 +152,9 @@ async fn empty_deletion_proof_keeps_first_create_lease_admission_closed_until_de
         repository.clone(),
         bots_outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
         entity_registry_core::EntityRegistryServiceImpl::new(
-            entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository::new(pool.clone()),
+            entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository::new(
+                pool.clone(),
+            ),
         ),
         Arc::new(DocumentStorageServiceClient::new(
             "internal-key".into(),

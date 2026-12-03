@@ -4,12 +4,12 @@
 
 use std::path::PathBuf;
 
-use agent_git_outbound::client::AgentGitClient;
 use agent_git_core::migrations::MigrationNumber;
-use service_urls::AgentGitServiceUrl;
+use agent_git_outbound::client::AgentGitClient;
 use clap::{Parser, Subcommand};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::{Report, report};
+use service_urls::AgentGitServiceUrl;
 
 #[derive(Parser)]
 struct Args {

@@ -7,11 +7,22 @@ use axum::{
     http::{StatusCode, header},
 };
 use http_body_util::BodyExt;
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_user::UserContext;
-use {rate_limit_core::RateLimitCheckResult, rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitExceeded, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitServiceImpl};
 use rootcause::Report;
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
+use {
+    rate_limit_core::RateLimitCheckResult, rate_limit_core::RateLimitConfig,
+    rate_limit_core::RateLimitExceeded, rate_limit_core::RateLimitKey,
+    rate_limit_core::RateLimitServiceImpl,
+};
 
 use crate::axum_router::{ReferralRouterState, referral_router};
 use referral_core::models::{ReferralCode, ReferralError};
@@ -36,7 +47,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)

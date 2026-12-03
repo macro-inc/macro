@@ -1,7 +1,13 @@
 use std::sync::Arc;
 
 use async_graphql::{Context, ID, Object, SimpleObject, dataloader::DataLoader};
-use {email_core::models::AttachmentDraft, email_core::models::AttachmentForwarded, email_core::models::ContactInfo, email_core::models::EmailThreadMailProjection, email_core::models::EmailThreadMetadata, email_core::models::Message, email_core::models::MessageAttachment, email_core::models::ParsedLabel, email_core::models::ParsedMessage, email_core::models::ScheduledSendStatus};
+use {
+    email_core::models::AttachmentDraft, email_core::models::AttachmentForwarded,
+    email_core::models::ContactInfo, email_core::models::EmailThreadMailProjection,
+    email_core::models::EmailThreadMetadata, email_core::models::Message,
+    email_core::models::MessageAttachment, email_core::models::ParsedLabel,
+    email_core::models::ParsedMessage, email_core::models::ScheduledSendStatus,
+};
 
 use crate::loaders::{
     EmailContentKey, EmailContentLoad, EmailContentLoader, EmailContentMessage,

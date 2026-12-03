@@ -3,7 +3,6 @@ use crate::public_mcp::analytics::{
 };
 use crate::public_mcp::markdown_images::MarkdownImageResolver;
 use crate::public_mcp::tool_response::tool_result_with_media;
-use {agent_code_mode_core::UserCodeMode, agent_code_mode_inbound::toolset::UserCodeModeToolContext};
 use agent_inmem_core::tool_mode::ToolMode;
 use ai_toolset::ToolCaller;
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolSet};
@@ -20,6 +19,9 @@ use rmcp::{
 };
 use std::{borrow::Cow, sync::Arc, time::Instant};
 use tracing::Instrument as _;
+use {
+    agent_code_mode_core::UserCodeMode, agent_code_mode_inbound::toolset::UserCodeModeToolContext,
+};
 
 /// The newest MCP protocol revision this server answers. Raising it opts the
 /// server into that revision's lifecycle (2026-07-28 replaced `initialize` with

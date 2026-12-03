@@ -1,10 +1,15 @@
 use axum::{Json, extract::State, http::StatusCode};
-use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::MacroAuthorizationExtractor};
 use macro_user_id::user_id::MacroUserIdStr;
 use shared_types::response::ErrorResponse;
 use teams_core::team_repo::TeamService;
-use {user_api_key_core::ports::UserApiKeyService, user_api_key_core::service::UserApiKeyServiceImpl};
 use user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo;
+use {
+    macro_authorization_inbound::AccountHolderOrInternal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
+use {
+    user_api_key_core::ports::UserApiKeyService, user_api_key_core::service::UserApiKeyServiceImpl,
+};
 
 use crate::api::context::{ApiContext, AuthorizationService};
 use crate::service::user::agent_signup::AGENT_SIGNUP_KEY_NAME;

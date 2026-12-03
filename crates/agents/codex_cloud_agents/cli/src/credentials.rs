@@ -1,9 +1,9 @@
 //! Private JSON credential file with atomic writes and a command-lifetime lock.
 
-use {codex_cloud_agents_core::CredentialStore, codex_cloud_agents_core::Credentials};
 use std::fs::{File, OpenOptions};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use {codex_cloud_agents_core::CredentialStore, codex_cloud_agents_core::Credentials};
 
 #[cfg(test)]
 #[path = "credentials/test.rs"]

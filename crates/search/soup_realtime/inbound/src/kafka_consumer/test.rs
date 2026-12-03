@@ -7,23 +7,62 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use {ai_chat_core::events::ChatMessageDeletedMetadata, ai_chat_core::events::ChatMessageRole, ai_chat_core::events::ChatMessageSentMetadata, ai_chat_core::events::ChatTopicEvent, ai_chat_core::events::ChatUpdatedMetadata};
-use {call_core::events::CallListViewersUpdatedMetadata, call_core::events::CallRecordImportedMetadata, call_core::events::CallRecordSummarizedMetadata, call_core::events::CallRecordingReadyMetadata};
-use {channels_core::broker_events::ChannelDeletedMetadata, channels_core::broker_events::ChannelParticipantRemovedMetadata, channels_core::broker_events::ChannelUpdatedMetadata};
-use {channels_core::models::ChannelSender, channels_core::models::ChannelType};
 use chrono::Utc;
-use {documents_core::events::DocumentContentUploadedMetadata, documents_core::events::DocumentCreatedMetadata, documents_core::events::DocumentDeletedMetadata, documents_core::events::DocumentInteractionMetadata, documents_core::events::DocumentPurgedMetadata, documents_core::events::DocumentSyncContentUpdatedMetadata, documents_core::events::DocumentUpdatedMetadata, documents_core::events::EmailAttachmentsReleasedMetadata, documents_core::events::InteractionReason};
-use {email_core::events::EmailEventOrigin, email_core::events::EmailTopicEvent, email_core::events::MessageDraftSyncedMetadata, email_core::events::ThreadBackfilledMetadata, email_core::events::ThreadReadMetadata, email_core::events::ThreadSpamChangedMetadata, email_core::events::ThreadTrashedMetadata, email_core::events::ThreadsReindexReason, email_core::events::ThreadsReindexRequestedMetadata};
-use {folder_core::events::ProjectDeletedMetadata, folder_core::events::ProjectTopicEvent};
-use {macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MessageParts};
 use macro_user_id::user_id::MacroUserIdStr;
-use {messages_core::events::MessageAttachmentCreatedMetadata, messages_core::events::MessageDeletedMetadata, messages_core::events::MessageEventAttachment, messages_core::events::MessagePostedMetadata};
 use messages_core::models::SimpleMention;
 use model_owner::Owner;
-use {properties_core::events::EntityPropertiesClearedMetadata, properties_core::events::EntityPropertyDeletedMetadata, properties_core::events::EntityPropertyUpdatedMetadata};
 use time_tracking_core::events::TimeEntryChange;
 use time_tracking_core::models::TimeEntrySource;
 use uuid::Uuid;
+use {
+    ai_chat_core::events::ChatMessageDeletedMetadata, ai_chat_core::events::ChatMessageRole,
+    ai_chat_core::events::ChatMessageSentMetadata, ai_chat_core::events::ChatTopicEvent,
+    ai_chat_core::events::ChatUpdatedMetadata,
+};
+use {
+    call_core::events::CallListViewersUpdatedMetadata,
+    call_core::events::CallRecordImportedMetadata, call_core::events::CallRecordSummarizedMetadata,
+    call_core::events::CallRecordingReadyMetadata,
+};
+use {
+    channels_core::broker_events::ChannelDeletedMetadata,
+    channels_core::broker_events::ChannelParticipantRemovedMetadata,
+    channels_core::broker_events::ChannelUpdatedMetadata,
+};
+use {channels_core::models::ChannelSender, channels_core::models::ChannelType};
+use {
+    documents_core::events::DocumentContentUploadedMetadata,
+    documents_core::events::DocumentCreatedMetadata,
+    documents_core::events::DocumentDeletedMetadata,
+    documents_core::events::DocumentInteractionMetadata,
+    documents_core::events::DocumentPurgedMetadata,
+    documents_core::events::DocumentSyncContentUpdatedMetadata,
+    documents_core::events::DocumentUpdatedMetadata,
+    documents_core::events::EmailAttachmentsReleasedMetadata,
+    documents_core::events::InteractionReason,
+};
+use {
+    email_core::events::EmailEventOrigin, email_core::events::EmailTopicEvent,
+    email_core::events::MessageDraftSyncedMetadata, email_core::events::ThreadBackfilledMetadata,
+    email_core::events::ThreadReadMetadata, email_core::events::ThreadSpamChangedMetadata,
+    email_core::events::ThreadTrashedMetadata, email_core::events::ThreadsReindexReason,
+    email_core::events::ThreadsReindexRequestedMetadata,
+};
+use {folder_core::events::ProjectDeletedMetadata, folder_core::events::ProjectTopicEvent};
+use {
+    macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError,
+    macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MessageParts,
+};
+use {
+    messages_core::events::MessageAttachmentCreatedMetadata,
+    messages_core::events::MessageDeletedMetadata, messages_core::events::MessageEventAttachment,
+    messages_core::events::MessagePostedMetadata,
+};
+use {
+    properties_core::events::EntityPropertiesClearedMetadata,
+    properties_core::events::EntityPropertyDeletedMetadata,
+    properties_core::events::EntityPropertyUpdatedMetadata,
+};
 
 use super::*;
 use soup_realtime_core::models::Delivery;

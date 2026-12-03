@@ -4,10 +4,15 @@
 mod test;
 
 use crate::backfill_queue::{CalendarBackfillMessage, CalendarBackfillQueueClient, MAX_BATCH};
-use {calendar_events_core::changes::CalendarChangeLogPruner, calendar_events_core::changes::CalendarChangeLogRetention, calendar_events_core::ports::GoogleCalendarSyncRepository, calendar_events_core::service::GoogleCalendarSyncScheduler};
 use chrono::Utc;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    calendar_events_core::changes::CalendarChangeLogPruner,
+    calendar_events_core::changes::CalendarChangeLogRetention,
+    calendar_events_core::ports::GoogleCalendarSyncRepository,
+    calendar_events_core::service::GoogleCalendarSyncScheduler,
+};
 
 /// Rows one round publishes at most, far above what routine re-syncs arm in
 /// one interval, so the scheduler and reaper keep their interval. A round that

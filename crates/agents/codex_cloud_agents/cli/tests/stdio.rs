@@ -1,7 +1,5 @@
 //! Byte-stream protocol regressions: exercise the same framing used by Zed.
-use {codex_cloud_agents_core::acp_session::SessionService, codex_cloud_agents_core::acp_session::SessionStore, codex_cloud_agents_core::acp_session::StoredSession};
 use codex_cloud_agents_core::cloud::*;
-use {codex_cloud_agents_core::journal::JournalEntry, codex_cloud_agents_core::journal::JournalInput};
 use codex_cloud_agents_core::*;
 use codex_cloud_agents_inbound::acp::serve;
 use serde_json::{Value, json};
@@ -11,6 +9,14 @@ use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, DuplexStream};
+use {
+    codex_cloud_agents_core::acp_session::SessionService,
+    codex_cloud_agents_core::acp_session::SessionStore,
+    codex_cloud_agents_core::acp_session::StoredSession,
+};
+use {
+    codex_cloud_agents_core::journal::JournalEntry, codex_cloud_agents_core::journal::JournalInput,
+};
 
 type Result<T> = std::result::Result<T, rootcause::Report>;
 #[derive(Clone, Default)]

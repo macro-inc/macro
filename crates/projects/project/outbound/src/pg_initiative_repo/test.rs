@@ -579,8 +579,8 @@ async fn update_member_diff_grants_and_revokes_initiative_access(
 /// nor adds or removes one, and writes nothing when refused.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_scoped_session_gives_no_member_access(pool: PgPool) -> anyhow::Result<()> {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     insert_user(&pool, OWNER).await?;
     insert_user(&pool, MEMBER).await?;

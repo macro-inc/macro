@@ -1,5 +1,9 @@
 use async_graphql::{Enum, SimpleObject};
-use {email_core::models::mailbox_operation::MessageOperationIssue, email_core::models::mailbox_operation::MessageOperationState, email_core::models::mailbox_operation::MessageOperationStatus};
+use {
+    email_core::models::mailbox_operation::MessageOperationIssue,
+    email_core::models::mailbox_operation::MessageOperationState,
+    email_core::models::mailbox_operation::MessageOperationStatus,
+};
 
 /// Provider-independent progress for an email write or delivery attempt.
 #[derive(Enum, Copy, Clone, Eq, PartialEq)]

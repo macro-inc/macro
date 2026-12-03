@@ -1,6 +1,10 @@
 use super::*;
 use crate::NotifEvent;
-use {notification_core::models::apple::APNSPushNotification, notification_core::models::apple::Alert, notification_core::models::apple::AlertDictionary, notification_core::models::apple::PushNotificationData};
+use {
+    notification_core::models::apple::APNSPushNotification,
+    notification_core::models::apple::Alert, notification_core::models::apple::AlertDictionary,
+    notification_core::models::apple::PushNotificationData,
+};
 
 fn uid(value: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(value).unwrap().into_owned()
@@ -342,8 +346,7 @@ fn github_pr_status_changed_tagged_content_serializes_with_type_name() {
     let event = github_pr_status_changed();
     let foreign_entity_id = event.common.foreign_entity_id.to_string();
 
-    let value =
-        serde_json::to_value(notification_core::models::TaggedContent::new(event)).unwrap();
+    let value = serde_json::to_value(notification_core::models::TaggedContent::new(event)).unwrap();
 
     assert_eq!(value["tag"], "github_pr_status_changed");
     assert_eq!(
@@ -470,8 +473,7 @@ fn github_pr_check_run_tagged_content_serializes_with_type_name() {
     let event = github_pr_check_run(GithubPrCheckRunState::Completed);
     let foreign_entity_id = event.common.foreign_entity_id.to_string();
 
-    let value =
-        serde_json::to_value(notification_core::models::TaggedContent::new(event)).unwrap();
+    let value = serde_json::to_value(notification_core::models::TaggedContent::new(event)).unwrap();
 
     assert_eq!(value["tag"], "github_pr_check_run");
     assert_eq!(value["content"]["checkRunGithubId"], 987_654_321);
@@ -540,10 +542,8 @@ fn github_review_requested_serializes_flat_and_formats() {
     assert_eq!(value["githubKey"], "macro/app/pull/42");
     assert_eq!(value["requestedReviewerGithubLogin"], "hubot");
 
-    let tagged = serde_json::to_value(notification_core::models::TaggedContent::new(
-        notification,
-    ))
-    .unwrap();
+    let tagged =
+        serde_json::to_value(notification_core::models::TaggedContent::new(notification)).unwrap();
     assert_eq!(tagged["tag"], "github_review_requested");
 
     let notification: GithubReviewRequested =
@@ -927,8 +927,7 @@ fn call_started_tagged_content_serializes_with_snake_case_type_name() {
         sender_profile_picture_url: Some("https://example.com/pic.png".to_string()),
     };
 
-    let value =
-        serde_json::to_value(notification_core::models::TaggedContent::new(event)).unwrap();
+    let value = serde_json::to_value(notification_core::models::TaggedContent::new(event)).unwrap();
 
     assert_eq!(value["tag"], "call_started");
     assert_eq!(value["content"]["channel_name"], "general");
@@ -1194,7 +1193,10 @@ fn reminder_metadata_reads_back_without_a_firing() {
 fn notification_status_patch_decodes_notif_event_metadata() {
     use std::borrow::Cow;
 
-    use {notification_core::models::PatchDelete, notification_core::models::UserNotificationRow, notification_core::models::websocket_notification_event::NotificationTopicEvent};
+    use {
+        notification_core::models::PatchDelete, notification_core::models::UserNotificationRow,
+        notification_core::models::websocket_notification_event::NotificationTopicEvent,
+    };
 
     let user = uid("macro|recipient@example.com");
     let assigned_by = uid("macro|assigner@example.com");

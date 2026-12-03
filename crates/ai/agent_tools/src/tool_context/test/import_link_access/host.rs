@@ -44,8 +44,11 @@ pub(super) async fn host(pool: &PgPool) -> Host {
     );
     // All event delivery is confined to an unavailable loopback endpoint.
     let broker = macro_event_broker_core::MacroEventBrokerService::new(
-        macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new("127.0.0.1:1").unwrap(),
-        macro_event_broker_outbound::spawner::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
+        macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new("127.0.0.1:1")
+            .unwrap(),
+        macro_event_broker_outbound::spawner::TrackedSpawner::new(
+            tokio_util::task::TaskTracker::new(),
+        ),
     );
     let s3_config = aws_sdk_s3::Config::builder()
         .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
@@ -78,9 +81,7 @@ pub(super) async fn host(pool: &PgPool) -> Host {
             entity_access_management_outbound::PgRepository::new(pool.clone()),
         ),
         foreign_entity_core::service::ForeignEntityServiceImpl::new(
-            foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo::new(
-                pool.clone(),
-            ),
+            foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo::new(pool.clone()),
         ),
         broker.clone(),
     );
@@ -89,9 +90,7 @@ pub(super) async fn host(pool: &PgPool) -> Host {
         (*access).clone(),
         lexical.clone(),
         sync.clone(),
-        documents_outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
-            http.uri(),
-        ),
+        documents_outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(http.uri()),
         "test".into(),
         build_message_service_without_side_effects(pool.clone(), Arc::new(lexical.clone())),
         documents_outbound::adapters::ClientDocumentAdapters::new(lexical.clone(), sync.clone()),

@@ -2,9 +2,16 @@
 
 use std::sync::Arc;
 
-use {hosted_runtimes_core::agent::ComputerAgents, hosted_runtimes_core::lifecycle::Rejected, hosted_runtimes_core::models, hosted_runtimes_core::models::FleetAttachment, hosted_runtimes_core::ports::ComputerRepo, hosted_runtimes_core::ports::FleetAttachmentSource, hosted_runtimes_core::ports::PaidPlan, hosted_runtimes_core::runtime_update::RuntimeUpdates, hosted_runtimes_core::service::Clock, hosted_runtimes_core::service::ComputerError, hosted_runtimes_core::service::ComputerService};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {
+    hosted_runtimes_core::agent::ComputerAgents, hosted_runtimes_core::lifecycle::Rejected,
+    hosted_runtimes_core::models, hosted_runtimes_core::models::FleetAttachment,
+    hosted_runtimes_core::ports::ComputerRepo, hosted_runtimes_core::ports::FleetAttachmentSource,
+    hosted_runtimes_core::ports::PaidPlan, hosted_runtimes_core::runtime_update::RuntimeUpdates,
+    hosted_runtimes_core::service::Clock, hosted_runtimes_core::service::ComputerError,
+    hosted_runtimes_core::service::ComputerService,
+};
 
 use team_agents_core::models::{
     ComputerDetails, ComputerId, ComputerPurchase, ComputerState, TeamAgentError,

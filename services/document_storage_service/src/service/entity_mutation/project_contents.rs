@@ -5,13 +5,18 @@
 
 use std::sync::Arc;
 
-use {entity_access_core::models::AccessError, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use entity_kind::{Entity, EntityType};
 use entity_mutation_core::{
     DeleteEntityPermanently, DuplicateEntity, EntityMutationActor, EntityMutationEffect,
     EntityMutationErrorCode, MoveEntity, capability::MoveEntityRequest,
 };
 use folder_core::ports::ProjectContentCopier;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
 
 use super::{EntityLifecycleService, access_failure};
 

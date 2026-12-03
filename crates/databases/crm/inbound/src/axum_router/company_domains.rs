@@ -10,12 +10,12 @@ use axum::{
     extract::{Path, State},
 };
 use crm_core::{model::CompanyDomainHolder, service::CrmService};
-use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 
 /// One of a company's domains. It travels in the body, as a contact's
 /// addresses do.

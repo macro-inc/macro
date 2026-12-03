@@ -20,13 +20,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ai_usage_core::UsageTracking;
-use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::InvocationId};
 use async_trait::async_trait;
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::InvocationId};
 
 use crate::captcha_gateway::{RecognitionKind, RecognizeOutcome, SolveOutcome};
 

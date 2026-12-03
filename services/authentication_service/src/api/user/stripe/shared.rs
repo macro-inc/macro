@@ -7,15 +7,15 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use {entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
 use roles_and_permissions_core::model::UserRolesAndPermissionsError;
 use serde::Serialize;
 use shared_types::response::ErrorResponse;
 use stripe::{ParseIdError, StripeError};
-use {teams_core::model::CustomerError, teams_core::model::SetTeamMemberPlanError};
-use {teams_outbound::sdk::PlanPrices, teams_outbound::sdk::SeatPrices};
 use thiserror::Error;
 use utoipa::ToSchema;
+use {entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
+use {teams_core::model::CustomerError, teams_core::model::SetTeamMemberPlanError};
+use {teams_outbound::sdk::PlanPrices, teams_outbound::sdk::SeatPrices};
 
 /// The paid plans a customer can subscribe to. One seat's plan; a team may
 /// mix them.

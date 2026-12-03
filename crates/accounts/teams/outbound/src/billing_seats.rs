@@ -5,9 +5,15 @@
 //! billing service. Only composition roots enable it (feature `ai_billing`),
 //! so neither domain compiles the other.
 
-use {ai_billing_core::BillingRepo, ai_billing_core::BillingServiceImpl, ai_billing_core::BillingTeam, ai_billing_core::EntitlementSource, ai_billing_core::PaymentGateway, ai_billing_core::PlanTier, ai_billing_core::SeatPlanTransition, ai_billing_core::TeamSeat, ai_billing_core::TeamSeats, ai_billing_core::UsageReader, ai_billing_core::UserPlan};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use uuid::Uuid;
+use {
+    ai_billing_core::BillingRepo, ai_billing_core::BillingServiceImpl,
+    ai_billing_core::BillingTeam, ai_billing_core::EntitlementSource,
+    ai_billing_core::PaymentGateway, ai_billing_core::PlanTier,
+    ai_billing_core::SeatPlanTransition, ai_billing_core::TeamSeat, ai_billing_core::TeamSeats,
+    ai_billing_core::UsageReader, ai_billing_core::UserPlan,
+};
 
 use crate::team_repo::TeamRepositoryImpl;
 use teams_core::{

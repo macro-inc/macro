@@ -1,6 +1,5 @@
 #![recursion_limit = "256"]
 use anyhow::Context;
-use service_urls::{AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl};
 use document_storage_service_client::DocumentStorageServiceClient;
 use email_api_client_outbound::GmailApiClientRepository;
 use email_service::composition::workers::CrmMetadataResolver;
@@ -12,17 +11,24 @@ use email_service::util::redis::RedisClient;
 use email_types::email::service::pubsub::LinkManagerLane;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
 use macro_env::Environment;
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
+use service_urls::StaticFileServiceUrl;
+use service_urls::{AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
-use service_urls::StaticFileServiceUrl;
 use std::sync::Arc;
 use std::time::Duration;
-use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
+use {
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -502,29 +508,27 @@ async fn main() -> anyhow::Result<()> {
         },
         worker_cancellation_token.clone(),
     ));
-    let draft_content = Arc::new(
-        email_core::mailbox::drafts::content::DraftContentService {
-            repository: email_outbound::EmailPgRepo::new(
-                db.clone(),
-                std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
-            ),
-            bytes: email_service::outbound::mailbox_drafts::MailboxDraftContent {
-                provider: email_service::outbound::attachment_access::ProviderAttachmentBytes {
-                    s3: s3_client.clone(),
-                    bucket: config.attachment_bucket.to_string(),
-                    gmail: email_api_live.clone(),
-                    outlook: email_service::outbound::email_api::ProviderMailboxGateway(
-                        outlook_api.clone(),
-                    ),
-                },
+    let draft_content = Arc::new(email_core::mailbox::drafts::content::DraftContentService {
+        repository: email_outbound::EmailPgRepo::new(
+            db.clone(),
+            std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+        ),
+        bytes: email_service::outbound::mailbox_drafts::MailboxDraftContent {
+            provider: email_service::outbound::attachment_access::ProviderAttachmentBytes {
                 s3: s3_client.clone(),
                 bucket: config.attachment_bucket.to_string(),
+                gmail: email_api_live.clone(),
+                outlook: email_service::outbound::email_api::ProviderMailboxGateway(
+                    outlook_api.clone(),
+                ),
             },
-            access: entity_access_core::service::EntityAccessServiceImpl::new(
-                entity_access_outbound::PgAccessRepository::new(db.clone()),
-            ),
+            s3: s3_client.clone(),
+            bucket: config.attachment_bucket.to_string(),
         },
-    );
+        access: entity_access_core::service::EntityAccessServiceImpl::new(
+            entity_access_outbound::PgAccessRepository::new(db.clone()),
+        ),
+    });
     worker_tracker.spawn(email_service::mailbox_sync_worker::run_transfers(
         email_core::draft_transfer::DraftRetirementService {
             repository: email_outbound::EmailPgRepo::new(

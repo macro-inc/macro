@@ -8,12 +8,19 @@
 use std::time::Duration;
 
 use agent_session_core::error::AgentSessionError;
-use {agent_session_core::model::AgentSession, agent_session_core::model::SessionSource};
-use {agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::ExternalSessionRequester, agent_session_core::ports::RequestedExternalSession};
-use {agent_trigger_core::broker_events::AgentSessionMacroEvent, agent_trigger_core::broker_events::AgentSessionRequestedEvent};
 use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
 use macro_event_broker_core::MacroEventBroker;
 use model_owner::Owner;
+use {agent_session_core::model::AgentSession, agent_session_core::model::SessionSource};
+use {
+    agent_session_core::ports::AgentSessionRepo,
+    agent_session_core::ports::ExternalSessionRequester,
+    agent_session_core::ports::RequestedExternalSession,
+};
+use {
+    agent_trigger_core::broker_events::AgentSessionMacroEvent,
+    agent_trigger_core::broker_events::AgentSessionRequestedEvent,
+};
 
 /// How long a runtime gets to create the session before the request is
 /// refused. A daemon that is up answers well inside this; one that is down

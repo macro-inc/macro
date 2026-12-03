@@ -88,8 +88,8 @@ async fn tool_free_requests_call_one_completion_without_an_agent_or_discovery(po
 /// and tool free.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_generation_sessions_completion_is_its_own_and_never_billed(pool: sqlx::PgPool) {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let mut state = (*test_api_context(pool).await).clone();
     let one_shot = Arc::new(OneShot::default());

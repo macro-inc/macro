@@ -5,9 +5,12 @@ use axum::{
     response::{IntoResponse, Json, Response},
 };
 use email_core::message_reads::ThreadMessagesRequest;
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use shared_types::response::ErrorResponse;
 use sqlx::types::Uuid;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 /// Parameters for listing messages.
 #[derive(serde::Serialize, serde::Deserialize, Debug)]

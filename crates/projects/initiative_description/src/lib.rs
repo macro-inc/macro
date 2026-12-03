@@ -8,8 +8,8 @@ use std::sync::Arc;
 use collab_surface_core::models::CollabSurfaceError;
 use collab_surface_core::ports::OwnedSurfaceService;
 use entity_kind::EntityType;
-use {project_core::models::InitiativeError, project_core::models::InitiativeId};
 use project_core::ports::InitiativeDescriptionSurfaces;
+use {project_core::models::InitiativeError, project_core::models::InitiativeId};
 
 #[cfg(test)]
 mod test;

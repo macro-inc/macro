@@ -582,8 +582,7 @@ impl crm_core::email_rule_discovery::EmailRuleDiscoveryService<sqlx::PgConnectio
         connection: &mut sqlx::PgConnection,
         request: crm_core::email_rule_discovery::EmailRuleDiscoveryRequest,
         deadline: Instant,
-    ) -> Result<crm_core::email_rule_discovery::EmailRuleDiscovery, crm_core::model::CrmError>
-    {
+    ) -> Result<crm_core::email_rule_discovery::EmailRuleDiscovery, crm_core::model::CrmError> {
         let complete = crm_core::email_rule_discovery::EmailRuleDiscoveryService::discover(
             &crm_outbound::email_rule_discovery::PgEmailRuleDiscovery,
             connection,
@@ -714,12 +713,10 @@ async fn general_page_keeps_the_live_sources_checked_by_discovery(
         .unwrap_err();
     assert!(matches!(
         next,
-        EmailErr::EmailRuleLimitExceeded(
-            crm_core::email_rule_discovery::EmailRuleLimitExceeded {
-                limit: crm_core::email_rule_discovery::EmailRuleWorkLimit::SourceValueBytes,
-                ..
-            }
-        )
+        EmailErr::EmailRuleLimitExceeded(crm_core::email_rule_discovery::EmailRuleLimitExceeded {
+            limit: crm_core::email_rule_discovery::EmailRuleWorkLimit::SourceValueBytes,
+            ..
+        })
     ));
     Ok(())
 }
@@ -794,8 +791,7 @@ impl crm_core::email_rule_discovery::EmailRuleDiscoveryService<sqlx::PgConnectio
         connection: &mut sqlx::PgConnection,
         request: crm_core::email_rule_discovery::EmailRuleDiscoveryRequest,
         deadline: Instant,
-    ) -> Result<crm_core::email_rule_discovery::EmailRuleDiscovery, crm_core::model::CrmError>
-    {
+    ) -> Result<crm_core::email_rule_discovery::EmailRuleDiscovery, crm_core::model::CrmError> {
         self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         crm_core::email_rule_discovery::EmailRuleDiscoveryService::discover(
             &crm_outbound::email_rule_discovery::PgEmailRuleDiscovery,
@@ -962,12 +958,10 @@ async fn live_growth_returns_a_typed_limit_instead_of_a_partial_email_page(
         .unwrap_err();
     assert!(matches!(
         error,
-        EmailErr::EmailRuleLimitExceeded(
-            crm_core::email_rule_discovery::EmailRuleLimitExceeded {
-                limit: crm_core::email_rule_discovery::EmailRuleWorkLimit::SourceValueBytes,
-                ..
-            }
-        )
+        EmailErr::EmailRuleLimitExceeded(crm_core::email_rule_discovery::EmailRuleLimitExceeded {
+            limit: crm_core::email_rule_discovery::EmailRuleWorkLimit::SourceValueBytes,
+            ..
+        })
     ));
     Ok(())
 }

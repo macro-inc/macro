@@ -1,6 +1,5 @@
 //! Provider download and file-storage adapters for authorized attachment reads.
 use super::email_api::GmailApi;
-use {email_core::attachment_access::*, email_core::draft_attachments::AttachmentError, email_core::mailbox::MailboxError, email_core::mailbox::projection::MailboxAttachmentAccess};
 use email_api_client_core::models::EmailApiError;
 use email_types::{
     db::address::EmailRecipientType,
@@ -13,7 +12,14 @@ use std::{
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
-use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl};
+use {
+    email_core::attachment_access::*, email_core::draft_attachments::AttachmentError,
+    email_core::mailbox::MailboxError, email_core::mailbox::projection::MailboxAttachmentAccess,
+};
+use {
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 pub struct ProviderAttachmentBytes<A> {
     pub s3: s3_client::S3,

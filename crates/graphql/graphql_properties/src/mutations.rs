@@ -1,15 +1,15 @@
 use async_graphql::{Context, ID, Object};
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use graphql_common::{GraphqlCacheDeletion, GraphqlPropertyEntityType, parse_id};
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_core::model::EntityPropertyOptionUpdate;
-use {properties_core::managed::ManagedTeamDefinitions, properties_core::PropertiesService};
 use properties_types::api::requests::SetPropertyValue;
 use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use properties_types::shared::{DateRange, EntityReference};
 use std::{marker::PhantomData, sync::Arc};
 use uuid::Uuid;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::ViewAccessLevel};
+use {properties_core::PropertiesService, properties_core::managed::ManagedTeamDefinitions};
 
 use crate::catalog::PropertyCatalogWriter;
 use crate::objects::GraphqlProperty;
@@ -163,10 +163,8 @@ impl<P: PropertiesService, A: EntityAccessService> PropertiesEntityPropertyWrite
         entity_type: entity_kind::EntityType,
         entity_id: &str,
         updates: Vec<EntityPropertyOptionDelta>,
-    ) -> Result<
-        entity_access_core::models::EntityAccessReceipt<EditAccessLevel>,
-        rootcause::Report,
-    > {
+    ) -> Result<entity_access_core::models::EntityAccessReceipt<EditAccessLevel>, rootcause::Report>
+    {
         let receipt = self
             .entity_access_service
             .generate_entity_access_receipt::<EditAccessLevel>(

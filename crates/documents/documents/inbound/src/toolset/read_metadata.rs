@@ -8,10 +8,13 @@ use documents_core::ports::{
     DocumentService, create::DocumentCreationService, editing::EditingWorkerService,
 };
 use documents_core::response::DocumentMetadataWithContent;
-use {entity_access_core::models::AccessLevel, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::EntityType,
+    entity_access_core::ports::EntityAccessService,
+};
 
 use super::DocumentToolContext;
 

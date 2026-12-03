@@ -1,19 +1,32 @@
 //! Migration coverage with real source properties, database constraints and access.
 
-use {databases_core::storage::DatabaseStorageService, databases_outbound::gateway_event_publisher::NoOpTableEventPublisher, databases_outbound::wiring::build_service};
 use databases_types::{DatabaseId, TableId};
-use {entity_access_core::models::EntityType as AccessEntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::NoopMacroEventBroker;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use {properties_outbound::properties_pg_repo::PropertiesPgRepo, properties_core::database_cell_writer::DatabaseCellWriter};
 use properties_types::{EntityReference, EntityType, service::property_value::PropertyValue};
 use serde_json::json;
 use sqlx::PgPool;
 use std::sync::Arc;
-use {system_properties_core::model::StageOption, system_properties_core::model::SystemPropertyKey};
 use uuid::Uuid;
+use {
+    databases_core::storage::DatabaseStorageService,
+    databases_outbound::gateway_event_publisher::NoOpTableEventPublisher,
+    databases_outbound::wiring::build_service,
+};
+use {
+    entity_access_core::models::EntityType as AccessEntityType,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_core::service::EntityAccessServiceImpl,
+};
+use {
+    properties_core::database_cell_writer::DatabaseCellWriter,
+    properties_outbound::properties_pg_repo::PropertiesPgRepo,
+};
+use {
+    system_properties_core::model::StageOption, system_properties_core::model::SystemPropertyKey,
+};
 
 const OWNER: &str = "macro|backfill-owner@macro.com";
 const MEMBER: &str = "macro|backfill-member@macro.com";

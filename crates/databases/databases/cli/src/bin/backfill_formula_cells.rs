@@ -7,10 +7,13 @@ use std::time::Instant;
 
 use anyhow::Context as _;
 use clap::Parser;
-use {databases_outbound::backfill::backfill_table, databases_outbound::backfill::tables_with_formulas};
 use datastore_env_vars::DatabaseUrl;
 use macro_entrypoint::MacroEntrypoint;
 use sqlx::postgres::PgPoolOptions;
+use {
+    databases_outbound::backfill::backfill_table,
+    databases_outbound::backfill::tables_with_formulas,
+};
 
 #[derive(Parser)]
 #[command(about = "Store the cells of formula columns created before they were stored")]

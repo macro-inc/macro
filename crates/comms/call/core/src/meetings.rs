@@ -8,8 +8,7 @@ use super::models::CallError;
 
 /// An invitation capability for joining a meeting's RTC room. Chat additionally
 /// requires the resulting participant credential and current guest membership.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct MeetingToken(String);
 
@@ -52,8 +51,7 @@ impl From<MeetingToken> for String {
 }
 
 /// Persistent meeting metadata. No channel contents or archived media are exposed.
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Meeting {
     /// Persistent meeting identifier.
@@ -82,8 +80,7 @@ pub struct Meeting {
 pub const MAX_MEETING_TITLE_CHARS: usize = 200;
 
 /// Inputs for creating a meeting without starting its RTC room.
-#[derive(Debug, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateMeetingRequest {
     /// Optional unused room reserved by this actor on the setup screen.
@@ -129,8 +126,7 @@ impl CreateMeetingRequest {
 }
 
 /// Public guest join inputs. The server generates the participant identity.
-#[derive(Debug, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GuestJoinRequest {
     /// Guest's name, displayed to everyone in the room.
@@ -156,8 +152,9 @@ impl GuestJoinRequest {
 /// opaque UUIDs and never share a namespace (or a column) with Macro user
 /// ids. Only the server mints them; Macro users keep `macro|…` identities,
 /// so an RTC identity classifies as exactly one of the two.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
 #[schema(value_type = Uuid)]
 #[serde(transparent)]
 pub struct GuestId(Uuid);
@@ -194,16 +191,14 @@ impl std::fmt::Display for GuestId {
 mod test;
 
 /// Uncancelled standalone meetings visible in the requested meeting list.
-#[derive(serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, utoipa::ToSchema)]
 pub struct MeetingsResponse {
     /// Persistent meeting invitations, most recently created first.
     pub meetings: Vec<Meeting>,
 }
 
 /// Active quick-call metadata available to its authenticated owner or attendees.
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveMeeting {
     /// Existing meeting metadata, with the same fields as other meeting responses.
@@ -223,16 +218,14 @@ impl From<Meeting> for ActiveMeeting {
 }
 
 /// The authenticated actor's active quick calls, including their creators.
-#[derive(serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, utoipa::ToSchema)]
 pub struct ActiveMeetingsResponse {
     /// Persistent meeting invitations for currently active sessions.
     pub meetings: Vec<ActiveMeeting>,
 }
 
 /// Whether the authenticated caller can invite teammates to this meeting.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MeetingInvitePermissions {
     /// True for the owner of an uncancelled standalone meeting.
@@ -240,8 +233,7 @@ pub struct MeetingInvitePermissions {
 }
 
 /// Registered teammates selected for an incoming call invitation.
-#[derive(Debug, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct InviteMeetingUsersRequest {
     /// Human user principals; bot principals and historical bare bot UUIDs are invalid.
@@ -277,8 +269,7 @@ impl InviteMeetingUsersRequest {
 }
 
 /// Changes to a meeting's title or scheduled time; omitted values stay unchanged.
-#[derive(Debug, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateMeetingRequest {
     /// Replacement title, when supplied.
@@ -318,8 +309,7 @@ impl UpdateMeetingRequest {
 }
 
 /// An empty room reservation, not a started call or an invitation.
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MeetingPreparation {
     /// Also the reserved RTC room's UUID and prospective call ID.
@@ -338,8 +328,7 @@ pub struct MeetingRtcParticipant {
 }
 
 /// Minimal waiting-room display data, without account identities or call content.
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MeetingParticipant {
     /// Name displayed in the waiting room.
@@ -349,8 +338,7 @@ pub struct MeetingParticipant {
 }
 
 /// People currently connected to a meeting's room.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 pub struct MeetingParticipants {
     /// Human attendees only; transcription agents are excluded.
     pub participants: Vec<MeetingParticipant>,

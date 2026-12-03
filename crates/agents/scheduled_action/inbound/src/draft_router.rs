@@ -5,9 +5,13 @@ use axum::extract::{FromRef, State, rejection::JsonRejection};
 use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::{Json, Router};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use serde::Deserialize;
 use utoipa::ToSchema;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
+};
 
 use crate::axum_router::ScheduledActionApiError;
 use scheduled_action_core::drafts::{Draft, DraftContext, DraftRequest};

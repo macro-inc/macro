@@ -10,8 +10,11 @@ use futures::future::join_all;
 use tokio::sync::{Notify, Semaphore, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
-use {whatsapp_linked_core::events::MediaFailure, whatsapp_linked_core::events::MediaImport, whatsapp_linked_core::events::SessionScope};
 use whatsapp_linked_core::session::SessionService;
+use {
+    whatsapp_linked_core::events::MediaFailure, whatsapp_linked_core::events::MediaImport,
+    whatsapp_linked_core::events::SessionScope,
+};
 
 use super::ports::{DownloadFailure, WhatsAppSession};
 

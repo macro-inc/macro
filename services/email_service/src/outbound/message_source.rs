@@ -1,6 +1,5 @@
 //! Provider downloads of a message's original RFC 822 source.
 use super::email_api::GmailApi;
-use {email_core::draft_attachments::AttachmentError, email_core::message_source::MessageSourceBytes, email_core::message_source::MessageSourceRecord};
 use email_api_client_core::{
     models::{EmailApiError, MailboxAccess, ProviderId},
     ports::{
@@ -9,6 +8,10 @@ use email_api_client_core::{
     service::mailbox::MailboxApiService,
 };
 use email_types::service::link::UserProvider;
+use {
+    email_core::draft_attachments::AttachmentError, email_core::message_source::MessageSourceBytes,
+    email_core::message_source::MessageSourceRecord,
+};
 
 pub struct ProviderMessageSource<R, T, L> {
     pub gmail: GmailApi,

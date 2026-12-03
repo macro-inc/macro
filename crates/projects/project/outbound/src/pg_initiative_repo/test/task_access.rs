@@ -3,7 +3,6 @@
 
 use super::initial_properties::{Harness, harness};
 use super::*;
-use {entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use project_core::{ports::InitiativeService, service::InitiativeServiceImpl};
 use sqlx::{ConnectOptions, postgres::PgPoolOptions};
 use std::{
@@ -17,6 +16,10 @@ use tracing::{
     Event, Metadata,
     span::{Attributes, Id, Record},
     subscriber::Interest,
+};
+use {
+    entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
 };
 
 /// The target sqlx logs every executed statement under.

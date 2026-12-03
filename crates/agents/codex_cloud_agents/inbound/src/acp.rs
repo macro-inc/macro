@@ -42,7 +42,10 @@ impl SessionSink for Sink {
     fn emit(&self, event: &CloudEvent) -> Result<(), rootcause::Report> {
         if event.method == "session/turn_complete" {
             if self.replay {
-                use {agent_runtime_protocol_core::turn::TurnCompleteNotification, agent_runtime_protocol_core::turn::TurnOutcome};
+                use {
+                    agent_runtime_protocol_core::turn::TurnCompleteNotification,
+                    agent_runtime_protocol_core::turn::TurnOutcome,
+                };
                 let outcome = match event.params["status"].as_str() {
                     Some("completed") => TurnOutcome::Finished,
                     Some("cancelled") => TurnOutcome::Cancelled,

@@ -3,13 +3,20 @@
 use std::sync::Arc;
 
 use axum::{Extension, Json, extract::State};
-use {entity_access_core::models::OwnerAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ProjectAccessLevelExtractor};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use shared_types::project::BasicProject;
 use shared_types::response::{GenericSuccessResponse, SuccessResponse, TypedSuccessResponse};
 use tracing::Instrument;
 use utoipa::ToSchema;
+use {
+    entity_access_core::models::OwnerAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::ProjectAccessLevelExtractor,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use super::ProjectRouterState;
 use folder_core::{models::ProjectError, ports::ProjectService};

@@ -3,12 +3,15 @@
 //! database; see `crate::wiring`).
 
 use attention_feed_core::ports::CandidateSource;
-use {attention_feed_inbound::viewers::FeedViewerResolver, attention_feed_inbound::viewers::resolve_viewer};
 use entity_kind::Entity;
 use macro_user_id::user_id::MacroUserIdStr;
 use soup_core::models::SoupProjectionHydration;
 use soup_types::comms::ChannelType;
 use soup_types::item::SoupItem;
+use {
+    attention_feed_inbound::viewers::FeedViewerResolver,
+    attention_feed_inbound::viewers::resolve_viewer,
+};
 
 use crate::ping::{FeedVisibility, Listing};
 

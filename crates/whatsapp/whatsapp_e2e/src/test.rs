@@ -5,8 +5,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
-use {external_chat_core::models::AddChat, external_chat_core::models::ChatRef, external_chat_core::models::ExternalChatKind, external_chat_core::models::ExternalChatProvider, external_chat_core::models::ReplyContent, external_chat_core::models::SendAuthority, external_chat_core::models::SendReply};
 use external_chat_core::ports::ExternalChatResult;
 use external_chat_core::service::ExternalChatService;
 use external_chat_outbound::pg::PgExternalChatRepository;
@@ -19,6 +17,18 @@ use whatsapp_linked_core::provider::WhatsAppProvider;
 use whatsapp_linked_core::service::WhatsAppService;
 use whatsapp_linked_outbound::pg::PgWhatsAppRepository;
 use whatsmeow::types::Jid;
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::ViewAccessLevel,
+};
+use {
+    external_chat_core::models::AddChat, external_chat_core::models::ChatRef,
+    external_chat_core::models::ExternalChatKind, external_chat_core::models::ExternalChatProvider,
+    external_chat_core::models::ReplyContent, external_chat_core::models::SendAuthority,
+    external_chat_core::models::SendReply,
+};
 
 use super::*;
 
@@ -657,8 +667,8 @@ async fn a_send_without_an_ack_times_out_as_unknown(pool: PgPool) {
 
 #[tokio::test]
 async fn a_phone_group_message_maps_to_one_inbound_text() {
-    use {whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::MessageKind};
     use whatsapp_session_service::outbound::whatsapp::events::{Mapped, map_event};
+    use {whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::MessageKind};
 
     let whatsapp = FakeWhatsApp::start().await.unwrap();
     let alice = whatsapp.add_user("15550000001", "Alice").await;

@@ -6,11 +6,14 @@ use axum::{
     response::{IntoResponse, Json, Response},
 };
 use email_core::message_reads::MessageReadError;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use sqlx::types::Uuid;
 use strum_macros::AsRefStr;
 use thiserror::Error;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(Debug, Error, AsRefStr)]
 pub enum GetMessageError {

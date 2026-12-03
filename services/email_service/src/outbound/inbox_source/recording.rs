@@ -1,10 +1,13 @@
 //! A contacts ingress that records what producers publish.
 
-use {contacts_core::models::list::InboxSource, contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::collections::HashSet;
 use std::sync::Mutex;
+use {
+    contacts_core::models::list::InboxSource, contacts_core::models::messages::ContactConnection,
+    contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress,
+};
 
 /// One call a producer made.
 #[derive(Clone, Debug, Eq, PartialEq)]

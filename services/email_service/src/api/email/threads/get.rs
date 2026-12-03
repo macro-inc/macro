@@ -3,13 +3,18 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, extract};
-use {email_core::message_reads::ThreadMessagesRequest, email_core::message_reads::ThreadReadError};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use sqlx::types::Uuid;
 use strum_macros::AsRefStr;
 use thiserror::Error;
 use utoipa::ToSchema;
+use {
+    email_core::message_reads::ThreadMessagesRequest, email_core::message_reads::ThreadReadError,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(Debug, Error, AsRefStr)]
 pub enum GetThreadError {

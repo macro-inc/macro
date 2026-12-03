@@ -10,10 +10,13 @@ use documents_core::{
     ports::{DocumentService, create::DocumentCreationService, editing::EditingWorkerService},
     word_document::{WordDocumentOperation, WordDocumentResponse, WordEditOptions},
 };
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use std::future::Future;
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

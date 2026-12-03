@@ -9,9 +9,13 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Instant};
-use {universal_input_core::temporal::thread_due_date::ThreadDueDateRequest, universal_input_core::temporal::thread_due_date::ThreadDueDateService, universal_input_core::temporal::thread_due_date::ThreadMessage};
 use universal_input_outbound::thread_due_date::AgentThreadFactExtractor;
 use uuid::Uuid;
+use {
+    universal_input_core::temporal::thread_due_date::ThreadDueDateRequest,
+    universal_input_core::temporal::thread_due_date::ThreadDueDateService,
+    universal_input_core::temporal::thread_due_date::ThreadMessage,
+};
 
 const SUITE: &str = include_str!("../../eval/thread_due_dates.json");
 /// The model's price in US dollars per million tokens, as the usage journal's

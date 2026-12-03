@@ -1,6 +1,5 @@
 use super::*;
 use chrono::{DateTime, Duration, Utc};
-use {email_core::followup::EmailFollowupMailbox, email_core::followup::FollowupMessage, email_core::followup::FollowupThread, email_core::models::EmailErr};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use reminders_core::email_followup::{EmailReminderCondition, service::EmailFollowupService};
 use reminders_core::ports::Clock;
@@ -13,6 +12,10 @@ use sqlx::PgPool;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
+use {
+    email_core::followup::EmailFollowupMailbox, email_core::followup::FollowupMessage,
+    email_core::followup::FollowupThread, email_core::models::EmailErr,
+};
 
 struct SweepProbe {
     calls: Arc<AtomicUsize>,

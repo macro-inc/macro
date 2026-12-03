@@ -10,10 +10,14 @@ use axum::{
     routing::put,
 };
 use entity_access_core::ports::EntityAccessService;
-use {macro_authorization_inbound::ActingUser, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
 use macro_uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::ActingUser,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use super::{AgentSessionApiError, AgentSessionRouterState};
 use agent_session_core::{

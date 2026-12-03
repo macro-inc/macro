@@ -13,9 +13,13 @@ use messages_core::ports::MessageError;
 use messages_core::service::guest_chat::{
     GuestChatApi, GuestChatMessage, GuestChatPage, GuestChatPatch, GuestChatPost, GuestChatThread,
 };
-use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitService, rate_limit_inbound::RateLimitExtractable, rate_limit_inbound::RateLimitExtractor};
 use std::{sync::Arc, time::Duration};
 use uuid::Uuid;
+use {
+    rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey,
+    rate_limit_core::RateLimitService, rate_limit_inbound::RateLimitExtractable,
+    rate_limit_inbound::RateLimitExtractor,
+};
 
 /// Per-IP guest chat budget, separate from joining and leaving calls.
 pub struct GuestChatBudget(ClientIp);

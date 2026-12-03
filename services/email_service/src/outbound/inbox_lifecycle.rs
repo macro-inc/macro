@@ -1,4 +1,3 @@
-use {email_core::mailbox::MailboxError, email_core::mailbox::lifecycle::*};
 use email_types::{
     api::refresh::RefreshEmailEvent,
     service::{
@@ -7,6 +6,7 @@ use email_types::{
     },
 };
 use uuid::Uuid;
+use {email_core::mailbox::MailboxError, email_core::mailbox::lifecycle::*};
 
 pub(crate) mod inbox_sync;
 

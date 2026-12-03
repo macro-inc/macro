@@ -66,7 +66,6 @@ mod test_spans;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use agent_changes_core::pull_request::PullRequestChanges;
-use {agent_changes_core::service::AgentChangesService, agent_changes_core::service::CaptureOnTurnEnd};
 use agent_changes_inbound::axum_router::AgentChangesRouterState;
 use agent_changes_outbound::postgres::PgChangesetRepo;
 use agent_changes_outbound::s3::S3ChangesetBlobStore;
@@ -74,21 +73,16 @@ use agent_egress_core::approval::ToolApprovalService;
 use agent_egress_core::service::EgressServiceImpl;
 use agent_egress_outbound::forwarder::ReqwestForwarder;
 use agent_egress_outbound::github_tokens::GithubAppTokens;
-use {agent_egress_outbound::macro_mcp::MacroApiTokenSigner, agent_egress_outbound::macro_mcp::WithMacroMcp};
 use agent_egress_outbound::mcp_credentials::ConnectorsMcpCredentials;
 use agent_egress_outbound::session_authority::StoredTokenSessionAuthority;
-use {agent_egress_outbound::tool_approvals::PgToolApprovalSignals, agent_egress_outbound::tool_approvals::PgToolApprovalStore};
 use agent_fold_core::service::FoldedMessageService;
-use {agent_harness_core::model::AgentKind, agent_harness_core::model::AgentRuntimeConfig, agent_harness_core::model::HarnessCommand, agent_harness_core::model::HarnessDefaults, agent_harness_core::model::SessionDefaults, agent_harness_core::model::SessionRepository, agent_harness_core::model::StaticFileLinks};
 use agent_harness_core::model_load::AgentModelsServiceImpl;
 use agent_harness_core::ports::AgentRuntimeDirectory as _;
 use agent_harness_core::ports::LateBoundHeldToolCallObserver;
 use agent_harness_core::service::AgentHarnessService;
-use {agent_harness_core::trigger_router::RoutedTrigger, agent_harness_core::trigger_router::agent_trigger_bot_id, agent_harness_core::trigger_router::route_agent_trigger};
 use agent_harness_inbound::model_load::AgentModelsRouterState;
 use agent_harness_inbound::repositories::AgentRepositoriesRouterState;
 use agent_harness_inbound::runtime_gateway::RuntimeGatewayState;
-use {agent_harness_inbound::tool_approvals::ToolApprovalsRouterState, agent_harness_inbound::tool_approvals::tool_approvals_router};
 use agent_harness_outbound::agent_prompt_composer::LexicalAgentPromptComposer;
 use agent_harness_outbound::calendar_time_zones::CalendarTimeZones;
 use agent_harness_outbound::channel_announcer::MessageAnnouncer;
@@ -97,31 +91,21 @@ use agent_harness_outbound::containers::HarnessContainers;
 use agent_harness_outbound::cursor::{
     CursorContainerManager, CursorSessionStorage, PgCursorApiKeys, PostgresJournal,
 };
-use {agent_harness_outbound::daytona::AnthropicApiKey as AnthropicApiKeySecret, agent_harness_outbound::daytona::DaytonaApiKey as DaytonaApiKeySecret, agent_harness_outbound::daytona::DaytonaContainerManager, agent_harness_outbound::daytona::DaytonaSettings, agent_harness_outbound::daytona::Snapshot};
 use agent_harness_outbound::egress::EgressProvisioner;
 use agent_harness_outbound::forward::RedisCommandForwarder;
 use agent_harness_outbound::github_branches::GithubRepositoryBranches;
 use agent_harness_outbound::github_repositories::GithubReachableRepositories;
-use {agent_harness_outbound::local::LocalContainerManager, agent_harness_outbound::local::LocalSettings};
 use agent_harness_outbound::notifications::IngressAgentSessionNotifier;
 use agent_harness_outbound::routing::RoutedContainerManager;
-use {agent_harness_outbound::runtime_registry::HarnessKeyedConnections, agent_harness_outbound::runtime_registry::RuntimeRegistry};
-use {agent_harness_outbound::tool_approvals::ReleaseHeldCallsOnTurnEnd, agent_harness_outbound::tool_approvals::SessionToolApprovalAnnouncer};
-use service_urls::{AgentHarnessEgressUrl, ConnectionGatewayUrl, LexicalServiceUrl, McpServiceUrl};
 use agent_inmem_core::engine::TurnEngine;
+use agent_inmem_inbound::rig_engine::RigTurnEngine;
 use agent_inmem_outbound::acp_mcp::AcpMcpConnector;
 use agent_inmem_outbound::egress_mcp::EgressMcpClient;
 use agent_inmem_outbound::local_attachments::StaticFileAttachmentTurnEngine;
 use agent_inmem_outbound::log_frames::LogFrameSource;
 use agent_inmem_outbound::manager::InMemAgentManager;
 use agent_inmem_outbound::tool_catalog::McpToolCatalog;
-use agent_inmem_inbound::rig_engine::RigTurnEngine;
 use agent_runtime_directory::PgAgentRuntimeDirectory;
-use {agent_session_core::model::AgentMcpServers, agent_session_core::model::ReplicaId};
-use {agent_session_core::ports::NoOpRealtime, agent_session_core::ports::SessionOwnership as _};
-use {agent_session_core::service::AgentSessionService, agent_session_core::service::AgentSessionServiceImpl};
-use {agent_session_core::work_registration::SessionListRealtime, agent_session_core::work_registration::WorkRegistrationService};
-use {agent_session_inbound::axum_router::AgentSessionControlState, agent_session_inbound::axum_router::AgentSessionRouterState, agent_session_inbound::axum_router::CreateSessionState};
 use agent_session_outbound::broker_lifecycle_publisher::BrokerLifecyclePublisher;
 use agent_session_outbound::connection_gateway_realtime::ConnectionGatewayAgentSessionRealtime;
 use agent_session_outbound::name_generator::HaikuAgentSessionNameGenerator;
@@ -130,9 +114,8 @@ use agent_session_realtime_outbound::redis_stream::publisher::RedisLogStreamReal
 use agent_trigger_core::broker_events::AgentSessionMacroEvent;
 use anyhow::Context as _;
 use bot_id::BotId;
-use bots_outbound::pg_bots_repo::PgBotsRepo;
 use bots_directory::PgBotDirectory;
-use {channels_core::side_effects::ChannelSideEffectService, channels_core::side_effects::SpawnedChannelEventDispatcher};
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use channels_outbound::connection_gateway_realtime::ConnectionGatewayChannelRealtimePublisher;
 use channels_outbound::contacts_dispatcher::ContactsChannelDispatcher;
 use channels_outbound::notification_sender::NotificationChannelSender;
@@ -148,13 +131,11 @@ use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use foreign_entity_core::service::ForeignEntityServiceImpl;
 use foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo;
-use {github_core::service::InstallationTokenConfig, github_core::service::InstallationTokenService, github_core::service::ReachableRepositoriesService};
 use github_outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
 use github_outbound::github_sync_client::GithubSyncClientImpl;
 use github_outbound::pg_github_sync_repo::PgGithubSyncRepo;
 use github_outbound::pull_request_diff::GithubPullRequestDiffClient;
 use github_pull_requests_core::broker::BrokerGithubPullRequestPublisher;
-use {github_pull_requests_core::service::GithubPullRequestChangesetStore, github_pull_requests_core::service::GithubPullRequestServiceImpl};
 use github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo;
 use github_pull_requests_outbound::s3_patch_store::S3GithubPullRequestPatchStore;
 use harness_bindings::{PgHarnessBindings, PgHarnessPresence, RUNTIME_CONNECTION_RENEW_EVERY};
@@ -162,7 +143,6 @@ use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
 use kafka_util::{GroupName, KafkaEventConsumer, consumer_span, record_span_error};
 use lexical_client::LexicalClient;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgBotAuthorizationRepo, macro_authorization_outbound::PgBotAuthorizer, macro_authorization_outbound::PgHarnessAuthorizationRepo, macro_authorization_outbound::PgHarnessAuthorizer, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::shutdown_signal;
 use macro_event_broker_core::{
     MacroEvent as _, MacroEventBrokerService, MacroEventCollection as _, MacroEventConsumerService,
@@ -175,13 +155,100 @@ use model_providers::{
 use permission_policy::PgPermissionPolicySource;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
-use sqlx::postgres::PgPoolOptions;
+use service_urls::{AgentHarnessEgressUrl, ConnectionGatewayUrl, LexicalServiceUrl, McpServiceUrl};
 use service_urls::{StaticFilePublicUrl, StaticFileServiceUrl};
+use sqlx::postgres::PgPoolOptions;
 use tokio_retry::{Retry, strategy::FixedInterval};
 use tracing::Instrument as _;
+use {
+    agent_changes_core::service::AgentChangesService, agent_changes_core::service::CaptureOnTurnEnd,
+};
+use {
+    agent_egress_outbound::macro_mcp::MacroApiTokenSigner,
+    agent_egress_outbound::macro_mcp::WithMacroMcp,
+};
+use {
+    agent_egress_outbound::tool_approvals::PgToolApprovalSignals,
+    agent_egress_outbound::tool_approvals::PgToolApprovalStore,
+};
+use {
+    agent_harness_core::model::AgentKind, agent_harness_core::model::AgentRuntimeConfig,
+    agent_harness_core::model::HarnessCommand, agent_harness_core::model::HarnessDefaults,
+    agent_harness_core::model::SessionDefaults, agent_harness_core::model::SessionRepository,
+    agent_harness_core::model::StaticFileLinks,
+};
+use {
+    agent_harness_core::trigger_router::RoutedTrigger,
+    agent_harness_core::trigger_router::agent_trigger_bot_id,
+    agent_harness_core::trigger_router::route_agent_trigger,
+};
+use {
+    agent_harness_inbound::tool_approvals::ToolApprovalsRouterState,
+    agent_harness_inbound::tool_approvals::tool_approvals_router,
+};
+use {
+    agent_harness_outbound::daytona::AnthropicApiKey as AnthropicApiKeySecret,
+    agent_harness_outbound::daytona::DaytonaApiKey as DaytonaApiKeySecret,
+    agent_harness_outbound::daytona::DaytonaContainerManager,
+    agent_harness_outbound::daytona::DaytonaSettings, agent_harness_outbound::daytona::Snapshot,
+};
+use {
+    agent_harness_outbound::local::LocalContainerManager,
+    agent_harness_outbound::local::LocalSettings,
+};
+use {
+    agent_harness_outbound::runtime_registry::HarnessKeyedConnections,
+    agent_harness_outbound::runtime_registry::RuntimeRegistry,
+};
+use {
+    agent_harness_outbound::tool_approvals::ReleaseHeldCallsOnTurnEnd,
+    agent_harness_outbound::tool_approvals::SessionToolApprovalAnnouncer,
+};
+use {agent_session_core::model::AgentMcpServers, agent_session_core::model::ReplicaId};
+use {agent_session_core::ports::NoOpRealtime, agent_session_core::ports::SessionOwnership as _};
+use {
+    agent_session_core::service::AgentSessionService,
+    agent_session_core::service::AgentSessionServiceImpl,
+};
+use {
+    agent_session_core::work_registration::SessionListRealtime,
+    agent_session_core::work_registration::WorkRegistrationService,
+};
+use {
+    agent_session_inbound::axum_router::AgentSessionControlState,
+    agent_session_inbound::axum_router::AgentSessionRouterState,
+    agent_session_inbound::axum_router::CreateSessionState,
+};
+use {
+    channels_core::side_effects::ChannelSideEffectService,
+    channels_core::side_effects::SpawnedChannelEventDispatcher,
+};
+use {
+    github_core::service::InstallationTokenConfig, github_core::service::InstallationTokenService,
+    github_core::service::ReachableRepositoriesService,
+};
+use {
+    github_pull_requests_core::service::GithubPullRequestChangesetStore,
+    github_pull_requests_core::service::GithubPullRequestServiceImpl,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgBotAuthorizationRepo,
+    macro_authorization_outbound::PgBotAuthorizer,
+    macro_authorization_outbound::PgHarnessAuthorizationRepo,
+    macro_authorization_outbound::PgHarnessAuthorizer,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
 
-use {agent_session_core::ports::NoOpAgentSessionNameGenerator, agent_session_core::ports::NoOpTurnObserver};
 use runtime_commands::consume_runtime_commands;
+use {
+    agent_session_core::ports::NoOpAgentSessionNameGenerator,
+    agent_session_core::ports::NoOpTurnObserver,
+};
 
 /// Consumer group owning this harness's agent-session offsets.
 ///
@@ -255,9 +322,7 @@ fn macro_mcp_endpoint(base_url: &McpServiceUrl) -> Result<url::Url, url::ParseEr
 
 // Share the exact authenticated internal router between the listener and the
 // in-process MCP transport; internal tools are not third-party egress apps.
-fn internal_mcp_handler(
-    app: axum::Router,
-) -> agent_inmem_outbound::egress_mcp::InternalMcpHandler {
+fn internal_mcp_handler(app: axum::Router) -> agent_inmem_outbound::egress_mcp::InternalMcpHandler {
     use http_body_util::BodyExt as _;
     use tower::ServiceExt as _;
     Arc::new(move |request| {
@@ -326,11 +391,9 @@ pub async fn run() -> anyhow::Result<()> {
     let session_repo = PgAgentSessionRepo::new(pool.clone(), session_registrar.clone())
         .with_list_policy(session_list_policy);
     session_list_policy.reconcile(&session_repo).await?;
-    let entity_access = Arc::new(
-        entity_access_core::service::EntityAccessServiceImpl::new(
-            entity_access_outbound::PgAccessRepository::new(pool.clone()),
-        ),
-    );
+    let entity_access = Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
+        entity_access_outbound::PgAccessRepository::new(pool.clone()),
+    ));
     // Frames reach the owner plus whoever currently holds session access,
     // which for a document-born session follows the document's own grants.
     let session_audience = agent_session_core::audience::AuthorizedSessionAudience::new(
@@ -620,10 +683,7 @@ pub async fn run() -> anyhow::Result<()> {
             ReqwestForwarder::new(mcp_address_policy)?,
         )
         .with_preview_mcp(
-            url::Url::parse(&format!(
-                "{}/mcp",
-                service_urls::PreviewGatewayUrl::new()?
-            ))?,
+            url::Url::parse(&format!("{}/mcp", service_urls::PreviewGatewayUrl::new()?))?,
             matches!(config.environment, Environment::Local),
         )?
         .with_owner_approvals(Arc::clone(&tool_approvals))
@@ -822,9 +882,7 @@ pub async fn run() -> anyhow::Result<()> {
     // reaches nobody, wherever their credential is used.
     let session_scopes: Arc<dyn code_mode::SessionScopes> = Arc::new(code_mode::HarnessScopes {
         generations: Arc::new(
-            suggestion_generation_outbound::pg_generation_repo::PgGenerationRepo::new(
-                pool.clone(),
-            ),
+            suggestion_generation_outbound::pg_generation_repo::PgGenerationRepo::new(pool.clone()),
         ),
         runs: Arc::new(
             suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo::new(pool.clone()),
@@ -836,9 +894,7 @@ pub async fn run() -> anyhow::Result<()> {
                 Arc::new(public.clone()),
                 Arc::new(code_mode::UserRunCredentials {
                     egress: code_egress.clone(),
-                    correlations: agent_correlation_outbound::PgCorrelationRepository(
-                        pool.clone(),
-                    ),
+                    correlations: agent_correlation_outbound::PgCorrelationRepository(pool.clone()),
                     signer: MacroApiTokenSigner::new(
                         pool.clone(),
                         config.macro_api_token_issuer.as_ref(),
@@ -887,12 +943,10 @@ pub async fn run() -> anyhow::Result<()> {
     );
     let owner_tool_gate: Arc<dyn agent_inmem_core::tool_gate::NativeToolGate> =
         Arc::new(code_mode::ScopedToolGate {
-            inner: Arc::new(
-                agent_inmem_outbound::approval_gate::OwnerApprovalGate::new(
-                    session_repo.clone(),
-                    Arc::clone(&tool_approvals),
-                ),
-            ),
+            inner: Arc::new(agent_inmem_outbound::approval_gate::OwnerApprovalGate::new(
+                session_repo.clone(),
+                Arc::clone(&tool_approvals),
+            )),
             scopes: Arc::clone(&session_scopes),
         });
     let code_executor = code_runner.as_ref().map(|(runner, _, _, _)| {
@@ -998,8 +1052,8 @@ pub async fn run() -> anyhow::Result<()> {
         session_repo.clone(),
         session_metadata_realtime.clone(),
     );
-    let session_tasks: Arc<dyn agent_session_core::session_task::SessionTasks> = Arc::new(
-        agent_session_core::session_task::SessionTaskService::new(
+    let session_tasks: Arc<dyn agent_session_core::session_task::SessionTasks> =
+        Arc::new(agent_session_core::session_task::SessionTaskService::new(
             session_repo.clone(),
             session_repo.clone(),
             task_directory,
@@ -1021,8 +1075,7 @@ pub async fn run() -> anyhow::Result<()> {
             ),
             session_metadata_realtime.clone(),
             service_urls::AppServiceUrl::new()?.as_ref(),
-        ),
-    );
+        ));
     let session_pull_requests: Arc<dyn agent_session_core::pull_request::SessionPullRequests> =
         Arc::new(
             agent_session_core::pull_request::SessionPullRequestService::new(
@@ -1065,7 +1118,8 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::new(McpToolCatalog::new(Arc::clone(&mcp_connector)));
     let sessions = sessions.with_tool_catalog(Arc::clone(&tool_catalog));
 
-    let memory_service = agent_tools::memory::build_memory_service(pool.clone(), tool_context.clone());
+    let memory_service =
+        agent_tools::memory::build_memory_service(pool.clone(), tool_context.clone());
     let mut inmem_engine =
         RigTurnEngine::new(memory_service, tool_context.clone()).with_gate(owner_tool_gate);
     let gemini_4_key = config.gemini_4_api_key();
@@ -1112,13 +1166,12 @@ pub async fn run() -> anyhow::Result<()> {
     // their model context from the same log every frame lands in.
     let frames = Arc::new(LogFrameSource::new(session_repo.clone()));
     let permissions_repo = roles_and_permissions_outbound::pgpool::MacroDB::new(pool.clone());
-    let inmem_model_access: Arc<dyn agent_inmem_core::model_access::InMemModelAccess> = Arc::new(
-        agent_inmem_core::model_access::PermissionModelAccess::new(
+    let inmem_model_access: Arc<dyn agent_inmem_core::model_access::InMemModelAccess> =
+        Arc::new(agent_inmem_core::model_access::PermissionModelAccess::new(
             roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl::new(
                 permissions_repo,
             ),
-        ),
-    );
+        ));
     // Agents' own Anthropic and OpenAI keys, under the Cursor key's CMK this
     // role already decrypts with. Decrypt-only for the same reason as Cursor
     // keys: saving them is the authentication service's job. Only agents
@@ -1256,10 +1309,7 @@ pub async fn run() -> anyhow::Result<()> {
             let provider = codex_cloud_agents_outbound::openai::OpenAi::new()
                 .map_err(|error| anyhow::anyhow!(error.to_string()))?;
             Ok::<Arc<dyn codex_connection_core::ConnectionService>, anyhow::Error>(Arc::new(
-                codex_connection_core::ConnectionServiceImpl::new(
-                    Arc::new(repository),
-                    provider,
-                ),
+                codex_connection_core::ConnectionServiceImpl::new(Arc::new(repository), provider),
             ))
         })
         .transpose()?;
@@ -1811,9 +1861,7 @@ pub async fn run() -> anyhow::Result<()> {
         computers::spawn_loops(
             Arc::clone(operator),
             computers::ClaudeSignInWatch {
-                sign_ins: hosted_runtimes_outbound::pg_sign_ins::PgClaudeSignIns::new(
-                    pool.clone(),
-                ),
+                sign_ins: hosted_runtimes_outbound::pg_sign_ins::PgClaudeSignIns::new(pool.clone()),
                 notices: computers::claude_expiry::IngressClaudeSignInNotices::new(
                     Arc::clone(&notifications),
                     teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
@@ -2372,13 +2420,11 @@ pub async fn run() -> anyhow::Result<()> {
         .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
     let mode_choice = agent_harness_inbound::mode_choice::agent_mode_choice_router(
         agent_harness_inbound::mode_choice::AgentModeChoiceRouterState::new(
-            Arc::new(
-                agent_harness_core::mode_choice::ModeChoiceServiceImpl::new(
-                    mode_classifier,
-                    mode_flags,
-                    admission.clone(),
-                ),
-            ),
+            Arc::new(agent_harness_core::mode_choice::ModeChoiceServiceImpl::new(
+                mode_classifier,
+                mode_flags,
+                admission.clone(),
+            )),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
@@ -2395,11 +2441,9 @@ pub async fn run() -> anyhow::Result<()> {
             AgentSessionRouterState::new(
                 agent_session_core::pull_request_links::SessionPullRequestLinkService::new(
                     session_repo.clone(),
-                    Arc::new(
-                        agent_session_core::audience::EntityAccessSessionView::new(
-                            (*entity_access).clone(),
-                        ),
-                    ),
+                    Arc::new(agent_session_core::audience::EntityAccessSessionView::new(
+                        (*entity_access).clone(),
+                    )),
                 ),
                 entity_access.clone(),
                 MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2428,9 +2472,9 @@ pub async fn run() -> anyhow::Result<()> {
     );
     let work_registrations_service = WorkRegistrationService::new(
         session_repo.clone(),
-        Arc::new(
-            agent_session_core::audience::EntityAccessSessionView::new((*entity_access).clone()),
-        ),
+        Arc::new(agent_session_core::audience::EntityAccessSessionView::new(
+            (*entity_access).clone(),
+        )),
         work_registration_signal.clone(),
     );
     let work_registrations =

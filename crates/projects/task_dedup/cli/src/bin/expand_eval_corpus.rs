@@ -39,7 +39,11 @@ use anyhow::{Context as _, Result};
 use clap::{Parser, Subcommand};
 use futures::StreamExt;
 use serde_json::json;
-use {task_dedup_core::eval::CorpusTask, task_dedup_core::eval::EvalCorpus, task_dedup_core::eval::LabeledPair, task_dedup_core::eval::PairCase, task_dedup_core::eval::TaskSource};
+use {
+    task_dedup_core::eval::CorpusTask, task_dedup_core::eval::EvalCorpus,
+    task_dedup_core::eval::LabeledPair, task_dedup_core::eval::PairCase,
+    task_dedup_core::eval::TaskSource,
+};
 
 /// The model that proposes pairs. Strong, so proposals are high quality.
 const ORACLE: PredefinedModel = PredefinedModel::Smart;

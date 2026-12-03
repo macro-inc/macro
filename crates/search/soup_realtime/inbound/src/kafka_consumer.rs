@@ -12,25 +12,15 @@ mod test;
 
 use std::{collections::HashSet, future::Future, time::Duration};
 
-use {agent_session_core::events::AgentSessionLifecycleEvent, agent_session_core::events::AgentSessionLifecycleMacroEvent, agent_session_core::events::SessionIdentity};
-use {ai_chat_core::events::ChatMacroEvent, ai_chat_core::events::ChatTopicEvent};
-use {call_core::events::CallListChange, call_core::events::CallMacroEvent, call_core::events::CallTopicEvent};
-use {channels_core::broker_events::ChannelMacroEvent, channels_core::broker_events::ChannelTopicEvent, channels_core::models::ChannelType, channels_core::models::ReferencedShareItemType};
-use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentTopicEvent, documents_core::events::InteractionReason};
-use {email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent};
 use entity_kind::{Entity, EntityType};
-use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
-use {github_pull_requests_core::broker::GithubPullRequestMacroEvent, github_pull_requests_core::broker::GithubPullRequestTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker_core::{
     MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages_core::models::MessageParent;
 use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
-use {project_core::events::InitiativeMacroEvent, project_core::events::InitiativeTopicEvent};
-use {properties_core::events::PropertyMacroEvent, properties_core::events::PropertyTopicEvent};
+use messages_core::models::MessageParent;
 use properties_types::EntityType as PropertyEntityType;
 use properties_types::service::property_value::PropertyValue;
 use rdkafka::consumer::CommitMode;
@@ -42,9 +32,39 @@ use soup_realtime_core::{
     service::SoupRealtimeServiceImpl,
 };
 use system_properties_core::model::SystemPropertyKey;
-use {time_tracking_core::events::TimeEntryMacroEvent, time_tracking_core::events::TimeEntryTopicEvent};
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
 use tracing::Instrument as _;
+use {
+    agent_session_core::events::AgentSessionLifecycleEvent,
+    agent_session_core::events::AgentSessionLifecycleMacroEvent,
+    agent_session_core::events::SessionIdentity,
+};
+use {ai_chat_core::events::ChatMacroEvent, ai_chat_core::events::ChatTopicEvent};
+use {
+    call_core::events::CallListChange, call_core::events::CallMacroEvent,
+    call_core::events::CallTopicEvent,
+};
+use {
+    channels_core::broker_events::ChannelMacroEvent,
+    channels_core::broker_events::ChannelTopicEvent, channels_core::models::ChannelType,
+    channels_core::models::ReferencedShareItemType,
+};
+use {
+    documents_core::events::DocumentMacroEvent, documents_core::events::DocumentTopicEvent,
+    documents_core::events::InteractionReason,
+};
+use {email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent};
+use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
+use {
+    github_pull_requests_core::broker::GithubPullRequestMacroEvent,
+    github_pull_requests_core::broker::GithubPullRequestTopicEvent,
+};
+use {project_core::events::InitiativeMacroEvent, project_core::events::InitiativeTopicEvent};
+use {properties_core::events::PropertyMacroEvent, properties_core::events::PropertyTopicEvent};
+use {
+    time_tracking_core::events::TimeEntryMacroEvent,
+    time_tracking_core::events::TimeEntryTopicEvent,
+};
 
 /// Consumer group used for Soup-affecting entity event offsets.
 struct SoupRealtimeConsumerGroup;

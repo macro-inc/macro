@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, TimeZone, Utc};
 
-use {agent_runtime_protocol_core::notification::ImportOutcome, agent_runtime_protocol_core::notification::ImportWorkspace, agent_runtime_protocol_core::notification::NotificationEvent, agent_runtime_protocol_core::notification::ReviewSettlement};
 use agent_session_core::model::AgentSessionId;
 use agent_session_core::notifications::{
     NotificationFuture, NotificationWriter, PendingNotification,
@@ -20,6 +19,12 @@ use macro_user_id::cowlike::CowLike;
 use sqlx::{PgConnection, PgPool};
 use tokio::sync::Notify;
 use tokio_util::task::TaskTracker;
+use {
+    agent_runtime_protocol_core::notification::ImportOutcome,
+    agent_runtime_protocol_core::notification::ImportWorkspace,
+    agent_runtime_protocol_core::notification::NotificationEvent,
+    agent_runtime_protocol_core::notification::ReviewSettlement,
+};
 
 use crate::pg_import_repo::PgImportRepo;
 #[allow(unused_imports)]

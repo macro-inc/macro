@@ -7,10 +7,7 @@ use axum::{
     body::Body,
     http::{Method, Request, StatusCode, header},
 };
-use {entity_access_core::models::EntityType, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
-use {external_chat_core::models::*, external_chat_core::ports::ExternalChatResult, external_chat_core::ports::SendRateLimiter, external_chat_core::service::ExternalChatService, external_chat_inbound::router::ExternalChatRouterState, external_chat_inbound::router::external_chats_router, external_chat_outbound::pg::PgExternalChatRepository};
-use {macro_authorization_core::models::AuthorizedUserApiKey, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::HarnessAuthentication, macro_authorization_core::models::HarnessAuthorizationOwner, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_core::models::ValidatedCredential, macro_authorization_core::models::ValidatedIdentity};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use model_user::UserContext;
 use rootcause::Report;
@@ -18,9 +15,40 @@ use sqlx::PgPool;
 use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
-use {whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::Message, whatsapp_linked_core::events::MessageKind, whatsapp_linked_core::events::PairingUpdate, whatsapp_linked_core::models::*, whatsapp_linked_core::provider::WhatsAppProvider, whatsapp_linked_core::service::WhatsAppService, whatsapp_linked_core::session::SessionService};
 use whatsapp_linked_inbound::router::{WhatsAppRouterState, whatsapp_router};
 use whatsapp_linked_outbound::pg::PgWhatsAppRepository;
+use {
+    entity_access_core::models::EntityType, entity_access_core::service::EntityAccessServiceImpl,
+};
+use {
+    external_chat_core::models::*, external_chat_core::ports::ExternalChatResult,
+    external_chat_core::ports::SendRateLimiter, external_chat_core::service::ExternalChatService,
+    external_chat_inbound::router::ExternalChatRouterState,
+    external_chat_inbound::router::external_chats_router,
+    external_chat_outbound::pg::PgExternalChatRepository,
+};
+use {
+    macro_authorization_core::models::AuthorizedUserApiKey,
+    macro_authorization_core::models::BotActingUserClaims,
+    macro_authorization_core::models::BotAuthentication,
+    macro_authorization_core::models::BotScope, macro_authorization_core::models::CredentialOrigin,
+    macro_authorization_core::models::HarnessAuthentication,
+    macro_authorization_core::models::HarnessAuthorizationOwner,
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::models::ValidatedCredential,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
+use {
+    whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::InboundKind,
+    whatsapp_linked_core::events::Message, whatsapp_linked_core::events::MessageKind,
+    whatsapp_linked_core::events::PairingUpdate, whatsapp_linked_core::models::*,
+    whatsapp_linked_core::provider::WhatsAppProvider,
+    whatsapp_linked_core::service::WhatsAppService, whatsapp_linked_core::session::SessionService,
+};
 
 const GROUP: &str = "120363000000000001@g.us";
 /// A test user's id, typed.
@@ -220,15 +248,17 @@ fn request(principal: Principal, method: Method, path: &str, body: Body) -> Requ
         Principal::ApiJwt => {
             builder.header(header::AUTHORIZATION, format!("Bearer {ALICE_API_JWT}"))
         }
-        Principal::ApiKey => {
-            builder.header(macro_authorization_inbound::USER_API_KEY_HEADER, ALICE_API_KEY)
-        }
+        Principal::ApiKey => builder.header(
+            macro_authorization_inbound::USER_API_KEY_HEADER,
+            ALICE_API_KEY,
+        ),
         Principal::Bot => builder
             .header(macro_authorization_inbound::BOT_TOKEN_HEADER, BOT_TOKEN)
             .header(macro_authorization_inbound::BOT_SCOPE_HEADER, "user"),
-        Principal::Harness => {
-            builder.header(macro_authorization_inbound::HARNESS_TOKEN_HEADER, HARNESS_TOKEN)
-        }
+        Principal::Harness => builder.header(
+            macro_authorization_inbound::HARNESS_TOKEN_HEADER,
+            HARNESS_TOKEN,
+        ),
     };
     builder.body(body).unwrap()
 }

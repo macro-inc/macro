@@ -10,7 +10,10 @@ use model_notifications::{
     RepliedToDocumentCommentThreadMetadata,
 };
 use model_owner::Owner;
-use {notification_core::models::SendNotificationRequestBuilder, notification_core::service::NotificationIngress};
+use {
+    notification_core::models::SendNotificationRequestBuilder,
+    notification_core::service::NotificationIngress,
+};
 
 /// Uses notification ingress with document or initiative discussion metadata.
 #[derive(Clone)]

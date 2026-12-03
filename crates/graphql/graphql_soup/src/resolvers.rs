@@ -3,17 +3,29 @@ use std::{collections::HashSet, future::Future, marker::PhantomData, pin::Pin, s
 use async_graphql::Context;
 use axum::extract::FromRef;
 use axum_extra::extract::Cached;
-use {email_core::ports::EmailService, email_inbound::axum::axum_impls::MultiEmailLinkExtractor, email_inbound::axum::previews_router::EmailRouterState};
-use {entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2};
 use entity_kind::EntityType;
 use futures::Stream;
 use graphql_common::{extract_part, require_authorized_user};
 use graphql_email::EmailThreadMutationOutput;
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::TypeEraseCursor;
-use {soup_core::models::SoupPropertiesField, soup_core::models::grouping::build_grouped_response, soup_core::ports::SoupService};
 use soup_realtime_core::{models::Patch, ports::SoupRealtimeSubscriptionService};
+use {
+    email_core::ports::EmailService, email_inbound::axum::axum_impls::MultiEmailLinkExtractor,
+    email_inbound::axum::previews_router::EmailRouterState,
+};
+use {
+    entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
+use {
+    soup_core::models::SoupPropertiesField, soup_core::models::grouping::build_grouped_response,
+    soup_core::ports::SoupService,
+};
 
 use crate::{
     inputs::{GroupedSoupInput, SoupChannelReads, SoupInput},

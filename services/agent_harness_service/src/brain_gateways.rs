@@ -10,10 +10,14 @@ use std::sync::Arc;
 
 use agent_wake::WakeId;
 use brain_gateway_core::models::BrainCaller;
-use {brain_gateway_core::ports::BrainCallers, brain_gateway_core::ports::CallerRefusal, brain_gateway_core::ports::ClaimedNotice, brain_gateway_core::ports::ScreenNotices, brain_gateway_core::ports::WakeStamps};
 use computer_screen_core::models::NoticeClaim;
 use macro_user_id::user_id::MacroUserIdStr;
 use teammate_billing_core::models::WakeStamp;
+use {
+    brain_gateway_core::ports::BrainCallers, brain_gateway_core::ports::CallerRefusal,
+    brain_gateway_core::ports::ClaimedNotice, brain_gateway_core::ports::ScreenNotices,
+    brain_gateway_core::ports::WakeStamps,
+};
 
 use crate::anthropic_gateway::brain::{BrainAccess, BrainRefusal};
 use crate::computers::screen::Screens;

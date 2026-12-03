@@ -7,9 +7,12 @@ use ai_toolset::{
     ToolResult,
 };
 use async_trait::async_trait;
-use {entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use schemars::JsonSchema;
 use serde::Deserialize;
+use {
+    entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
 
 use agent_session_core::{
     ports::{AgentSessionLogRepo, AgentSessionRepo},

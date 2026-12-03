@@ -10,20 +10,35 @@
 use std::sync::Arc;
 
 use agent_egress_core::model::SessionToken;
-use {agent_harness_core::error::HarnessError, agent_harness_core::error::Result};
-use {agent_harness_core::model::AgentKind, agent_harness_core::model::SpawnContainer};
 use agent_harness_core::ports::ContainerManager;
 use agent_harness_core::sandbox::SandboxResizeEffect;
-use {agent_harness_outbound::containers::HarnessContainer, agent_harness_outbound::containers::HarnessContainers};
 use agent_harness_outbound::sidecar::SidecarSender;
-use {agent_inmem_core::engine::AgentIdentity, agent_inmem_core::engine::ReplyDelivery};
-use {agent_inmem_outbound::manager::InMemAgentManager, agent_inmem_outbound::manager::SessionFacts};
 use agent_runtime_protocol_core::connection::ServerChannel;
-use {agent_runtime_protocol_core::ports::Transport, agent_runtime_protocol_core::ports::TransportError, agent_runtime_protocol_core::ports::TransportSender};
-use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use agent_session_core::error::AgentSessionError;
-use {agent_session_core::model::AgentSession, agent_session_core::model::AgentSessionId, agent_session_core::model::SandboxSize, agent_session_core::model::SessionManagement};
 use agent_session_core::service::AgentSessionService;
+use {agent_harness_core::error::HarnessError, agent_harness_core::error::Result};
+use {agent_harness_core::model::AgentKind, agent_harness_core::model::SpawnContainer};
+use {
+    agent_harness_outbound::containers::HarnessContainer,
+    agent_harness_outbound::containers::HarnessContainers,
+};
+use {agent_inmem_core::engine::AgentIdentity, agent_inmem_core::engine::ReplyDelivery};
+use {
+    agent_inmem_outbound::manager::InMemAgentManager, agent_inmem_outbound::manager::SessionFacts,
+};
+use {
+    agent_runtime_protocol_core::ports::Transport,
+    agent_runtime_protocol_core::ports::TransportError,
+    agent_runtime_protocol_core::ports::TransportSender,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {
+    agent_session_core::model::AgentSession, agent_session_core::model::AgentSessionId,
+    agent_session_core::model::SandboxSize, agent_session_core::model::SessionManagement,
+};
 
 #[cfg(test)]
 mod test;

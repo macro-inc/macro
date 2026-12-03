@@ -4,8 +4,8 @@
 //! [`MessageMentionExtractor`] port.
 
 use lexical_client::LexicalClient;
-use {messages_core::models::SimpleMention, messages_core::ports::MessageMentionExtractor};
 use std::sync::Arc;
+use {messages_core::models::SimpleMention, messages_core::ports::MessageMentionExtractor};
 
 /// Mention extractor backed by the lexical service `/mentions` endpoint.
 #[derive(Clone)]

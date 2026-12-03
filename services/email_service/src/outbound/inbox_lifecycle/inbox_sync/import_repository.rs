@@ -1,6 +1,5 @@
 use super::*;
 use email_core::message_labels::state as label_state;
-use {email_core::models::EmailThreadPreview, email_core::models::PreviewCursorQuery};
 use email_core::ports::EmailRepo;
 use email_outbound::EmailPgRepo;
 use email_outbound::label_state_pg::PgLabelCatalog;
@@ -8,6 +7,7 @@ use email_types::service;
 use email_types::service::attachment::AttachmentUploadMetadata;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::{HashMap, HashSet};
+use {email_core::models::EmailThreadPreview, email_core::models::PreviewCursorQuery};
 
 impl InboxSyncHistoryFacts for PgInboxSync {
     async fn history_id(&self, address: &str) -> Result<Option<String>, Self::Err> {

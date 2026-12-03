@@ -7,9 +7,6 @@ use std::sync::Mutex;
 
 use external_chat_core::effects::EffectsService;
 use external_chat_core::models::MediaPresentation;
-use {external_chat_core::ports::ChatEffect, external_chat_core::ports::ChatPublisher};
-use {external_chat_core::rich::Call, external_chat_core::rich::CallOutcome, external_chat_core::rich::ContactCard, external_chat_core::rich::Contacts, external_chat_core::rich::Event, external_chat_core::rich::Location, external_chat_core::rich::SystemAction};
-use {external_chat_core::timeline::ExternalChatMention, external_chat_core::timeline::ExternalChatMessage, external_chat_core::timeline::ExternalChatMessageKind, external_chat_core::timeline::ExternalChatPersonRef, external_chat_core::timeline::ExternalChatPoll, external_chat_core::timeline::ExternalChatPollOption, external_chat_core::timeline::ExternalChatRichContent, external_chat_core::timeline::ExternalChatSystemLine};
 use whatsapp_fake_server::GroupChange;
 use whatsmeow::download::MediaType;
 use whatsmeow::proto::wa_common::MessageKey;
@@ -17,6 +14,23 @@ use whatsmeow::proto::wa_e2e::{
     AudioMessage, CallLogMessage, ContactMessage, ContextInfo, EventMessage, ExtendedTextMessage,
     FutureProofMessage, ImageMessage, LocationMessage, Message, PinInChatMessage, StickerMessage,
     VideoMessage, call_log_message, pin_in_chat_message,
+};
+use {external_chat_core::ports::ChatEffect, external_chat_core::ports::ChatPublisher};
+use {
+    external_chat_core::rich::Call, external_chat_core::rich::CallOutcome,
+    external_chat_core::rich::ContactCard, external_chat_core::rich::Contacts,
+    external_chat_core::rich::Event, external_chat_core::rich::Location,
+    external_chat_core::rich::SystemAction,
+};
+use {
+    external_chat_core::timeline::ExternalChatMention,
+    external_chat_core::timeline::ExternalChatMessage,
+    external_chat_core::timeline::ExternalChatMessageKind,
+    external_chat_core::timeline::ExternalChatPersonRef,
+    external_chat_core::timeline::ExternalChatPoll,
+    external_chat_core::timeline::ExternalChatPollOption,
+    external_chat_core::timeline::ExternalChatRichContent,
+    external_chat_core::timeline::ExternalChatSystemLine,
 };
 
 use super::*;

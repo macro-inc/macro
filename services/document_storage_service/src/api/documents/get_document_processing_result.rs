@@ -5,11 +5,14 @@ use axum::{
     response::IntoResponse,
 };
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::ViewAccessLevel;
 use shared_types::response::GenericErrorResponse;
 use shared_types::response::GenericResponse;
 use sqlx::PgPool;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use crate::model::response::documents::get::GetDocumentProcessingResultResponse;
 

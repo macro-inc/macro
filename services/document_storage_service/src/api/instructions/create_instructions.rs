@@ -4,16 +4,21 @@ use crate::{
 };
 use axum::{Json, extract::State};
 use dcs_types::constants::INSTRUCTIONS_FILE_NAME;
-use {documents_core::create::NewDocumentMetadata, documents_core::create::NewMarkdownTextDocument};
 use documents_core::models::DocumentError;
 use documents_core::ports::create::DocumentCreationService as _;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_db_client::instructions::create::{
     CreateInstructionsError, insert_instructions_document,
 };
 use macro_db_client::instructions::get::get_instructions_document;
 use model_owner::CreationPrincipal;
 use shared_types::response::GenericErrorResponse;
+use {
+    documents_core::create::NewDocumentMetadata, documents_core::create::NewMarkdownTextDocument,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Creates an instructions document for the current user
 #[utoipa::path(

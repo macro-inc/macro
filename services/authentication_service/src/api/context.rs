@@ -2,14 +2,21 @@ use std::sync::Arc;
 
 use analytics_client::AnalyticsClient;
 use axum::extract::FromRef;
-use {channels_core::service::ChannelServiceImpl, channels_core::side_effects::ChannelSideEffectService, channels_core::side_effects::SpawnedChannelEventDispatcher};
 use channels_outbound::{
     connection_gateway_realtime::ConnectionGatewayChannelRealtimePublisher,
     contacts_dispatcher::ContactsChannelDispatcher, notification_sender::NotificationChannelSender,
     pg_channel_reference_share_permissions::PgChannelReferenceSharePermissions,
     pg_channels_repo::PgChannelsRepo, pg_side_effect_context::PgChannelSideEffectContext,
 };
-use {contacts_core::list_writes::ListWritesGate, contacts_core::service::SqsContactsIngress, contacts_outbound::ingress::SqsContactsQueue};
+use {
+    channels_core::service::ChannelServiceImpl,
+    channels_core::side_effects::ChannelSideEffectService,
+    channels_core::side_effects::SpawnedChannelEventDispatcher,
+};
+use {
+    contacts_core::list_writes::ListWritesGate, contacts_core::service::SqsContactsIngress,
+    contacts_outbound::ingress::SqsContactsQueue,
+};
 
 /// The contacts ingress whose list-aware messages wait for `contacts-list-writes`.
 pub(crate) type GatedContactsIngress = ListWritesGate<
@@ -24,26 +31,55 @@ use github_core::service::GithubLinkServiceImpl;
 use github_outbound::github_auth_client::GithubAuthImpl;
 use github_outbound::github_oauth_client::GithubOauthImpl;
 use github_outbound::pg_github_repo::PgGithubRepo;
-use {github_pull_requests_core::service::GithubPullRequestServiceImpl, github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo};
-use {gtm_invite_core::service::GtmInviteServiceImpl, gtm_invite_outbound::pg_gtm_invite_repo::PgGtmInviteRepo};
 use loops_client::LoopsClient;
 use macro_auth::{InternalApiKey, middleware::decode_jwt::JwtValidationArgs};
-use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
 use macro_cache_client::MacroCache;
 use macro_env::Environment;
 use macro_env_var::env_var;
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
-use {native_app_service_core::service::NativeAppServiceImpl, native_app_service_outbound::DefaultBundleFetcher};
 use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
 use notification_outbound::rate_limit::RedisRateLimitAdapter;
 use rate_limit_core::service::RateLimitServiceImpl;
-use {referral_core::service::ReferralServiceImpl, referral_outbound::pg_referral_repo::PgReferralRepo};
 use remote_env_var::LocalOrRemoteSecret;
-use {roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl, roles_and_permissions_outbound::pgpool::MacroDB};
 use sqlx::PgPool;
-use {system_status_core::service::SystemStatusServiceImpl, system_status_outbound::connection_gateway_broadcaster::ConnectionGatewayStatusBroadcaster, system_status_outbound::pg_system_status_repo::PgSystemStatusRepo};
-use {user_language_core::service::UserLanguageServiceImpl, user_language_outbound::pg_user_language_repo::PgUserLanguageRepo};
+use {
+    github_pull_requests_core::service::GithubPullRequestServiceImpl,
+    github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
+};
+use {
+    gtm_invite_core::service::GtmInviteServiceImpl,
+    gtm_invite_outbound::pg_gtm_invite_repo::PgGtmInviteRepo,
+};
+use {
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
+use {
+    native_app_service_core::service::NativeAppServiceImpl,
+    native_app_service_outbound::DefaultBundleFetcher,
+};
+use {
+    referral_core::service::ReferralServiceImpl,
+    referral_outbound::pg_referral_repo::PgReferralRepo,
+};
+use {
+    roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl,
+    roles_and_permissions_outbound::pgpool::MacroDB,
+};
+use {
+    system_status_core::service::SystemStatusServiceImpl,
+    system_status_outbound::connection_gateway_broadcaster::ConnectionGatewayStatusBroadcaster,
+    system_status_outbound::pg_system_status_repo::PgSystemStatusRepo,
+};
+use {
+    user_language_core::service::UserLanguageServiceImpl,
+    user_language_outbound::pg_user_language_repo::PgUserLanguageRepo,
+};
 
 use crate::account_link_state::AccountLinkStateKey;
 use crate::domain::microsoft::MicrosoftAuth;
@@ -51,8 +87,10 @@ use crate::service::signup_policy::SignupPolicy;
 use cursor_api_key::cipher::CursorApiKeyCipher;
 
 pub(crate) type NotificationIngressType = SqsNotificationIngress<SqsQueue>;
-pub(crate) type AuthenticationEventBroker =
-    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>;
+pub(crate) type AuthenticationEventBroker = MacroEventBrokerService<
+    KafkaEventPublisher,
+    macro_event_broker_outbound::spawner::TrackedSpawner,
+>;
 
 pub(crate) type ChannelServiceType = ChannelServiceImpl<
     PgChannelsRepo,
@@ -125,7 +163,9 @@ pub(crate) type TeamsServiceType = teams_outbound::sdk::TeamServiceImpl<
     teams_outbound::billing_seats::BillingOpenSeatRelease<AiBillingServiceType>,
     crate::outbound::team_owned_entity_cleanup::TeamOwnedEntityCleanupAdapter<
         bots_outbound::pg_bots_repo::PgBotsRepo,
-        entity_registry_core::EntityRegistryServiceImpl<entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository>,
+        entity_registry_core::EntityRegistryServiceImpl<
+            entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository,
+        >,
     >,
 >;
 

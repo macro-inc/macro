@@ -305,11 +305,19 @@ fn outlook_system_labels_become_mailbox_states() {
 /// An access service that is never reached, for calls rejected before any
 /// access check.
 mod unreachable_access {
-    use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
     use entity_access_core::ports::EntityAccessService;
     use macro_user_id::lowercased::Lowercase;
     use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
     use uuid::Uuid;
+    use {
+        entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+        entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+        entity_access_core::models::CallChannelInfo,
+        entity_access_core::models::EntityAccessReceipt,
+        entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+        entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole,
+        entity_access_core::models::UserTeamInfo,
+    };
 
     #[derive(Clone)]
     pub(super) struct UnreachableAccessService;

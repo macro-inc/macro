@@ -1,7 +1,16 @@
 use std::sync::Arc;
 
-use {calendar_events_core::mutations::CalendarMutationServiceImpl, calendar_events_core::service::CalendarService, calendar_events_outbound::google::GoogleCalendarClient, calendar_events_outbound::pg::PgCalendarRepository};
-use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
+use {
+    calendar_events_core::mutations::CalendarMutationServiceImpl,
+    calendar_events_core::service::CalendarService,
+    calendar_events_outbound::google::GoogleCalendarClient,
+    calendar_events_outbound::pg::PgCalendarRepository,
+};
+use {
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+};
 
 use crate::calendar_backfill::CalendarEventBroker;
 use crate::calendar_backfill_adapters::RedisCalendarRequestGate;

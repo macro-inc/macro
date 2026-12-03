@@ -1,10 +1,10 @@
 //! Composition root and CLI for our own direct-OAuth feasibility binary.
 
 use clap::{Parser, Subcommand};
-use {codex_cloud_agents_core::cloud::CloudId, codex_cloud_agents_core::cloud::Launch};
-use {codex_cloud_agents_core::Probe, codex_cloud_agents_core::unix_now};
 use codex_cloud_agents_outbound::openai::OpenAi;
 use credentials::JsonStore;
+use {codex_cloud_agents_core::Probe, codex_cloud_agents_core::unix_now};
+use {codex_cloud_agents_core::cloud::CloudId, codex_cloud_agents_core::cloud::Launch};
 #[path = "credentials.rs"]
 mod credentials;
 use std::io::Write as _;

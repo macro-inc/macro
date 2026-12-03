@@ -16,9 +16,7 @@ pub fn context(
     worker: sqs_worker::SQSWorker,
     db: PgPool,
     email_api: GmailApi,
-    attachment_bytes: std::sync::Arc<
-        dyn email_core::attachment_access::AuthorizedAttachmentBytes,
-    >,
+    attachment_bytes: std::sync::Arc<dyn email_core::attachment_access::AuthorizedAttachmentBytes>,
     s3_client: s3_client::S3,
     attachment_bucket: String,
     macro_event_broker: PubSubEventBroker,
@@ -27,10 +25,9 @@ pub fn context(
 ) -> ScheduledContext {
     let adapter = crate::outbound::scheduled_delivery::ScheduledDeliveryAdapter {
         db: db.clone(),
-        forwarded_attachments:
-            email_core::forwarded_attachments::ForwardedAttachmentService::new(
-                crate::outbound::forwarded_attachments::PgForwardedAttachmentRepo(db),
-            ),
+        forwarded_attachments: email_core::forwarded_attachments::ForwardedAttachmentService::new(
+            crate::outbound::forwarded_attachments::PgForwardedAttachmentRepo(db),
+        ),
         email_api,
         attachment_bytes,
         s3_client,

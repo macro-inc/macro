@@ -3,14 +3,20 @@
 #[cfg(test)]
 mod test;
 
-use {activity_core::ActivitySubscriptionExit, activity_core::ActivitySubscriptionService, activity_core::ActivitySubscriptionUpdate};
 use async_graphql::{Context, SimpleObject, Subscription, Union};
 use axum::extract::FromRef;
-use {entity_access_core::models::AccessError, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use graphql_common::require_authenticated_user;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{marker::PhantomData, sync::Arc};
 use tokio_stream::Stream;
+use {
+    activity_core::ActivitySubscriptionExit, activity_core::ActivitySubscriptionService,
+    activity_core::ActivitySubscriptionUpdate,
+};
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
 
 /// Check retained activity through the current entity permission service.
 pub async fn record_visible<A: EntityAccessService>(

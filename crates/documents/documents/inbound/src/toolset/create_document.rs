@@ -12,12 +12,12 @@ use documents_core::models::DocumentError;
 use documents_core::ports::DocumentService;
 use documents_core::ports::create::DocumentCreationService;
 use documents_core::ports::editing::EditingWorkerService;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType};
 use entity_access_core::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shared_types::document::FileType;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType};
 
 use super::DocumentToolContext;
 

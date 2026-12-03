@@ -45,12 +45,15 @@ use clap::Parser;
 use futures::StreamExt;
 use lexical_client::LexicalClient;
 use lexical_client::parse_markdown::MarkdownTarget;
-use service_urls::LexicalServiceUrl;
 use macro_env_var::env_var;
 use secretsmanager_client::{SecretManager, SecretsManager};
 use serde_json::json;
+use service_urls::LexicalServiceUrl;
 use sqlx::PgPool;
-use {task_dedup_core::eval::CorpusTask, task_dedup_core::eval::EvalCorpus, task_dedup_core::eval::TaskSource};
+use {
+    task_dedup_core::eval::CorpusTask, task_dedup_core::eval::EvalCorpus,
+    task_dedup_core::eval::TaskSource,
+};
 
 /// Fictitious names used to anonymize employee emails. Real owner/assignee
 /// emails are mapped deterministically onto `macro|<name>@macro.com`.
@@ -258,7 +261,11 @@ impl ai_usage_core::UsageRecorder for NoopRecorder {
 
 /// Asks Haiku whether a task is sensitive. Fails closed: any model or parse
 /// error is treated as sensitive so questionable rows are excluded.
-async fn is_sensitive(recorder: &dyn ai_usage_core::UsageRecorder, title: &str, body: &str) -> bool {
+async fn is_sensitive(
+    recorder: &dyn ai_usage_core::UsageRecorder,
+    title: &str,
+    body: &str,
+) -> bool {
     let body_for_prompt = if body.is_empty() { "<empty>" } else { body };
     let prompt = format!("Task title:\n{title}\n\nTask body:\n{body_for_prompt}");
     let schema = DynamicSchema {

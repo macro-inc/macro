@@ -1,6 +1,9 @@
 use crate::{ColleagueJoinedMacro, InviteToTeamMetadata, NewEmailMetadata};
 use invite_email::InviteToMacro;
-use {notification_core::models::email_notification_digest::EmailBlockList, notification_core::models::email_notification_digest::NotificationSetBuilder};
+use {
+    notification_core::models::email_notification_digest::EmailBlockList,
+    notification_core::models::email_notification_digest::NotificationSetBuilder,
+};
 
 #[cfg(test)]
 mod test;

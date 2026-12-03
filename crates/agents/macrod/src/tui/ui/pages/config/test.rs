@@ -1,6 +1,9 @@
 use harness_id::HarnessId;
-use {harnesses_core::models::ClaudeMode, harnesses_core::models::Harness, harnesses_core::models::HarnessOwner};
 use ratatui::{Terminal, backend::TestBackend};
+use {
+    harnesses_core::models::ClaudeMode, harnesses_core::models::Harness,
+    harnesses_core::models::HarnessOwner,
+};
 
 use crate::profiles::ConfigSelection;
 use crate::tui::app::{App, Tab};

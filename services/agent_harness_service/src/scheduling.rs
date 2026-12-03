@@ -4,8 +4,6 @@ use anyhow::{Context, Result};
 use axum::Router;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use connection_gateway_client::client::ConnectionGatewayClient;
-use service_urls::{ConnectionGatewayUrl, EmailServiceUrl, LexicalServiceUrl};
-use {connectors_core::service::ConnectionManagementService, connectors_core::service::McpConnectionsService};
 use email_service_client::EmailServiceClient;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
@@ -14,8 +12,20 @@ use entity_registry_db_utils::OwnedEntityRegistrar;
 use github_outbound::pg_installation_claims::PgGithubInstallationClaims;
 use jev_classifier_core::JevClassifier;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_user_id::user_id::MacroUserIdStr;
+use service_urls::{ConnectionGatewayUrl, EmailServiceUrl, LexicalServiceUrl};
+use {
+    connectors_core::service::ConnectionManagementService,
+    connectors_core::service::McpConnectionsService,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
 pub mod config;
 mod routine_analytics;
 mod routine_drafting;
@@ -26,26 +36,18 @@ use config::Config;
 use scheduled_action_core::code_upgrade;
 use scheduled_action_core::drafts::finding::DraftFinding;
 use scheduled_action_core::drafts::jobs::DraftJobs;
-use {scheduled_action_core::drafts::DraftAgent, scheduled_action_core::drafts::RoutineDrafts};
 use scheduled_action_core::event_rollout::FlaggedEventRoutines;
-use {scheduled_action_core::event_runs::EventIngestion, scheduled_action_core::event_runs::PageSize, scheduled_action_core::event_runs::admission::EventAdmissionService, scheduled_action_core::event_runs::condition::ConditionGate, scheduled_action_core::event_runs::dispatch::EventDispatchService};
 use scheduled_action_core::models::CreatedItem;
-use {scheduled_action_core::ports::DraftHandBacks, scheduled_action_core::ports::DraftJobStore, scheduled_action_core::ports::KnobEntities, scheduled_action_core::ports::KnownPeople, scheduled_action_core::ports::LiveItems, scheduled_action_core::ports::RequestSessions, scheduled_action_core::ports::ScheduledActionDispatcher, scheduled_action_core::ports::SessionCreations};
 use scheduled_action_core::program_runner::ProgramRunner;
 use scheduled_action_core::run_stops::RunStops;
 use scheduled_action_core::service::ScheduledActionServiceImpl;
-use {scheduled_action_core::suggestions::RoutineBriefing, scheduled_action_core::suggestions::RoutineSuggestionService, scheduled_action_core::suggestions::StoredSuggestionOrigins};
 use scheduled_action_core::target_runner::TargetRunner;
 use scheduled_action_core::target_validation::TargetValidation;
 use scheduled_action_core::templates::RoutineTemplateServiceImpl;
-use {scheduled_action_inbound::axum_router::ScheduledActionRouterState, scheduled_action_inbound::axum_router::scheduled_action_router};
-use {scheduled_action_inbound::draft_job_router::RoutineDraftJobRouterState, scheduled_action_inbound::draft_job_router::routine_draft_job_router};
-use {scheduled_action_inbound::draft_router::RoutineDraftRouterState, scheduled_action_inbound::draft_router::routine_draft_router};
 use scheduled_action_inbound::event_run_worker::run_event_worker;
 use scheduled_action_inbound::kafka_consumer::run_scheduled_action_event_consumer;
-use {scheduled_action_inbound::suggestion_router::RoutineSuggestionRouterState, scheduled_action_inbound::suggestion_router::routine_suggestion_router};
+use scheduled_action_inbound::swagger::ApiDoc;
 use scheduled_action_inbound::task_dates::RoutineTaskDates;
-use {scheduled_action_inbound::template_router::RoutineTemplateRouterState, scheduled_action_inbound::template_router::routine_template_router};
 use scheduled_action_outbound::agent_session_client::AgentSessionClient;
 use scheduled_action_outbound::conn_gateway_live_updates::ConnGatewayLiveUpdates;
 use scheduled_action_outbound::email_owner_inboxes::EmailOwnerInboxes;
@@ -57,22 +59,17 @@ use scheduled_action_outbound::pg_code_upgrades::PgCodeUpgrades;
 use scheduled_action_outbound::pg_draft_hand_backs::PgDraftHandBacks;
 use scheduled_action_outbound::pg_event_run_repo::PgEventRunRepo;
 use scheduled_action_outbound::pg_inbox_delegates::PgInboxDelegates;
-use {scheduled_action_outbound::pg_polling_dispatcher::PgPollingDispatcher, scheduled_action_outbound::pg_polling_dispatcher::PgPollingDispatcherLifecycle};
 use scheduled_action_outbound::pg_routine_template_repo::PgRoutineTemplateRepo;
-use {scheduled_action_outbound::pg_run_stops::PgStopRelay, scheduled_action_outbound::pg_run_stops::listen_for_stops};
 use scheduled_action_outbound::pg_scheduled_action_repo::PgScheduledActionRepo;
 use scheduled_action_outbound::pg_suggestion_repo::PgSuggestionRepo as PgRoutineSuggestionRepo;
 use scheduled_action_outbound::routine_plans::EntitlementRoutinePlans;
-use scheduled_action_inbound::swagger::ApiDoc;
 use suggestion_generation_core::audience::PaidAudience;
 use suggestion_generation_core::model::GenerationAgent;
 use suggestion_generation_core::service::GenerationService;
-use {suggestion_generation_inbound::router::GenerationRouterState, suggestion_generation_inbound::router::generation_router};
 use suggestion_generation_outbound::pg_generation_repo::PgGenerationRepo;
 use suggestions_core::resolution::SuggestionResolution;
 use suggestions_core::service::SuggestionService;
 use suggestions_inbound::kafka_consumer::run_suggestion_resolution_consumer;
-use {suggestions_inbound::router::SuggestionRouterState, suggestions_inbound::router::suggestion_router};
 use suggestions_inbound::run_consumer::run_suggestion_runs_consumer;
 use suggestions_outbound::email_drafts::EmailSuggestionDrafts;
 use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
@@ -86,6 +83,61 @@ use task_date_firings_outbound::pg_firing_repo::PgFiringRepo;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use {scheduled_action_core::drafts::DraftAgent, scheduled_action_core::drafts::RoutineDrafts};
+use {
+    scheduled_action_core::event_runs::EventIngestion, scheduled_action_core::event_runs::PageSize,
+    scheduled_action_core::event_runs::admission::EventAdmissionService,
+    scheduled_action_core::event_runs::condition::ConditionGate,
+    scheduled_action_core::event_runs::dispatch::EventDispatchService,
+};
+use {
+    scheduled_action_core::ports::DraftHandBacks, scheduled_action_core::ports::DraftJobStore,
+    scheduled_action_core::ports::KnobEntities, scheduled_action_core::ports::KnownPeople,
+    scheduled_action_core::ports::LiveItems, scheduled_action_core::ports::RequestSessions,
+    scheduled_action_core::ports::ScheduledActionDispatcher,
+    scheduled_action_core::ports::SessionCreations,
+};
+use {
+    scheduled_action_core::suggestions::RoutineBriefing,
+    scheduled_action_core::suggestions::RoutineSuggestionService,
+    scheduled_action_core::suggestions::StoredSuggestionOrigins,
+};
+use {
+    scheduled_action_inbound::axum_router::ScheduledActionRouterState,
+    scheduled_action_inbound::axum_router::scheduled_action_router,
+};
+use {
+    scheduled_action_inbound::draft_job_router::RoutineDraftJobRouterState,
+    scheduled_action_inbound::draft_job_router::routine_draft_job_router,
+};
+use {
+    scheduled_action_inbound::draft_router::RoutineDraftRouterState,
+    scheduled_action_inbound::draft_router::routine_draft_router,
+};
+use {
+    scheduled_action_inbound::suggestion_router::RoutineSuggestionRouterState,
+    scheduled_action_inbound::suggestion_router::routine_suggestion_router,
+};
+use {
+    scheduled_action_inbound::template_router::RoutineTemplateRouterState,
+    scheduled_action_inbound::template_router::routine_template_router,
+};
+use {
+    scheduled_action_outbound::pg_polling_dispatcher::PgPollingDispatcher,
+    scheduled_action_outbound::pg_polling_dispatcher::PgPollingDispatcherLifecycle,
+};
+use {
+    scheduled_action_outbound::pg_run_stops::PgStopRelay,
+    scheduled_action_outbound::pg_run_stops::listen_for_stops,
+};
+use {
+    suggestion_generation_inbound::router::GenerationRouterState,
+    suggestion_generation_inbound::router::generation_router,
+};
+use {
+    suggestions_inbound::router::SuggestionRouterState,
+    suggestions_inbound::router::suggestion_router,
+};
 
 #[cfg(test)]
 mod test;
@@ -123,8 +175,8 @@ const SESSION_ACTIVITY_PAGES: usize = 10;
 impl SessionCreations for ActivityCreations {
     /// Each item the session created, once, newest first.
     async fn created_by(&self, session: uuid::Uuid) -> Result<Vec<CreatedItem>> {
-        use {activity_core::models::Action, activity_core::models::RecordedAction};
         use activity_core::ports::AgentActivityReads as _;
+        use {activity_core::models::Action, activity_core::models::RecordedAction};
         let limit = std::num::NonZeroU32::new(SESSION_ACTIVITY_PAGE).context("page size")?;
         let mut created = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -268,8 +320,14 @@ where
         run: &suggestions_core::model::StoredRun,
         prompt: &str,
     ) -> Result<(), suggestions_core::model::RunStartError> {
-        use {agent_session_core::routines::PrepareRoutineSession, agent_session_core::routines::PromptRoutineSession, agent_session_core::routines::RoutineSessionError, agent_session_core::routines::RoutineSessions as _, agent_session_core::routines::ValidateRoutineSession};
         use suggestions_core::model::RunStartError;
+        use {
+            agent_session_core::routines::PrepareRoutineSession,
+            agent_session_core::routines::PromptRoutineSession,
+            agent_session_core::routines::RoutineSessionError,
+            agent_session_core::routines::RoutineSessions as _,
+            agent_session_core::routines::ValidateRoutineSession,
+        };
         let action = Self::action(run);
         self.sessions
             .prepare(PrepareRoutineSession {
@@ -319,11 +377,13 @@ where
     async fn state(
         &self,
         run: &suggestions_core::model::StoredRun,
-    ) -> Result<
-        suggestions_core::model::SessionState,
-        suggestions_core::model::SessionReadError,
-    > {
-        use {agent_session_core::routines::RoutineActionStatus, agent_session_core::routines::RoutinePendingReason, agent_session_core::routines::RoutineSessions as _};
+    ) -> Result<suggestions_core::model::SessionState, suggestions_core::model::SessionReadError>
+    {
+        use {
+            agent_session_core::routines::RoutineActionStatus,
+            agent_session_core::routines::RoutinePendingReason,
+            agent_session_core::routines::RoutineSessions as _,
+        };
         use {suggestions_core::model::SessionReadError, suggestions_core::model::SessionState};
         let status = match self.sessions.status(Self::action(run)).await {
             Ok(status) => status,
@@ -1124,10 +1184,9 @@ where
             move || {
                 let settling = Arc::clone(&settling);
                 async move {
-                    let _ = suggestions_core::ports::SuggestionRuns::reconcile_runs(
-                        settling.as_ref(),
-                    )
-                    .await;
+                    let _ =
+                        suggestions_core::ports::SuggestionRuns::reconcile_runs(settling.as_ref())
+                            .await;
                 }
             },
         );
@@ -1291,7 +1350,12 @@ fn event_content(
         documents_outbound::pg_document_repo::PgDocumentRepo::new(db.clone(), registrar.clone()),
         properties_core::PropertiesServiceImpl::new(
             properties_outbound::properties_pg_repo::PropertiesPgRepo::new(db.clone()),
-            Some(properties_outbound::permission_service::PermissionServiceImpl::new(db.clone(), access)),
+            Some(
+                properties_outbound::permission_service::PermissionServiceImpl::new(
+                    db.clone(),
+                    access,
+                ),
+            ),
             None::<NoTaskNotifications>,
         ),
         call_core::service::CallRecordQueryServiceImpl::new(

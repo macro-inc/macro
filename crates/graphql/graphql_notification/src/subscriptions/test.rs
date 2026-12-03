@@ -10,7 +10,13 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::{
     NotifEvent, RoutineRunFinishedMetadata, RoutineRunOutcome, TaskAssignedMetadata,
 };
-use {notification_core::models::NotificationSubscriptionUpdate, notification_core::models::UserNotificationRow, notification_core::ports::WebSocketNotificationSubscription, notification_core::ports::WebSocketNotificationSubscriptionExit, notification_core::ports::WebSocketNotificationSubscriptionService};
+use {
+    notification_core::models::NotificationSubscriptionUpdate,
+    notification_core::models::UserNotificationRow,
+    notification_core::ports::WebSocketNotificationSubscription,
+    notification_core::ports::WebSocketNotificationSubscriptionExit,
+    notification_core::ports::WebSocketNotificationSubscriptionService,
+};
 
 use super::*;
 

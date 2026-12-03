@@ -14,11 +14,16 @@ use calendar_scheduling_core::{
     ports::*,
     service::Service,
 };
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing::Instrument;
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Scheduling service and authentication state.
 pub struct RouterState<R, C, D, A> {

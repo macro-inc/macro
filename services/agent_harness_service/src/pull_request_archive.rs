@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use agent_session_core::auto_archive::AutoArchive;
 use agent_session_core::work_registration::WorkRegistrations;
-use {github_pull_requests_core::broker::GithubPullRequestMacroEvent, github_pull_requests_core::broker::GithubPullRequestTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
 use macro_event_broker_core::{
     MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
@@ -20,6 +19,10 @@ use rdkafka::message::BorrowedMessage;
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
+use {
+    github_pull_requests_core::broker::GithubPullRequestMacroEvent,
+    github_pull_requests_core::broker::GithubPullRequestTopicEvent,
+};
 
 /// Consumer group owning the pull request offsets of session auto-archive.
 struct PullRequestArchiveConsumerGroup;

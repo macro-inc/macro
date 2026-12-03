@@ -6,9 +6,17 @@ use email_core::service::EmailServiceImpl;
 use email_core::shared_thread_replies::{
     NoSharedThreadReplies, ReplyTargetInboxFuture, SharedThreadReplyAccess,
 };
-use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
-use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
 use macro_event_broker_core::NoopMacroEventBroker;
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::ViewAccessLevel,
+};
+use {
+    frecency_core::services::FrecencyQueryServiceImpl,
+    frecency_outbound::postgres::FrecencyPgStorage,
+};
 
 /// Grants a reply into `inbox` for any message, as an edit share would.
 struct GrantsInbox(Uuid);

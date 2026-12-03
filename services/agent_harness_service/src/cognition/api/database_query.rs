@@ -5,10 +5,13 @@ use super::structured_completion::StructuredCompletionError;
 use crate::cognition::service::database_query::{self, DatabaseQueryAnswer, DatabaseQueryRequest};
 use ai_billing_inbound::admission::admission_status;
 use axum::{Json, extract::State, http::StatusCode};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use std::sync::Arc;
 use std::time::Duration;
 use tracing::Instrument;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 const QUERY_TIMEOUT: Duration = Duration::from_secs(90);
 
@@ -67,7 +70,10 @@ pub async fn generate_database_query(
             reference,
             tools,
             state.tool_service_context.clone(),
-            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::DynamicCompletionsApi, user_id),
+            ai_usage_core::UsageContext::new(
+                ai_usage_core::AiFeature::DynamicCompletionsApi,
+                user_id,
+            ),
         ),
     )
     .await;

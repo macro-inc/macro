@@ -8,11 +8,15 @@ use axum::{Json, extract::State};
 use entity_access_core::ports::EntityAccessService;
 use entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
 use entity_registry_inbound::CreationPrincipalExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::UserOrInternalCaller};
 use model_owner::CreationPrincipal;
 use permissions_types::share_permission::access_level::EditAccessLevel;
 use shared_types::document::response::CreateDocumentRequest;
 use shared_types::document::{FileType, FileTypeExt};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::UserOrInternalCaller,
+};
 
 use super::DocumentRouterState;
 use documents_core::models::{

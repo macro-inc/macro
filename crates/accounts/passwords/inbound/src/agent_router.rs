@@ -13,7 +13,6 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, patch, post, put},
 };
-use {macro_authorization_core::models::CredentialOrigin, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use passwords_core::{
     agent::{
@@ -30,6 +29,12 @@ use passwords_core::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::sync::Arc;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::CredentialOrigin,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
+};
 
 /// Untrusted run correlation header, read only by the credential fetch.
 pub const RUN_HEADER: &str = "x-macro-agent-run-id";

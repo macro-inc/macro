@@ -4,9 +4,14 @@
 
 use super::*;
 use email_core::models::GetEmailsRequest;
-use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
 use macro_user_id::cowlike::CowLike;
 use std::collections::BTreeMap;
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::ViewAccessLevel,
+};
 
 const INBOX: Uuid = uuid::uuid!("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
 const SHARED_DIRECTLY: Uuid = uuid::uuid!("20000101-0000-0000-0000-000000000101");

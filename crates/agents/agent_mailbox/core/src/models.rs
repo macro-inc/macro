@@ -770,8 +770,7 @@ pub struct ProvisionAttempt {
 /// Where an agent teammate's mailbox stands, as its team admins see it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[derive(utoipa::ToSchema)]
-#[derive(strum::IntoStaticStr)]
+#[derive(utoipa::ToSchema, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
 #[cfg_attr(
     feature = "wire",

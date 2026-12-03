@@ -1,10 +1,16 @@
 use super::*;
 use email_core::scheduled_delivery::state::claim_delivery;
-use {email_core::models::ContactInfo as DomainContact, email_core::models::CreateDraftInput, email_core::models::RecipientType, email_core::models::ResolvedDraftInput, email_core::models::UpsertedContacts, email_core::models::UpsertedRecipient, email_core::send_attempt::EmailSendRepo, email_core::send_attempt::PreparedSend, email_core::send_attempt::SendAttemptId, email_core::send_attempt::SendSnapshot};
 use email_outbound::EmailPgRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {
+    email_core::models::ContactInfo as DomainContact, email_core::models::CreateDraftInput,
+    email_core::models::RecipientType, email_core::models::ResolvedDraftInput,
+    email_core::models::UpsertedContacts, email_core::models::UpsertedRecipient,
+    email_core::send_attempt::EmailSendRepo, email_core::send_attempt::PreparedSend,
+    email_core::send_attempt::SendAttemptId, email_core::send_attempt::SendSnapshot,
+};
 
 fn link() -> Uuid {
     Uuid::parse_str("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa").unwrap()

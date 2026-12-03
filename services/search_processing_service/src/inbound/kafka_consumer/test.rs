@@ -1,29 +1,101 @@
 use std::sync::{Arc, Mutex};
 
-use {::ai_chat_core::events::ChatCopiedMetadata, ::ai_chat_core::events::ChatCreatedMetadata, ::ai_chat_core::events::ChatDeletedMetadata, ::ai_chat_core::events::ChatMessageDeletedMetadata, ::ai_chat_core::events::ChatMessageRole, ::ai_chat_core::events::ChatMessageSentMetadata, ::ai_chat_core::events::ChatPermanentlyDeletedMetadata, ::ai_chat_core::events::ChatRestoredMetadata, ::ai_chat_core::events::ChatTopicEvent, ::ai_chat_core::events::ChatUpdatedMetadata};
-use {::call_core::events::CallArchiveReason, ::call_core::events::CallRecordArchivedMetadata, ::call_core::events::CallRecordDeletedMetadata, ::call_core::events::CallRecordSummarizedMetadata, ::call_core::events::CallRecordUpdatedMetadata, ::call_core::events::CallRecordingReadyMetadata, ::call_core::events::CallStartedMetadata, ::call_core::events::CallTopicEvent};
-use {::email_core::events::EmailEventOrigin, ::email_core::events::EmailMacroEvent, ::email_core::events::EmailTopicEvent, ::email_core::events::LinkConnectedMetadata, ::email_core::events::LinkDisconnectReason, ::email_core::events::LinkDisconnectedMetadata, ::email_core::events::LinkReauthRequiredMetadata, ::email_core::events::MessageDeletedMetadata, ::email_core::events::MessageDraftSyncedMetadata, ::email_core::events::MessageReceivedMetadata, ::email_core::events::MessageSendCancelledMetadata, ::email_core::events::MessageSendQueuedMetadata, ::email_core::events::MessageSentMetadata, ::email_core::events::SendCancelReason, ::email_core::events::ThreadArchivedMetadata, ::email_core::events::ThreadBackfilledMetadata, ::email_core::events::ThreadLabelsUpdatedMetadata, ::email_core::events::ThreadProjectChangedMetadata, ::email_core::events::ThreadReadMetadata, ::email_core::events::ThreadSpamChangedMetadata, ::email_core::events::ThreadStarredMetadata, ::email_core::events::ThreadTrashedMetadata, ::email_core::events::ThreadsReindexReason, ::email_core::events::ThreadsReindexRequestedMetadata};
-use {calendar_events_core::events::CalendarEventMetadata, calendar_events_core::events::CalendarMacroEvent, calendar_events_core::events::CalendarTopicEvent};
-use {channels_core::broker_events::ChannelCreatedMetadata, channels_core::broker_events::ChannelDeletedMetadata, channels_core::broker_events::ChannelParticipantAddedMetadata, channels_core::broker_events::ChannelParticipantRemovedMetadata, channels_core::broker_events::ChannelTopicEvent, channels_core::broker_events::ChannelUpdatedMetadata, channels_core::models::ChannelSender, channels_core::models::ChannelType};
 use chrono::Utc;
-use {documents_core::events::DocumentContentUploadedMetadata, documents_core::events::DocumentCopiedMetadata, documents_core::events::DocumentCreatedMetadata, documents_core::events::DocumentDeletedMetadata, documents_core::events::DocumentInteractionMetadata, documents_core::events::DocumentPurgedMetadata, documents_core::events::DocumentSyncContentUpdatedMetadata, documents_core::events::DocumentTopicEvent, documents_core::events::DocumentUpdatedMetadata, documents_core::events::EmailAttachmentsReleasedMetadata, documents_core::events::InteractionReason};
-use {folder_core::events::ProjectCreatedMetadata, folder_core::events::ProjectDeletedMetadata, folder_core::events::ProjectPermanentlyDeletedMetadata, folder_core::events::ProjectRestoredMetadata, folder_core::events::ProjectTopicEvent, folder_core::events::ProjectUpdatedMetadata, folder_core::events::ProjectUploadedMetadata};
-use {macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MessageParts};
 use macro_event_topics::{
     MacroCalendarTopic, MacroCallsTopic, MacroChannelsTopic, MacroChatsTopic, MacroDocumentsTopic,
     MacroEmailTopic, MacroProjectsTopic, MacroPropertiesTopic, Topic as _,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
-use {properties_core::events::EntityPropertiesClearedMetadata, properties_core::events::EntityPropertyDeletedMetadata, properties_core::events::EntityPropertyUpdatedMetadata, properties_core::events::PropertyCreatedMetadata, properties_core::events::PropertyDeletedMetadata, properties_core::events::PropertyOptionCreatedMetadata, properties_core::events::PropertyOptionDeletedMetadata, properties_core::events::PropertyOptionUpdatedMetadata, properties_core::events::PropertyTopicEvent};
 use properties_types::{
     DataType, EntityType, PropertyOwner, service::property_option::PropertyOptionValue,
 };
 use shared_types::document::FileType;
 use uuid::Uuid;
+use {
+    ::ai_chat_core::events::ChatCopiedMetadata, ::ai_chat_core::events::ChatCreatedMetadata,
+    ::ai_chat_core::events::ChatDeletedMetadata,
+    ::ai_chat_core::events::ChatMessageDeletedMetadata, ::ai_chat_core::events::ChatMessageRole,
+    ::ai_chat_core::events::ChatMessageSentMetadata,
+    ::ai_chat_core::events::ChatPermanentlyDeletedMetadata,
+    ::ai_chat_core::events::ChatRestoredMetadata, ::ai_chat_core::events::ChatTopicEvent,
+    ::ai_chat_core::events::ChatUpdatedMetadata,
+};
+use {
+    ::call_core::events::CallArchiveReason, ::call_core::events::CallRecordArchivedMetadata,
+    ::call_core::events::CallRecordDeletedMetadata,
+    ::call_core::events::CallRecordSummarizedMetadata,
+    ::call_core::events::CallRecordUpdatedMetadata,
+    ::call_core::events::CallRecordingReadyMetadata, ::call_core::events::CallStartedMetadata,
+    ::call_core::events::CallTopicEvent,
+};
+use {
+    ::email_core::events::EmailEventOrigin, ::email_core::events::EmailMacroEvent,
+    ::email_core::events::EmailTopicEvent, ::email_core::events::LinkConnectedMetadata,
+    ::email_core::events::LinkDisconnectReason, ::email_core::events::LinkDisconnectedMetadata,
+    ::email_core::events::LinkReauthRequiredMetadata, ::email_core::events::MessageDeletedMetadata,
+    ::email_core::events::MessageDraftSyncedMetadata,
+    ::email_core::events::MessageReceivedMetadata,
+    ::email_core::events::MessageSendCancelledMetadata,
+    ::email_core::events::MessageSendQueuedMetadata, ::email_core::events::MessageSentMetadata,
+    ::email_core::events::SendCancelReason, ::email_core::events::ThreadArchivedMetadata,
+    ::email_core::events::ThreadBackfilledMetadata,
+    ::email_core::events::ThreadLabelsUpdatedMetadata,
+    ::email_core::events::ThreadProjectChangedMetadata, ::email_core::events::ThreadReadMetadata,
+    ::email_core::events::ThreadSpamChangedMetadata, ::email_core::events::ThreadStarredMetadata,
+    ::email_core::events::ThreadTrashedMetadata, ::email_core::events::ThreadsReindexReason,
+    ::email_core::events::ThreadsReindexRequestedMetadata,
+};
+use {
+    calendar_events_core::events::CalendarEventMetadata,
+    calendar_events_core::events::CalendarMacroEvent,
+    calendar_events_core::events::CalendarTopicEvent,
+};
+use {
+    channels_core::broker_events::ChannelCreatedMetadata,
+    channels_core::broker_events::ChannelDeletedMetadata,
+    channels_core::broker_events::ChannelParticipantAddedMetadata,
+    channels_core::broker_events::ChannelParticipantRemovedMetadata,
+    channels_core::broker_events::ChannelTopicEvent,
+    channels_core::broker_events::ChannelUpdatedMetadata, channels_core::models::ChannelSender,
+    channels_core::models::ChannelType,
+};
+use {
+    documents_core::events::DocumentContentUploadedMetadata,
+    documents_core::events::DocumentCopiedMetadata,
+    documents_core::events::DocumentCreatedMetadata,
+    documents_core::events::DocumentDeletedMetadata,
+    documents_core::events::DocumentInteractionMetadata,
+    documents_core::events::DocumentPurgedMetadata,
+    documents_core::events::DocumentSyncContentUpdatedMetadata,
+    documents_core::events::DocumentTopicEvent, documents_core::events::DocumentUpdatedMetadata,
+    documents_core::events::EmailAttachmentsReleasedMetadata,
+    documents_core::events::InteractionReason,
+};
+use {
+    folder_core::events::ProjectCreatedMetadata, folder_core::events::ProjectDeletedMetadata,
+    folder_core::events::ProjectPermanentlyDeletedMetadata,
+    folder_core::events::ProjectRestoredMetadata, folder_core::events::ProjectTopicEvent,
+    folder_core::events::ProjectUpdatedMetadata, folder_core::events::ProjectUploadedMetadata,
+};
+use {
+    macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError,
+    macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MessageParts,
+};
+use {
+    properties_core::events::EntityPropertiesClearedMetadata,
+    properties_core::events::EntityPropertyDeletedMetadata,
+    properties_core::events::EntityPropertyUpdatedMetadata,
+    properties_core::events::PropertyCreatedMetadata,
+    properties_core::events::PropertyDeletedMetadata,
+    properties_core::events::PropertyOptionCreatedMetadata,
+    properties_core::events::PropertyOptionDeletedMetadata,
+    properties_core::events::PropertyOptionUpdatedMetadata,
+    properties_core::events::PropertyTopicEvent,
+};
 
-use messages_core::models::MessageParent;
 use messages_core::events::MessageTopicEvent;
+use messages_core::models::MessageParent;
 
 use super::{
     call::{CallEventDescription, CallIndexAction, describe_call_event},
@@ -139,7 +211,10 @@ fn received_thread_reindex_event(thread_ids: Vec<Uuid>, offset: i64) -> Received
 }
 
 fn received_agent_session_event(session: Uuid, offset: i64) -> ReceivedEvent {
-    use {::agent_session_core::events::AgentSessionLifecycleEvent, ::agent_session_core::events::SessionRenamedMetadata};
+    use {
+        ::agent_session_core::events::AgentSessionLifecycleEvent,
+        ::agent_session_core::events::SessionRenamedMetadata,
+    };
 
     received_lifecycle_event(session, offset, |identity| {
         AgentSessionLifecycleEvent::Renamed(SessionRenamedMetadata { identity })
@@ -168,8 +243,11 @@ fn lifecycle_message(
         ::agent_session_core::events::SessionIdentity,
     ) -> ::agent_session_core::events::AgentSessionLifecycleEvent,
 ) -> TestMessage {
-    use {::agent_session_core::events::SessionIdentity, ::agent_session_core::model::AgentSessionId, ::agent_session_core::model::SessionSource};
     use macro_event_topics::MacroAgentSessionLifecycleTopic;
+    use {
+        ::agent_session_core::events::SessionIdentity, ::agent_session_core::model::AgentSessionId,
+        ::agent_session_core::model::SessionSource,
+    };
 
     let id = AgentSessionId::new_from_uuid(session);
     let event = event(SessionIdentity {
@@ -810,7 +888,14 @@ fn channel_event_cases() -> Vec<(ChannelTopicEvent, ChannelEventDescription)> {
 }
 
 fn message_event_cases() -> Vec<(MessageTopicEvent, MessageEventDescription)> {
-    use {messages_core::events::MessageAttachmentCreatedMetadata, messages_core::events::MessageAttachmentRemovedMetadata, messages_core::events::MessageDeletedMetadata, messages_core::events::MessageMentionedMetadata, messages_core::events::MessagePatchedMetadata, messages_core::events::MessagePostedMetadata};
+    use {
+        messages_core::events::MessageAttachmentCreatedMetadata,
+        messages_core::events::MessageAttachmentRemovedMetadata,
+        messages_core::events::MessageDeletedMetadata,
+        messages_core::events::MessageMentionedMetadata,
+        messages_core::events::MessagePatchedMetadata,
+        messages_core::events::MessagePostedMetadata,
+    };
     let sender = channel_sender();
     let channel = MessageParent::Channel(CHANNEL_ID);
     let document = MessageParent::parse("document", "doc-1").unwrap();
@@ -1480,7 +1565,10 @@ async fn a_lane_waits_no_longer_than_the_deadline_for_a_lane_that_is_not_running
 
 #[test]
 fn a_lane_decodes_its_records_as_the_declared_topics_do() {
-    use {::agent_session_core::events::AgentSessionLifecycleEvent, ::agent_session_core::events::SessionRenamedMetadata};
+    use {
+        ::agent_session_core::events::AgentSessionLifecycleEvent,
+        ::agent_session_core::events::SessionRenamedMetadata,
+    };
 
     let email = encoded_message(
         MacroEmailTopic::TOPIC_STR,
@@ -1829,8 +1917,11 @@ fn email_envelope_decodes_round_trip() {
 
 #[test]
 fn agent_session_lifecycle_decodes_and_routes_by_session() {
-    use {::agent_session_core::events::*, ::agent_session_core::model::AgentSessionId, ::agent_session_core::model::SessionSource};
     use macro_event_topics::MacroAgentSessionLifecycleTopic;
+    use {
+        ::agent_session_core::events::*, ::agent_session_core::model::AgentSessionId,
+        ::agent_session_core::model::SessionSource,
+    };
 
     let id = AgentSessionId::new_from_uuid(Uuid::from_u128(10));
     let identity = SessionIdentity {
@@ -2883,7 +2974,11 @@ async fn distinct_sessions_and_non_reread_events_each_hand_off() {
 
 #[tokio::test]
 async fn a_settled_session_never_holds_the_reread_its_next_turn_needs() {
-    use {::agent_session_core::events::AgentSessionLifecycleEvent, ::agent_session_core::events::SessionSettledMetadata, ::agent_session_core::events::TurnEndedMetadata, ::agent_session_core::model::TurnId};
+    use {
+        ::agent_session_core::events::AgentSessionLifecycleEvent,
+        ::agent_session_core::events::SessionSettledMetadata,
+        ::agent_session_core::events::TurnEndedMetadata, ::agent_session_core::model::TurnId,
+    };
 
     let (pool, mut receivers) = test_pool(1, 4);
 

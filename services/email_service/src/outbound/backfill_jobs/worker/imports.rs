@@ -1,11 +1,14 @@
 use super::database_error::{database_error, is_unstorable};
 use super::*;
-use {email_core::mailbox::inbox_sync::InboxSyncResync, email_core::mailbox::inbox_sync::MessageResyncRepository};
 use email_types::service::{
     message::{Message, SimpleMessage},
     thread::ThreadProviderMap,
 };
 use std::collections::HashSet;
+use {
+    email_core::mailbox::inbox_sync::InboxSyncResync,
+    email_core::mailbox::inbox_sync::MessageResyncRepository,
+};
 
 fn skipped(
     rows: Vec<email_db_client::messages::insert::SkippedMessage>,

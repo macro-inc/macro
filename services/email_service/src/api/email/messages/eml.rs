@@ -5,9 +5,12 @@ use axum::{
     http::header,
     response::{IntoResponse, Response},
 };
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 const EML_CONTENT_TYPE: &str = "message/rfc822";
 
@@ -59,8 +62,10 @@ pub async fn handler(
     tracing::Span::current().record("eml_bytes", source.bytes.len());
     // The raw message carries the code itself; a program reads Macro's
     // sign-in emails only redacted, through the JSON message routes.
-    if macro_authorization_inbound::is_program_run(authorization.authorization.user.attribution(), &headers)
-        && email_types::sign_in_email::is_macro_sign_in_eml(&source.bytes)
+    if macro_authorization_inbound::is_program_run(
+        authorization.authorization.user.attribution(),
+        &headers,
+    ) && email_types::sign_in_email::is_macro_sign_in_eml(&source.bytes)
     {
         return Ok((
             axum::http::StatusCode::FORBIDDEN,

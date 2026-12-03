@@ -21,9 +21,12 @@ use chrono::{DateTime, Utc};
 use entity_access_core::models::{EditAccessLevel, ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use entity_access_inbound::axum_extractors::AgentSessionAccessLevelExtractor;
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use agent_changes_core::error::ChangesError;
 use agent_changes_core::model::{AttemptOutcome, CaptureAttempt, SessionChanges};

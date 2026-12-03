@@ -14,7 +14,6 @@ use axum::{
     extract::{self, State},
     response::Json,
 };
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use opensearch_client::search::unified::{
     SplitUnifiedSearchResponse, SplitUnifiedSearchResponseValues,
 };
@@ -24,6 +23,10 @@ use search_types::unified::{
 };
 use shared_types::response::ErrorResponse;
 use std::cmp::Ordering;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Perform a search through all items
 #[utoipa::path(

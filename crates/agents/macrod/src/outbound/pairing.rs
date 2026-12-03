@@ -4,10 +4,13 @@
 //! [`PairingClient`] speaks the HTTP protocol without printing anything; the
 //! control panel drives it frame by frame.
 
-use {harnesses_core::models::ClaimPairingRequest, harnesses_core::models::ClaimedPairing, harnesses_core::models::CreatePairingRequest, harnesses_core::models::CreatedPairing};
 use pairing_id::PairingId;
 use reqwest::StatusCode;
 use rootcause::prelude::ResultExt as _;
+use {
+    harnesses_core::models::ClaimPairingRequest, harnesses_core::models::ClaimedPairing,
+    harnesses_core::models::CreatePairingRequest, harnesses_core::models::CreatedPairing,
+};
 
 use crate::config::{Config, HarnessCredentials};
 

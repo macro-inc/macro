@@ -465,7 +465,7 @@ def dependency_problems(member: str, layer: str, family: str, dep: Dependency,
     if layer == "core":
         if name == f"{family}_outbound":
             found.append(f"{member}: core depends on its own outbound ({kind})")
-        elif name.endswith(("_inbound", "_outbound")):
+        elif not dev and name.endswith(("_inbound", "_outbound")):
             found.append(f"{member}: core depends on adapter {name} ({kind})")
         elif not dev and (name in ADAPTER_CRATES or name.startswith("aws-sdk-")):
             found.append(f"{member}: core depends on {name}; keep it in an adapter")

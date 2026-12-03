@@ -7,13 +7,24 @@
 
 use std::{sync::Arc, time::Duration};
 
-use {email_core::focus::DueDateExtractor, email_core::focus::DueDateInput, email_core::focus::ThreadDates};
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::{Client, Url, header::HeaderValue};
 use rootcause::Report;
-use {universal_input_core::temporal::thread_due_date::DueDateUsage, universal_input_core::temporal::thread_due_date::ThreadDueDateRequest, universal_input_core::temporal::thread_due_date::ThreadDueDateResponse, universal_input_core::temporal::thread_due_date::ThreadMessage};
 use uuid::Uuid;
+use {
+    email_core::focus::DueDateExtractor, email_core::focus::DueDateInput,
+    email_core::focus::ThreadDates,
+};
+use {
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+};
+use {
+    universal_input_core::temporal::thread_due_date::DueDateUsage,
+    universal_input_core::temporal::thread_due_date::ThreadDueDateRequest,
+    universal_input_core::temporal::thread_due_date::ThreadDueDateResponse,
+    universal_input_core::temporal::thread_due_date::ThreadMessage,
+};
 
 use crate::{
     metrics::{FocusMetrics, Metric},

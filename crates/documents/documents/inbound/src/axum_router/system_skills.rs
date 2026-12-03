@@ -1,7 +1,11 @@
 //! Handler for `GET /documents/system_skills`.
 
 use axum::Json;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use documents_core::models::{SystemSkillSummary, SystemSkillsResponse};
 

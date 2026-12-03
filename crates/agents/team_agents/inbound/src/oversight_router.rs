@@ -10,12 +10,18 @@ use axum::{
     extract::{FromRef, Path, Query, State},
     routing::get,
 };
-use {entity_access_core::models::AdminTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
+use {
+    entity_access_core::models::AdminTeamRole, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::axum_router::{AgentPath, TeamAgentApiError};
 use team_agents_core::models::TeamAgentError;

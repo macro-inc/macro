@@ -7,12 +7,22 @@ use agent_harness_core::{
     ports::ContainerManager,
     sandbox::SandboxResizeEffect,
 };
-use {agent_session_core::connection::AttachmentActivation, agent_session_core::connection::RuntimeAttachment, agent_session_core::model::AgentSessionId, agent_session_core::model::SandboxSize, agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::ExternalSessionRepo};
-use {codex_cloud_agents_core::OAuth, codex_cloud_agents_core::acp_session::SessionService, codex_cloud_agents_core::acp_session::SessionStore, codex_cloud_agents_core::cloud::CloudConversation, codex_cloud_agents_core::runtime::RuntimeIdentity};
 use codex_cloud_agents_core::acp_session::AcpServer;
 use codex_connection_core::ConnectionService;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
+use {
+    agent_session_core::connection::AttachmentActivation,
+    agent_session_core::connection::RuntimeAttachment, agent_session_core::model::AgentSessionId,
+    agent_session_core::model::SandboxSize, agent_session_core::ports::AgentSessionRepo,
+    agent_session_core::ports::ExternalSessionRepo,
+};
+use {
+    codex_cloud_agents_core::OAuth, codex_cloud_agents_core::acp_session::SessionService,
+    codex_cloud_agents_core::acp_session::SessionStore,
+    codex_cloud_agents_core::cloud::CloudConversation,
+    codex_cloud_agents_core::runtime::RuntimeIdentity,
+};
 
 /// Provisions an ACP attachment; cloud execution begins only with a prompt.
 pub struct CodexContainerManager<P, S, J, Acp> {

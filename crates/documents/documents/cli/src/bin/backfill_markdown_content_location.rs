@@ -4,17 +4,27 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use clap::Parser;
-use {documents_core::markdown_backfill::MarkdownBackfillOptions, documents_core::markdown_backfill::MarkdownBackfillReport, documents_core::markdown_backfill::MarkdownBackfillService, documents_core::markdown_backfill::MarkdownBackfillStats, documents_core::markdown_backfill::MarkdownObjectReadError, documents_core::markdown_backfill::MarkdownObjectReader};
 use documents_core::models::DocumentError;
-use {documents_core::ports::markdown::MarkdownInitializationOptions, documents_core::ports::markdown::MarkdownInitializationPort};
 use documents_outbound::markdown_init::LexicalSyncMarkdownInitializer;
 use documents_outbound::pg_document_repo::PgMarkdownBackfillRepo;
 use documents_outbound::s3_markdown_source::S3MarkdownObjectReader;
 use lexical_client::LexicalClient;
-use service_urls::{LexicalServiceUrl, SyncServiceUrl};
 use macro_env_var::env_vars;
+use service_urls::{LexicalServiceUrl, SyncServiceUrl};
 use sqlx::postgres::PgPoolOptions;
 use sync_service_client::SyncServiceClient;
+use {
+    documents_core::markdown_backfill::MarkdownBackfillOptions,
+    documents_core::markdown_backfill::MarkdownBackfillReport,
+    documents_core::markdown_backfill::MarkdownBackfillService,
+    documents_core::markdown_backfill::MarkdownBackfillStats,
+    documents_core::markdown_backfill::MarkdownObjectReadError,
+    documents_core::markdown_backfill::MarkdownObjectReader,
+};
+use {
+    documents_core::ports::markdown::MarkdownInitializationOptions,
+    documents_core::ports::markdown::MarkdownInitializationPort,
+};
 
 env_vars! {
     struct DatabaseUrl;

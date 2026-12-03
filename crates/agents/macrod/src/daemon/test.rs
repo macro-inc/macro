@@ -98,11 +98,16 @@ async fn stop_does_not_wait_for_in_flight_work() {
     reason = "the handshake callback's error type is fixed by tungstenite's Callback trait"
 )]
 async fn startup_without_agents_serves_model_probes_and_stop_closes_the_runtime() {
-    use {agent_runtime_protocol_core::schema::v0::ModelProbeResult, agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
     use futures::{SinkExt as _, StreamExt as _};
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     use tokio::net::TcpListener;
     use tokio_tungstenite::tungstenite::Message;
+    use {
+        agent_runtime_protocol_core::schema::v0::ModelProbeResult,
+        agent_runtime_protocol_core::schema::v0::SystemEvent,
+        agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+        agent_runtime_protocol_core::schema::v0::ToServerMessage,
+    };
 
     let gateway = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let storage = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -225,10 +230,15 @@ async fn serve_storage(storage: tokio::net::TcpListener) {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_handed_off_agent_keeps_running_and_streaming_under_the_next_daemon() {
-    use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
     use futures::{SinkExt as _, StreamExt as _};
     use tokio::net::TcpListener;
     use tokio_tungstenite::tungstenite::Message;
+    use {
+        agent_runtime_protocol_core::schema::v0::AcpMessage,
+        agent_runtime_protocol_core::schema::v0::SystemEvent,
+        agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+        agent_runtime_protocol_core::schema::v0::ToServerMessage,
+    };
 
     let gateway = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let storage = TcpListener::bind("127.0.0.1:0").await.unwrap();

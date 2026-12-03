@@ -18,7 +18,6 @@
 
 use std::sync::Arc;
 
-use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId, agent_runtime_protocol_core::action::PromptAttachment, agent_runtime_protocol_core::schema::v0::SystemEvent};
 use ai_billing_inbound::admission::AiAdmissionErrorBody;
 use axum::{
     Json, Router,
@@ -29,11 +28,8 @@ use axum::{
 };
 use chrono::DateTime;
 use chrono::Utc;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use entity_access_inbound::axum_extractors::AgentSessionAccessLevelExtractor;
-use {entity_registry_core::NonUserOwners, entity_registry_core::resolve_creation_principal};
-use {macro_authorization_inbound::ActingUser, macro_authorization_inbound::InternalOnly, macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserBotOrHarness, macro_authorization_inbound::UserBotOrHarnessAuthorization, macro_authorization_inbound::UserOnly};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::Owner;
@@ -46,6 +42,27 @@ use nom::{
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use {
+    agent_runtime_protocol_core::action::AgentAction,
+    agent_runtime_protocol_core::action::AgentActionId,
+    agent_runtime_protocol_core::action::PromptAttachment,
+    agent_runtime_protocol_core::schema::v0::SystemEvent,
+};
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel,
+    entity_access_core::models::ViewAccessLevel,
+};
+use {entity_registry_core::NonUserOwners, entity_registry_core::resolve_creation_principal};
+use {
+    macro_authorization_core::models::MacroAuthorization,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::ActingUser, macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserBotOrHarness,
+    macro_authorization_inbound::UserBotOrHarnessAuthorization,
+    macro_authorization_inbound::UserOnly,
+};
 
 use agent_session_core::coding_preferences::CodingPreferences;
 use agent_session_core::error::{AgentSessionError, NO_RUNTIME_ACCESS_CODE};

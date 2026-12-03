@@ -1,6 +1,5 @@
 //! Exercise scan/fill against real grouped reminder storage and explicit access decisions.
 use super::*;
-use {email_core::followup::EmailFollowupMailbox, email_core::followup::FollowupThread, email_core::followup::ReminderThreadFilter, email_core::models::EmailErr};
 use entity_access_core::models::ViewAccessLevel;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use reminders_core::{
@@ -10,6 +9,10 @@ use reminders_core::{
 use reminders_outbound::pg_reminders_repo::PgRemindersRepo;
 use sqlx::PgPool;
 use std::collections::HashSet;
+use {
+    email_core::followup::EmailFollowupMailbox, email_core::followup::FollowupThread,
+    email_core::followup::ReminderThreadFilter, email_core::models::EmailErr,
+};
 
 #[derive(Clone, Default)]
 struct Mailbox {

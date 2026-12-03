@@ -64,8 +64,8 @@ async fn assignee_sharing_adds_manageable_collaborators_without_owner_downgrade(
 /// access an assignee gets.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_scoped_session_assigns_only_who_already_has_access(pool: PgPool) -> anyhow::Result<()> {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     insert_user(&pool, OWNER).await?;
     insert_user(&pool, MEMBER).await?;

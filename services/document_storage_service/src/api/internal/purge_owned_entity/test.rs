@@ -11,13 +11,23 @@ use axum::{
     routing::delete,
 };
 use bot_id::BotId;
-use {entity_registry_core::OwnedPurgeOutcome, entity_registry_core::Owner, entity_registry_core::PurgeOwnedEntity};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use macro_auth::middleware::decode_jwt::{JwtValidationArgs, MacroAccessToken};
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer};
 use rootcause::Report;
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    entity_registry_core::OwnedPurgeOutcome, entity_registry_core::Owner,
+    entity_registry_core::PurgeOwnedEntity,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+};
 
 use super::{OwnedPurgeState, ROUTE, handler};
 use crate::api::context::AuthorizationService;

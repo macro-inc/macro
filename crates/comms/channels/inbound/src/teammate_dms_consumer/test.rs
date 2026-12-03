@@ -1,7 +1,10 @@
 use super::*;
 use channels_core::{dm::EnsureDmsSummary, ports::ChannelMutationErr};
-use {macro_event_broker_core::Event, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MessageParts};
 use std::sync::{Arc, Mutex};
+use {
+    macro_event_broker_core::Event, macro_event_broker_core::MacroEvent as _,
+    macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MessageParts,
+};
 
 #[derive(Clone, Default)]
 struct RecordingChannels {

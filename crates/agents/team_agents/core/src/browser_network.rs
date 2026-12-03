@@ -180,8 +180,7 @@ impl utoipa::PartialSchema for ProxyCountry {
 
 /// The country an agent's browser should exit in, as a team admin sets it:
 /// a preference the pool meets when it has a free proxy there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserCountry {
     /// Where the exit IP should be.
@@ -190,9 +189,17 @@ pub struct BrowserCountry {
 
 /// The protocol the computer's forwarder speaks to the pool.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::EnumString, strum::Display,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::EnumString,
+    strum::Display,
+    utoipa::ToSchema,
 )]
-#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[strum(serialize_all = "lowercase")]
 pub enum ProxyScheme {
@@ -205,8 +212,7 @@ pub enum ProxyScheme {
 }
 
 /// Where a leased proxy is and how to sign in to it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProxyUpstream {
     /// How the forwarder talks to the proxy.
@@ -323,8 +329,9 @@ impl<'de> Deserialize<'de> for ProxySecret {
 }
 
 /// Why an agent's browser runs directly from its computer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display)]
-#[derive(utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, utoipa::ToSchema,
+)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "snake_case")]
 pub enum DirectReason {
@@ -334,8 +341,7 @@ pub enum DirectReason {
 }
 
 /// What an agent's computer starts its browser with.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "mode", rename_all = "camelCase")]
 pub enum AgentBrowserNetwork {
     /// Through the forwarder to the proxy the agent leases.
@@ -374,8 +380,9 @@ pub enum AgentBrowserNetwork {
 }
 
 /// What a computer's lease renewal found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display)]
-#[derive(utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, utoipa::ToSchema,
+)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "snake_case")]
 pub enum LeaseRenewal {
@@ -392,8 +399,7 @@ pub enum LeaseRenewal {
 
 /// The computer's renewal: the proxy and generation it runs on, or none
 /// while direct.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RenewLease {
     /// The proxy the browser runs on, or none.
@@ -409,8 +415,7 @@ pub struct RenewLease {
 }
 
 /// A fallback to direct, as the computer reports it while it lasts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FallbackReport {
     /// Why.
@@ -426,8 +431,7 @@ pub struct FallbackReport {
 }
 
 /// The renewal's answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LeaseRenewed {
     /// What the renewal found.
@@ -439,8 +443,7 @@ pub struct LeaseRenewed {
 }
 
 /// The computer's report that its proxy stopped working.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProxyFailed {
     /// The proxy the browser ran on.
@@ -458,9 +461,17 @@ pub struct ProxyFailed {
 
 /// How a proxy failed on the computer.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::Display,
+    strum::EnumString,
+    utoipa::ToSchema,
 )]
-#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "snake_case")]
 pub enum FailureReason {
@@ -482,9 +493,17 @@ impl From<FailureReason> for FallbackReason {
 /// Why a computer runs its agent's browser directly though residential was
 /// wanted, as it tells Macro.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::Display,
+    strum::EnumString,
+    utoipa::ToSchema,
 )]
-#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "snake_case")]
 pub enum FallbackReason {

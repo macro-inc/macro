@@ -1,10 +1,13 @@
 use crate::api::context::ApiContext;
 use crate::api::context::{AuthorizationService, EntityAccessService};
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::ViewAccessLevel;
 use rayon::prelude::*;
 use std::str::FromStr;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use crate::model::request::documents::location::LocationQueryParams;
 use crate::service::cloudfront::{get_cloudfront_signed_options, get_presigned_url};

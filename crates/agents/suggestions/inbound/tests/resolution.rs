@@ -16,12 +16,20 @@ use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use suggestions_core::model::Target;
-use {suggestions_core::model::Change, suggestions_core::model::ChangeAction, suggestions_core::model::EntityAction, suggestions_core::model::NewKind, suggestions_core::model::RunMode, suggestions_core::model::SuggestionContent, suggestions_core::model::SuggestionState};
-use {suggestions_core::ports::Limits, suggestions_core::ports::Written};
-use {suggestions_core::ports::ResolveSuggestions, suggestions_core::ports::SuggestionAccess, suggestions_core::ports::SuggestionRepo};
 use suggestions_core::resolution::*;
 use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
 use support::insert_user;
+use {
+    suggestions_core::model::Change, suggestions_core::model::ChangeAction,
+    suggestions_core::model::EntityAction, suggestions_core::model::NewKind,
+    suggestions_core::model::RunMode, suggestions_core::model::SuggestionContent,
+    suggestions_core::model::SuggestionState,
+};
+use {suggestions_core::ports::Limits, suggestions_core::ports::Written};
+use {
+    suggestions_core::ports::ResolveSuggestions, suggestions_core::ports::SuggestionAccess,
+    suggestions_core::ports::SuggestionRepo,
+};
 
 const OWNER: &str = "macro|suggestions-resolve-owner@macro.com";
 const OTHER: &str = "macro|suggestions-resolve-other@macro.com";

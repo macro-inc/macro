@@ -8,10 +8,10 @@ use entity_access_core::ports::EntityAccessService;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use messages_core::api::MessageReader;
-use {messages_core::models::Message, messages_core::models::MessageParent};
 use messages_core::ports::MessageError;
 use messages_core::service::MessageView;
 use uuid::Uuid;
+use {messages_core::models::Message, messages_core::models::MessageParent};
 
 use crate::ping::{ChannelMessages, LocatedMessage};
 

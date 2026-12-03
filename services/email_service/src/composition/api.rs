@@ -7,20 +7,46 @@ use crate::outbound::email_api::{
     EmailServiceTokenSource, GmailApi, RateBudget, RedisGmailRequestGate,
 };
 use anyhow::Context;
-use {calendar_events_core::invitations::CalendarInvitationResolver, calendar_events_core::mutations::CalendarMutationServiceImpl, calendar_events_core::service::CalendarService, calendar_events_outbound::google::GoogleCalendarClient, calendar_events_outbound::pg::PgCalendarRepository};
 use document_storage_service_client::DocumentStorageServiceClient;
-use {email_core::service::EmailServiceImpl, email_inbound::axum::axum_impls::GmailTokenState, email_inbound::axum::get_thread_router::EmailThreadRouterState, email_inbound::axum::previews_router::EmailRouterState, email_outbound::EmailPgRepo, email_outbound::GmailTokenProviderImpl};
 use email_api_client_outbound::GmailApiClientRepository;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use static_file_service_client::StaticFileServiceClient;
 use std::sync::Arc;
-use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl};
 use tokio_util::task::TaskTracker;
+use {
+    calendar_events_core::invitations::CalendarInvitationResolver,
+    calendar_events_core::mutations::CalendarMutationServiceImpl,
+    calendar_events_core::service::CalendarService,
+    calendar_events_outbound::google::GoogleCalendarClient,
+    calendar_events_outbound::pg::PgCalendarRepository,
+};
+use {
+    email_core::service::EmailServiceImpl, email_inbound::axum::axum_impls::GmailTokenState,
+    email_inbound::axum::get_thread_router::EmailThreadRouterState,
+    email_inbound::axum::previews_router::EmailRouterState, email_outbound::EmailPgRepo,
+    email_outbound::GmailTokenProviderImpl,
+};
+use {
+    frecency_core::services::FrecencyQueryServiceImpl,
+    frecency_outbound::postgres::FrecencyPgStorage,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
+use {
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 /// Environment-derived dependencies of the production HTTP context.
 pub(crate) struct ApiDependencies {
@@ -39,8 +65,10 @@ pub(crate) struct ApiDependencies {
     pub dss_client: DocumentStorageServiceClient,
     pub connection_gateway_client: connection_gateway_client::client::ConnectionGatewayClient,
     pub jwt_args: JwtValidationArgs,
-    pub macro_event_broker:
-        MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>,
+    pub macro_event_broker: MacroEventBrokerService<
+        KafkaEventPublisher,
+        macro_event_broker_outbound::spawner::TrackedSpawner,
+    >,
     /// Drained at shutdown with the broker's publishes: calendar refreshes
     /// follow a committed write, so they go out on it too.
     pub event_broker_tracker: TaskTracker,
@@ -220,27 +248,23 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
     };
     let outlook_api =
         outlook_mailbox_api(email_api_client_outbound::microsoft_gate::RequestBudget::Live)?;
-    let transfer_bytes = Arc::new(
-        email_core::mailbox::drafts::content::DraftContentService {
-            repository: EmailPgRepo::new(
-                db.clone(),
-                std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
-            ),
-            bytes: crate::outbound::mailbox_drafts::MailboxDraftContent {
-                provider: crate::outbound::attachment_access::ProviderAttachmentBytes {
-                    s3: s3_client.clone(),
-                    bucket: config.attachment_bucket.to_string(),
-                    gmail: email_api.clone(),
-                    outlook: crate::outbound::email_api::ProviderMailboxGateway(
-                        outlook_api.clone(),
-                    ),
-                },
+    let transfer_bytes = Arc::new(email_core::mailbox::drafts::content::DraftContentService {
+        repository: EmailPgRepo::new(
+            db.clone(),
+            std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+        ),
+        bytes: crate::outbound::mailbox_drafts::MailboxDraftContent {
+            provider: crate::outbound::attachment_access::ProviderAttachmentBytes {
                 s3: s3_client.clone(),
                 bucket: config.attachment_bucket.to_string(),
+                gmail: email_api.clone(),
+                outlook: crate::outbound::email_api::ProviderMailboxGateway(outlook_api.clone()),
             },
-            access: entity_access_service.as_ref().clone(),
+            s3: s3_client.clone(),
+            bucket: config.attachment_bucket.to_string(),
         },
-    );
+        access: entity_access_service.as_ref().clone(),
+    });
     let inbox_catalog = Arc::new(email_core::mailbox::catalog::InboxCatalogService(
         crate::outbound::inbox_catalog::PgInboxCatalog(db.clone()),
     ));
@@ -305,14 +329,10 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             inboxes: crate::outbound::gmail_push::PgPushInboxes(db.clone()),
             queue: crate::outbound::gmail_push::GmailPushNotifications(sqs_client.as_ref().clone()),
         }),
-        user_inbox_deletion: Arc::new(
-            email_core::mailbox::lifecycle::InboxLifecycleService::new(
-                crate::outbound::user_deletion::PgDeletedUserInboxes(db.clone()),
-                crate::outbound::user_deletion::DeletedUserNotifications(
-                    sqs_client.as_ref().clone(),
-                ),
-            ),
-        ),
+        user_inbox_deletion: Arc::new(email_core::mailbox::lifecycle::InboxLifecycleService::new(
+            crate::outbound::user_deletion::PgDeletedUserInboxes(db.clone()),
+            crate::outbound::user_deletion::DeletedUserNotifications(sqs_client.as_ref().clone()),
+        )),
         inbox_connection,
         backfill_jobs,
         calendar_disconnect: Arc::new(
@@ -330,19 +350,17 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         scheduled_drafts: Arc::new(email_core::scheduled::drafts::ScheduledDraftService {
             repository: crate::outbound::scheduled_drafts::PgScheduledDrafts(db.clone()),
         }),
-        signature_settings: Arc::new(
-            email_core::signature_settings::SignatureSettingsService {
-                writer: crate::outbound::signature_settings::PgSignatureSettings(db.clone()),
-                images: crate::outbound::signature_settings::SignatureImageRehoster {
-                    db: db.clone(),
-                    sfs: signature_sfs_client,
-                },
-                provider: crate::outbound::signature_settings::GmailSignatures {
-                    email_api: email_api.clone(),
-                    gmail: gmail_client.clone(),
-                },
+        signature_settings: Arc::new(email_core::signature_settings::SignatureSettingsService {
+            writer: crate::outbound::signature_settings::PgSignatureSettings(db.clone()),
+            images: crate::outbound::signature_settings::SignatureImageRehoster {
+                db: db.clone(),
+                sfs: signature_sfs_client,
             },
-        ),
+            provider: crate::outbound::signature_settings::GmailSignatures {
+                email_api: email_api.clone(),
+                gmail: gmail_client.clone(),
+            },
+        }),
         message_labels: Arc::new(email_core::message_labels::MessageLabelService {
             repository: crate::outbound::message_labels::PgMessageLabels(
                 db.clone(),
@@ -382,15 +400,13 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             sqs_client.as_ref().clone(),
             connection_gateway_client.clone(),
         )),
-        mailbox_settings: Arc::new(
-            email_core::mailbox::settings::MailboxSettingsService::new(
-                email_outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
-                crate::outbound::mailbox_settings::ProviderMailboxSettings {
-                    gmail: email_api.clone(),
-                    outlook: outlook_api.clone(),
-                },
-            ),
-        ),
+        mailbox_settings: Arc::new(email_core::mailbox::settings::MailboxSettingsService::new(
+            email_outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
+            crate::outbound::mailbox_settings::ProviderMailboxSettings {
+                gmail: email_api.clone(),
+                outlook: outlook_api.clone(),
+            },
+        )),
         mailbox_notifications: Arc::new(
             email_core::mailbox::watches::MailboxWatchNotifications::new(
                 email_outbound::mailbox_pg::PgMailboxSync::new(db.clone()),

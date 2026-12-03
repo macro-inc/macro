@@ -3,7 +3,6 @@ use axum::{
     http::{Request, StatusCode},
 };
 use cool_asserts::assert_matches;
-use {native_app_service_core as domain, native_app_service_core::models::AllTargets, native_app_service_core::models::Arch, native_app_service_core::models::BundleAction, native_app_service_core::models::BundleManifest, native_app_service_core::models::BundlePolicyAction, native_app_service_core::models::BundlePolicyRule, native_app_service_core::models::BundleUpdatePolicy, native_app_service_core::models::DesktopTarget, native_app_service_core::models::MobileTarget, native_app_service_core::models::PlatformData, native_app_service_core::models::UpdateErr, native_app_service_core::ports::GetJsBundleManifest, native_app_service_core::ports::NativeAppService, native_app_service_core::service::NativeAppServiceImpl, native_app_service_inbound::RouterState, native_app_service_inbound::native_app_router, native_app_service_outbound::DefaultBundleFetcher};
 use reqwest::Url;
 use rootcause::Report;
 use std::{
@@ -12,6 +11,21 @@ use std::{
 };
 use strum::IntoEnumIterator;
 use tower::ServiceExt;
+use {
+    native_app_service_core as domain, native_app_service_core::models::AllTargets,
+    native_app_service_core::models::Arch, native_app_service_core::models::BundleAction,
+    native_app_service_core::models::BundleManifest,
+    native_app_service_core::models::BundlePolicyAction,
+    native_app_service_core::models::BundlePolicyRule,
+    native_app_service_core::models::BundleUpdatePolicy,
+    native_app_service_core::models::DesktopTarget, native_app_service_core::models::MobileTarget,
+    native_app_service_core::models::PlatformData, native_app_service_core::models::UpdateErr,
+    native_app_service_core::ports::GetJsBundleManifest,
+    native_app_service_core::ports::NativeAppService,
+    native_app_service_core::service::NativeAppServiceImpl,
+    native_app_service_inbound::RouterState, native_app_service_inbound::native_app_router,
+    native_app_service_outbound::DefaultBundleFetcher,
+};
 
 #[test]
 fn all_urls_work() {

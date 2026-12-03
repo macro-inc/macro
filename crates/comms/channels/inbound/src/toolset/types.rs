@@ -1,5 +1,9 @@
 //! Shared channel AI tool input/output types.
-use {messages_core::models::MessageListItem, messages_core::models::CountedReaction, messages_core::models::Message, messages_core::models::MessageAttachment, messages_core::models::NewAttachment};
+use {
+    messages_core::models::CountedReaction, messages_core::models::Message,
+    messages_core::models::MessageAttachment, messages_core::models::MessageListItem,
+    messages_core::models::NewAttachment,
+};
 
 use channels_core::media_upload::ChannelMediaKind;
 

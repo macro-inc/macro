@@ -1,6 +1,6 @@
 use super::*;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use macro_user_id::cowlike::CowLike;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 fn user(name: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(&format!("macro|{name}@test.com"))

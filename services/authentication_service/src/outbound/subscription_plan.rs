@@ -8,8 +8,11 @@ use ai_billing_core::SubscriptionScope;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use std::sync::Arc;
-use {teams_core::customer_repo::CustomerRepository, teams_core::model::SeatDowngrade, teams_core::model::SeatPlan};
 use teams_outbound::sdk::SeatPrices;
+use {
+    teams_core::customer_repo::CustomerRepository, teams_core::model::SeatDowngrade,
+    teams_core::model::SeatPlan,
+};
 /// Composed with the owning billing adapter through its domain port.
 #[derive(Clone)]
 pub struct StripePlanGateway<Customers, Teams> {

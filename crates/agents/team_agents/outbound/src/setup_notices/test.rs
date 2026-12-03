@@ -5,7 +5,6 @@ use harness_id::HarnessId;
 use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::lifecycle::Failure;
 use notification_core::models::request::NotificationResult;
-use {notification_core::models::Notification, notification_core::models::SendNotificationRequest};
 use notification_core::service::SendNotificationError;
 use rootcause::Report;
 use serde::Serialize;
@@ -13,6 +12,7 @@ use serde_json::json;
 use team_agents_core::models::{
     AgentReady, ComputerDetails, CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord,
 };
+use {notification_core::models::Notification, notification_core::models::SendNotificationRequest};
 
 use super::*;
 use team_agents_core::browser_network::ProxyCountry;

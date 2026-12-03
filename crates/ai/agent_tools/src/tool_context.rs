@@ -2,19 +2,14 @@ use ai_chat_core::service::ChatServiceImpl;
 use ai_chat_inbound::toolset::ChatToolContext;
 use ai_chat_outbound::postgres::PgChatRepo;
 use axum::extract::FromRef;
-use {bots_core::service::BotServiceImpl, bots_inbound::toolset::BotToolContext, bots_outbound::pg_bots_repo::PgBotsRepo};
 use calendar_events_inbound::team_toolset::TeamCalendarToolContext;
 use calendar_events_inbound::toolset::CalendarToolContext;
-use {call_core::models::CallError, call_core::models::CallWebhookEvent, call_core::models::EgressS3Config};
 use call_core::ports::CallRtcClient;
-use {call_core::service::CallRecordQueryServiceImpl, call_core::service::CallServiceImpl};
 use call_inbound::toolset::CallToolContext;
 use call_outbound::pg_call_repo::PgCallRepo;
 use call_outbound::s3_recording_storage::S3RecordingStorage;
 use channels_core::ports::ChannelEventDispatcher;
 use channels_core::service::NoopChannelEventDispatcher;
-use {channels_core::side_effects::ChannelSideEffectService, channels_core::side_effects::SpawnedChannelEventDispatcher};
-use {channels_core::list_service::ChannelListServiceImpl, channels_core::service::ChannelServiceImpl};
 use channels_inbound::toolset::ChannelToolContext;
 use channels_outbound::{
     connection_gateway_realtime::ConnectionGatewayChannelRealtimePublisher,
@@ -25,27 +20,17 @@ use channels_outbound::{
 pub use cognition_inbound::toolset::CognitionToolContext as ToolCognitionToolContext;
 use connection_core::ports::ConnectionService;
 use connection_gateway_client::ConnectionGatewayClient;
-use {contacts_core::list_reads::ContactListReads, contacts_core::list_reads::FlaggedContactReads};
-use {contacts_core::list_writes::ContactListWrites, contacts_core::list_writes::ListWritesGate};
-use {contacts_core::service::ContactsDomainService, contacts_core::service::SqsContactsIngress};
 use contacts_outbound::gateway::ConnectionGatewayNotifier;
 use contacts_outbound::ingress::SqsContactsQueue;
 use contacts_outbound::repository::DbContactsRepository;
 use crm_inbound::toolset::CrmToolContext;
 use database_sql_runner_inbound::toolset::DatabasesSqlToolContext;
-use {database_sql_runner_core::DatabasesSql, database_sql_runner_core::ViewOnlyAccess};
 use databases_inbound::toolset::DatabasesToolContext;
-use {documents_core::ports::TaskPropertiesPort, documents_core::ports::credited_task_edit_receipt, documents_core::ports::task_property_edit_receipt, documents_inbound::toolset::DocumentToolContext};
-use {email_core::service::EmailServiceImpl, email_inbound::toolset::EmailToolContext, email_outbound::EmailPgRepo};
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService as _;
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use folder_inbound::toolset::ProjectToolContext;
-use {foreign_entity_core::service::ForeignEntityServiceImpl, foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo};
-use {github_pull_requests_core::service::GithubPullRequestServiceImpl, github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo};
 use lexical_mention_extractor::LexicalMentionExtractor;
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker, macro_event_broker_core::MacroEventBrokerService, macro_event_broker_core::NoopMacroEventBroker};
 use macro_user_id::user_id::MacroUserIdStr;
 use notification_core::service::SqsNotificationIngress;
 use notification_inbound::ai_tool::NotificationToolContext;
@@ -53,9 +38,61 @@ use properties_inbound::toolset::PropertiesToolContext;
 use properties_types::service::property_change_source::PropertyChangeSource;
 use properties_types::service::property_value::PropertyValue;
 use skills_inbound::toolset::SkillToolContext;
-use {soup_core::service::SoupImpl, soup_inbound::toolset::SoupToolContext};
 use std::sync::Arc;
-use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::model::PriorityOption, system_properties_core::model::StatusOption, system_properties_core::service::SystemPropertiesService as _, system_properties_core::service::SystemPropertiesServiceImpl};
+use {
+    bots_core::service::BotServiceImpl, bots_inbound::toolset::BotToolContext,
+    bots_outbound::pg_bots_repo::PgBotsRepo,
+};
+use {
+    call_core::models::CallError, call_core::models::CallWebhookEvent,
+    call_core::models::EgressS3Config,
+};
+use {call_core::service::CallRecordQueryServiceImpl, call_core::service::CallServiceImpl};
+use {
+    channels_core::list_service::ChannelListServiceImpl, channels_core::service::ChannelServiceImpl,
+};
+use {
+    channels_core::side_effects::ChannelSideEffectService,
+    channels_core::side_effects::SpawnedChannelEventDispatcher,
+};
+use {contacts_core::list_reads::ContactListReads, contacts_core::list_reads::FlaggedContactReads};
+use {contacts_core::list_writes::ContactListWrites, contacts_core::list_writes::ListWritesGate};
+use {contacts_core::service::ContactsDomainService, contacts_core::service::SqsContactsIngress};
+use {database_sql_runner_core::DatabasesSql, database_sql_runner_core::ViewOnlyAccess};
+use {
+    documents_core::ports::TaskPropertiesPort, documents_core::ports::credited_task_edit_receipt,
+    documents_core::ports::task_property_edit_receipt,
+    documents_inbound::toolset::DocumentToolContext,
+};
+use {
+    email_core::service::EmailServiceImpl, email_inbound::toolset::EmailToolContext,
+    email_outbound::EmailPgRepo,
+};
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessAuth,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel,
+};
+use {
+    foreign_entity_core::service::ForeignEntityServiceImpl,
+    foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
+};
+use {
+    github_pull_requests_core::service::GithubPullRequestServiceImpl,
+    github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
+};
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent,
+    macro_event_broker_core::MacroEventBroker, macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_core::NoopMacroEventBroker,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
+use {soup_core::service::SoupImpl, soup_inbound::toolset::SoupToolContext};
+use {
+    system_properties_core::model::PriorityOption, system_properties_core::model::StatusOption,
+    system_properties_core::service::SystemPropertiesService as _,
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 use {teams_inbound::toolset::TeamToolContext, teams_outbound::team_repo::TeamRepositoryImpl};
 
 mod activity_metadata;
@@ -107,10 +144,9 @@ pub type ToolCrmService = crm_core::service::CrmServiceImpl<
 >;
 
 /// Type alias for the entity access management service implementation.
-pub type ToolEamService =
-    entity_access_management_core::service::EntityAccessManagementServiceImpl<
-        entity_access_management_outbound::PgRepository,
-    >;
+pub type ToolEamService = entity_access_management_core::service::EntityAccessManagementServiceImpl<
+    entity_access_management_outbound::PgRepository,
+>;
 
 /// Type alias for the email service implementation
 pub type ToolEmailService = EmailServiceImpl<
@@ -123,8 +159,10 @@ pub type ToolEmailService = EmailServiceImpl<
 
 /// Event broker used by AI tools, with spawned publish tasks tracked for
 /// graceful shutdown by the hosting process.
-pub type ToolEventBroker =
-    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>;
+pub type ToolEventBroker = MacroEventBrokerService<
+    KafkaEventPublisher,
+    macro_event_broker_outbound::spawner::TrackedSpawner,
+>;
 
 /// Event broker for tool domains (bots, properties, databases) across hosts that either do or do
 /// not have Kafka lifecycle publishing configured.
@@ -608,11 +646,10 @@ pub type ToolCrmToolContext =
 
 /// Build the CRM AI tool context from a Postgres pool.
 pub fn build_crm_tool_context(pool: sqlx::PgPool) -> ToolCrmToolContext {
-    let entity_access_service = Arc::new(
-        entity_access_core::service::EntityAccessServiceImpl::new(
+    let entity_access_service =
+        Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
             entity_access_outbound::PgAccessRepository::new(pool.clone()),
-        ),
-    );
+        ));
     // This CRM-only context does not assign tasks. Task writes use the host's
     // shared properties context, which carries its lifecycle event broker.
     let properties = build_properties_service(pool.clone(), entity_access_service.clone());
@@ -630,7 +667,9 @@ pub fn build_crm_tool_context(pool: sqlx::PgPool) -> ToolCrmToolContext {
 /// use, so a pipeline write reaches open clients the same way.
 pub type ToolPipelineService = crm_core::pipelines::PipelineServiceImpl<
     crm_outbound::pipelines::PgPipelineRepo<
-        databases_outbound::pg_cell_store::PgCellStore<properties_outbound::properties_pg_repo::PropertiesPgRepo>,
+        databases_outbound::pg_cell_store::PgCellStore<
+            properties_outbound::properties_pg_repo::PropertiesPgRepo,
+        >,
     >,
     ToolDatabasesService,
     ToolEntityAccessService,
@@ -1266,11 +1305,8 @@ impl notification_core::ports::NotificationQueue for ToolNotificationQueue {
     async fn delete_message(&self, receipt_handle: &str) -> Result<(), rootcause::Report> {
         match self {
             ToolNotificationQueue::Sqs(queue) => {
-                notification_core::ports::NotificationQueue::delete_message(
-                    queue,
-                    receipt_handle,
-                )
-                .await
+                notification_core::ports::NotificationQueue::delete_message(queue, receipt_handle)
+                    .await
             }
             ToolNotificationQueue::NoOp => Ok(()),
         }
@@ -1408,10 +1444,12 @@ fn properties_service_with_events(
     Arc::new(
         properties_core::PropertiesServiceImpl::new(
             properties_outbound::properties_pg_repo::PropertiesPgRepo::new(pool.clone()),
-            Some(properties_outbound::permission_service::PermissionServiceImpl::new(
-                pool.clone(),
-                entity_access_service,
-            )),
+            Some(
+                properties_outbound::permission_service::PermissionServiceImpl::new(
+                    pool.clone(),
+                    entity_access_service,
+                ),
+            ),
             Some(NoOpNotificationService),
         )
         .with_initiative_assignees(Arc::new(project_outbound::InitiativeAssigneeAdapter::new(
@@ -1525,7 +1563,12 @@ pub fn build_databases_tool_context(
     broker: MaybeToolEventBroker,
 ) -> ToolDatabasesToolContext {
     DatabasesToolContext::new(
-        databases_outbound::wiring::build_service(pool, entity_access_service.clone(), events, broker),
+        databases_outbound::wiring::build_service(
+            pool,
+            entity_access_service.clone(),
+            events,
+            broker,
+        ),
         entity_access_service,
     )
 }
@@ -2254,9 +2297,7 @@ pub type ToolImportService = import_core::service::ImportServiceImpl<
     import_outbound::pg_import_repo::PgImportRepo,
     connectors_outbound::composition::Connectors,
     ToolEntityCreator,
-    import_outbound::mcp_slack_source::McpSlackSource<
-        connectors_outbound::composition::Connectors,
-    >,
+    import_outbound::mcp_slack_source::McpSlackSource<connectors_outbound::composition::Connectors>,
     import_notion_outbound::connected::ConnectedNotion<
         connectors_outbound::composition::Connectors,
     >,

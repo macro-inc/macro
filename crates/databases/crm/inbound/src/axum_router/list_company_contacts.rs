@@ -4,12 +4,12 @@ use axum::{
     extract::{Path, State},
 };
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 
 use crate::axum_extractors::CrmCompanyAccessLevelExtractor;
 use crm_core::{model::CrmContact, service::CrmService};

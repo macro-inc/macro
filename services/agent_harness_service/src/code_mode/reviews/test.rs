@@ -146,8 +146,15 @@ fn only_a_ready_plan_the_review_holds_can_be_approved() {
 /// keep one wire shape.
 #[test]
 fn review_drafts_and_outcomes_share_the_tools_wire_shape() {
-    use {agent_code_mode_core::reviews::CalendarDraft, agent_code_mode_core::reviews::CalendarResult, agent_code_mode_core::reviews::EmailDraft, agent_code_mode_core::reviews::EmailResult};
-    use {calendar_events_inbound::toolset::CreateCalendarEvent, calendar_events_inbound::toolset::ToolCalendarEvent};
+    use {
+        agent_code_mode_core::reviews::CalendarDraft,
+        agent_code_mode_core::reviews::CalendarResult, agent_code_mode_core::reviews::EmailDraft,
+        agent_code_mode_core::reviews::EmailResult,
+    };
+    use {
+        calendar_events_inbound::toolset::CreateCalendarEvent,
+        calendar_events_inbound::toolset::ToolCalendarEvent,
+    };
     use {email_inbound::toolset::SendEmail, email_inbound::toolset::SendEmailResponse};
 
     assert_eq!(

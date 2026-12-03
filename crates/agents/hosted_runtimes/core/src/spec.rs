@@ -95,8 +95,7 @@ impl ComputerSpec {
 mod test;
 
 /// A recorded resource quantity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(transparent)]
 pub struct Vcpus(u32);
 impl Vcpus {
@@ -111,8 +110,7 @@ impl Vcpus {
 }
 
 /// A recorded resource quantity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(transparent)]
 pub struct MemoryGib(u32);
 impl MemoryGib {
@@ -127,8 +125,7 @@ impl MemoryGib {
 }
 
 /// A recorded resource quantity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(transparent)]
 pub struct DiskGib(u32);
 impl DiskGib {
@@ -144,8 +141,7 @@ impl DiskGib {
 
 /// The versioned identity recorded at purchase, `label@version`: the label
 /// ASCII alphanumerics and `-`, the version those and `.`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[schema(value_type = String)]
 #[serde(transparent)]
 pub struct CatalogEntryId(Cow<'static, str>);

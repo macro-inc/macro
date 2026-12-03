@@ -4,7 +4,6 @@ use agent_egress_core::{
     model::{McpCaller, UpstreamCall},
     ports::ActorMcpTransport,
 };
-use {connectors_outbound::guarded_http, connectors_outbound::guarded_http::AddressPolicy};
 use macro_user_id::user_id::MacroUserIdStr;
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransportConfig, StreamableHttpError,
@@ -18,6 +17,7 @@ use std::{
 };
 use tokio::sync::OnceCell;
 use tracing::Instrument as _;
+use {connectors_outbound::guarded_http, connectors_outbound::guarded_http::AddressPolicy};
 
 mod traced_client;
 use traced_client::TracedClient;

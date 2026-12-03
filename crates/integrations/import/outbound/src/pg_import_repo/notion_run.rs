@@ -8,10 +8,10 @@ use std::time::Duration;
 use agent_session_core::error::AgentSessionError;
 use agent_session_core::model::AgentSessionId;
 use agent_session_core::notifications::PendingNotification;
-use {import_notion_core::model::ImportScope, import_notion_core::model::NotionId};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {import_notion_core::model::ImportScope, import_notion_core::model::NotionId};
 
 use super::plan::held::{begin_held, bounded};
 use super::{PgImportRepo, run_status_strings};

@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use {ai_usage_core::AiFeature, ai_usage_core::UsageAmount, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use axum::{
     Router,
     extract::{
@@ -36,6 +35,10 @@ use tokio_tungstenite::{
     },
 };
 use tracing::{Instrument, Span, field::Empty};
+use {
+    ai_usage_core::AiFeature, ai_usage_core::UsageAmount, ai_usage_core::UsageContext,
+    ai_usage_core::UsageRecorder,
+};
 
 use brain_gateway_core::rejection::RefusalCode;
 

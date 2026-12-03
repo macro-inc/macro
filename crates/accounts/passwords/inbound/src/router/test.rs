@@ -3,13 +3,17 @@ use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::models::ValidatedCredential};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use model_user::UserContext;
 use passwords_core::ports::Availability;
 use passwords_outbound::{openbao::UnavailableProvider, postgres::PgRepository};
 use rootcause::Report;
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedCredential,
+};
 
 #[derive(Clone)]
 pub(crate) struct Authorization;
@@ -45,7 +49,10 @@ impl MacroAuthorizationService for Authorization {
     async fn authorize_user_api_key(
         &self,
         _: &str,
-    ) -> Result<macro_authorization_core::models::AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
         Ok(macro_authorization_core::models::AuthorizedUserApiKey {
             user_context: self.authorize("session").await?,
             account_manager: None,

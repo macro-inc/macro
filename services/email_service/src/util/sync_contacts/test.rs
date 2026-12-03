@@ -1,7 +1,10 @@
 use std::sync::Mutex;
 
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker};
 use serde_json::{Value, json};
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent,
+    macro_event_broker_core::MacroEventBroker,
+};
 
 use super::*;
 use crate::outbound::inbox_source::recording::{Recorded, RecordingContactLists};

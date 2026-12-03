@@ -16,7 +16,6 @@ use axum::{
     routing::post,
 };
 use channels_core::models::ChannelHistoryInfo;
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
 use opensearch_client::search::channels::{ChannelSearchArgs, ChannelSortMode};
 use opensearch_client::search::model::SearchGotoContent;
@@ -29,6 +28,11 @@ use search_types::channel::{
     ChannelSortTimestamp,
 };
 use sqlx::types::Uuid;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Fetches the per-user channel history info and message deletion states
 /// backing channel search enrichment. Channels without history info are the

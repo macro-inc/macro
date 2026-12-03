@@ -8,12 +8,18 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::AgentSessionAccessLevelExtractor};
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use serde::Deserialize;
 use std::{num::NonZeroU32, sync::Arc};
 use utoipa::IntoParams;
 use uuid::Uuid;
+use {
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::AgentSessionAccessLevelExtractor,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 /// Repository and the existing session access boundary.
 pub struct AgentActivityState<R, Access, Auth> {

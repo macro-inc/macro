@@ -65,8 +65,7 @@ pub enum DocumentError {
 }
 
 /// Response wrapper for the copy document endpoint.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CopyDocumentResponse {
     /// Indicates if an error occurred.
@@ -90,8 +89,9 @@ pub struct CopyDocumentRepoArgs {
 }
 
 /// Immutable per-team task metadata assigned at task creation time.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, Copy)]
-#[derive(utoipa::ToSchema)]
+#[derive(
+    serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, Copy, utoipa::ToSchema,
+)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamTaskMetadata {
     /// The team this task number is scoped to.
@@ -145,8 +145,7 @@ pub struct TaskBranchName {
 }
 
 /// A comment associated with a GitHub pull request.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubPullRequestComment {
     /// The unique GitHub identifier for the comment or review.
@@ -188,8 +187,7 @@ pub struct GithubPullRequestComment {
 }
 
 /// A check run associated with a GitHub pull request.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubPullRequestCheckRun {
     /// The unique GitHub identifier for the check run.
@@ -209,8 +207,7 @@ pub struct GithubPullRequestCheckRun {
 }
 
 /// Display-ready data for a GitHub pull request associated with a task.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubPullRequest {
     /// The stored GitHub association key, in `owner/repo/pull/number` format.
@@ -289,8 +286,7 @@ impl GithubPullRequest {
 }
 
 /// Response containing all GitHub pull requests associated with a task.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubPullRequestsResponse {
     /// Parsed pull requests, in repository query order.
@@ -320,8 +316,7 @@ impl GithubPullRequestsResponse {
 pub const MAX_GITHUB_PULL_REQUEST_TASK_LOOKUP: usize = 100;
 
 /// Request body for looking up the tasks linked to GitHub pull requests.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubPullRequestTasksRequest {
     /// Pull request `owner/repo/pull/number` keys, at most 100.
@@ -329,8 +324,7 @@ pub struct GithubPullRequestTasksRequest {
 }
 
 /// The tasks linked to one GitHub pull request.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubPullRequestTasks {
     /// The pull request's `owner/repo/pull/number` key, as requested.
@@ -341,8 +335,7 @@ pub struct GithubPullRequestTasks {
 }
 
 /// The tasks linked to each requested GitHub pull request.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubPullRequestTasksResponse {
     /// One entry per requested pull request, in request order.
@@ -350,8 +343,7 @@ pub struct GithubPullRequestTasksResponse {
 }
 
 /// Request body for copying a document.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CopyDocumentRequest {
     /// The name of the new document (without extension).
@@ -361,8 +353,7 @@ pub struct CopyDocumentRequest {
 }
 
 /// Query parameters for the copy document endpoint.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, utoipa::ToSchema)]
 pub struct CopyDocumentQueryParams {
     /// The DB version id of the document to copy. Defaults to latest.
     pub version_id: Option<i64>,
@@ -500,8 +491,7 @@ pub struct EditDocumentRepoArgs {
 }
 
 /// Arguments for the edit_document service call.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EditDocumentServiceArgs {
     /// The name of the document.
@@ -526,8 +516,7 @@ pub struct LocationQueryParams {
 }
 
 /// Property input for setting a property value on a task.
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PropertyInput {
     /// The property definition ID.
@@ -542,8 +531,7 @@ fn default_share_with_team() -> bool {
 
 /// Request body for creating a markdown document whose content is initialized
 /// by the backend.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateMarkdownDocumentRequest {
     /// The document name.
@@ -558,8 +546,7 @@ pub struct CreateMarkdownDocumentRequest {
 }
 
 /// Request for a backend-initialized native Canvas.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateCanvasDocumentRequest {
     /// Canvas name.
@@ -569,8 +556,7 @@ pub struct CreateCanvasDocumentRequest {
 }
 
 /// Response for creating a markdown document.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateMarkdownDocumentResponse {
     /// The document ID of the created markdown document
@@ -582,8 +568,7 @@ pub struct CreateMarkdownDocumentResponse {
 }
 
 /// Response for creating a native Canvas.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateCanvasDocumentResponse {
     /// The document ID of the created native Canvas
@@ -595,8 +580,7 @@ pub struct CreateCanvasDocumentResponse {
 }
 
 /// Request body for creating a task.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateTaskRequest {
     /// The name of the task.
@@ -621,8 +605,7 @@ pub struct CreateTaskRequest {
 }
 
 /// Response for creating a task.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateTaskResponse {
     /// The document ID of the created task.
@@ -643,8 +626,7 @@ pub struct CreateTaskResponse {
 
 /// Request body for creating a snippet — a reusable markdown document that can
 /// be inserted into any markdown area.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateSnippetRequest {
     /// The name of the snippet.
@@ -656,8 +638,7 @@ pub struct CreateSnippetRequest {
 }
 
 /// Response for creating a snippet.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateSnippetResponse {
     /// The document ID of the created snippet.
@@ -667,8 +648,7 @@ pub struct CreateSnippetResponse {
 /// Request body for creating a skill — a markdown document containing
 /// instructions that AI reads and follows when the skill is referenced in an
 /// AI input.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateSkillRequest {
     /// The name of the skill.
@@ -684,8 +664,7 @@ pub struct CreateSkillRequest {
 }
 
 /// A skill's routing description.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillDescriptionBody {
     /// When to use the skill, in one line starting "Use when". Absent for a
@@ -694,8 +673,7 @@ pub struct SkillDescriptionBody {
 }
 
 /// Request body for setting a skill's routing description.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SetSkillDescriptionRequest {
     /// When to use the skill, in one line starting "Use when", at most 300
@@ -704,8 +682,7 @@ pub struct SetSkillDescriptionRequest {
 }
 
 /// Response for creating a skill.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateSkillResponse {
     /// The document ID of the created skill.
@@ -715,8 +692,7 @@ pub struct CreateSkillResponse {
 /// A built-in system skill: static, code-defined AI instructions surfaced
 /// through the same tools as user-authored skill documents, but with no
 /// document behind them.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemSkillSummary {
     /// The well-known id the skill is referenced by in mentions and AI tools.
@@ -726,8 +702,7 @@ pub struct SystemSkillSummary {
 }
 
 /// Response listing the built-in system skills.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemSkillsResponse {
     /// Every system skill, in display order.
@@ -736,8 +711,7 @@ pub struct SystemSkillsResponse {
 
 /// The team-share state of a document. The team is resolved from the document
 /// owner's team membership.
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentTeamShareResponse {
     /// Whether explicit team sharing is enabled; inherited team access does not count.
@@ -749,8 +723,7 @@ pub struct DocumentTeamShareResponse {
 }
 
 /// Request body for setting a document's team-share state.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SetDocumentTeamShareRequest {
     /// Whether the document should be shared with the owner's team.

@@ -1,9 +1,12 @@
 use std::sync::{Arc, Mutex};
 
-use {::email_core::events::ThreadReadMetadata, ::email_core::events::ThreadsReindexReason, ::email_core::events::ThreadsReindexRequestedMetadata};
 use macro_user_id::user_id::MacroUserIdStr;
 use opensearch_client::OpensearchClient;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use {
+    ::email_core::events::ThreadReadMetadata, ::email_core::events::ThreadsReindexReason,
+    ::email_core::events::ThreadsReindexRequestedMetadata,
+};
 
 use super::*;
 

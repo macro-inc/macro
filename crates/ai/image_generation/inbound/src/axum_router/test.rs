@@ -1,9 +1,7 @@
 use super::*;
-use {ai_billing_core::AiAdmissionError, ai_billing_core::DenyReason};
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use image_generation_core::models::{ImageAspectRatio, StoredImage};
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use model_owner::CreationPrincipal;
 use model_user::UserContext;
 use rootcause::Report;
@@ -11,6 +9,11 @@ use serde_json::{Value, json};
 use std::sync::Mutex;
 use tower::ServiceExt as _;
 use uuid::Uuid;
+use {ai_billing_core::AiAdmissionError, ai_billing_core::DenyReason};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+};
 
 const USER_ID: &str = "macro|painter@example.com";
 const STATIC_FILE_ID: Uuid = Uuid::from_u128(0x123);
@@ -35,7 +38,10 @@ impl MacroAuthorizationService for TestAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)

@@ -1,12 +1,21 @@
 use std::sync::Mutex;
 
-use {agent_egress_core::approval::ApprovalAnswer, agent_egress_core::approval::ToolApproval, agent_egress_core::approval::ToolApprovalAnswers};
-use {agent_egress_outbound::tool_approvals::InMemoryToolApprovalStore, agent_egress_outbound::tool_approvals::InProcessToolApprovalSignals};
 use agent_runtime_protocol_core::action::AgentActionId;
 use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
 use agent_session_core::model::TurnPrompter;
-use {agent_session_core::testing::InMemoryAgentSessionRepo, agent_session_core::testing::test_agent_session};
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    agent_egress_core::approval::ApprovalAnswer, agent_egress_core::approval::ToolApproval,
+    agent_egress_core::approval::ToolApprovalAnswers,
+};
+use {
+    agent_egress_outbound::tool_approvals::InMemoryToolApprovalStore,
+    agent_egress_outbound::tool_approvals::InProcessToolApprovalSignals,
+};
+use {
+    agent_session_core::testing::InMemoryAgentSessionRepo,
+    agent_session_core::testing::test_agent_session,
+};
 
 use super::*;
 

@@ -10,10 +10,16 @@
 
 use super::*;
 use ai_toolset::{RequestSchema, SearchableTool, ToolResult, ToolSetError};
-use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::UsageEvidence, ai_usage_core::financial::WriteDisposition};
-use {ai_usage_core::AiFeature, ai_usage_core::FinancialFuture, ai_usage_core::TrackedInvocation, ai_usage_core::UsageContext, ai_usage_core::UsageTracking};
 use std::pin::Pin;
 use std::sync::Mutex;
+use {
+    ai_usage_core::AiFeature, ai_usage_core::FinancialFuture, ai_usage_core::TrackedInvocation,
+    ai_usage_core::UsageContext, ai_usage_core::UsageTracking,
+};
+use {
+    ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::UsageEvidence,
+    ai_usage_core::financial::WriteDisposition,
+};
 
 const ANTHROPIC_MODEL: &str = "anthropic/claude-sonnet-5-5";
 /// Auto's mid model, on the OpenAI Responses API.

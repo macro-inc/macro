@@ -1,6 +1,4 @@
 use agent_runtime_protocol_core::action::AgentAction;
-use {agent_session_core::model::AgentMcpServers, agent_session_core::model::AgentSessionId};
-use {agent_trigger_core::broker_events::AgentAssignedToTaskEvent, agent_trigger_core::broker_events::AgentBotMentionedEvent, agent_trigger_core::broker_events::AgentConversationMessageEvent, agent_trigger_core::broker_events::AgentMentionedEvent, agent_trigger_core::broker_events::AgentTriggerTopicEvent, agent_trigger_core::broker_events::ChannelEventMetadata, agent_trigger_core::broker_events::ExistingAgentSessionEvent, agent_trigger_core::broker_events::NewAgentSessionEvent, agent_trigger_core::broker_events::ThreadEventMetadata, agent_trigger_core::broker_events::ThreadMessageKind};
 use bot_id::{BotId, MACRO_CODER_BOT_ID};
 use channel_sender::ChannelSender;
 use channels_core::broker_events::ChannelMessagePostedMetadata;
@@ -14,6 +12,19 @@ use trigger_context::{
     AddressedBy, ContextAttachment, ContextMessage, ContextPerson, ContextThread,
     DiscussionContext, DiscussionSurface, FollowUpContext, ReplyTarget, TaskAssignedContext,
     TaskSnapshot, TriggerContext,
+};
+use {agent_session_core::model::AgentMcpServers, agent_session_core::model::AgentSessionId};
+use {
+    agent_trigger_core::broker_events::AgentAssignedToTaskEvent,
+    agent_trigger_core::broker_events::AgentBotMentionedEvent,
+    agent_trigger_core::broker_events::AgentConversationMessageEvent,
+    agent_trigger_core::broker_events::AgentMentionedEvent,
+    agent_trigger_core::broker_events::AgentTriggerTopicEvent,
+    agent_trigger_core::broker_events::ChannelEventMetadata,
+    agent_trigger_core::broker_events::ExistingAgentSessionEvent,
+    agent_trigger_core::broker_events::NewAgentSessionEvent,
+    agent_trigger_core::broker_events::ThreadEventMetadata,
+    agent_trigger_core::broker_events::ThreadMessageKind,
 };
 
 use super::*;

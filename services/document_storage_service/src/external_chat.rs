@@ -10,16 +10,36 @@ use async_trait::async_trait;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use entity_access_core::ports::EntityAccessService as _;
 use entity_kind::EntityType;
-use {external_chat_core::effects::EffectsService, external_chat_core::media::MediaService, external_chat_core::models::ExternalChatError, external_chat_core::ports::AudienceRepository, external_chat_core::ports::ChatEffect, external_chat_core::ports::ChatPublisher, external_chat_core::ports::ExternalChatResult, external_chat_core::ports::FileImport, external_chat_core::ports::FileStore, external_chat_core::ports::Origin, external_chat_core::ports::SendRateLimiter, external_chat_core::service::ExternalChatService, external_chat_inbound::router::ExternalChatRouterState, external_chat_outbound::pg::PgExternalChatRepository, external_chat_outbound::signals, external_chat_outbound::signals::Change, external_chat_outbound::signals::ChangeSignal, external_chat_outbound::signals::trace_context};
 use macro_user_id::user_id::MacroUserIdStr;
-use {notification_core::models::SendNotificationRequestBuilder, notification_core::service::NotificationIngress};
 use sqlx::PgPool;
 use static_file_service_client::StaticFileServiceClient;
 use std::{collections::HashSet, sync::Arc, time::Duration};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument as _;
 use uuid::Uuid;
-use {whatsapp_linked_core::pictures::PictureImports, whatsapp_linked_core::provider::WhatsAppProvider, whatsapp_linked_core::service::WhatsAppService, whatsapp_linked_inbound::router::WhatsAppRouterState, whatsapp_linked_outbound::pg::PgWhatsAppRepository};
+use {
+    external_chat_core::effects::EffectsService, external_chat_core::media::MediaService,
+    external_chat_core::models::ExternalChatError, external_chat_core::ports::AudienceRepository,
+    external_chat_core::ports::ChatEffect, external_chat_core::ports::ChatPublisher,
+    external_chat_core::ports::ExternalChatResult, external_chat_core::ports::FileImport,
+    external_chat_core::ports::FileStore, external_chat_core::ports::Origin,
+    external_chat_core::ports::SendRateLimiter, external_chat_core::service::ExternalChatService,
+    external_chat_inbound::router::ExternalChatRouterState,
+    external_chat_outbound::pg::PgExternalChatRepository, external_chat_outbound::signals,
+    external_chat_outbound::signals::Change, external_chat_outbound::signals::ChangeSignal,
+    external_chat_outbound::signals::trace_context,
+};
+use {
+    notification_core::models::SendNotificationRequestBuilder,
+    notification_core::service::NotificationIngress,
+};
+use {
+    whatsapp_linked_core::pictures::PictureImports,
+    whatsapp_linked_core::provider::WhatsAppProvider,
+    whatsapp_linked_core::service::WhatsAppService,
+    whatsapp_linked_inbound::router::WhatsAppRouterState,
+    whatsapp_linked_outbound::pg::PgWhatsAppRepository,
+};
 
 /// Router states mounted at `/external-chats` and `/whatsapp`.
 #[derive(Clone)]

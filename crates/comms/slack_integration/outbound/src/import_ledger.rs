@@ -1,9 +1,9 @@
 //! Translation to the import domain's canonical ledger port. No concrete
 //! repository construction or cross-domain outbound imports belong here.
 
-use {import_core::models as ledger, import_core::ports::CanonicalImportRepo};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {import_core::models as ledger, import_core::ports::CanonicalImportRepo};
 
 use slack_integration_core::{
     models::*,

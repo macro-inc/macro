@@ -14,9 +14,14 @@ use axum::{
     routing::get,
 };
 use futures::future::BoxFuture;
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument as _;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use crate::http::AfterPush;
 use agent_git_core::api::{AgentsResponse, UnansweredQuery};

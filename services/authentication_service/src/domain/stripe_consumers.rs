@@ -1,19 +1,29 @@
 //! What each Stripe inbox consumer decides from an event's typed facts.
 //! Pure: `crate::outbound::stripe_consumers` carries the decisions out.
 
-use ai_billing_core::PlanTier;
 use ai_billing_core::BillingPeriod;
-use {ai_billing_core::period::PeriodEvidence, ai_billing_core::period::SubscriptionActivity, ai_billing_core::period::SubscriptionPeriod};
+use ai_billing_core::PlanTier;
 use ai_billing_core::plan_change::PlanChange;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use {roles_and_permissions_core::model::ProductTier, roles_and_permissions_core::model::SubscriptionStatus as RoleStatus};
 use stripe::{EventId, SubscriptionStatus};
 use stripe_inbox_core::model::PeriodProof;
-use {stripe_inbox_outbound::sdk::model::InvoiceFacts, stripe_inbox_outbound::sdk::model::ItemFacts, stripe_inbox_outbound::sdk::model::SubscriptionChange, stripe_inbox_outbound::sdk::model::SubscriptionFacts};
 use teams_core::model::SeatPlan;
 use teams_core::open_seat_release::SubscriptionStart;
 use teams_outbound::sdk::SeatPrices;
+use {
+    ai_billing_core::period::PeriodEvidence, ai_billing_core::period::SubscriptionActivity,
+    ai_billing_core::period::SubscriptionPeriod,
+};
+use {
+    roles_and_permissions_core::model::ProductTier,
+    roles_and_permissions_core::model::SubscriptionStatus as RoleStatus,
+};
+use {
+    stripe_inbox_outbound::sdk::model::InvoiceFacts, stripe_inbox_outbound::sdk::model::ItemFacts,
+    stripe_inbox_outbound::sdk::model::SubscriptionChange,
+    stripe_inbox_outbound::sdk::model::SubscriptionFacts,
+};
 
 #[cfg(test)]
 mod test;

@@ -7,8 +7,11 @@ use axum::{
 use axum_extra::extract::Cached;
 use email_inbound::axum::api_types::DraftEditPrecondition;
 use email_inbound::axum::axum_impls::EmailLinkExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Confirm an uploaded attachment before it becomes part of a sendable draft.
 #[utoipa::path(post, tag = "Drafts", path = "/email/drafts/{id}/attachments/{attachment_id}/complete",

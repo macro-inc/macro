@@ -1,14 +1,23 @@
 use chrono::{DateTime, TimeZone, Utc};
 use external_chat_core::models::MediaPresentation;
-use {external_chat_core::rich::Call, external_chat_core::rich::CallOutcome, external_chat_core::rich::PollVote, external_chat_core::rich::RichContent, external_chat_core::rich::SystemAction, external_chat_core::rich::SystemLine};
 use uuid::Uuid;
-use {whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::Message as InboundMessage, whatsapp_linked_core::events::MessageKind, whatsapp_linked_core::events::ReceiptState, whatsapp_linked_core::events::Target};
 use whatsmeow::Event;
 use whatsmeow::proto::wa_common::MessageKey;
 use whatsmeow::proto::wa_e2e;
 use whatsmeow::proto::wa_e2e::protocol_message;
 use whatsmeow::types::events::{Message, Receipt};
 use whatsmeow::types::{MessageInfo, MessageSource};
+use {
+    external_chat_core::rich::Call, external_chat_core::rich::CallOutcome,
+    external_chat_core::rich::PollVote, external_chat_core::rich::RichContent,
+    external_chat_core::rich::SystemAction, external_chat_core::rich::SystemLine,
+};
+use {
+    whatsapp_linked_core::events::InboundKind,
+    whatsapp_linked_core::events::Message as InboundMessage,
+    whatsapp_linked_core::events::MessageKind, whatsapp_linked_core::events::ReceiptState,
+    whatsapp_linked_core::events::Target,
+};
 
 use super::{LocatorMediaType, Mapped, MediaLocator, map_event};
 use crate::domain::ports::SessionEvent;

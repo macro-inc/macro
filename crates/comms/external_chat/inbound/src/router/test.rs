@@ -59,7 +59,10 @@ fn verified_owner_api_credentials_remain_distinct_from_sessions_and_bots() {
 #[test]
 fn an_agents_program_sends_only_with_the_users_quoted_approval() {
     use axum::http::HeaderMap;
-    use {macro_authorization_inbound::CODE_EXECUTION_HEADER, macro_authorization_core::models::CredentialAttribution};
+    use {
+        macro_authorization_core::models::CredentialAttribution,
+        macro_authorization_inbound::CODE_EXECUTION_HEADER,
+    };
 
     let refused = |result: Result<(), ApiError>| {
         result

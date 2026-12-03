@@ -1,8 +1,8 @@
-use {calendar_events_core::models::EventStart, calendar_events_core::models::EventTime};
 use calendar_events_core::ports::GoogleCalendarProvider;
 use chrono::NaiveDate;
 use serde_json::json;
 use uuid::Uuid;
+use {calendar_events_core::models::EventStart, calendar_events_core::models::EventTime};
 
 use super::*;
 use crate::{AccessRole, RequestRecord, Route, SeedReminder};

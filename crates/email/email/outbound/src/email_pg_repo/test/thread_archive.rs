@@ -3,7 +3,10 @@ use super::*;
 use crm_core::service::NoOpCrmService;
 use email_core::models::{EmailErr, MAX_BULK_ARCHIVE_THREADS, SetThreadsArchivedResult};
 use email_core::{ports::EmailMessageEnqueuer, service::EmailServiceImpl};
-use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
+use {
+    frecency_core::services::FrecencyQueryServiceImpl,
+    frecency_outbound::postgres::FrecencyPgStorage,
+};
 
 struct RecordingBroker(Arc<std::sync::Mutex<Vec<serde_json::Value>>>);
 impl macro_event_broker_core::MacroEventBroker for RecordingBroker {

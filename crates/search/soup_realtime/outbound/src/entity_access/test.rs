@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
-use {entity_access_core::models::AccessError, entity_access_core::models::EntityAudience};
 use macro_user_id::user_id::MacroUserIdStr;
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityAudience};
 
 use super::*;
 

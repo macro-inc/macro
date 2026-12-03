@@ -1,7 +1,7 @@
 use super::*;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use connectors_outbound::composition::Connectors;
 use strum::IntoEnumIterator;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 #[path = "../../../import_tracker/test_support.rs"]
 mod support;
 

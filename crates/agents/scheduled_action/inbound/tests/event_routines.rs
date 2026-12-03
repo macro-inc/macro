@@ -15,26 +15,81 @@ use axum::{
 };
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use chrono::Utc;
-use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType};
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::{Uuid, generate_uuid_v7};
 use rootcause::Report;
-use {scheduled_action_core::event_runs::AuthorizedEventRun, scheduled_action_core::event_runs::ClaimToken, scheduled_action_core::event_runs::ClaimedEventRun, scheduled_action_core::event_runs::CurrentOwnerAccess, scheduled_action_core::event_runs::EventAccessCapability, scheduled_action_core::event_runs::EventExecutor, scheduled_action_core::event_runs::EventIngestion, scheduled_action_core::event_runs::EventIngestionResult, scheduled_action_core::event_runs::EventRunKey, scheduled_action_core::event_runs::EventRunOutcome, scheduled_action_core::event_runs::EventRunRepository, scheduled_action_core::event_runs::FinalizationResult, scheduled_action_core::event_runs::PageSize, scheduled_action_core::event_runs::PendingEventRun, scheduled_action_core::event_runs::admission::EventAdmissionService, scheduled_action_core::event_runs::dispatch::DispatchResult, scheduled_action_core::event_runs::dispatch::EventDispatchService, scheduled_action_core::event_runs::dispatch::EventRunDispatch, scheduled_action_core::event_trigger::EventName, scheduled_action_core::event_trigger::EventEntityType, scheduled_action_core::event_trigger::EventId, scheduled_action_core::event_trigger::EventPayload, scheduled_action_core::event_trigger::EventReference, scheduled_action_core::event_trigger::EventRejection, scheduled_action_core::event_trigger::IncomingEvent, scheduled_action_core::event_trigger::MessageFact, scheduled_action_core::execution::ExecutionHandle, scheduled_action_core::models::ExecutionResource, scheduled_action_core::models::ExecutionResourceType, scheduled_action_core::models::MAX_ACTION_TIME, scheduled_action_core::models::ScheduledAction, scheduled_action_core::models::ScheduledActionUpdate, scheduled_action_core::ports::RoutineRun, scheduled_action_core::ports::ScheduledActionLiveUpdate, scheduled_action_core::ports::ScheduledActionRepo, scheduled_action_core::ports::ScheduledAgentRunner, scheduled_action_core::service::ScheduledActionServiceImpl, scheduled_action_inbound::axum_router::ScheduledActionRouterState, scheduled_action_inbound::axum_router::scheduled_action_router, scheduled_action_inbound::event_run_worker::run_event_worker, scheduled_action_inbound::task_dates::RoutineTaskDates, scheduled_action_outbound::email_owner_inboxes::EmailOwnerInboxes, scheduled_action_outbound::inprocess_executor::InProcessExecutor, scheduled_action_outbound::pg_event_run_repo::PgEventRunRepo, scheduled_action_outbound::pg_inbox_delegates::PgInboxDelegates, scheduled_action_outbound::pg_scheduled_action_repo::PgScheduledActionRepo};
 use serde_json::{Value, json};
 use shared_types::user::UserContext;
 use sqlx::PgPool;
-use {task_date_firings_core::models::TaskDateFiring, task_date_firings_core::models::TaskDateKind};
 use task_date_firings_core::ports::FiringHandler;
 use tokio::sync::{Semaphore, mpsc};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tower::ServiceExt;
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
+use {
+    scheduled_action_core::event_runs::AuthorizedEventRun,
+    scheduled_action_core::event_runs::ClaimToken,
+    scheduled_action_core::event_runs::ClaimedEventRun,
+    scheduled_action_core::event_runs::CurrentOwnerAccess,
+    scheduled_action_core::event_runs::EventAccessCapability,
+    scheduled_action_core::event_runs::EventExecutor,
+    scheduled_action_core::event_runs::EventIngestion,
+    scheduled_action_core::event_runs::EventIngestionResult,
+    scheduled_action_core::event_runs::EventRunKey,
+    scheduled_action_core::event_runs::EventRunOutcome,
+    scheduled_action_core::event_runs::EventRunRepository,
+    scheduled_action_core::event_runs::FinalizationResult,
+    scheduled_action_core::event_runs::PageSize,
+    scheduled_action_core::event_runs::PendingEventRun,
+    scheduled_action_core::event_runs::admission::EventAdmissionService,
+    scheduled_action_core::event_runs::dispatch::DispatchResult,
+    scheduled_action_core::event_runs::dispatch::EventDispatchService,
+    scheduled_action_core::event_runs::dispatch::EventRunDispatch,
+    scheduled_action_core::event_trigger::EventEntityType,
+    scheduled_action_core::event_trigger::EventId, scheduled_action_core::event_trigger::EventName,
+    scheduled_action_core::event_trigger::EventPayload,
+    scheduled_action_core::event_trigger::EventReference,
+    scheduled_action_core::event_trigger::EventRejection,
+    scheduled_action_core::event_trigger::IncomingEvent,
+    scheduled_action_core::event_trigger::MessageFact,
+    scheduled_action_core::execution::ExecutionHandle,
+    scheduled_action_core::models::ExecutionResource,
+    scheduled_action_core::models::ExecutionResourceType,
+    scheduled_action_core::models::MAX_ACTION_TIME, scheduled_action_core::models::ScheduledAction,
+    scheduled_action_core::models::ScheduledActionUpdate, scheduled_action_core::ports::RoutineRun,
+    scheduled_action_core::ports::ScheduledActionLiveUpdate,
+    scheduled_action_core::ports::ScheduledActionRepo,
+    scheduled_action_core::ports::ScheduledAgentRunner,
+    scheduled_action_core::service::ScheduledActionServiceImpl,
+    scheduled_action_inbound::axum_router::ScheduledActionRouterState,
+    scheduled_action_inbound::axum_router::scheduled_action_router,
+    scheduled_action_inbound::event_run_worker::run_event_worker,
+    scheduled_action_inbound::task_dates::RoutineTaskDates,
+    scheduled_action_outbound::email_owner_inboxes::EmailOwnerInboxes,
+    scheduled_action_outbound::inprocess_executor::InProcessExecutor,
+    scheduled_action_outbound::pg_event_run_repo::PgEventRunRepo,
+    scheduled_action_outbound::pg_inbox_delegates::PgInboxDelegates,
+    scheduled_action_outbound::pg_scheduled_action_repo::PgScheduledActionRepo,
+};
+use {
+    task_date_firings_core::models::TaskDateFiring, task_date_firings_core::models::TaskDateKind,
+};
 
 const USER: &str = "macro|event-run@macro.com";
 const ACTOR: &str = "macro|event-actor@macro.com";
@@ -61,7 +116,10 @@ impl MacroAuthorizationService for FakeAuth {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)

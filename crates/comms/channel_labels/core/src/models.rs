@@ -17,8 +17,7 @@ pub const MAX_LABEL_NAME_LEN: usize = 80;
 pub const MAX_SMART_TAG_PATTERN_LEN: usize = 200;
 
 /// An attribute rule that automatically groups matching channels.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "attribute", rename_all = "snake_case")]
 pub enum ChannelLabelRule {
     /// Case-insensitive, literal substring matching on the channel name.
@@ -38,8 +37,7 @@ impl ChannelLabelRule {
 }
 
 /// A channel visible to the caller that matches a smart tag rule.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SmartTagChannelMatch {
     /// Channel id.
     pub id: Uuid,
@@ -51,8 +49,7 @@ pub struct SmartTagChannelMatch {
 }
 
 /// A bounded preview and the total number of visible channels matching a rule.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SmartTagPreview {
     /// First matches, in alphabetical order.
@@ -67,8 +64,7 @@ pub struct SmartTagPreview {
 /// sections also include viewable unjoined channels in the verified team.
 /// Legacy manual counts include every assignment; section counts reflect
 /// effective channels visible to the viewer.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ChannelLabel {
     /// Stable label id.
@@ -95,8 +91,7 @@ pub struct ChannelLabel {
 }
 
 /// The authorized scope's labels in manual order.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ChannelLabelsList {
     /// Resolved label namespace.
@@ -147,8 +142,7 @@ pub enum SetChannelLabelOutcome {
 }
 
 /// Requested label namespace. Omission retains the deployed automatic selection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ChannelLabelScopeSelection {
     /// Labels private to the authenticated account.

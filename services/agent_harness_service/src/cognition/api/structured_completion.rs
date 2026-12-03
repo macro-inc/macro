@@ -13,11 +13,14 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use futures::StreamExt;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::sync::Arc;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 mod activity;
 #[cfg(test)]
@@ -213,8 +216,10 @@ pub async fn structured_completion(
     let rig_messages = agent_loop::to_rig_messages(&[user_message]);
 
     let agent_loop = AgentLoop::new(ctx.tool_service_context.recorder.clone()).with_model(&model);
-    let usage_ctx =
-        ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::DynamicCompletionsApi, user_id.clone());
+    let usage_ctx = ai_usage_core::UsageContext::new(
+        ai_usage_core::AiFeature::DynamicCompletionsApi,
+        user_id.clone(),
+    );
     // Carry the feature on the context so AI calls made by tools are attributed to it.
     let mut tool_context = ctx.tool_service_context.clone();
     tool_context.usage_context = usage_ctx.clone();

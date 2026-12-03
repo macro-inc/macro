@@ -1,11 +1,11 @@
 use async_trait::async_trait;
-use {connectors_core::service::ApiConnectionsService, connectors_core::models::ConnectorId};
 use granola_sync_core::{
     models::GRANOLA_APP,
     ports::{Accounts, Result},
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
+use {connectors_core::models::ConnectorId, connectors_core::service::ApiConnectionsService};
 
 #[cfg(test)]
 mod test;

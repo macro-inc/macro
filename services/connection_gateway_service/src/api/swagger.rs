@@ -9,11 +9,11 @@ use connection_gateway_models::{
 };
 use entity_kind::{Entity, EntityType};
 use shared_types::response::{GenericErrorResponse, StringIDResponse};
-use {stream_core::StreamEvent, stream_core::StreamItem};
 use utoipa::{
     Modify, OpenApi,
     openapi::security::{ApiKey, ApiKeyValue, SecurityScheme},
 };
+use {stream_core::StreamEvent, stream_core::StreamItem};
 
 struct SecurityAddon;
 

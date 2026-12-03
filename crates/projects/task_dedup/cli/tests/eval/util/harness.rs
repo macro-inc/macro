@@ -8,8 +8,10 @@ use embedding::embedding_provider::openai::{DIMS, TextEmbedding3Small};
 use sqlx::PgPool;
 use task_dedup_core::ports::TaskDedupNotifier;
 use task_dedup_outbound::judge::AgentDuplicateJudge;
-use {task_dedup_outbound::postgres::PgTaskMatchRepo, task_dedup_outbound::postgres::PgTaskVectorDb};
 use {task_dedup_core::service::TaskDedupConfig, task_dedup_core::service::TaskDedupService};
+use {
+    task_dedup_outbound::postgres::PgTaskMatchRepo, task_dedup_outbound::postgres::PgTaskVectorDb,
+};
 
 use super::rerank::NoOpReranker;
 

@@ -3,10 +3,13 @@ use axum::{
 };
 use entity_access_core::models::EditAccessLevel;
 use entity_access_core::ports::EntityAccessService;
-use {entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2, entity_access_inbound::axum_extractors::ThreadAccessLevelExtractor};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 use thiserror::Error;
+use {
+    entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2,
+    entity_access_inbound::axum_extractors::ThreadAccessLevelExtractor,
+};
 
 use email_core::{models::EmailErr, ports::EmailService};
 

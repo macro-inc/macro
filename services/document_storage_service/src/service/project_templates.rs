@@ -3,15 +3,28 @@
 use activity_core::Attribution;
 use chrono::{NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
-use {documents_core::create::MarkdownSubtype, documents_core::create::NewDocumentMetadata, documents_core::create::NewMarkdownTextDocument, documents_core::models::PropertyInput};
 use model_owner::CreationPrincipal;
 use permissions_types::share_permission::InitialLinkShare;
 use project_core::models::InitiativeId;
-use {project_templates_core::application, project_templates_core::application::ApplyRequest, project_templates_core::application::ApplyResponse, project_templates_core::application::Entities, project_templates_core::application::PreparedProject, project_templates_core::application::PreparedTask, project_templates_core::application::TaskConfigurations, project_templates_core::Service, project_templates_outbound::PgProjectTemplates, project_templates_outbound::application::PgProjectApplications};
 use properties_types::{EntityReference, EntityType, api::SetPropertyValue};
 use system_properties_core::model::SystemPropertyKey;
 use task_templates_core::TaskTemplateConfiguration;
 use uuid::Uuid;
+use {
+    documents_core::create::MarkdownSubtype, documents_core::create::NewDocumentMetadata,
+    documents_core::create::NewMarkdownTextDocument, documents_core::models::PropertyInput,
+};
+use {
+    project_templates_core::Service, project_templates_core::application,
+    project_templates_core::application::ApplyRequest,
+    project_templates_core::application::ApplyResponse,
+    project_templates_core::application::Entities,
+    project_templates_core::application::PreparedProject,
+    project_templates_core::application::PreparedTask,
+    project_templates_core::application::TaskConfigurations,
+    project_templates_outbound::PgProjectTemplates,
+    project_templates_outbound::application::PgProjectApplications,
+};
 
 use crate::api::context::{DocumentsState, InitiativeServiceType};
 
@@ -276,7 +289,8 @@ impl project_templates_core::capture::Source for CaptureSource<'_> {
         receipt: entity_access_core::models::EntityAccessReceipt<
             entity_access_core::models::ViewAccessLevel,
         >,
-    ) -> Result<project_templates_core::capture::CapturedProject, project_templates_core::Error> {
+    ) -> Result<project_templates_core::capture::CapturedProject, project_templates_core::Error>
+    {
         use project_core::ports::InitiativeService;
         use properties_core::PropertiesService;
         let detail = self
@@ -329,7 +343,16 @@ impl project_templates_core::capture::Source for CaptureSource<'_> {
         for chunk in ids.chunks(100) {
             let mut receipts = Vec::with_capacity(chunk.len());
             for id in chunk {
-                let task = self.access.generate_entity_access_receipt::<entity_access_core::models::ViewAccessLevel>(user, None, id, entity_access_core::models::EntityType::Document).await.map_err(capture_error)?;
+                let task = self
+                    .access
+                    .generate_entity_access_receipt::<entity_access_core::models::ViewAccessLevel>(
+                        user,
+                        None,
+                        id,
+                        entity_access_core::models::EntityType::Document,
+                    )
+                    .await
+                    .map_err(capture_error)?;
                 receipts.push(task);
             }
             let rows = self
@@ -409,14 +432,16 @@ fn captured_properties(
 ) -> Vec<project_templates_core::capture::CapturedProperty> {
     values
         .into_iter()
-        .map(|property| project_templates_core::capture::CapturedProperty {
-            id: property.definition.id,
-            multi: property.definition.is_multi_select,
-            metadata: property.definition.is_metadata,
-            data_type: property.definition.data_type,
-            owner: property.definition.owner,
-            value: property.value,
-        })
+        .map(
+            |property| project_templates_core::capture::CapturedProperty {
+                id: property.definition.id,
+                multi: property.definition.is_multi_select,
+                metadata: property.definition.is_metadata,
+                data_type: property.definition.data_type,
+                owner: property.definition.owner,
+                value: property.value,
+            },
+        )
         .collect()
 }
 

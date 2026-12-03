@@ -17,7 +17,6 @@ use documents_core::ports::editing::{
 use documents_core::response::{
     CreateDocumentResponseData, DocumentResponse, GetDocumentResponseData, LocationResponseV3,
 };
-use {entity_access_core::models::AccessError, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::MemberTeamRole, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel};
 use entity_kind::Entity;
 use lexical_client::LexicalClient;
 use macro_sync_service_jwt::DocumentPermissionToken;
@@ -26,8 +25,19 @@ use model_owner::{CreationPrincipal, Owner};
 use shared_types::{document::DocumentBasic, sync_service::SyncServiceVersionID};
 use sync_service_client::SyncServiceClient;
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::BotAccessScope,
+    entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::MemberTeamRole, entity_access_core::models::OwnerAccessLevel,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole,
+    entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel,
+};
 
-use {ai_billing_core::DenyReason, ai_billing_core::admission::AdmissionFuture, ai_billing_core::admission::AiAdmissionError, ai_billing_core::admission::AiAdmissionService};
+use {
+    ai_billing_core::DenyReason, ai_billing_core::admission::AdmissionFuture,
+    ai_billing_core::admission::AiAdmissionError, ai_billing_core::admission::AiAdmissionService,
+};
 
 struct Refuse(AiAdmissionError);
 impl AiAdmissionService for Refuse {

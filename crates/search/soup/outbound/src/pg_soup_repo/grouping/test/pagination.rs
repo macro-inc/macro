@@ -84,7 +84,8 @@ async fn fanout_caps_counts_and_tied_cursor_pages(pool: Pool<Postgres>) -> anyho
     for entity_type in [None, Some("TASK".to_string())] {
         let grouping = GroupingConfig {
             field: GroupByField::Property {
-                property_definition_id: system_properties_core::model::SystemPropertyKey::ASSIGNEES_UUID,
+                property_definition_id:
+                    system_properties_core::model::SystemPropertyKey::ASSIGNEES_UUID,
                 entity_type,
                 bucketing: None,
             },
@@ -171,7 +172,8 @@ async fn fanout_caps_counts_and_tied_cursor_pages(pool: Pool<Postgres>) -> anyho
             exclude_frecency: true,
             grouping: GroupingConfig {
                 field: GroupByField::Property {
-                    property_definition_id: system_properties_core::model::SystemPropertyKey::ASSIGNEES_UUID,
+                    property_definition_id:
+                        system_properties_core::model::SystemPropertyKey::ASSIGNEES_UUID,
                     entity_type: None,
                     bucketing: None,
                 },

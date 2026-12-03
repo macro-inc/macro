@@ -8,7 +8,6 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use {entity_registry_inbound::CreationPrincipalExtractor, entity_registry_core::NonUserOwners};
 use image_generation_core::{
     models::{
         GenerateImageError, ImageAspectRatio, ImageGenerationError, ImageReference,
@@ -16,10 +15,14 @@ use image_generation_core::{
     },
     ports::ImageGenerationService,
 };
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
+use {entity_registry_core::NonUserOwners, entity_registry_inbound::CreationPrincipalExtractor};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 #[cfg(test)]
 mod test;

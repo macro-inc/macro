@@ -7,11 +7,14 @@ use axum::{
 };
 use documents_core::adapters::DocumentAdapters;
 use entity_access_core::ports::EntityAccessService;
-use {entity_access_inbound::axum_extractors::DocumentAccessExtractor, entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use permissions_types::share_permission::access_level::EditAccessLevel;
 use shared_types::document::DocumentBasic;
 use shared_types::response::GenericSuccessResponse;
+use {
+    entity_access_inbound::axum_extractors::DocumentAccessExtractor,
+    entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2,
+};
 
 use super::{DocumentRouterState, Params};
 use documents_core::models::{DocumentError, EditDocumentServiceArgs};

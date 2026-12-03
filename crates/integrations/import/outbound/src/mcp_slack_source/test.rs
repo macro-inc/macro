@@ -1,10 +1,10 @@
 use super::*;
 use ai_toolset::{RequestSchema, ToolCallError, ToolResult, ToolSetError};
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use import_core::models::SlackConversationKind;
 use std::collections::VecDeque;
 use std::pin::Pin;
 use std::sync::Mutex;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str("macro|import@example.com").unwrap()

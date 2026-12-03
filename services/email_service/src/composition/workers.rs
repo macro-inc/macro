@@ -3,13 +3,18 @@
 use crm_core::service::CrmServiceImpl;
 use crm_outbound::companies_repo::CompaniesRepositoryImpl;
 use crm_outbound::unfurl_resolver::UnfurlCompanyMetadataResolver;
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 /// The event broker used by pubsub workers, with publish tasks tracked for graceful shutdown.
-pub type PubSubEventBroker =
-    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>;
+pub type PubSubEventBroker = MacroEventBrokerService<
+    KafkaEventPublisher,
+    macro_event_broker_outbound::spawner::TrackedSpawner,
+>;
 
 /// The concrete notification ingress service type.
 pub type NotificationIngressType = SqsNotificationIngress<SqsQueue>;
@@ -26,11 +31,10 @@ pub type CrmMetadataResolver = UnfurlCompanyMetadataResolver<
 pub type CrmServiceType = CrmServiceImpl<CompaniesRepositoryImpl, CrmMetadataResolver>;
 
 /// Invitation extraction composed with PostgreSQL and the existing Gmail adapter.
-pub type EmailInvitationExtractor =
-    email_core::invitation_extraction::InvitationExtractionService<
-        email_outbound::invitation_pg::InvitationPgRepository,
-        crate::outbound::invitation_extraction::InvitationProvider,
-    >;
+pub type EmailInvitationExtractor = email_core::invitation_extraction::InvitationExtractionService<
+    email_outbound::invitation_pg::InvitationPgRepository,
+    crate::outbound::invitation_extraction::InvitationProvider,
+>;
 
 /// Compose invitation snapshot persistence and provider reads at worker startup.
 pub fn invitation_extractor(

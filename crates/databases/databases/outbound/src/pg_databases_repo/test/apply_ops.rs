@@ -10,7 +10,6 @@ use databases_types::{
     CellValue, CellWrite, ColumnChange, ColumnKind, ColumnResult, DatabaseOp, NewColumn, NewOption,
     OpResult, OptionRef, RowChange, RowChanges, RowsChange, RowsResult, TableChange,
 };
-use {entity_access_core::models::AccessLevel, entity_access_core::models::EditAccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use properties_outbound::properties_pg_repo::PropertiesPgRepo;
@@ -19,6 +18,11 @@ use properties_types::service::property_value::PropertyValue;
 use properties_types::shared::{DataType, EntityReference, EntityType as PropertyEntityType};
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+};
 
 use crate::pg_cell_store::PgCellStore;
 use crate::pg_databases_repo::PgDatabasesRepo;

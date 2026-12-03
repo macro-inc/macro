@@ -4,11 +4,14 @@ use super::super::apply_ops::version;
 use super::*;
 use databases_types::{NewOption, OptionId};
 use properties_core::database_cell_writer::DatabaseCellWriter;
-use {properties_core::database_option_writer::DatabaseOptionWriter, properties_core::database_option_writer::DeleteUnusedOptionOutcome};
 use properties_types::service::property_value::PropertyValue;
 use properties_types::{EntityReference, EntityType};
 use std::time::Duration;
 use uuid::Uuid;
+use {
+    properties_core::database_option_writer::DatabaseOptionWriter,
+    properties_core::database_option_writer::DeleteUnusedOptionOutcome,
+};
 
 async fn add_option(pool: &PgPool, wedding: &Wedding) -> (OptionId, ChangeId) {
     let option = OptionId::from_uuid(Uuid::now_v7());

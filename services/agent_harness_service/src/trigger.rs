@@ -2,19 +2,12 @@
 
 use agent_session_core::lineage::SessionLineageRepo;
 use agent_session_outbound::postgres::PgAgentSessionRepo;
-use {agent_trigger_core::context::DiscussionReader, agent_trigger_core::context::PeopleDirectory};
-use {agent_trigger_core::fanout::FanoutGuard, agent_trigger_core::fanout::MAX_FANOUT_DEPTH};
 use agent_trigger_core::processing::process_message_event;
 use agent_trigger_core::project_assignment::ProjectAssignmentService;
 use agent_trigger_core::service::AgentTriggerService;
-use {agent_trigger_core::sources::MessageTriggerEvents, agent_trigger_core::sources::TriggerEvents};
-use {agent_trigger_core::task_assignment::ProjectTaskAssignmentContext, agent_trigger_core::task_assignment::TaskAssignmentContext, agent_trigger_core::task_assignment::process_task_assignment};
-use {agent_trigger_outbound::BotRepoAgentLookup, agent_trigger_outbound::ChannelRepoTypeLookup, agent_trigger_outbound::DssTaskAssignmentContext, agent_trigger_outbound::JevTriggerJudge, agent_trigger_outbound::LexicalExplicitReplyExtractor, agent_trigger_outbound::MessageDiscussionReader, agent_trigger_outbound::MessageThreadHistory, agent_trigger_outbound::ParentNameReader, agent_trigger_outbound::PgPeopleDirectory, agent_trigger_outbound::VisionImageCaptioner};
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use document_storage_service_client::DocumentStorageServiceClient;
-use service_urls::{DocumentStorageServiceUrl, LexicalServiceUrl, StaticFileServiceUrl};
-use {entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
@@ -27,14 +20,45 @@ use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher;
 use messages_core::api::MessageServiceApi;
 use messages_outbound::pg_message_repo::PgMessageRepository;
-use {properties_outbound::permission_service::PermissionServiceImpl, properties_outbound::properties_pg_repo::PropertiesPgRepo, properties_core::PropertiesService, properties_core::PropertiesServiceImpl};
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
+use service_urls::{DocumentStorageServiceUrl, LexicalServiceUrl, StaticFileServiceUrl};
 use sqlx::PgPool;
 use std::sync::Arc;
-use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesService, system_properties_core::service::SystemPropertiesServiceImpl};
 use tokio::time::{Duration, sleep};
 use tracing::Instrument as _;
+use {agent_trigger_core::context::DiscussionReader, agent_trigger_core::context::PeopleDirectory};
+use {agent_trigger_core::fanout::FanoutGuard, agent_trigger_core::fanout::MAX_FANOUT_DEPTH};
+use {
+    agent_trigger_core::sources::MessageTriggerEvents, agent_trigger_core::sources::TriggerEvents,
+};
+use {
+    agent_trigger_core::task_assignment::ProjectTaskAssignmentContext,
+    agent_trigger_core::task_assignment::TaskAssignmentContext,
+    agent_trigger_core::task_assignment::process_task_assignment,
+};
+use {
+    agent_trigger_outbound::BotRepoAgentLookup, agent_trigger_outbound::ChannelRepoTypeLookup,
+    agent_trigger_outbound::DssTaskAssignmentContext, agent_trigger_outbound::JevTriggerJudge,
+    agent_trigger_outbound::LexicalExplicitReplyExtractor,
+    agent_trigger_outbound::MessageDiscussionReader, agent_trigger_outbound::MessageThreadHistory,
+    agent_trigger_outbound::ParentNameReader, agent_trigger_outbound::PgPeopleDirectory,
+    agent_trigger_outbound::VisionImageCaptioner,
+};
+use {
+    entity_access_core::ports::EntityAccessService,
+    entity_access_core::service::EntityAccessServiceImpl,
+};
+use {
+    properties_core::PropertiesService, properties_core::PropertiesServiceImpl,
+    properties_outbound::permission_service::PermissionServiceImpl,
+    properties_outbound::properties_pg_repo::PropertiesPgRepo,
+};
+use {
+    system_properties_core::service::SystemPropertiesService,
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 struct AgentTriggerConsumerGroup;
 
@@ -60,7 +84,10 @@ type Trigger = AgentTriggerService<
         PgPeopleDirectory<PgBotsRepo>,
     >,
 >;
-type Publisher = MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::GlobalSpawner>;
+type Publisher = MacroEventBrokerService<
+    KafkaEventPublisher,
+    macro_event_broker_outbound::spawner::GlobalSpawner,
+>;
 type ChannelTypes = ChannelRepoTypeLookup<PgChannelsRepo>;
 
 type TriggerKafkaAdapter<M> = KafkaConsumerAdapter<AgentTriggerConsumerGroup, M>;
@@ -187,9 +214,9 @@ async fn run(
         ParentNameReader::new(
             PgChannelsRepo::new(pool.clone()),
             documents,
-            project_core::lookup::InitiativeLookup::new(
-                project_outbound::PgInitiativeRepo::new(pool.clone()),
-            ),
+            project_core::lookup::InitiativeLookup::new(project_outbound::PgInitiativeRepo::new(
+                pool.clone(),
+            )),
             crm_outbound::lookup::PgCrmParentReader::new(pool.clone()),
             call_outbound::pg_call_repo::PgCallRepo::new(
                 pool.clone(),

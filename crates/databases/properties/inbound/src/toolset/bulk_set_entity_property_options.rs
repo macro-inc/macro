@@ -4,13 +4,13 @@
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use {entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use properties_core::model::{EditReceipt, EntityOptionUpdateOutcome};
 use properties_core::service::PropertiesService;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel};
 
 use super::PropertiesToolContext;
 use super::get_entity_properties::ToolPropertyTargetEntityType;

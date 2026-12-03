@@ -5,10 +5,13 @@ use axum::{
     extract::{Path, State},
 };
 use email_types::service::attachment;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// The response returned from the get attachment endpoint
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]

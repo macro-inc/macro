@@ -5,8 +5,11 @@
 use std::collections::HashMap;
 
 use agent_client_protocol::LineDirection;
-use {agent_session_core::model::AgentSessionId, agent_session_core::model::MACRO_AGENT_SESSION_META_KEY};
 use serde_json::Value;
+use {
+    agent_session_core::model::AgentSessionId,
+    agent_session_core::model::MACRO_AGENT_SESSION_META_KEY,
+};
 
 use super::wire::PermissionChoice;
 

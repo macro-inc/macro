@@ -1,6 +1,5 @@
 use super::*;
 use agent_runtime_protocol_core::action::AgentActionId;
-use {agent_session_core::model::AgentSessionId, agent_session_core::model::SessionSource, agent_session_core::model::SessionVisibility};
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::{Uuid, generate_uuid_v7};
@@ -16,6 +15,10 @@ use tokio::{
 };
 use trigger_context::{
     ContextPerson, RoutineContext, RoutineFiring, RoutineTrigger, TriggerContext,
+};
+use {
+    agent_session_core::model::AgentSessionId, agent_session_core::model::SessionSource,
+    agent_session_core::model::SessionVisibility,
 };
 
 const KEY: &str = "test-internal-key";

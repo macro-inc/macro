@@ -8,9 +8,13 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crm_core::{
     contact_filing::{ContactFilingBatch, ContactFilingService, MAX_FILING_BATCH},

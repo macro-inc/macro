@@ -1,13 +1,8 @@
-use {call_core::meetings::GuestId, call_core::models::CallRecord, call_core::models::CallRecordGuest, call_core::models::CallRecordParticipant, call_core::models::CallRecordTranscriptSegment};
-use {channels_core::models::ChannelMetadata, channels_core::models::ChannelType as ChannelKind};
 use chrono::{DateTime, TimeZone, Utc};
 use document_sub_type::DocumentSubType;
-use {email_core::models::ContactInfo, email_core::models::ParsedLabel, email_core::models::ParsedMessage};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use {messages_core::models::Message, messages_core::models::MessageParent, messages_core::models::MessageThread, messages_core::models::ThreadState};
 use model_owner::Owner;
-use {properties_core::EntityPropertyInfo, properties_core::PropertyOptionInfo};
 use properties_types::{
     DataType, EntityType as PropertyEntityType, PropertyOwner,
     service::{property_option::PropertyOptionValue, property_value::PropertyValue},
@@ -21,6 +16,21 @@ use trigger_context::{
     DiscussionContext, DiscussionSurface, EmailSnapshot, PullRequestChange, ReplyTarget,
     RoutineEvent, TaskSnapshot, TranscriptLine,
 };
+use {
+    call_core::meetings::GuestId, call_core::models::CallRecord,
+    call_core::models::CallRecordGuest, call_core::models::CallRecordParticipant,
+    call_core::models::CallRecordTranscriptSegment,
+};
+use {channels_core::models::ChannelMetadata, channels_core::models::ChannelType as ChannelKind};
+use {
+    email_core::models::ContactInfo, email_core::models::ParsedLabel,
+    email_core::models::ParsedMessage,
+};
+use {
+    messages_core::models::Message, messages_core::models::MessageParent,
+    messages_core::models::MessageThread, messages_core::models::ThreadState,
+};
+use {properties_core::EntityPropertyInfo, properties_core::PropertyOptionInfo};
 
 use super::super::{ChannelMessage, EventContent, MAX_TRANSCRIPT_CHARS};
 use super::{call_transcript, routine_event};

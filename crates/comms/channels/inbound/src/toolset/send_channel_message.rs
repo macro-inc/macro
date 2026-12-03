@@ -8,7 +8,10 @@ use uuid::Uuid;
 use crate::toolset::{ChannelToolContext, types::ChannelMessageAttachmentInput};
 use channels_core::ports::ChannelService;
 use entity_access_core::ports::EntityAccessService;
-use {messages_core::models::NewAttachment, messages_core::models::PostMessage, messages_core::models::PostMessageNotificationPolicy, messages_core::ports::MessageError};
+use {
+    messages_core::models::NewAttachment, messages_core::models::PostMessage,
+    messages_core::models::PostMessageNotificationPolicy, messages_core::ports::MessageError,
+};
 
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[schemars(

@@ -1,10 +1,13 @@
 use super::*;
-use {email_core::attachment_access::AttachmentReadRecord, email_core::attachment_access::AttachmentReadRepository};
 use email_core::mailbox::MailboxError;
 use email_types::service::message;
 use futures::future::BoxFuture;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::sync::{Arc, Mutex};
+use {
+    email_core::attachment_access::AttachmentReadRecord,
+    email_core::attachment_access::AttachmentReadRepository,
+};
 
 struct Reader {
     db: PgPool,

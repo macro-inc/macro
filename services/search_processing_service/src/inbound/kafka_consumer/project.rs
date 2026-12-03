@@ -2,11 +2,11 @@
 
 use std::collections::HashSet;
 
-use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
 use macro_event_broker_core::MacroEvent as _;
 use opensearch_client::OpensearchClient;
 use sqlx::PgPool;
 use sqs_client::search::project::UpsertProject;
+use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
 
 use super::{Attempted, Attempts};
 use crate::process::{chat::remove_chat_message, project::upsert_project};

@@ -9,8 +9,7 @@ use uuid::Uuid;
 use super::{email_followup::EmailFollowup, models::InvalidCursor};
 
 /// An original thread with its active snooze.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EmailReminderSummary {
     /// Original email identity, never a mirror reminder identity.
@@ -90,8 +89,7 @@ pub struct EmailReminderCandidate {
 }
 
 /// A page of original-email identities and private reminder metadata.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EmailReminderPage {
     /// Original threads ordered by their snooze return time.

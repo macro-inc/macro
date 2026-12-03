@@ -4,11 +4,11 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use documents_core::adapters::DocumentAdapters;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType};
 use entity_access_core::ports::EntityAccessService;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType};
 
 use super::DocumentToolContext;
 use documents_core::create::{MarkdownSubtype, NewDocumentMetadata, NewMarkdownTextDocument};

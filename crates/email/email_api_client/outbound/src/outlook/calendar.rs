@@ -10,7 +10,6 @@ mod test;
 mod zones;
 
 use super::OutlookApiClientRepository;
-use {calendar_events_core::ics::EventSnapshot, calendar_events_core::models::*, calendar_events_core::outlook::*, calendar_events_core::ports::*};
 use email_api_client_core::{
     models::{AccessToken, EmailApiError, MailboxAccess, RateLimitOrigin, StreamToken},
     ports::ScopedMailboxRepository,
@@ -20,6 +19,10 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use url::Url;
 use uuid::Uuid;
+use {
+    calendar_events_core::ics::EventSnapshot, calendar_events_core::models::*,
+    calendar_events_core::outlook::*, calendar_events_core::ports::*,
+};
 
 // Named MAPI property owned by Macro. Email and extra popup reminders are dispatched by
 // Macro; Graph's single native reminder remains the nearest one to the start.

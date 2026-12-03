@@ -96,7 +96,10 @@ impl<I: InitiativeParentReader, P: properties_core::service::PropertiesService>
         );
         let assignees = match self
             .properties
-            .get_system_property_value(&access, system_properties_core::model::SystemPropertyKey::Assignees)
+            .get_system_property_value(
+                &access,
+                system_properties_core::model::SystemPropertyKey::Assignees,
+            )
             .await?
         {
             Some(properties_types::service::property_value::PropertyValue::EntityRef(refs)) => refs

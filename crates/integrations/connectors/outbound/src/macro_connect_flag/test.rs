@@ -1,6 +1,6 @@
 use super::*;
-use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str("macro|user@example.com").unwrap()

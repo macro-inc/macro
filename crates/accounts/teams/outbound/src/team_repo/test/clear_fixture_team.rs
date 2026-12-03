@@ -5,12 +5,15 @@
 //! Existing fixture entities are never purged: any owned entity fails setup.
 
 use bot_id::BotId;
-use {entity_registry_core::EntityRegistryService, entity_registry_core::EntityRegistryServiceImpl, entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository};
 use teams_core::owned_entity_cleanup::{
     ClearedTeam, OwnedEntityCleanup, OwnedEntityRef, TeamDeletionGuard, TeamDeletionOwner,
     clear_team,
 };
 use uuid::Uuid;
+use {
+    entity_registry_core::EntityRegistryService, entity_registry_core::EntityRegistryServiceImpl,
+    entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository,
+};
 
 #[derive(Clone)]
 struct RepositoryFixtureCleanup {

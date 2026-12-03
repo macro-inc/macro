@@ -1,13 +1,16 @@
 //! Daily memory against the real activity log: a user whose agents work every
 //! day but who has not used Macro is passed over; one who has is generated for.
 use super::*;
-use {activity_core::Activity, activity_core::Actor, activity_core::CommonAction, activity_core::EntityType, activity_core::SeenLog};
 use chrono::{Duration, NaiveTime, Utc};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use memory_core::models::MemoryKind;
 use sqlx::PgPool;
 use std::sync::Mutex;
 use uuid::Uuid;
+use {
+    activity_core::Activity, activity_core::Actor, activity_core::CommonAction,
+    activity_core::EntityType, activity_core::SeenLog,
+};
 
 const ADA: &str = "macro|ada@example.com";
 const BEA: &str = "macro|bea@example.com";

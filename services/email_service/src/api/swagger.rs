@@ -26,12 +26,8 @@ use crate::api::email::threads::archived::{
 };
 use crate::api::{email, health};
 use ::email_inbound as inbound;
-use {::email_inbound::axum::api_types::ApiDraftContactInfo, ::email_inbound::axum::api_types::ApiDraftInput, ::email_inbound::axum::api_types::ApiDraftOutput, ::email_inbound::axum::api_types::ApiPaginatedThreadCursor, ::email_inbound::axum::api_types::ApiSortMethod, ::email_inbound::axum::api_types::ApiThread, ::email_inbound::axum::api_types::CreateDraftRequest as HexCreateDraftRequest, ::email_inbound::axum::api_types::CreateDraftResponse as HexCreateDraftResponse, ::email_inbound::axum::api_types::GetThreadResponse, ::email_inbound::axum::api_types::SendMessageRequest as HexSendMessageRequest, ::email_inbound::axum::api_types::SendMessageResponse as HexSendMessageResponse};
 use ::email_inbound::axum::axum_impls::GetPreviewsCursorParams;
-use {::email_inbound::axum::email_filter_router::ApiEmailFilter, ::email_inbound::axum::email_filter_router::EmailFilterDeletePushStatus, ::email_inbound::axum::email_filter_router::ListEmailFiltersResponse, ::email_inbound::axum::email_filter_router::UpsertEmailFilterRequest, ::email_inbound::axum::email_filter_router::UpsertEmailFilterResponse};
 use ::email_inbound::axum::list_labels_router::ListLabelsResponse as HexListLabelsResponse;
-use {::email_inbound::axum::thread_labels_router::UpdateThreadLabelRequest, ::email_inbound::axum::thread_labels_router::UpdateThreadLabelsResponse};
-use {::email_inbound::axum::thread_project_router::UpdateThreadProjectRequest, ::email_inbound::axum::thread_project_router::UpdateThreadProjectResponse};
 use email_types::api::link::SyncStatus;
 use email_types::api::refresh::{BackfillStatus, RefreshEmailEvent};
 use email_types::api::settings::Settings;
@@ -45,6 +41,33 @@ use email_types::service::message::ParsedMessage;
 use email_types::service::thread::ThreadPreviewCursor;
 use shared_types::response::EmptyResponse;
 use utoipa::OpenApi;
+use {
+    ::email_inbound::axum::api_types::ApiDraftContactInfo,
+    ::email_inbound::axum::api_types::ApiDraftInput,
+    ::email_inbound::axum::api_types::ApiDraftOutput,
+    ::email_inbound::axum::api_types::ApiPaginatedThreadCursor,
+    ::email_inbound::axum::api_types::ApiSortMethod, ::email_inbound::axum::api_types::ApiThread,
+    ::email_inbound::axum::api_types::CreateDraftRequest as HexCreateDraftRequest,
+    ::email_inbound::axum::api_types::CreateDraftResponse as HexCreateDraftResponse,
+    ::email_inbound::axum::api_types::GetThreadResponse,
+    ::email_inbound::axum::api_types::SendMessageRequest as HexSendMessageRequest,
+    ::email_inbound::axum::api_types::SendMessageResponse as HexSendMessageResponse,
+};
+use {
+    ::email_inbound::axum::email_filter_router::ApiEmailFilter,
+    ::email_inbound::axum::email_filter_router::EmailFilterDeletePushStatus,
+    ::email_inbound::axum::email_filter_router::ListEmailFiltersResponse,
+    ::email_inbound::axum::email_filter_router::UpsertEmailFilterRequest,
+    ::email_inbound::axum::email_filter_router::UpsertEmailFilterResponse,
+};
+use {
+    ::email_inbound::axum::thread_labels_router::UpdateThreadLabelRequest,
+    ::email_inbound::axum::thread_labels_router::UpdateThreadLabelsResponse,
+};
+use {
+    ::email_inbound::axum::thread_project_router::UpdateThreadProjectRequest,
+    ::email_inbound::axum::thread_project_router::UpdateThreadProjectResponse,
+};
 
 #[derive(OpenApi)]
 #[openapi(

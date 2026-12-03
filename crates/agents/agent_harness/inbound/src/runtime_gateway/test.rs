@@ -7,10 +7,23 @@
 //! reached the registry.
 
 use super::*;
-use {macro_authorization_inbound::HARNESS_TOKEN_HEADER, macro_authorization_core::models::HarnessAuthentication, macro_authorization_core::models::HarnessAuthorizationOwner, macro_authorization_core::ports::HarnessAuthorizer, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use tokio_tungstenite::tungstenite;
+use {
+    macro_authorization_core::models::HarnessAuthentication,
+    macro_authorization_core::models::HarnessAuthorizationOwner,
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::HarnessAuthorizer,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::HARNESS_TOKEN_HEADER,
+};
 
 const HARNESS_TOKEN: &str = "mhns_self_test";
 
@@ -21,7 +34,10 @@ impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         Ok(macro_authorization_core::models::ValidatedCredential {
             origin: macro_authorization_core::models::CredentialOrigin::Session,
             identity: ValidatedIdentity {

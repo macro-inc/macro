@@ -1,6 +1,5 @@
 use crate::api::search::simple::SearchError;
 use calendar_events_core::ics::content_without_macro_call;
-use {calendar_events_core::labels::EventLabels, calendar_events_core::labels::EventRole};
 use indexmap::IndexMap;
 use macro_db_client::calendar_event::get_events_for_search::{
     CalendarEventSearchInfo, get_calendar_events_for_search,
@@ -17,6 +16,7 @@ use soup_types::SoupProperty;
 use sqlx::types::Uuid;
 use std::collections::HashMap;
 use system_properties_core::model::SystemPropertyKey;
+use {calendar_events_core::labels::EventLabels, calendar_events_core::labels::EventRole};
 
 use crate::api::context::SearchHandlerState;
 

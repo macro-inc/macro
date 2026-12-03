@@ -1,19 +1,21 @@
 use std::{future::Future, marker::PhantomData, pin::Pin, sync::Arc};
 
 use async_graphql::{Context, Enum, ErrorExtensions, ID, InputObject, Object, SimpleObject};
-use {crm_core::auth::CrmCompanyReceipt, crm_core::auth::CrmTeamReceipt, crm_core::model::CrmContact, crm_core::model::CrmDomain, crm_core::model::CrmError, crm_core::service::CrmService};
-use {entity_access_core::models::AccessError, entity_access_core::ports::EntityAccessService};
 use entity_kind::EntityType;
 use graphql_common::require_authenticated_user;
 use graphql_entity_mutation::GraphqlEntityMutationResult;
 use graphql_soup::SoupEntityEdges;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {
+    crm_core::auth::CrmCompanyReceipt, crm_core::auth::CrmTeamReceipt, crm_core::model::CrmContact,
+    crm_core::model::CrmDomain, crm_core::model::CrmError, crm_core::service::CrmService,
+};
+use {entity_access_core::models::AccessError, entity_access_core::ports::EntityAccessService};
 
 mod mailbox_removal;
 mod pipeline_import;
 mod record_merge;
-use {crm_core::mailbox_removal::service::MailboxRemovals, crm_core::pipelines::PipelineService, crm_core::record_merge::service::RecordMerges};
 use mailbox_removal::{
     CrmMailboxRemovalPayload, CrmRemovalWriteAdapter, CrmRemovalWriteApi, CrmTrashRestorePayload,
     RemoveCrmMailboxRecordsInput, RestoreCrmTrashRecordsInput,
@@ -23,6 +25,10 @@ use pipeline_import::{
     InsertCrmPipelineRowsInput,
 };
 use record_merge::{CommitCrmMergeInput, CrmMergePayload, CrmMergeWriteAdapter, CrmMergeWriteApi};
+use {
+    crm_core::mailbox_removal::service::MailboxRemovals, crm_core::pipelines::PipelineService,
+    crm_core::record_merge::service::RecordMerges,
+};
 
 /// Manual company creation request.
 #[derive(InputObject)]

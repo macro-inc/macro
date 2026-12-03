@@ -1,6 +1,6 @@
-use {ai_billing_core::BillingError, ai_billing_core::Entitlement, ai_billing_core::PlanTier};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
+use {ai_billing_core::BillingError, ai_billing_core::Entitlement, ai_billing_core::PlanTier};
 
 use super::*;
 

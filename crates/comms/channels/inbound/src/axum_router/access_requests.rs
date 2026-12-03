@@ -14,10 +14,14 @@ use channels_core::access_requests::{
 };
 use entity_access_core::{models::MemberParticipantRole, ports::EntityAccessService};
 use entity_access_inbound::axum_extractors::ChannelAccessLevelExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOnly};
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOnly,
+};
 
 /// Build the router for requests to join channels, nested beneath `/channels`.
 pub fn channel_access_requests_router<S, Svc, Auth, T>(

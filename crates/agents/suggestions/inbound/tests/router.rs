@@ -7,15 +7,24 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedCredential};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_uuid::Uuid;
 use model_user::UserContext;
 use rootcause::Report;
 use sqlx::PgPool;
-use {suggestions_inbound::router::SuggestionRouterState, suggestions_inbound::router::suggestion_router};
 use support::{OWNER, entity_suggestion, harness};
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedCredential,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
+use {
+    suggestions_inbound::router::SuggestionRouterState,
+    suggestions_inbound::router::suggestion_router,
+};
 
 /// Every bearer token is the owner's own session.
 #[derive(Clone)]

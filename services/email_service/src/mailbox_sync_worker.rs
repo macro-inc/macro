@@ -1,12 +1,19 @@
 //! Poll durable mailbox work. Notifications only change when that work is due.
 
 use crate::util::redis::RedisClient;
-use {email_core::mailbox::progress::MailboxProgressRepository, email_core::mailbox::progress::MailboxProgressService};
-use email_core::mailbox::telemetry::defer_reason;
-use {email_core::mailbox::MailboxError, email_core::mailbox::MailboxGateway, email_core::mailbox::MailboxIngest, email_core::mailbox::MailboxSyncRepository, email_core::mailbox::MailboxSyncService};
 use email_api_client_core::models::{EmailApiError, RateLimitOrigin};
+use email_core::mailbox::telemetry::defer_reason;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
+use {
+    email_core::mailbox::MailboxError, email_core::mailbox::MailboxGateway,
+    email_core::mailbox::MailboxIngest, email_core::mailbox::MailboxSyncRepository,
+    email_core::mailbox::MailboxSyncService,
+};
+use {
+    email_core::mailbox::progress::MailboxProgressRepository,
+    email_core::mailbox::progress::MailboxProgressService,
+};
 
 #[cfg(test)]
 mod test;

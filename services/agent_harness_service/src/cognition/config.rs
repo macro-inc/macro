@@ -1,10 +1,10 @@
-use service_urls::AiEditingWorkerUrl;
 use anyhow::Context;
 use entity_registry_core::NonUserOwners;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::{env_vars, maybe_env_vars};
 use secretsmanager_client::LocalOrRemoteSecret;
+use service_urls::AiEditingWorkerUrl;
 
 use crate::cognition::core::constants::DEFAULT_DOCUMENT_BATCH_LIMIT;
 
@@ -204,7 +204,9 @@ impl Config {
 
     /// What this process's one connectors composition is built from. Call
     /// it on a configuration whose secrets are resolved.
-    pub fn connectors_config(&self) -> anyhow::Result<connectors_outbound::composition::ConnectorsConfig> {
+    pub fn connectors_config(
+        &self,
+    ) -> anyhow::Result<connectors_outbound::composition::ConnectorsConfig> {
         let mcp_credentials_key = connectors_outbound::composition::AesKey::try_from(
             self.mcp_credentials_key_secret_name.as_ref(),
         )
@@ -233,7 +235,8 @@ impl Config {
             app_origin: agent_tools::connectors_config::app_origin()?,
             mcp_credentials_key,
             mcp_oauth_client: agent_tools::connectors_config::mcp_oauth_client()?,
-            mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::from_env()?,
+            mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::from_env(
+            )?,
             pipedream,
             connect: agent_tools::connectors_config::connect_config(
                 self.connect_customer_key.value(),
@@ -295,16 +298,18 @@ impl Config {
             enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement::Disabled,
             enable_ai_usage_billing: ai_billing_core::AiUsageBilling::Disabled,
             typesafe_api_key: jev_classifier_outbound::TypesafeApiKey::Unset,
-            ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(500)
-                .unwrap(),
-            ai_usage_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(2_000)
-                .unwrap(),
-            ai_usage_business_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(
-                6_000,
+            ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(
+                500,
             )
             .unwrap(),
-            ai_usage_max_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(10_000)
+            ai_usage_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(2_000)
                 .unwrap(),
+            ai_usage_business_included_allowance_cents:
+                ai_billing_core::IncludedAllowanceCents::new(6_000).unwrap(),
+            ai_usage_max_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(
+                10_000,
+            )
+            .unwrap(),
             ai_usage_overage_markup_percent: ai_billing_core::OverageMarkupPercent::new(5).unwrap(),
             environment: Environment::Local,
             database_url: DatabaseUrl::Comptime("DATABASE_URL"),

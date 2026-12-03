@@ -6,7 +6,6 @@ use ai_toolset::{
     ToolResult,
 };
 use async_trait::async_trait;
-use {entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use permissions_types::share_permission::{
     LinkShare, UpdateSharePermissionRequestV2,
     access_level::AccessLevel,
@@ -15,6 +14,10 @@ use permissions_types::share_permission::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {
+    entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
+};
 
 /// A share can be disabled or grant a non-owner permission.
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]

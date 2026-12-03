@@ -128,7 +128,10 @@ fn no_links_at_all_is_rejected() {
 #[tokio::test]
 async fn email_rule_resource_failure_names_the_limit_without_exposing_observed_usage() {
     use super::{EmailErr, GetPreviewsCursorError};
-    use {crm_core::email_rule_discovery::EmailRuleLimitExceeded, crm_core::email_rule_discovery::EmailRuleWorkLimit};
+    use {
+        crm_core::email_rule_discovery::EmailRuleLimitExceeded,
+        crm_core::email_rule_discovery::EmailRuleWorkLimit,
+    };
     let error = EmailErr::EmailRuleLimitExceeded(EmailRuleLimitExceeded {
         limit: EmailRuleWorkLimit::SourceAddresses,
         maximum: 50_000,

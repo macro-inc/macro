@@ -10,16 +10,29 @@
 
 use crate::{Report, Stack, User};
 use ai_toolset::{RequestContext, ToolSet};
-use {crm_core::service::CrmServiceImpl, crm_outbound::companies_repo::CompaniesRepositoryImpl, crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver};
-use {email_core::ports::NoOpGmailTokenProvider, email_core::service::EmailServiceImpl, email_inbound::toolset::EmailToolContext, email_inbound::toolset::email_toolset, email_outbound::EmailPgRepo};
 use entity_access_core::service::EntityAccessServiceImpl;
-use {entity_access_management_core::service::EntityAccessManagementServiceImpl, entity_access_management_outbound::PgRepository};
 use entity_access_outbound::PgAccessRepository;
-use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::prelude::*;
 use serde_json::Value;
 use std::sync::Arc;
+use {
+    crm_core::service::CrmServiceImpl, crm_outbound::companies_repo::CompaniesRepositoryImpl,
+    crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+};
+use {
+    email_core::ports::NoOpGmailTokenProvider, email_core::service::EmailServiceImpl,
+    email_inbound::toolset::EmailToolContext, email_inbound::toolset::email_toolset,
+    email_outbound::EmailPgRepo,
+};
+use {
+    entity_access_management_core::service::EntityAccessManagementServiceImpl,
+    entity_access_management_outbound::PgRepository,
+};
+use {
+    frecency_core::services::FrecencyQueryServiceImpl,
+    frecency_outbound::postgres::FrecencyPgStorage,
+};
 
 type Service = EmailServiceImpl<
     EmailPgRepo,

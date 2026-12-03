@@ -4,11 +4,17 @@ use axum::{
     http::Request,
 };
 use chrono::TimeZone;
-use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
-use {teammate_billing_core::credits::CreditPauseStore, teammate_billing_core::credits::NewCreditPause};
 use tower::ServiceExt;
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_outbound::fake::FakeFeatureFlags,
+};
+use {
+    teammate_billing_core::credits::CreditPauseStore,
+    teammate_billing_core::credits::NewCreditPause,
+};
 
 use super::*;
 use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainCaller, BrainLookup, BrainRollout};
@@ -65,11 +71,9 @@ fn rollout() -> BrainRollout {
 }
 
 fn routes(pool: &sqlx::PgPool) -> Router {
-    let access = Arc::new(
-        entity_access_core::service::EntityAccessServiceImpl::new(
-            entity_access_outbound::PgAccessRepository::new(pool.clone()),
-        ),
-    );
+    let access = Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
+        entity_access_outbound::PgAccessRepository::new(pool.clone()),
+    ));
     router(TeammateRoutes {
         wakes: wakes(pool.clone()),
         work_log: work_log(

@@ -4,9 +4,12 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::{Extension, Json};
 use email_types::service::link::Link;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Request to unblock a sender.
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]

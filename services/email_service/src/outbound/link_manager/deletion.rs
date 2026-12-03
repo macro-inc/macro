@@ -6,7 +6,6 @@ use crate::util::redis::RedisClient;
 use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
 use connection_gateway_client::client::ConnectionGatewayClient;
 use contacts_core::ports::ContactListIngress;
-use {email_core::mailbox::link_manager::deletion::LinkDeletionAuth, email_core::mailbox::link_manager::deletion::LinkDeletionGmail, email_core::mailbox::link_manager::deletion::LinkDeletionRefresh, email_core::mailbox::link_manager::deletion::LinkDeletionRepository, email_core::mailbox::link_manager::deletion::PromotedMailboxCleanup};
 use email_api_client_core::models::EmailApiError;
 use email_types::{
     api::refresh::RefreshEmailEvent,
@@ -16,6 +15,13 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgPool, Postgres, pool::PoolConnection};
 use std::sync::Arc;
 use uuid::Uuid;
+use {
+    email_core::mailbox::link_manager::deletion::LinkDeletionAuth,
+    email_core::mailbox::link_manager::deletion::LinkDeletionGmail,
+    email_core::mailbox::link_manager::deletion::LinkDeletionRefresh,
+    email_core::mailbox::link_manager::deletion::LinkDeletionRepository,
+    email_core::mailbox::link_manager::deletion::PromotedMailboxCleanup,
+};
 
 #[cfg(test)]
 mod test;

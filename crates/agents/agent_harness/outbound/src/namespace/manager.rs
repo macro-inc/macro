@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
 use agent_runtime_protocol_core::ports::Transport;
-use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
-use {agent_session_core::model::AgentSessionId, agent_session_core::model::SandboxSize};
 use tracing::Instrument as _;
+use {
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::SandboxSize};
 
 use super::client::NamespaceClient;
 use super::errors::NamespaceError;

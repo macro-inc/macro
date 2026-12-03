@@ -1,7 +1,12 @@
 use super::*;
 use anyhow::Context;
-use {calendar_events_core::models::AppliedGoogleGrant, calendar_events_core::models::CalendarGrantIntent, calendar_events_core::models::GoogleScopeSet, calendar_events_core::ports::CalendarRepository, calendar_events_core::service::CalendarService};
 use std::sync::Arc;
+use {
+    calendar_events_core::models::AppliedGoogleGrant,
+    calendar_events_core::models::CalendarGrantIntent,
+    calendar_events_core::models::GoogleScopeSet, calendar_events_core::ports::CalendarRepository,
+    calendar_events_core::service::CalendarService,
+};
 
 pub struct GoogleConnectionGrants<R> {
     pub db: sqlx::PgPool,

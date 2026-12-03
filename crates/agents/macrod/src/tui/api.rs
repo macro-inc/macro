@@ -5,9 +5,12 @@ mod test;
 
 use std::time::Duration;
 
-use {harnesses_core::models::Harness, harnesses_core::models::HarnessAgent, harnesses_core::models::HarnessSession};
 use reqwest::StatusCode;
 use rootcause::prelude::ResultExt as _;
+use {
+    harnesses_core::models::Harness, harnesses_core::models::HarnessAgent,
+    harnesses_core::models::HarnessSession,
+};
 
 use crate::config::Config;
 use crate::config::HarnessCredentials;

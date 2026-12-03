@@ -67,14 +67,12 @@ async fn successful_response_serializes_config_options() {
                 category: Some("thought_level".to_owned()),
                 kind: agent_fold_core::session_config::SessionConfigKind::Select {
                     current_value: "high".to_owned(),
-                    options: vec![
-                        agent_fold_core::session_config::SessionConfigSelectOption {
-                            value: "high".to_owned(),
-                            name: "High".to_owned(),
-                            description: None,
-                            group: None,
-                        },
-                    ],
+                    options: vec![agent_fold_core::session_config::SessionConfigSelectOption {
+                        value: "high".to_owned(),
+                        name: "High".to_owned(),
+                        description: None,
+                        group: None,
+                    }],
                 },
             }],
         })),

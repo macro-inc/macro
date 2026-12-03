@@ -5,10 +5,19 @@ use github_core::{
     ports::{GithubSyncClient, GithubSyncRepo},
     service::InstallationTokenService,
 };
-use {github_pull_requests_core::models::CodeReviewReference, github_pull_requests_core::models::CodeReviewStack, github_pull_requests_core::models::CodeReviewStackError, github_pull_requests_core::models::CodeReviewStackItem, github_pull_requests_core::models::CodeReviewStackSource, github_pull_requests_core::models::CodeReviewStackStatus, github_pull_requests_core::models::RepositorySlug, github_pull_requests_core::ports::CodeReviewStackProvider};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 use std::{collections::BTreeSet, future::Future, pin::Pin, time::Duration};
+use {
+    github_pull_requests_core::models::CodeReviewReference,
+    github_pull_requests_core::models::CodeReviewStack,
+    github_pull_requests_core::models::CodeReviewStackError,
+    github_pull_requests_core::models::CodeReviewStackItem,
+    github_pull_requests_core::models::CodeReviewStackSource,
+    github_pull_requests_core::models::CodeReviewStackStatus,
+    github_pull_requests_core::models::RepositorySlug,
+    github_pull_requests_core::ports::CodeReviewStackProvider,
+};
 
 const QUERY: &str = "query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){stackEntry{position} stack{id size entries(first:100,after:$after){nodes{position pullRequest{id number title state isDraft url}}pageInfo{hasNextPage endCursor}}}}}}";
 

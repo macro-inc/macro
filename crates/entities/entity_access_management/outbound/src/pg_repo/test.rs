@@ -938,8 +938,8 @@ async fn move_project_carries_inherited_access_to_its_databases_and_forms(pool: 
     fixtures(path = "../../fixtures", scripts("move_project_test_data"))
 )]
 async fn a_scoped_session_cant_move_a_folder_under_a_shared_one(pool: Pool<Postgres>) {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let repo = PgRepository::new(pool.clone());
     let project_a = Uuid::parse_str("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa").unwrap();
@@ -1000,8 +1000,8 @@ async fn a_scoped_session_cant_move_a_folder_under_a_shared_one(pool: Pool<Postg
     fixtures(path = "../../fixtures", scripts("complex_project_tree_test_data"))
 )]
 async fn a_scoped_move_keeps_the_grants_both_folders_pass_down(pool: Pool<Postgres>) {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let repo = PgRepository::new(pool.clone());
     let document_id = Uuid::now_v7();

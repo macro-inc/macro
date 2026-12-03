@@ -1,9 +1,16 @@
 use super::*;
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityPermission};
 use macro_user_id::user_id::MacroUserIdStr;
-use {messages_core::api::MockMessageReader, messages_core::models::BotSenderProfile, messages_core::models::ImportedAuthor, messages_core::models::MessageAttachment, messages_core::models::MessageThread, messages_core::models::ThreadState};
 use trigger_context::ContextAttachment;
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::Entity,
+    entity_access_core::models::EntityPermission,
+};
+use {
+    messages_core::api::MockMessageReader, messages_core::models::BotSenderProfile,
+    messages_core::models::ImportedAuthor, messages_core::models::MessageAttachment,
+    messages_core::models::MessageThread, messages_core::models::ThreadState,
+};
 
 /// The lexical service's lookups, each answering one fixed result.
 struct Lexical {

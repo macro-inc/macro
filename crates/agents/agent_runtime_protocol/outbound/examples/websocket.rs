@@ -8,9 +8,18 @@
 
 use std::sync::Arc;
 
-use {agent_runtime_protocol_core::connection::RuntimeConnection, agent_runtime_protocol_core::connection::ServerConnection};
-use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
-use {agent_runtime_protocol_outbound::websocket::ServerTransport, agent_runtime_protocol_outbound::websocket::connect_runtime};
+use {
+    agent_runtime_protocol_core::connection::RuntimeConnection,
+    agent_runtime_protocol_core::connection::ServerConnection,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {
+    agent_runtime_protocol_outbound::websocket::ServerTransport,
+    agent_runtime_protocol_outbound::websocket::connect_runtime,
+};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

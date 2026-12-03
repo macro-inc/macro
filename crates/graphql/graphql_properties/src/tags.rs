@@ -1,8 +1,8 @@
 //! The viewer's tag sets: TAG-typed property definitions whose options are labels.
 
 use async_graphql::{Context, Enum, Object};
-use {properties_core::model::TagScope, properties_core::model::TagSet};
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
+use {properties_core::model::TagScope, properties_core::model::TagSet};
 
 use crate::{
     EntityPropertiesDataLoader, EntityPropertyReader, GraphqlPropertyDefinition,

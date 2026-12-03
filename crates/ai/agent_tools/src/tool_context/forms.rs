@@ -1,8 +1,22 @@
 //! Forms authoring composition shared by interactive and headless tool hosts.
 use super::*;
-use {::forms_core::authoring::workflow::AuthoringWorkflow, ::forms_core::ports::FormEventPublisher, ::forms_outbound::authoring_access::EntityAuthoringAccess, ::forms_outbound::authoring_booking::SchedulingTargets, ::forms_outbound::gateway_event_publisher::FormPublishError, ::forms_outbound::gateway_event_publisher::GatewayFormEventPublisher};
-use {calendar_scheduling_core::service::Service as SchedulingService, calendar_scheduling_outbound::macro_services::MacroCalendars, calendar_scheduling_outbound::macro_services::MacroDirectory, calendar_scheduling_outbound::postgres::PostgresRepository};
-use {collab_surface_outbound::PgCollabSurfaceService, collab_surface_outbound::pg_collab_surface_service};
+use {
+    ::forms_core::authoring::workflow::AuthoringWorkflow, ::forms_core::ports::FormEventPublisher,
+    ::forms_outbound::authoring_access::EntityAuthoringAccess,
+    ::forms_outbound::authoring_booking::SchedulingTargets,
+    ::forms_outbound::gateway_event_publisher::FormPublishError,
+    ::forms_outbound::gateway_event_publisher::GatewayFormEventPublisher,
+};
+use {
+    calendar_scheduling_core::service::Service as SchedulingService,
+    calendar_scheduling_outbound::macro_services::MacroCalendars,
+    calendar_scheduling_outbound::macro_services::MacroDirectory,
+    calendar_scheduling_outbound::postgres::PostgresRepository,
+};
+use {
+    collab_surface_outbound::PgCollabSurfaceService,
+    collab_surface_outbound::pg_collab_surface_service,
+};
 
 type Calendars = MacroCalendars<ToolCalendarReadService, ToolCalendarMutationService>;
 type Directory = MacroDirectory<TeamRepositoryImpl>;

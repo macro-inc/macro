@@ -4,11 +4,23 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use {email_core::models::EmailErr, email_core::models::EmailThreadMailCacheFacts, email_core::models::EmailThreadMailPreviews, email_core::models::EmailThreadMailProjection, email_core::models::EmailThreadMetadata, email_core::ports::EmailThreadMailProjectionService, email_core::ports::EmailThreadMetadataService};
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
+};
+use {
+    email_core::models::EmailErr, email_core::models::EmailThreadMailCacheFacts,
+    email_core::models::EmailThreadMailPreviews, email_core::models::EmailThreadMailProjection,
+    email_core::models::EmailThreadMetadata, email_core::ports::EmailThreadMailProjectionService,
+    email_core::ports::EmailThreadMetadataService,
+};
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
 };
 
 use super::*;

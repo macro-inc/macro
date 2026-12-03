@@ -5,9 +5,9 @@
 mod test;
 
 use macro_user_id::user_id::MacroUserIdStr;
-use {referral_core::models::ReferralCode, referral_core::ports::ReferralService};
 use sqlx::PgPool;
 use teams_core::team_repo::TeamService;
+use {referral_core::models::ReferralCode, referral_core::ports::ReferralService};
 
 use crate::service::user::email_code_signup::EmailCodeSignupPort;
 

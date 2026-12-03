@@ -9,11 +9,16 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use {entity_registry_inbound::CreationPrincipalExtractor, entity_registry_core::NonUserOwners};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_inbound::UserOnly};
 use macro_uuid::Uuid;
 use serde::Deserialize;
 use utoipa::IntoParams;
+use {entity_registry_core::NonUserOwners, entity_registry_inbound::CreationPrincipalExtractor};
+use {
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
+};
 
 use suggestions_core::model::{
     Accept, AttachDraft, NewSuggestion, RetireSuggestionRequest, RewriteSuggestion, RunReport,

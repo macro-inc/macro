@@ -1,9 +1,12 @@
-use {activity_core::ActivityOverview, activity_core::DayCount, activity_core::EntityRank, activity_core::trailing_year};
 use async_graphql::{Context, ID, InputObject, SimpleObject};
 use chrono::Utc;
 use chrono_tz::Tz;
 use graphql_common::GraphqlEntityType;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    activity_core::ActivityOverview, activity_core::DayCount, activity_core::EntityRank,
+    activity_core::trailing_year,
+};
 
 use crate::loaders::ActivityFeedReader;
 

@@ -12,7 +12,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use futures::StreamExt;
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use s3_key::{build_docx_to_pdf_converted_document_key, build_temp_docx_key};
 use serde::{Deserialize, Serialize};
 use shared_types::{
@@ -22,6 +21,10 @@ use shared_types::{
     response::ErrorResponse,
 };
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::api::context::{ApiContext, AuthorizationService};
 use crate::docx_files::{self, MAX_DOCUMENT_IDS};

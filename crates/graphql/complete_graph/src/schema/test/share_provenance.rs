@@ -1,5 +1,9 @@
 use super::*;
-use {entity_access_core::models::EntityShareProvenance, entity_access_core::models::ShareProvenanceKind, entity_access_core::ports::EntityShareProvenanceLookup};
+use {
+    entity_access_core::models::EntityShareProvenance,
+    entity_access_core::models::ShareProvenanceKind,
+    entity_access_core::ports::EntityShareProvenanceLookup,
+};
 
 /// Answers share provenance from a fixed set and records each lookup's keys.
 #[derive(Clone, Default)]

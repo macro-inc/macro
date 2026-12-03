@@ -2,9 +2,16 @@
 
 use std::sync::Arc;
 
-use {ai_billing_core::CreditGrantRepo, ai_billing_core::FreeAllowanceBonusRepo, ai_billing_core::InviteReward, ai_billing_core::InviteRewardService, ai_billing_core::ports::EntitlementSource};
 use macro_user_id::user_id::MacroUserIdStr;
-use {teams_core::invite_rewards::InviteRewardEvent, teams_core::invite_rewards::InviteRewardFuture, teams_core::invite_rewards::InviteRewarder};
+use {
+    ai_billing_core::CreditGrantRepo, ai_billing_core::FreeAllowanceBonusRepo,
+    ai_billing_core::InviteReward, ai_billing_core::InviteRewardService,
+    ai_billing_core::ports::EntitlementSource,
+};
+use {
+    teams_core::invite_rewards::InviteRewardEvent, teams_core::invite_rewards::InviteRewardFuture,
+    teams_core::invite_rewards::InviteRewarder,
+};
 
 /// Books invite and referral rewards with [`InviteRewardService`].
 pub(crate) struct BillingInviteRewards<E, G, B> {

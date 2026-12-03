@@ -1,6 +1,10 @@
 use bot_id::BotId;
-use {macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_core::models::MacroAuthorization};
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::BotAuthentication,
+    macro_authorization_core::models::BotScope,
+    macro_authorization_core::models::MacroAuthorization,
+};
 
 use super::token_identity;
 

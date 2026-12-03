@@ -3,9 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
-use service_urls::{AppServiceUrl, AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl};
 use calendar_events_outbound::gateway_refresh::GatewayCalendarRefresh;
-use {calendar_events_core::mutations::CalendarMutationServiceImpl, calendar_events_core::service::CalendarService, calendar_events_outbound::google::GoogleCalendarClient, calendar_events_outbound::pg::PgCalendarRepository};
 use calendar_service::api::context::{ApiContext, AuthorizationService};
 use calendar_service::backfill_queue::CalendarBackfillQueueClient;
 use calendar_service::calendar_backfill::CalendarBackfillContext;
@@ -15,12 +13,30 @@ use calendar_service::calendar_reauth::LinkManagerReauthNotifier;
 use calendar_service::calendar_tokens::CalendarTokenProviderAdapter;
 use calendar_service::config::{Config, calendar_watch_config};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;
 use macro_env::Environment;
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
+use service_urls::{
+    AppServiceUrl, AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl,
+};
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use {
+    calendar_events_core::mutations::CalendarMutationServiceImpl,
+    calendar_events_core::service::CalendarService,
+    calendar_events_outbound::google::GoogleCalendarClient,
+    calendar_events_outbound::pg::PgCalendarRepository,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 /// Concurrent Outlook claim loops per task. Each claim takes at most one item
@@ -135,12 +151,12 @@ async fn main() -> anyhow::Result<()> {
     worker_tracker.spawn(calendar_service::calendar_outbox::run(
         db.clone(),
         backfill_queue_client,
-        calendar_events_core::service::GoogleCalendarSyncScheduler::new(
-            PgCalendarRepository::new(db.clone()),
-        ),
-        calendar_events_core::changes::CalendarChangeLogRetention::new(
-            PgCalendarRepository::new(db.clone()),
-        ),
+        calendar_events_core::service::GoogleCalendarSyncScheduler::new(PgCalendarRepository::new(
+            db.clone(),
+        )),
+        calendar_events_core::changes::CalendarChangeLogRetention::new(PgCalendarRepository::new(
+            db.clone(),
+        )),
         config.calendar_sync_enabled,
         worker_cancellation_token.clone(),
     ));

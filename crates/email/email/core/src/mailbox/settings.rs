@@ -28,8 +28,7 @@ pub struct SenderRuleIntent {
 }
 
 /// An accepted inbox configuration change awaiting provider confirmation.
-#[derive(Clone, Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Clone, Debug, serde::Serialize, utoipa::ToSchema)]
 pub struct MailboxSettingsOperation {
     pub id: Uuid,
     pub kind: MailboxSettingsChange,
@@ -37,8 +36,7 @@ pub struct MailboxSettingsOperation {
     pub enabled: bool,
     pub needs_attention: bool,
 }
-#[derive(Clone, Copy, Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Clone, Copy, Debug, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MailboxSettingsChange {
     CreateLabel,

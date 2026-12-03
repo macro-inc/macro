@@ -102,7 +102,10 @@ fn token_routes_refuse_code_execution_header() {
         Err(CallError::Forbidden(_))
     ));
     assert!(matches!(
-        super::refuse_program_token(macro_authorization_core::models::CredentialAttribution::Person, &headers),
+        super::refuse_program_token(
+            macro_authorization_core::models::CredentialAttribution::Person,
+            &headers
+        ),
         Err(CallError::Forbidden(_))
     ));
 }
@@ -123,9 +126,12 @@ mod public_routes {
 
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
-    use {rate_limit_core::models::RateLimitOk, rate_limit_core::models::RateLimitResult};
-    use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitExceeded, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitService};
     use tower::ServiceExt;
+    use {
+        rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitExceeded,
+        rate_limit_core::RateLimitKey, rate_limit_core::RateLimitService,
+    };
+    use {rate_limit_core::models::RateLimitOk, rate_limit_core::models::RateLimitResult};
 
     use crate::axum_router::{WebhookRouterState, webhook_router};
     use call_core::ports::MockCallService;
@@ -266,11 +272,18 @@ mod authenticated_join_routes {
         http::{Request, StatusCode},
     };
     use entity_access_core::ports::NoOpEntityAccessService;
-    use {macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedCredential};
     use model_user::UserContext;
     use rootcause::Report;
     use tower::ServiceExt;
     use uuid::Uuid;
+    use {
+        macro_authorization_core::models::CredentialOrigin,
+        macro_authorization_core::models::InternalIdentityClaims,
+        macro_authorization_core::models::MacroAuthorizationError,
+        macro_authorization_core::models::ValidatedCredential,
+        macro_authorization_core::ports::MacroAuthorizationService,
+        macro_authorization_inbound::MacroAuthorizationState,
+    };
 
     use crate::axum_router::{CallRouterState, call_router};
     use call_core::{
@@ -662,15 +675,12 @@ mod authenticated_join_routes {
 mod scoped_edits {
     use std::sync::{Arc, Mutex};
 
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
     use axum::{
         body::Body,
         http::{Request, StatusCode},
     };
-    use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
     use entity_access_core::ports::EntityAccessService;
-    use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedCredential};
     use macro_user_id::{
         lowercased::Lowercase,
         user_id::{MacroUserId, MacroUserIdStr},
@@ -679,6 +689,23 @@ mod scoped_edits {
     use rootcause::Report;
     use tower::ServiceExt;
     use uuid::Uuid;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use {
+        entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+        entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+        entity_access_core::models::CallChannelInfo,
+        entity_access_core::models::EntityAccessReceipt,
+        entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+        entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole,
+        entity_access_core::models::UserTeamInfo,
+    };
+    use {
+        macro_authorization_core::models::InternalIdentityClaims,
+        macro_authorization_core::models::MacroAuthorizationError,
+        macro_authorization_core::models::ValidatedCredential,
+        macro_authorization_core::ports::MacroAuthorizationService,
+        macro_authorization_inbound::MacroAuthorizationState,
+    };
 
     use crate::axum_router::{CallRouterState, call_router};
     use call_core::ports::MockCallService;

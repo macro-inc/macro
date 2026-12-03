@@ -5,10 +5,10 @@ use ai_toolset::{
     ToolResult,
 };
 use async_trait::async_trait;
-use {databases_core::models::RowId, databases_core::models::TableVersion};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {databases_core::models::RowId, databases_core::models::TableVersion};
 
 use super::{
     PipelineToolContext, ToolFieldValue, ToolRecord, entry_name, json, pairs, workflow_error,

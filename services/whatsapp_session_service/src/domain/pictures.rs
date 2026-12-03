@@ -10,8 +10,11 @@ use external_chat_core::models::ExternalChatError;
 use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
-use {whatsapp_linked_core::events::PictureAnswer, whatsapp_linked_core::events::PictureCheck, whatsapp_linked_core::events::SessionScope};
 use whatsapp_linked_core::session::SessionService;
+use {
+    whatsapp_linked_core::events::PictureAnswer, whatsapp_linked_core::events::PictureCheck,
+    whatsapp_linked_core::events::SessionScope,
+};
 
 use std::sync::Arc;
 

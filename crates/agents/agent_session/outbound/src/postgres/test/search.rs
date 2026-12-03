@@ -6,9 +6,9 @@ use agent_session_core::search::{
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn search_snapshot_folds_persisted_acp_instead_of_indexing_protocol_frames(pool: PgPool) {
     use crate::postgres::search::PgSearchIndexingRepo;
-    use {agent_fold_core::model::Author, agent_fold_core::service::FoldedMessageService};
     use agent_session_core::search::indexing::{SearchSnapshotService, SearchSnapshotServiceImpl};
     use serde_json::json;
+    use {agent_fold_core::model::Author, agent_fold_core::service::FoldedMessageService};
 
     let repo = test_repo(&pool);
     let bot = create_test_bot(&pool).await;

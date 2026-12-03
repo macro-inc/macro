@@ -3,10 +3,10 @@
 
 use std::time::Duration;
 
-use {ai_usage_core::UsageAmount, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use anyhow::Context as _;
 use base64::Engine as _;
 use serde::Deserialize;
+use {ai_usage_core::UsageAmount, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 
 use image_generation_core::models::{GeneratedImage, ImageGenerationError, ImageGenerationRequest};
 use image_generation_core::ports::ImageGenerator;

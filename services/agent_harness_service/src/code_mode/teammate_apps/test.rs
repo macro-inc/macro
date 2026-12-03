@@ -1,7 +1,7 @@
 use super::*;
 use agent_egress_core::error::EgressError;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use std::sync::Mutex;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 fn teammate() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("teammate@agents.macro.invalid").unwrap()

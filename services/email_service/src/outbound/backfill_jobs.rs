@@ -3,7 +3,6 @@
 pub(crate) mod outbox;
 pub(crate) mod worker;
 
-use {email_core::backfill_jobs::BackfillJobQueue, email_core::backfill_jobs::BackfillJobRepository};
 use email_types::service::{
     backfill::{
         BackfillJob, BackfillJobStatus, BackfillOperation, BackfillPubsubMessage, InitPayload,
@@ -12,6 +11,9 @@ use email_types::service::{
     link::Link,
 };
 use uuid::Uuid;
+use {
+    email_core::backfill_jobs::BackfillJobQueue, email_core::backfill_jobs::BackfillJobRepository,
+};
 
 use super::persistence_error::InboxPersistenceError;
 

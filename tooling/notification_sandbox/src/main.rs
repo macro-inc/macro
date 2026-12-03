@@ -14,10 +14,7 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::ChannelMessageSendMetadata;
 use notification_core::models::email_notification_digest::ports::MessageId;
-use {notification_core::models::email_notification_digest::EmailBlockList, notification_core::models::email_notification_digest::NotificationSetBuilder, notification_core::models::email_notification_digest::StateMachineDecisionC, notification_core::models::email_notification_digest::StateMachineDriverA, notification_core::models::email_notification_digest::StateMachineDriverB, notification_core::models::email_notification_digest::StateMachineDriverC};
-use {notification_core::models::DeviceEndpoint, notification_core::models::SendNotificationRequestBuilder};
 use notification_core::ports::NotificationEgress;
-use {notification_core::service::NotificationEgressService, notification_core::service::NotificationIngress, notification_core::service::NotificationIngressService};
 use notification_outbound::digest_batcher::RedisDigestBatcher;
 use notification_outbound::email::EmailAdapter;
 use notification_outbound::message_receipt_repository::DbMessageReceiptRepository;
@@ -27,6 +24,23 @@ use rootcause::Report;
 use sandbox_notification::{NeverMatchNotification, SandboxNotification};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use {
+    notification_core::models::DeviceEndpoint,
+    notification_core::models::SendNotificationRequestBuilder,
+};
+use {
+    notification_core::models::email_notification_digest::EmailBlockList,
+    notification_core::models::email_notification_digest::NotificationSetBuilder,
+    notification_core::models::email_notification_digest::StateMachineDecisionC,
+    notification_core::models::email_notification_digest::StateMachineDriverA,
+    notification_core::models::email_notification_digest::StateMachineDriverB,
+    notification_core::models::email_notification_digest::StateMachineDriverC,
+};
+use {
+    notification_core::service::NotificationEgressService,
+    notification_core::service::NotificationIngress,
+    notification_core::service::NotificationIngressService,
+};
 
 use adapters::interactive_mobile::{
     InteractiveMobileSender, PushPromptRequest, SandboxMobileSender,

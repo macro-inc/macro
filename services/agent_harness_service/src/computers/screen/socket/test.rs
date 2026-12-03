@@ -231,11 +231,14 @@ mod over_the_wire {
     use harness_id::HarnessId;
     use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::PgPool;
-    use {team_agents_core::activity::ActivityKind, team_agents_core::activity::ActivityLine, team_agents_core::activity::ActivityStore as _};
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     use tokio::sync::Notify;
     use tokio_tungstenite::tungstenite::Message as ClientFrame;
     use tokio_util::task::TaskTracker;
+    use {
+        team_agents_core::activity::ActivityKind, team_agents_core::activity::ActivityLine,
+        team_agents_core::activity::ActivityStore as _,
+    };
 
     use super::*;
     use crate::computers::screen::access::{HarnessScreenAccess, MacroPeople};

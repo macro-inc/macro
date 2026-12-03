@@ -321,7 +321,11 @@ async fn a_heartbeat_that_arrived_while_the_caller_was_busy_is_not_a_stall() {
 /// events; macrod reads the trigger envelope around it unchanged.
 #[tokio::test]
 async fn a_trigger_with_a_traceparent_still_decodes() {
-    use {agent_trigger_core::broker_events::AgentSessionRequestedEvent, agent_trigger_core::broker_events::AgentTriggerTopicEvent, agent_trigger_core::broker_events::NewAgentSessionEvent};
+    use {
+        agent_trigger_core::broker_events::AgentSessionRequestedEvent,
+        agent_trigger_core::broker_events::AgentTriggerTopicEvent,
+        agent_trigger_core::broker_events::NewAgentSessionEvent,
+    };
 
     let event: crate::trigger::TriggerEvent =
         macro_event_broker_core::Event::new(AgentTriggerTopicEvent::New(

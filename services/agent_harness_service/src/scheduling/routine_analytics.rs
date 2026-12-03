@@ -5,8 +5,12 @@
 mod test;
 
 use agent_harness_service::product_analytics::ProductAnalytics;
-use {scheduled_action_core::ports::FinishedRoutineRun, scheduled_action_core::ports::RoutineRunObserver, scheduled_action_core::ports::RunEnd, scheduled_action_core::ports::RunTarget, scheduled_action_core::ports::RunTrigger};
 use serde::Serialize;
+use {
+    scheduled_action_core::ports::FinishedRoutineRun,
+    scheduled_action_core::ports::RoutineRunObserver, scheduled_action_core::ports::RunEnd,
+    scheduled_action_core::ports::RunTarget, scheduled_action_core::ports::RunTrigger,
+};
 
 /// Sends each finished routine run to PostHog as its owner.
 pub struct RoutineAnalytics(pub ProductAnalytics);

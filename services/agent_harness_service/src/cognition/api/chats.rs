@@ -3,7 +3,6 @@ pub mod chat_history_batch_messages;
 
 use super::context::{ApiContext, DcsAuthorizationService};
 use ai_chat_core::service::ChatServiceImpl;
-use {ai_chat_inbound::http::router::ChatRouterState, ai_chat_inbound::http::router::chat_create_router, ai_chat_inbound::http::router::chat_id_router, ai_chat_inbound::http::router::chat_view_router};
 use ai_chat_outbound::postgres::PgChatRepo;
 use axum::{
     Router,
@@ -17,8 +16,16 @@ use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use tower::ServiceBuilder;
+use {
+    ai_chat_inbound::http::router::ChatRouterState,
+    ai_chat_inbound::http::router::chat_create_router,
+    ai_chat_inbound::http::router::chat_id_router, ai_chat_inbound::http::router::chat_view_router,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Requires an authenticated acting user before the request proceeds.
 ///

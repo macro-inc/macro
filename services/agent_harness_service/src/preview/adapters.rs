@@ -1,11 +1,21 @@
 //! Composition-root adapters to existing Macro session, permission and realtime services.
 use agent_egress_core::model::SessionToken;
-use {agent_preview_core::AgentIdentity, agent_preview_core::Preview, agent_preview_core::PreviewError, agent_preview_core::ports::Authority, agent_preview_core::ports::Events};
-use {agent_session_core::model::AgentSession, agent_session_core::model::AgentSessionId, agent_session_core::ports::AgentSessionRepo};
 use async_trait::async_trait;
-use {entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
+use {
+    agent_preview_core::AgentIdentity, agent_preview_core::Preview,
+    agent_preview_core::PreviewError, agent_preview_core::ports::Authority,
+    agent_preview_core::ports::Events,
+};
+use {
+    agent_session_core::model::AgentSession, agent_session_core::model::AgentSessionId,
+    agent_session_core::ports::AgentSessionRepo,
+};
+use {
+    entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
 
 pub struct MacroAuthority<Repo, Access> {
     pub sessions: Repo,

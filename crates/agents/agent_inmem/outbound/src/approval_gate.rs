@@ -7,10 +7,17 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
-use {agent_egress_core::approval::InProcessCall, agent_egress_core::approval::MACRO_SERVER_SLUG, agent_egress_core::approval::OwnerApprovals, agent_egress_core::approval::ToolApprovalService, agent_egress_core::approval::refusal, agent_egress_core::approval::spends_owner_access};
-use {agent_egress_core::ports::ToolApprovalAnnouncer, agent_egress_core::ports::ToolApprovalSignals, agent_egress_core::ports::ToolApprovalStore};
 use agent_session_core::model::AgentSessionId;
 use agent_session_core::ports::AgentSessionRepo;
+use {
+    agent_egress_core::approval::InProcessCall, agent_egress_core::approval::MACRO_SERVER_SLUG,
+    agent_egress_core::approval::OwnerApprovals, agent_egress_core::approval::ToolApprovalService,
+    agent_egress_core::approval::refusal, agent_egress_core::approval::spends_owner_access,
+};
+use {
+    agent_egress_core::ports::ToolApprovalAnnouncer, agent_egress_core::ports::ToolApprovalSignals,
+    agent_egress_core::ports::ToolApprovalStore,
+};
 
 use agent_inmem_core::tool_gate::{NativeToolGate, NativeToolVerdict};
 

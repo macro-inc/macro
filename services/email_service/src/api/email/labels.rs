@@ -23,9 +23,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .merge(hex_list_labels_routes)
 }
 
-pub(crate) fn settings_error(
-    error: email_core::mailbox::MailboxError,
-) -> axum::response::Response {
+pub(crate) fn settings_error(error: email_core::mailbox::MailboxError) -> axum::response::Response {
     use axum::response::IntoResponse;
     let (status, headers) = match &error {
         email_core::mailbox::MailboxError::InvalidInput(_) => {

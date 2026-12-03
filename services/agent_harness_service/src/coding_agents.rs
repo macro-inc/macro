@@ -2,18 +2,30 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use {agent_session_core::coding_agents::CodingAgent, agent_session_core::coding_agents::CodingAgentCandidate, agent_session_core::coding_agents::CodingAgentDirectory, agent_session_core::coding_agents::CodingAgentError, agent_session_core::coding_agents::CodingAgentServiceImpl};
 use agent_session_core::routines::RoutineSessions;
 use agent_session_core::updates::CodingAgentUpdatesRepo;
-use {agent_session_inbound::coding_agents::CodingAgentsState, agent_session_inbound::coding_agents::coding_agents_router};
 use axum::Router;
 use bots_core::ports::BotService;
 use codex_connection_core::ConnectionService;
 use harness_id::HarnessId;
 use harnesses_core::ports::HarnessRepo;
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
+use {
+    agent_session_core::coding_agents::CodingAgent,
+    agent_session_core::coding_agents::CodingAgentCandidate,
+    agent_session_core::coding_agents::CodingAgentDirectory,
+    agent_session_core::coding_agents::CodingAgentError,
+    agent_session_core::coding_agents::CodingAgentServiceImpl,
+};
+use {
+    agent_session_inbound::coding_agents::CodingAgentsState,
+    agent_session_inbound::coding_agents::coding_agents_router,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 #[cfg(test)]
 mod test;

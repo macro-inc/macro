@@ -2,12 +2,16 @@
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
-use {database_sql_runner_core::view_rows::ViewRowsPage, database_sql_runner_core::view_rows::ViewRowsRequest, database_sql_runner_core::view_rows::ViewRowsService};
-use {databases_core::models::Viewer, databases_core::receipt::database_receipt};
 use databases_types::DatabaseId;
-use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use graphql_soup::SoupItemDataLoader;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    database_sql_runner_core::view_rows::ViewRowsPage,
+    database_sql_runner_core::view_rows::ViewRowsRequest,
+    database_sql_runner_core::view_rows::ViewRowsService,
+};
+use {databases_core::models::Viewer, databases_core::receipt::database_receipt};
+use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 
 pub(crate) type PageFuture<'a> =
     Pin<Box<dyn Future<Output = async_graphql::Result<ViewRowsPage>> + Send + 'a>>;

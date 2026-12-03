@@ -3,9 +3,12 @@ use connection_gateway::model::connection::StoredConnectionEntity;
 use connection_gateway::model::tracking::{EntityConnection, UserEntityConnection};
 use connection_gateway::service::connection::ConnectionRepo;
 use std::sync::Arc;
-use {stream_core::ItemId, stream_core::ItemStream, stream_core::Result as StreamResult, stream_core::StreamEvent, stream_core::StreamId, stream_core::StreamRepo};
 use tokio::sync::broadcast::{self, Receiver};
 use tokio_util::task::TaskTracker;
+use {
+    stream_core::ItemId, stream_core::ItemStream, stream_core::Result as StreamResult,
+    stream_core::StreamEvent, stream_core::StreamId, stream_core::StreamRepo,
+};
 
 pub const ADMISSION_TEST_USER: &str = "macro|admission@example.com";
 
@@ -189,12 +192,9 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     use email_core::service::EmailServiceImpl;
     use email_outbound::EmailPgRepo;
     use email_service_client::{EmailServiceClient, EmailServiceClientExternal};
-    use {foreign_entity_core::service::ForeignEntityServiceImpl, foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo};
     use frecency_core::services::FrecencyQueryServiceImpl;
     use frecency_outbound::postgres::FrecencyPgStorage;
-    use {github_pull_requests_core::service::GithubPullRequestServiceImpl, github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo};
     use lexical_client::LexicalClient;
-    use {notification_core::service::NotificationReaderService, notification_core::service::PlatformArnConfig, notification_core::service::SqsNotificationIngress};
     use notification_outbound::queue::SqsQueue;
     use notification_outbound::repository::DbNotificationRepository;
     use search_service_client::SearchServiceClient;
@@ -202,6 +202,19 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     use soup_outbound::pg_soup_repo::PgSoupRepo;
     use sqs_client::SQS;
     use sync_service_client::SyncServiceClient;
+    use {
+        foreign_entity_core::service::ForeignEntityServiceImpl,
+        foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
+    };
+    use {
+        github_pull_requests_core::service::GithubPullRequestServiceImpl,
+        github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
+    };
+    use {
+        notification_core::service::NotificationReaderService,
+        notification_core::service::PlatformArnConfig,
+        notification_core::service::SqsNotificationIngress,
+    };
 
     let sqs_config = aws_sdk_sqs::Config::builder()
         .behavior_version(aws_sdk_sqs::config::BehaviorVersion::latest())
@@ -334,16 +347,17 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         presigned_url_expiry_seconds: 3600,
         browser_cache_expiry_seconds: 86400,
     };
-    let entity_access_service = Arc::new(
-        entity_access_core::service::EntityAccessServiceImpl::new(
+    let entity_access_service =
+        Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
             entity_access_outbound::PgAccessRepository::new(pool.clone()),
-        ),
-    );
+        ));
     // Producer creation is lazy: nothing connects to Kafka unless an event
     // is published, so a dummy broker address is safe for tests.
     let macro_event_broker = macro_event_broker_core::MacroEventBrokerService::new(
-        macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new("localhost:9092")
-            .expect("kafka producer config is valid"),
+        macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new(
+            "localhost:9092",
+        )
+        .expect("kafka producer config is valid"),
         macro_event_broker_outbound::spawner::TrackedSpawner::new(TaskTracker::new()),
     );
     let properties_service = agent_tools::build_properties_service_with_broker(
@@ -443,10 +457,8 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         None::<call_outbound::s3_recording_storage::S3RecordingStorage>,
         String::new(),
     );
-    let call_tool_context = call_inbound::toolset::CallToolContext::new(
-        call_service,
-        (*entity_access_service).clone(),
-    );
+    let call_tool_context =
+        call_inbound::toolset::CallToolContext::new(call_service, (*entity_access_service).clone());
 
     let chat_tool_context = ai_chat_inbound::toolset::ChatToolContext::new(
         ai_chat_core::service::ChatServiceImpl::new(

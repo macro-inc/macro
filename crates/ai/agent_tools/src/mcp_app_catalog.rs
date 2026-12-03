@@ -1,7 +1,7 @@
 //! The connector catalog consulted when an agent pins apps.
 
 use {bots_core::ports::BotError, bots_core::ports::McpAppCatalog};
-use {connectors_core::service::ConnectionManagementService, connectors_core::models::ConnectorId};
+use {connectors_core::models::ConnectorId, connectors_core::service::ConnectionManagementService};
 
 /// Confirms the apps an agent pins against the connectors catalog.
 ///

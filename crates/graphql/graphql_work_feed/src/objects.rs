@@ -3,7 +3,12 @@ use attention_feed_core::models::counts_as_unseen;
 use graphql_notification::GraphqlNotification;
 use graphql_soup::{GraphqlSoupEntity, SoupEntityEdges};
 use soup_core::models::SoupProjectionHydration;
-use {work_feed_core::models::WorkFeedChange, work_feed_core::models::WorkFeedEntry, work_feed_core::models::WorkFeedItemState, work_feed_core::models::WorkFeedPage, work_feed_core::models::WorkFeedPrimaryReason, work_feed_core::models::WorkFeedStack, work_feed_core::models::WorkFeedStackKind};
+use {
+    work_feed_core::models::WorkFeedChange, work_feed_core::models::WorkFeedEntry,
+    work_feed_core::models::WorkFeedItemState, work_feed_core::models::WorkFeedPage,
+    work_feed_core::models::WorkFeedPrimaryReason, work_feed_core::models::WorkFeedStack,
+    work_feed_core::models::WorkFeedStackKind,
+};
 
 /// Most notifications one stack returns when no limit is given.
 const DEFAULT_STACK_NOTIFICATION_LIMIT: i32 = 20;

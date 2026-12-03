@@ -4,11 +4,17 @@ use axum::{Router, body::Body, extract::FromRef, http::Request, routing::get};
 use macro_auth::{
     macro_api_token::encode_macro_api_token, middleware::decode_jwt::JwtValidationArgs,
 };
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use remote_env_var::LocalOrRemoteSecret;
 use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
 
 const PRIVATE: &str = include_str!(
     "../../../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.private.pem"

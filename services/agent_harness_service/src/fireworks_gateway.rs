@@ -13,8 +13,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::InvocationId, ai_usage_core::financial::ProviderModel, ai_usage_core::financial::ProviderOutcome, ai_usage_core::financial::ProviderRequestId, ai_usage_core::financial::RunId, ai_usage_core::financial::TrustedTokenUsage, ai_usage_core::financial::UnresolvedReason, ai_usage_core::financial::UsageEvidence};
-use {ai_usage_core::AiFeature, ai_usage_core::TrackedInvocation, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use axum::{
     Json, Router,
     body::{Body, Bytes},
@@ -23,11 +21,22 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{any, post},
 };
-use {brain_gateway_core::rejection::REFUSAL_HEADER, brain_gateway_core::rejection::RefusalCode};
 use chrono::Utc;
 use futures::StreamExt;
 use serde_json::{Map, Value};
 use tracing::{Instrument, Span, field::Empty};
+use {
+    ai_usage_core::AiFeature, ai_usage_core::TrackedInvocation, ai_usage_core::UsageContext,
+    ai_usage_core::UsageRecorder,
+};
+use {
+    ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::InvocationId,
+    ai_usage_core::financial::ProviderModel, ai_usage_core::financial::ProviderOutcome,
+    ai_usage_core::financial::ProviderRequestId, ai_usage_core::financial::RunId,
+    ai_usage_core::financial::TrustedTokenUsage, ai_usage_core::financial::UnresolvedReason,
+    ai_usage_core::financial::UsageEvidence,
+};
+use {brain_gateway_core::rejection::REFUSAL_HEADER, brain_gateway_core::rejection::RefusalCode};
 
 use crate::anthropic_gateway::{
     brain::{BrainAccess, BrainRefusal},

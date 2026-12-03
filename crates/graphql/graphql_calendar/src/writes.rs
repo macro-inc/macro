@@ -1,8 +1,24 @@
 use calendar_event_id::CalendarEventId;
 use std::{future::Future, pin::Pin, sync::Arc};
 
-use {calendar_events_core::calendar_color::CalendarColor, calendar_events_core::changes::CalendarChangeQueryService, calendar_events_core::changes::CalendarEventChange, calendar_events_core::meeting_links::MacroCallEventError, calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarAttendeeInput, calendar_events_core::models::CalendarEvent, calendar_events_core::models::CalendarEventDraft, calendar_events_core::models::CalendarEventPatch, calendar_events_core::models::VisibleCalendar, calendar_events_core::ports::CalendarDeletionScope, calendar_events_core::ports::CalendarMacroCallService, calendar_events_core::ports::CalendarMutationError, calendar_events_core::ports::CalendarMutationService, calendar_events_core::ports::CalendarRsvpScope, calendar_events_core::ports::CalendarUpdateScope};
 use uuid::Uuid;
+use {
+    calendar_events_core::calendar_color::CalendarColor,
+    calendar_events_core::changes::CalendarChangeQueryService,
+    calendar_events_core::changes::CalendarEventChange,
+    calendar_events_core::meeting_links::MacroCallEventError,
+    calendar_events_core::models::AttendeeResponseStatus,
+    calendar_events_core::models::CalendarAttendeeInput,
+    calendar_events_core::models::CalendarEvent, calendar_events_core::models::CalendarEventDraft,
+    calendar_events_core::models::CalendarEventPatch,
+    calendar_events_core::models::VisibleCalendar,
+    calendar_events_core::ports::CalendarDeletionScope,
+    calendar_events_core::ports::CalendarMacroCallService,
+    calendar_events_core::ports::CalendarMutationError,
+    calendar_events_core::ports::CalendarMutationService,
+    calendar_events_core::ports::CalendarRsvpScope,
+    calendar_events_core::ports::CalendarUpdateScope,
+};
 
 use crate::reads::ReadFuture;
 

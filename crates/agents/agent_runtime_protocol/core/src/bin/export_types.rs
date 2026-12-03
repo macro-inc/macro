@@ -9,9 +9,12 @@
 use std::fs;
 use std::path::Path;
 
-use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use specta::Types;
 use specta_typescript::Typescript;
+use {
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let types = Types::default()

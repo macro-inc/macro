@@ -28,8 +28,6 @@
 //!
 //! [`fold_jsonl`]: https://docs.rs/agent_fold
 
-use {agent_session_core::model::AgentSessionId, agent_session_core::model::AgentSessionLog, agent_session_core::model::CreateAgentSessionParams, agent_session_core::model::Message};
-use {agent_session_core::ports::AgentSessionLogWriter, agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::NoOpRealtime};
 use agent_session_core::service::LiveSessionLogWriter;
 use agent_session_outbound::postgres::PgAgentSessionRepo;
 use bots_core::models::BotId;
@@ -44,6 +42,14 @@ use sqlx::postgres::PgPoolOptions;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
+use {
+    agent_session_core::model::AgentSessionId, agent_session_core::model::AgentSessionLog,
+    agent_session_core::model::CreateAgentSessionParams, agent_session_core::model::Message,
+};
+use {
+    agent_session_core::ports::AgentSessionLogWriter, agent_session_core::ports::AgentSessionRepo,
+    agent_session_core::ports::NoOpRealtime,
+};
 
 /// The `Macro Coder` system bot, seeded by migration, which owns agent
 /// sessions unless the caller names a different bot.

@@ -2,12 +2,19 @@ use std::sync::Mutex;
 
 use axum::body::Body;
 use axum::http::{Request, header};
-use {macro_authorization_inbound::CODE_EXECUTION_HEADER, macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::models::ValidatedCredential, macro_authorization_core::models::ValidatedIdentity};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::CreationPrincipal;
 use model_user::UserContext;
 use rootcause::Report;
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::CredentialOrigin,
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedCredential,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_inbound::CODE_EXECUTION_HEADER,
+};
 
 use super::*;
 use suggestions_core::model::GenerationTrigger;

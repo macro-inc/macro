@@ -1,10 +1,14 @@
 use super::database_error::database_error;
 use super::*;
-use {email_core::mailbox::inbox_sync::InboxSyncAttachmentRecipients, email_core::mailbox::inbox_sync::LabelCatalogRepository, email_core::mailbox::inbox_sync::LabelledMessage};
 use email_core::message_labels::state as label_state;
-use email_outbound::label_state_pg::PgLabelCatalog;
 use email_db_client::backfill::job::update as jobs;
+use email_outbound::label_state_pg::PgLabelCatalog;
 use email_types::service::{attachment::AttachmentUploadMetadata, label::Label};
+use {
+    email_core::mailbox::inbox_sync::InboxSyncAttachmentRecipients,
+    email_core::mailbox::inbox_sync::LabelCatalogRepository,
+    email_core::mailbox::inbox_sync::LabelledMessage,
+};
 
 impl LabelCatalogRepository for PgBackfillWorker {
     type CatalogError = BackfillDatabaseError;

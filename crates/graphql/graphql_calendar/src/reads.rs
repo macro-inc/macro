@@ -1,7 +1,16 @@
 use std::{future::Future, pin::Pin, sync::Arc};
 
-use {calendar_events_core::changes::CalendarChangeQueryService, calendar_events_core::changes::CalendarChangesPage, calendar_events_core::changes::CalendarWatermark, calendar_events_core::models::CalendarOccurrenceCursor, calendar_events_core::models::CalendarSyncStatus, calendar_events_core::models::OccurrenceListing, calendar_events_core::models::OccurrenceRange, calendar_events_core::models::VisibleCalendar, calendar_events_core::ports::CalendarOccurrenceService};
 use rootcause::Report;
+use {
+    calendar_events_core::changes::CalendarChangeQueryService,
+    calendar_events_core::changes::CalendarChangesPage,
+    calendar_events_core::changes::CalendarWatermark,
+    calendar_events_core::models::CalendarOccurrenceCursor,
+    calendar_events_core::models::CalendarSyncStatus,
+    calendar_events_core::models::OccurrenceListing, calendar_events_core::models::OccurrenceRange,
+    calendar_events_core::models::VisibleCalendar,
+    calendar_events_core::ports::CalendarOccurrenceService,
+};
 
 pub(crate) type ReadFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, Report>> + Send + 'a>>;
 

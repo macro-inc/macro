@@ -10,7 +10,6 @@ use axum::{
 };
 use connection_gateway_client::ConnectionGatewayClient;
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_db_client::annotations::create_anchor::create_unthreaded_anchor;
 use permissions_types::share_permission::access_level::CommentAccessLevel;
 use shared_types::{
@@ -22,6 +21,10 @@ use shared_types::{
     response::ErrorResponse,
 };
 use sqlx::PgPool;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use super::annotation_error_response;
 

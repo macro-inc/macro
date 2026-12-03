@@ -12,10 +12,18 @@
 //! sessions have no provider here: preflight succeeds, teardown is a no-op,
 //! and operations requiring a managed runtime refuse.
 
-use {agent_runtime_protocol_core::ports::Transport, agent_runtime_protocol_core::ports::TransportError, agent_runtime_protocol_core::ports::TransportReceiver, agent_runtime_protocol_core::ports::TransportSender};
-use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use agent_session_core::model::AgentSessionId;
 use agent_session_core::ports::AgentSessionRepo;
+use {
+    agent_runtime_protocol_core::ports::Transport,
+    agent_runtime_protocol_core::ports::TransportError,
+    agent_runtime_protocol_core::ports::TransportReceiver,
+    agent_runtime_protocol_core::ports::TransportSender,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
 
 use agent_harness_core::error::{HarnessError, Result};
 use agent_harness_core::model::{AgentKind, SessionBlocker, SpawnContainer};

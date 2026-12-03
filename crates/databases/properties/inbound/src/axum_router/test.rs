@@ -11,9 +11,6 @@ use axum::{
     http::{Request, StatusCode, header},
     routing::get,
 };
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
-#[allow(deprecated)]
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_inbound::LEGACY_DSS_INTERNAL_API_KEY_HEADER, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal, macro_authorization_core::models::ValidatedIdentity};
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
@@ -21,6 +18,27 @@ use macro_user_id::{
 use rootcause::Report;
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessAuth,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission,
+    entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService,
+};
+#[allow(deprecated)]
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::LEGACY_DSS_INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use super::{
     PropertiesRouterState, PropertyTeamExtractor,
@@ -220,7 +238,10 @@ impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         match jwt {
             "valid" => Ok(macro_authorization_core::models::ValidatedCredential {
                 origin: macro_authorization_core::models::CredentialOrigin::Session,

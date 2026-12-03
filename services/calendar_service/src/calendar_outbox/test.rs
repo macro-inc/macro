@@ -2,7 +2,6 @@ use super::*;
 use axum::body::Bytes;
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse as _, Response};
-use {calendar_events_core::models::CalendarGrantIntent, calendar_events_core::models::GOOGLE_CALENDAR_SCOPES, calendar_events_core::models::GoogleScopeSet};
 use calendar_events_core::ports::CalendarRepository as _;
 use calendar_events_outbound::pg::PgCalendarRepository;
 use chrono::DateTime;
@@ -13,6 +12,11 @@ use rootcause::Report;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use tracing_subscriber::{Layer as _, filter::LevelFilter, layer::SubscriberExt as _};
+use {
+    calendar_events_core::models::CalendarGrantIntent,
+    calendar_events_core::models::GOOGLE_CALENDAR_SCOPES,
+    calendar_events_core::models::GoogleScopeSet,
+};
 
 /// Ends the scheduler loop once its round has scheduled and reaped.
 struct Syncs(tokio_util::sync::CancellationToken);

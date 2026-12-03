@@ -3,8 +3,12 @@
 use std::time::{Duration, SystemTime};
 
 use lambda_runtime::{Error, LambdaEvent};
-use {notification_core::retention::NotificationRetentionRepository, notification_core::retention::NotificationRetentionService, notification_core::retention::RetentionMode};
 use serde::Deserialize;
+use {
+    notification_core::retention::NotificationRetentionRepository,
+    notification_core::retention::NotificationRetentionService,
+    notification_core::retention::RetentionMode,
+};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

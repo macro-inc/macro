@@ -2,12 +2,12 @@ use std::sync::Mutex;
 
 use macro_user_id::user_id::MacroUserIdStr;
 use notification_core::models::request::NotificationResult;
-use {notification_core::models::Notification, notification_core::models::SendNotificationRequest};
 use notification_core::service::SendNotificationError;
 use rootcause::Report;
-use {scheduled_action_core::ports::RunTarget, scheduled_action_core::ports::RunTrigger};
 use serde::Serialize;
 use serde_json::json;
+use {notification_core::models::Notification, notification_core::models::SendNotificationRequest};
+use {scheduled_action_core::ports::RunTarget, scheduled_action_core::ports::RunTrigger};
 
 use super::*;
 

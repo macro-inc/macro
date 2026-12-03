@@ -5,9 +5,7 @@ use analytics_client::{
     AnalyticsClient, AnalyticsClientConfig, GoogleAnalyticsConfig, MetaConfig, PostHogConfig,
 };
 use anyhow::{Context, anyhow};
-use service_urls::AppServiceUrl;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
-use {channels_core::service::ChannelServiceImpl, channels_core::side_effects::ChannelSideEffectService, channels_core::side_effects::SpawnedChannelEventDispatcher};
 use channels_outbound::{
     connection_gateway_realtime::ConnectionGatewayChannelRealtimePublisher,
     contacts_dispatcher::ContactsChannelDispatcher, notification_sender::NotificationChannelSender,
@@ -15,37 +13,95 @@ use channels_outbound::{
     pg_channels_repo::PgChannelsRepo, pg_side_effect_context::PgChannelSideEffectContext,
 };
 use connection_gateway_client::ConnectionGatewayClient;
-use service_urls::{
-    ConnectionGatewayUrl, DocumentStorageServiceUrl, EmailServiceUrl, GoogleOauthAuthorizationUrl,
-    StaticFilePublicUrl, StaticFileServiceUrl,
-};
-use {contacts_core::list_writes::ContactListWrites, contacts_core::list_writes::ListWritesGate, contacts_core::service::SqsContactsIngress, contacts_outbound::ingress::SqsContactsQueue};
 use document_storage_service_client::DocumentStorageServiceClient;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use {entity_registry_core::EntityRegistryServiceImpl, entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository};
-use {foreign_entity_core::service::ForeignEntityServiceImpl, foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo};
-use {github_core::service::GithubLinkConfig, github_core::service::GithubLinkServiceImpl, github_outbound::github_auth_client::GithubAuthImpl, github_outbound::github_oauth_client::GithubOauthImpl, github_outbound::pg_github_repo::PgGithubRepo};
-use {github_pull_requests_core::service::GithubPullRequestServiceImpl, github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo};
 use loops_client::LoopsClient;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
-use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
-use {native_app_service_core::models::PlatformData, native_app_service_core::service::NativeAppServiceImpl, native_app_service_outbound::DefaultBundleFetcher};
 use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
 use notification_outbound::rate_limit::RedisRateLimitAdapter;
 use rate_limit_core::service::RateLimitServiceImpl;
-use {roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl, roles_and_permissions_outbound::pgpool::MacroDB};
 use secretsmanager_client::SecretManager;
+use service_urls::AppServiceUrl;
+use service_urls::{
+    ConnectionGatewayUrl, DocumentStorageServiceUrl, EmailServiceUrl, GoogleOauthAuthorizationUrl,
+    StaticFilePublicUrl, StaticFileServiceUrl,
+};
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
-use {teams_core::team_service::TeamServiceImpl, teams_outbound::contacts_enqueuer::ContactsIngressEnqueuer, teams_outbound::customer_repo::CustomerRepositoryImpl, teams_outbound::team_analytics::AnalyticsClientTeamAnalytics, teams_outbound::team_repo::TeamRepositoryImpl};
+use {
+    channels_core::service::ChannelServiceImpl,
+    channels_core::side_effects::ChannelSideEffectService,
+    channels_core::side_effects::SpawnedChannelEventDispatcher,
+};
+use {
+    contacts_core::list_writes::ContactListWrites, contacts_core::list_writes::ListWritesGate,
+    contacts_core::service::SqsContactsIngress, contacts_outbound::ingress::SqsContactsQueue,
+};
+use {
+    entity_registry_core::EntityRegistryServiceImpl,
+    entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository,
+};
+use {
+    foreign_entity_core::service::ForeignEntityServiceImpl,
+    foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
+};
+use {
+    github_core::service::GithubLinkConfig, github_core::service::GithubLinkServiceImpl,
+    github_outbound::github_auth_client::GithubAuthImpl,
+    github_outbound::github_oauth_client::GithubOauthImpl,
+    github_outbound::pg_github_repo::PgGithubRepo,
+};
+use {
+    github_pull_requests_core::service::GithubPullRequestServiceImpl,
+    github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
+use {
+    native_app_service_core::models::PlatformData,
+    native_app_service_core::service::NativeAppServiceImpl,
+    native_app_service_outbound::DefaultBundleFetcher,
+};
+use {
+    roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl,
+    roles_and_permissions_outbound::pgpool::MacroDB,
+};
+use {
+    teams_core::team_service::TeamServiceImpl,
+    teams_outbound::contacts_enqueuer::ContactsIngressEnqueuer,
+    teams_outbound::customer_repo::CustomerRepositoryImpl,
+    teams_outbound::team_analytics::AnalyticsClientTeamAnalytics,
+    teams_outbound::team_repo::TeamRepositoryImpl,
+};
 
-use {gtm_invite_core::service::GtmInviteServiceImpl, gtm_invite_outbound::pg_gtm_invite_repo::PgGtmInviteRepo};
-use {referral_core::service::ReferralServiceImpl, referral_outbound::pg_referral_repo::PgReferralRepo};
-use {system_status_core::service::SystemStatusServiceImpl, system_status_outbound::connection_gateway_broadcaster::ConnectionGatewayStatusBroadcaster, system_status_outbound::pg_system_status_repo::PgSystemStatusRepo};
-use {user_language_core::service::UserLanguageServiceImpl, user_language_outbound::pg_user_language_repo::PgUserLanguageRepo};
+use {
+    gtm_invite_core::service::GtmInviteServiceImpl,
+    gtm_invite_outbound::pg_gtm_invite_repo::PgGtmInviteRepo,
+};
+use {
+    referral_core::service::ReferralServiceImpl,
+    referral_outbound::pg_referral_repo::PgReferralRepo,
+};
+use {
+    system_status_core::service::SystemStatusServiceImpl,
+    system_status_outbound::connection_gateway_broadcaster::ConnectionGatewayStatusBroadcaster,
+    system_status_outbound::pg_system_status_repo::PgSystemStatusRepo,
+};
+use {
+    user_language_core::service::UserLanguageServiceImpl,
+    user_language_outbound::pg_user_language_repo::PgUserLanguageRepo,
+};
 
 use crate::{
     api::{
@@ -567,11 +623,10 @@ async fn run_server() -> anyhow::Result<()> {
         );
         let provider = codex_cloud_agents_outbound::openai::OpenAi::new()
             .map_err(|_| anyhow::anyhow!("failed to initialize Codex OAuth client"))?;
-        Some(
-            Arc::new(codex_connection_core::ConnectionServiceImpl::new(
-                repository, provider,
-            )) as Arc<dyn codex_connection_core::ConnectionService>,
-        )
+        Some(Arc::new(codex_connection_core::ConnectionServiceImpl::new(
+            repository, provider,
+        ))
+            as Arc<dyn codex_connection_core::ConnectionService>)
     } else {
         None
     };
@@ -660,8 +715,7 @@ async fn run_server() -> anyhow::Result<()> {
     // internal key, not this service's own inbound key.
     let internal_key = config.service_internal_auth_key.to_string();
     let harness_url = service_urls::AgentHarnessServiceUrl::new()?.to_string();
-    let scheduled_action_url =
-        service_urls::ScheduledActionServiceUrl::new()?.to_string();
+    let scheduled_action_url = service_urls::ScheduledActionServiceUrl::new()?.to_string();
     let agent_mailboxes = crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes::new(
         &service_urls::EmailServiceUrl::new()?,
         internal_key.clone(),
@@ -776,38 +830,35 @@ async fn run_server() -> anyhow::Result<()> {
             ai_billing_outbound::PgUsageReader::new(db.clone()),
         ),
     ));
-    let domain_notice_service =
-        Arc::new(teams_core::domain_notice::DomainNoticeServiceImpl::new(
-            // The notice goes to the admin's email correspondents, read from
-            // the legacy graph or the list-aware tables by the admin's
-            // `contacts-list-reads` flag; without a PostHog key, the legacy
-            // graph.
-            teams_outbound::colleague_directory::ContactsColleagueDirectory::new(
-                contacts_core::list_reads::FlaggedContactReads::new(
-                    Arc::new(contacts_core::service::ContactsDomainService {
-                        repository: contacts_outbound::repository::DbContactsRepository::new(
-                            db.clone(),
-                        ),
-                        notifier: None::<contacts_outbound::gateway::ConnectionGatewayNotifier>,
-                    }),
-                    Arc::new(contacts_outbound::repository::DbContactsRepository::new(
+    let domain_notice_service = Arc::new(teams_core::domain_notice::DomainNoticeServiceImpl::new(
+        // The notice goes to the admin's email correspondents, read from
+        // the legacy graph or the list-aware tables by the admin's
+        // `contacts-list-reads` flag; without a PostHog key, the legacy
+        // graph.
+        teams_outbound::colleague_directory::ContactsColleagueDirectory::new(
+            contacts_core::list_reads::FlaggedContactReads::new(
+                Arc::new(contacts_core::service::ContactsDomainService {
+                    repository: contacts_outbound::repository::DbContactsRepository::new(
                         db.clone(),
-                    )),
-                    contacts_core::list_reads::ContactListReads::optional(feature_flags.clone()),
-                ),
-            ),
-            teams_core::join_announcement::JoinAnnouncementServiceImpl::new(
-                teams_outbound::join_announcement_repo::JoinAnnouncementRepositoryImpl::new(
-                    db.clone(),
-                ),
-                SqsNotificationIngress {
-                    queue: SqsQueue::new(
-                        aws_sdk_sqs::Client::new(&aws_config),
-                        notification_queue.to_string(),
                     ),
-                },
+                    notifier: None::<contacts_outbound::gateway::ConnectionGatewayNotifier>,
+                }),
+                Arc::new(contacts_outbound::repository::DbContactsRepository::new(
+                    db.clone(),
+                )),
+                contacts_core::list_reads::ContactListReads::optional(feature_flags.clone()),
             ),
-        ));
+        ),
+        teams_core::join_announcement::JoinAnnouncementServiceImpl::new(
+            teams_outbound::join_announcement_repo::JoinAnnouncementRepositoryImpl::new(db.clone()),
+            SqsNotificationIngress {
+                queue: SqsQueue::new(
+                    aws_sdk_sqs::Client::new(&aws_config),
+                    notification_queue.to_string(),
+                ),
+            },
+        ),
+    ));
     // Reminds people of team invites they have not answered. Replicas claim
     // disjoint invites, so every replica sweeps.
     let invite_reminders_stop = CancellationToken::new();

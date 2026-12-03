@@ -19,8 +19,8 @@ use macro_event_broker_core::{
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_user_id::user_id::MacroUserIdStr;
 use messages_core::events::MessagePostedMetadata;
-use messages_core::models::MessageParent;
 use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
+use messages_core::models::MessageParent;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::BorrowedMessage;
 use tokio_retry::{Retry, strategy::ExponentialBackoff};

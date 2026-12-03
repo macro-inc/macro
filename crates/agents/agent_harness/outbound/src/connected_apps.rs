@@ -3,8 +3,12 @@
 
 use std::sync::Arc;
 
-use {connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey, connectors_core::models::ConnectorsError, connectors_core::service::McpConnectionsService, connectors_core::models::Status};
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey,
+    connectors_core::models::ConnectorsError, connectors_core::models::Status,
+    connectors_core::service::McpConnectionsService,
+};
 
 use agent_harness_core::app_connections::ConnectedApps;
 

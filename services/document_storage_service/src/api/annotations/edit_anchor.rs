@@ -10,13 +10,16 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use connection_gateway_client::ConnectionGatewayClient;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::{
     annotations::{
         AnnotationIncrementalUpdate,
         edit::{EditAnchorRequest, EditAnchorResponse},
     },
     response::ErrorResponse,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 /// Edits a single anchor for a document

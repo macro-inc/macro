@@ -18,8 +18,11 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
-use {hosted_runtimes_core::enrollment::Enrollment, hosted_runtimes_core::enrollment::EnrollmentGeneration};
 use rootcause::prelude::ResultExt as _;
+use {
+    hosted_runtimes_core::enrollment::Enrollment,
+    hosted_runtimes_core::enrollment::EnrollmentGeneration,
+};
 
 use crate::computer::ENROLLED_MARKER;
 use crate::config::{Config, HarnessCredentials};

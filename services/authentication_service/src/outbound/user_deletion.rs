@@ -109,8 +109,8 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
     }
 }
 
-impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactListIngress> UserDeletionGateway
-    for UserDeletionAdapter<T, O, C>
+impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactListIngress>
+    UserDeletionGateway for UserDeletionAdapter<T, O, C>
 {
     async fn delete_scheduled_actions(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
         self.delete_owned(&self.scheduled_action_url, "scheduled-actions", user)

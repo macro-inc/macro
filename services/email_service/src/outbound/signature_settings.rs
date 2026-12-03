@@ -1,11 +1,15 @@
 //! Persistence, shared image rehosting, and Gmail alias reads for signature settings.
 
-use {email_core::signature_settings::SettingsWriter, email_core::signature_settings::SignatureAlias, email_core::signature_settings::SignatureImages, email_core::signature_settings::SignatureProvider};
 use email_api_client_core::models::{AccessToken, EmailApiError, TokenFreshness};
 use email_types::service::settings::{Settings, SettingsPatch};
 use static_file_service_client::StaticFileServiceClient;
 use std::sync::Arc;
 use uuid::Uuid;
+use {
+    email_core::signature_settings::SettingsWriter, email_core::signature_settings::SignatureAlias,
+    email_core::signature_settings::SignatureImages,
+    email_core::signature_settings::SignatureProvider,
+};
 
 mod gmail_images;
 

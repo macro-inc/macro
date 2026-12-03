@@ -1,8 +1,11 @@
 //! S3 upload adapter for the email domain's attachment service.
-use {email_core::draft_attachments::AttachmentError, email_core::draft_attachments::DraftAttachmentStorage, email_core::models::AttachmentDraft};
 use model_file_type::{ContentType, FileType};
 use shared_types::document::FileTypeExt;
 use std::str::FromStr;
+use {
+    email_core::draft_attachments::AttachmentError,
+    email_core::draft_attachments::DraftAttachmentStorage, email_core::models::AttachmentDraft,
+};
 
 pub struct DraftAttachmentS3 {
     pub s3: s3_client::S3,

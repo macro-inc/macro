@@ -1,11 +1,14 @@
 use super::*;
 use agent_fold_core::model::TurnId;
 use agent_harness_core::model::{AnnounceOrigin, ReplyOutcome};
-use {agent_session_core::agent_conversation::AgentConversation, agent_session_core::agent_conversation::AgentConversationRepo};
 use channels_core::agent_dm::AgentDmRepo;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    agent_session_core::agent_conversation::AgentConversation,
+    agent_session_core::agent_conversation::AgentConversationRepo,
+};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn completion_before_target_survives_reconnect_and_keeps_the_original_reply(pool: PgPool) {

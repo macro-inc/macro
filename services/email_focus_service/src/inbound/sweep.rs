@@ -11,10 +11,15 @@
 
 use std::{sync::Arc, time::Duration};
 
-use {email_core::focus::DueDateExtractor, email_core::focus::FocusClassifier, email_core::focus::FocusEnrollment, email_core::focus::FocusNotifier, email_core::focus::FocusService, email_core::focus::FocusStore, email_core::focus::ProfileSource};
 use rootcause::Report;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+use {
+    email_core::focus::DueDateExtractor, email_core::focus::FocusClassifier,
+    email_core::focus::FocusEnrollment, email_core::focus::FocusNotifier,
+    email_core::focus::FocusService, email_core::focus::FocusStore,
+    email_core::focus::ProfileSource,
+};
 
 use crate::metrics::{FocusMetrics, Metric};
 

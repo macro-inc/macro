@@ -18,7 +18,6 @@ use crate::cognition::service::notification::notify;
 use agent_loop::types::{AssistantMessagePart, ChatMessage, ChatMessageContent};
 use agent_loop::{AgentLoop, ModelSpeed, StreamAccumulator};
 use ai_billing_inbound::admission::admission_status;
-use {ai_chat_core::events::ChatCreatedMetadata, ai_chat_core::events::ChatMacroEvent};
 use ai_chat_core::ports::MessageService;
 use async_stream::stream;
 use attachment::FormattedParts;
@@ -31,7 +30,6 @@ use chat_id::ChatId;
 use entity_kind::{Entity, EntityType};
 use futures::StreamExt;
 use macro_auth::headers::AccessTokenExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_db_client::dcs::create_chat;
 use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -41,8 +39,13 @@ use permissions_types::share_permission::access_level::AccessLevel;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::sync::Arc;
-use {stream_core::StreamId, stream_core::StreamRepoExt};
 use utoipa::ToSchema;
+use {ai_chat_core::events::ChatCreatedMetadata, ai_chat_core::events::ChatMacroEvent};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
+use {stream_core::StreamId, stream_core::StreamRepoExt};
 
 /// Raw Bearer token extracted from the Authorization header.
 #[derive(Clone)]

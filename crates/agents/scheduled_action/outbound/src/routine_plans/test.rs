@@ -1,6 +1,9 @@
-use {ai_billing_core::BillingError, ai_billing_core::Entitlement, ai_billing_core::EntitlementSource, ai_billing_core::PlanTier, ai_billing_core::UserPlan};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
+use {
+    ai_billing_core::BillingError, ai_billing_core::Entitlement,
+    ai_billing_core::EntitlementSource, ai_billing_core::PlanTier, ai_billing_core::UserPlan,
+};
 
 use super::EntitlementRoutinePlans;
 use scheduled_action_core::ports::RoutinePlans;

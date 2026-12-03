@@ -1,7 +1,7 @@
 //! The inbox a contact is known through, as the contacts crate records it.
 
-use {contacts_core::models::list::InboxProvider, contacts_core::models::list::InboxSource};
 use email_types::service::link::{Link, UserProvider};
+use {contacts_core::models::list::InboxProvider, contacts_core::models::list::InboxSource};
 
 #[cfg(test)]
 pub(crate) mod recording;

@@ -1,12 +1,18 @@
 use std::sync::Arc;
 
 use async_graphql::{Enum, ErrorExtensions, ID, InputObject, SimpleObject, Value};
-use {crm_core::auth::CrmTeamReceipt, crm_core::record_merge::MergeCommand, crm_core::record_merge::MergeError, crm_core::record_merge::MergeOutcome, crm_core::record_merge::MergeRecordType, crm_core::record_merge::MergeTargets, crm_core::record_merge::PeopleMergeChoice, crm_core::record_merge::SharingRulesChoice, crm_core::record_merge::service::RecordMerges};
 use entity_access_core::ports::EntityAccessService;
 use entity_kind::EntityType;
 use graphql_entity_mutation::GraphqlEntityMutationResult;
 use graphql_soup::SoupEntityEdges;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    crm_core::auth::CrmTeamReceipt, crm_core::record_merge::MergeCommand,
+    crm_core::record_merge::MergeError, crm_core::record_merge::MergeOutcome,
+    crm_core::record_merge::MergeRecordType, crm_core::record_merge::MergeTargets,
+    crm_core::record_merge::PeopleMergeChoice, crm_core::record_merge::SharingRulesChoice,
+    crm_core::record_merge::service::RecordMerges,
+};
 
 use super::{WriteFuture, coded_error, parse_id};
 

@@ -479,8 +479,9 @@ pub struct CrmTeamSettingsPatch {
 }
 
 /// Why a domain exclusion would hide an affected mailbox's entire history.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, thiserror::Error)]
-#[derive(utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, thiserror::Error, utoipa::ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum MailboxDomainConflict {
     /// A company mailbox already excludes colleagues on its own domain.

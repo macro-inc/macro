@@ -6,8 +6,6 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, header},
 };
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotReceiptScope, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
-use {macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::models::MacroUserAuthentication};
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
@@ -22,11 +20,28 @@ use shared_types::user::UserContext;
 use std::collections::HashMap;
 use tower::ServiceExt;
 use utoipa::OpenApi;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotReceiptScope,
+    entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission,
+    entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::models::BotActingUserClaims,
+    macro_authorization_core::models::BotAuthentication,
+    macro_authorization_core::models::BotScope,
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER,
+};
 
 #[tokio::test]
 async fn manual_execution_returns_sanitized_admission_errors_after_authorization() {
-    use {ai_billing_core::AiAdmissionError, ai_billing_core::DenyReason};
     use scheduled_action_core::service::test::set_admission_error;
+    use {ai_billing_core::AiAdmissionError, ai_billing_core::DenyReason};
 
     for (error, expected_status) in [
         (
@@ -159,7 +174,10 @@ impl MacroAuthorizationService for FakeAuth {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         let mut credential = self
             .authorize(jwt)
             .await
@@ -687,7 +705,10 @@ async fn authenticates_user_and_internal_requests_and_rejects_missing_credential
             macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
             "test-internal-key",
         )
-        .header(macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, USER)
+        .header(
+            macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+            USER,
+        )
         .body(Body::empty())
         .unwrap();
     assert_eq!(
@@ -1180,7 +1201,10 @@ async fn internal_get(app: &Router, uri: &str, acting_user: Option<&str>) -> Sta
         "test-internal-key",
     );
     if let Some(user) = acting_user {
-        request = request.header(macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, user);
+        request = request.header(
+            macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+            user,
+        );
     }
     app.clone()
         .oneshot(request.body(Body::empty()).unwrap())
@@ -1280,7 +1304,10 @@ async fn a_program_cannot_create_a_routine_that_writes_as_its_owner() {
                     macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
                     "test-internal-key",
                 )
-                .header(macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, USER)
+                .header(
+                    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+                    USER,
+                )
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(owner_identity.to_string()))
                 .unwrap(),

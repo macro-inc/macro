@@ -1,8 +1,11 @@
 use super::*;
-use {agent_session_core::search::AgentSessionSearchMetadata, agent_session_core::search::indexing::GrantedLease};
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, Ordering},
+};
+use {
+    agent_session_core::search::AgentSessionSearchMetadata,
+    agent_session_core::search::indexing::GrantedLease,
 };
 
 #[derive(Default)]

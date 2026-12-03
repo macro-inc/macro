@@ -4,17 +4,20 @@ use axum::{
     response::{IntoResponse, Json, Response},
 };
 use futures::StreamExt;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::cowlike::CowLike;
 use model_owner::Owner;
 use permissions_types::share_permission::SharePermissionV2;
-use {folder_core::events::ProjectCreatedMetadata, folder_core::events::ProjectMacroEvent};
 use reqwest::StatusCode;
 use s3_key::build_cloud_storage_bucket_document_key;
 use shared_types::{
     document::BasicDocument,
     response::{ErrorResponse, GenericErrorResponse, GenericSuccessResponse},
+};
+use {folder_core::events::ProjectCreatedMetadata, folder_core::events::ProjectMacroEvent};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 const ONBOARDING_FOLDER_NAME: &str = "ONBOARDING_DOCUMENTS";

@@ -3,8 +3,8 @@ use std::{
     time::Duration,
 };
 
-use {ai_usage_core::AiFeature, ai_usage_core::UsageAmount, ai_usage_core::UsageContext};
 use tokio::time::Instant;
+use {ai_usage_core::AiFeature, ai_usage_core::UsageAmount, ai_usage_core::UsageContext};
 
 use super::*;
 use crate::outbound::token_budget::{COOL_DOWN, Rates, TOKENS_PER_SECOND};

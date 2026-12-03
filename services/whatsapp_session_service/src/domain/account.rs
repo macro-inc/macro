@@ -11,9 +11,17 @@ use tokio::sync::{Notify, Semaphore, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 use uuid::Uuid;
-use {whatsapp_linked_core::events::ClaimedSend, whatsapp_linked_core::events::Lease, whatsapp_linked_core::events::OutgoingContent, whatsapp_linked_core::events::PairingUpdate, whatsapp_linked_core::events::PairingWork, whatsapp_linked_core::events::SendOutcome, whatsapp_linked_core::events::SessionScope};
-use {whatsapp_linked_core::models::AccountState, whatsapp_linked_core::models::GroupInfo, whatsapp_linked_core::models::PairingState};
 use whatsapp_linked_core::session::SessionService;
+use {
+    whatsapp_linked_core::events::ClaimedSend, whatsapp_linked_core::events::Lease,
+    whatsapp_linked_core::events::OutgoingContent, whatsapp_linked_core::events::PairingUpdate,
+    whatsapp_linked_core::events::PairingWork, whatsapp_linked_core::events::SendOutcome,
+    whatsapp_linked_core::events::SessionScope,
+};
+use {
+    whatsapp_linked_core::models::AccountState, whatsapp_linked_core::models::GroupInfo,
+    whatsapp_linked_core::models::PairingState,
+};
 
 use super::inbound::InboundGate;
 use super::media::{MEDIA_LIMIT_BYTES, MediaImports, TRANSFERS_PER_ACCOUNT};

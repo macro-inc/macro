@@ -1,11 +1,11 @@
 use std::sync::Mutex;
 
-use {agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpServerSlug};
 use mcp_toolset::client_info;
 use rmcp::ServiceExt as _;
 use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use serde_json::{Value, json};
+use {agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpServerSlug};
 
 use super::*;
 

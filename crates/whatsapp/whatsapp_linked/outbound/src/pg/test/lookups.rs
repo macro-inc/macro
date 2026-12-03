@@ -3,12 +3,12 @@
 
 use super::*;
 use chrono::DurationRound;
-use {external_chat_outbound::signals as signals, external_chat_outbound::signals::ChangeSignal};
 use sqlx::postgres::PgListener;
 use whatsapp_linked_core::{
     jid::PhoneNumber,
     models::{LOOKUP_LIMIT, LookupState},
 };
+use {external_chat_outbound::signals, external_chat_outbound::signals::ChangeSignal};
 
 // Short numbers (still E.164), so they never read as anyone's real number.
 const CUSTOMER: &str = "+5550001";

@@ -4,10 +4,10 @@ use crate::account_link_state::AccountLinkStateKey;
 use crate::service::signup_policy::SignupPolicy;
 use anyhow::Context;
 use datastore_env_vars::{DatabaseUrl, RedisUri};
-use {gtm_invite_core::models::GtmInviteConfig, gtm_invite_core::models::PromoCode};
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::{env_vars, maybe_env_vars};
+use {gtm_invite_core::models::GtmInviteConfig, gtm_invite_core::models::PromoCode};
 
 // BASE_URL config value. This is validated when creating the config in main.rs
 pub static BASE_URL: LazyLock<String> = LazyLock::new(|| {

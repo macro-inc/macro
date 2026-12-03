@@ -12,11 +12,18 @@ use axum::{
     response::IntoResponse,
     routing::{delete, get, patch, post, put},
 };
-use {entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
+use {
+    entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
+};
 
 use channel_labels_core::{
     models::{

@@ -4,9 +4,9 @@ use ai_toolset::{
     AsyncTool, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations, ToolResult,
 };
 use async_trait::async_trait;
-use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 
 use super::{TimeTrackingToolContext, ToolTimeEntry, length, tool_error};
 use time_tracking_core::{models::TimeEntryPageRequest, service::TimeTrackingService};

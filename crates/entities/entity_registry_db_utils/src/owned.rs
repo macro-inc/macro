@@ -3,10 +3,10 @@
 #[cfg(test)]
 mod test;
 
-use {entity_registry_core::BotFacts, entity_registry_core::OwnerGrantPolicy};
 use model_owner::OwnerType;
 use rootcause::prelude::*;
 use sqlx::{Acquire, Postgres, Transaction};
+use {entity_registry_core::BotFacts, entity_registry_core::OwnerGrantPolicy};
 
 use crate::{
     EntityRegistryError, EntityRegistryResult, InsertOutcome, NewEntityRecord, insert_entity,

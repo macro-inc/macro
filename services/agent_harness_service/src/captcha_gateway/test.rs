@@ -1,16 +1,23 @@
 use std::sync::Mutex;
 
 use ai_billing_core::DisabledAiAdmissionService;
-use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::WriteDisposition};
-use {ai_usage_core::AiFeature, ai_usage_core::FinancialFuture, ai_usage_core::TrackedInvocation, ai_usage_core::UsageAmount, ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder, ai_usage_core::UsageTracking};
 use axum::{body::Body, http::Request};
 use capsolver_emulator::{CapsolverEmulator, Outcome, RecognitionScript, RecognitionType};
-use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
+use {
+    ai_usage_core::AiFeature, ai_usage_core::FinancialFuture, ai_usage_core::TrackedInvocation,
+    ai_usage_core::UsageAmount, ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder,
+    ai_usage_core::UsageTracking,
+};
+use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::WriteDisposition};
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_outbound::fake::FakeFeatureFlags,
+};
 
 use super::recognitions::{ReadAnswer, RecognitionAnswer};
 use super::solves::{Created, Polled, SolverError, TaskId};

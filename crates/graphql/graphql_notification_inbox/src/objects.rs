@@ -1,8 +1,15 @@
 use async_graphql::{Enum, ID, Object, SimpleObject, Union};
 use graphql_notification::GraphqlNotification;
 use graphql_soup::{GraphqlSoupEntity, SoupEntityEdges};
-use {notification_inbox_core::models::ClearAction, notification_inbox_core::models::ClearStatus, notification_inbox_core::models::InboxActor, notification_inbox_core::models::InboxChange, notification_inbox_core::models::InboxEntry, notification_inbox_core::models::InboxPage, notification_inbox_core::models::InboxRow, notification_inbox_core::models::InboxRowAction, notification_inbox_core::models::InboxRowActionKind, notification_inbox_core::models::UnreadRows};
 use soup_core::models::SoupProjectionHydration;
+use {
+    notification_inbox_core::models::ClearAction, notification_inbox_core::models::ClearStatus,
+    notification_inbox_core::models::InboxActor, notification_inbox_core::models::InboxChange,
+    notification_inbox_core::models::InboxEntry, notification_inbox_core::models::InboxPage,
+    notification_inbox_core::models::InboxRow, notification_inbox_core::models::InboxRowAction,
+    notification_inbox_core::models::InboxRowActionKind,
+    notification_inbox_core::models::UnreadRows,
+};
 
 use crate::inputs::GraphqlNotificationInboxRowType;
 

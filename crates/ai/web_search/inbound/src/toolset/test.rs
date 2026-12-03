@@ -2,10 +2,10 @@ use std::sync::{Arc, Mutex};
 
 use ai_billing_core::DisabledAiAdmissionService;
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
-use {ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder};
 use async_trait::async_trait;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
+use {ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder};
 
 use super::WebToolContext;
 use web_search_core::models::{

@@ -18,7 +18,10 @@
 use std::collections::HashMap;
 
 use embedding::entity::Task;
-use {task_dedup_core::eval::CorpusTask, task_dedup_core::eval::EvalCorpus, task_dedup_core::eval::TaskSource};
+use {
+    task_dedup_core::eval::CorpusTask, task_dedup_core::eval::EvalCorpus,
+    task_dedup_core::eval::TaskSource,
+};
 
 /// Loads and merges the committed fixtures into one corpus, panicking if any
 /// labeled pair references a task that is missing.

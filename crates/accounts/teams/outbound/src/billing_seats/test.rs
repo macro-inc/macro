@@ -1,12 +1,18 @@
 use super::*;
-use {ai_billing_core::period::PeriodBindingSource, ai_billing_core::period::PeriodEvidence, ai_billing_core::period::SubscriptionActivity, ai_billing_core::period::SubscriptionPeriod};
-use {ai_billing_core::BillingPeriod, ai_billing_core::Entitlement, ai_billing_core::EntitlementSource, ai_billing_core::PayerScope, ai_billing_core::UserPlan};
 use ai_billing_outbound::RolesTeamsEntitlementSource;
 use chrono::{DateTime, Duration};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl;
 use roles_and_permissions_outbound::pgpool::MacroDB;
 use sqlx::PgPool;
+use {
+    ai_billing_core::BillingPeriod, ai_billing_core::Entitlement,
+    ai_billing_core::EntitlementSource, ai_billing_core::PayerScope, ai_billing_core::UserPlan,
+};
+use {
+    ai_billing_core::period::PeriodBindingSource, ai_billing_core::period::PeriodEvidence,
+    ai_billing_core::period::SubscriptionActivity, ai_billing_core::period::SubscriptionPeriod,
+};
 
 #[test]
 fn every_purchasable_seat_plan_is_a_paid_billing_tier() {

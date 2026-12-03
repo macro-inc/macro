@@ -18,8 +18,11 @@ use crate::api::context::{AuthorizationService, EntityAccessService};
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
 #[allow(unused_imports)]
 use futures::stream::StreamExt;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::GenericErrorResponse;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use shared_types::{
     document::{ContentType, DocumentBasic, FileType},

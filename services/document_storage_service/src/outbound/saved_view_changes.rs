@@ -3,10 +3,13 @@
 
 use connection_gateway_client::client::ConnectionGatewayClient;
 use entity_kind::EntityType;
-use {saved_views_core::ChangeNotifier, saved_views_core::MembershipPort, saved_views_core::ViewsChanged};
 use std::{collections::BTreeSet, sync::Arc};
 use tokio_util::task::TaskTracker;
 use tracing::Instrument;
+use {
+    saved_views_core::ChangeNotifier, saved_views_core::MembershipPort,
+    saved_views_core::ViewsChanged,
+};
 
 #[cfg(test)]
 mod test;

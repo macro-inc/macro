@@ -1,7 +1,6 @@
 //! Which Outlook reads and writes say a thread gained a category.
 
 use super::*;
-use {agent_attribution::context::Attribution, agent_attribution::context::as_program, agent_attribution::context::scope_attribution};
 use email_core::mailbox::commands::MailboxCommandRepository;
 use email_core::models::label::LabelsGained;
 use email_core::models::mailbox_action::MailboxAction;
@@ -9,6 +8,10 @@ use email_core::ports::EmailRepo;
 use entity_access_outbound::PgAccessRepository;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
+use {
+    agent_attribution::context::Attribution, agent_attribution::context::as_program,
+    agent_attribution::context::scope_attribution,
+};
 
 struct Mailbox {
     sync: PgMailboxSync,

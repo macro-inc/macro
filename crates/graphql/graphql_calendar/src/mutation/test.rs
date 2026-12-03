@@ -1,12 +1,34 @@
 use std::sync::{Arc, Mutex};
 
 use async_graphql::{EmptySubscription, Schema};
-use {calendar_events_core::changes::CalendarChangeQueryService, calendar_events_core::changes::CalendarChangesPage, calendar_events_core::changes::CalendarEventChange, calendar_events_core::changes::CalendarWatermark, calendar_events_core::changes::EventOccurrence, calendar_events_core::meeting_links::MacroCallEventError, calendar_events_core::meeting_links::MeetingLinkError, calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarAttendeeInput, calendar_events_core::models::CalendarEvent, calendar_events_core::models::CalendarEventDraft, calendar_events_core::models::CalendarEventPatch, calendar_events_core::models::ConferenceChange, calendar_events_core::models::EventTime, calendar_events_core::models::EventVisibility, calendar_events_core::models::OutOfOfficeAutoDeclineMode, calendar_events_core::models::VisibleCalendar, calendar_events_core::ports::CalendarDeletionScope, calendar_events_core::ports::CalendarMacroCallService, calendar_events_core::ports::CalendarMutationError, calendar_events_core::ports::CalendarMutationService, calendar_events_core::ports::CalendarRsvpScope, calendar_events_core::ports::CalendarUpdateScope};
 use chrono::{NaiveDate, TimeZone, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use serde_json::Value;
 use uuid::Uuid;
+use {
+    calendar_events_core::changes::CalendarChangeQueryService,
+    calendar_events_core::changes::CalendarChangesPage,
+    calendar_events_core::changes::CalendarEventChange,
+    calendar_events_core::changes::CalendarWatermark,
+    calendar_events_core::changes::EventOccurrence,
+    calendar_events_core::meeting_links::MacroCallEventError,
+    calendar_events_core::meeting_links::MeetingLinkError,
+    calendar_events_core::models::AttendeeResponseStatus,
+    calendar_events_core::models::CalendarAttendeeInput,
+    calendar_events_core::models::CalendarEvent, calendar_events_core::models::CalendarEventDraft,
+    calendar_events_core::models::CalendarEventPatch,
+    calendar_events_core::models::ConferenceChange, calendar_events_core::models::EventTime,
+    calendar_events_core::models::EventVisibility,
+    calendar_events_core::models::OutOfOfficeAutoDeclineMode,
+    calendar_events_core::models::VisibleCalendar,
+    calendar_events_core::ports::CalendarDeletionScope,
+    calendar_events_core::ports::CalendarMacroCallService,
+    calendar_events_core::ports::CalendarMutationError,
+    calendar_events_core::ports::CalendarMutationService,
+    calendar_events_core::ports::CalendarRsvpScope,
+    calendar_events_core::ports::CalendarUpdateScope,
+};
 
 use super::CalendarMutationRoot;
 use crate::{

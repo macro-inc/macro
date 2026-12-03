@@ -16,8 +16,11 @@ use scheduled_action_core::suggestions::model::GenerationStatus as RoutineGenera
 use scheduled_action_core::suggestions::ports::GenerationStatuses;
 use sqlx::PgPool;
 use strum::IntoEnumIterator as _;
-use {suggestions_core::model::GenerationSession, suggestions_core::model::GenerationTrigger, suggestions_core::model::SessionKind};
 use suggestions_core::ports::GenerationSessions;
+use {
+    suggestions_core::model::GenerationSession, suggestions_core::model::GenerationTrigger,
+    suggestions_core::model::SessionKind,
+};
 
 use suggestion_generation_core::generation::{
     GenerationEvent, GenerationStatus, OverviewFacts, PastRun,

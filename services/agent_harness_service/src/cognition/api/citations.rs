@@ -6,10 +6,14 @@ use axum::{
     response::Json,
     routing::get,
 };
-use {macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternalService, macro_authorization_inbound::UserOrInternalServiceAuthorization};
 use macro_db_client::dcs::get_part_by_id::get_part_by_id;
 use shared_types::citations::DocumentTextPart;
 use sqlx::PgPool;
+use {
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternalService,
+    macro_authorization_inbound::UserOrInternalServiceAuthorization,
+};
 
 pub fn router() -> Router<ApiContext> {
     Router::new().route("/{id}", get(get_citation_handler))

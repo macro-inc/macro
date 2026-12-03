@@ -1,5 +1,8 @@
-use {channels_core::broker_events::ChannelMacroEvent, channels_core::broker_events::ChannelParticipantAddedMetadata};
 use entity_kind::Entity;
+use {
+    channels_core::broker_events::ChannelMacroEvent,
+    channels_core::broker_events::ChannelParticipantAddedMetadata,
+};
 
 use super::*;
 use soup_realtime_core::{

@@ -1,5 +1,5 @@
-use email_core::mailbox::settings::*;
 use email_api_client_core::{models::*, ports::*, service::mailbox::MailboxApiService};
+use email_core::mailbox::settings::*;
 use email_types::service::{label::Label, link::UserProvider};
 use uuid::Uuid;
 

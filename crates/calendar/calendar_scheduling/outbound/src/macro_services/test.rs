@@ -1,8 +1,34 @@
 use super::*;
-use {calendar_events_core::ics::CalendarEventIcs, calendar_events_core::join_requests::CalendarJoinRequest, calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarAttendee, calendar_events_core::models::CalendarCapabilities, calendar_events_core::models::CalendarEventPatch, calendar_events_core::models::CalendarEventSourceContent, calendar_events_core::models::CalendarFreshness, calendar_events_core::models::CalendarMentionPreview, calendar_events_core::models::CalendarMentionRequestItem, calendar_events_core::models::CalendarOccurrence, calendar_events_core::models::CalendarOccurrenceCursor, calendar_events_core::models::CalendarProvider, calendar_events_core::models::CalendarSyncFailure, calendar_events_core::models::CalendarSyncHealth, calendar_events_core::models::CalendarSyncStatus, calendar_events_core::models::EventReminders, calendar_events_core::models::EventStatus, calendar_events_core::models::EventType, calendar_events_core::models::EventVisibility, calendar_events_core::models::GuestPolicy, calendar_events_core::models::MeetingCopy, calendar_events_core::models::OccurrenceException, calendar_events_core::models::OccurrenceListing, calendar_events_core::models::TeamOutOfOffice, calendar_events_core::models::ViewerCapabilities, calendar_events_core::models::VisibleCalendar, calendar_events_core::ports::CalendarMutationError, calendar_events_core::ports::CalendarRsvpScope, calendar_events_core::ports::CalendarUpdateScope};
 use calendar_scheduling_core::ports::AttachmentReadiness;
 use chrono::TimeZone;
 use rootcause::Report;
+use {
+    calendar_events_core::ics::CalendarEventIcs,
+    calendar_events_core::join_requests::CalendarJoinRequest,
+    calendar_events_core::models::AttendeeResponseStatus,
+    calendar_events_core::models::CalendarAttendee,
+    calendar_events_core::models::CalendarCapabilities,
+    calendar_events_core::models::CalendarEventPatch,
+    calendar_events_core::models::CalendarEventSourceContent,
+    calendar_events_core::models::CalendarFreshness,
+    calendar_events_core::models::CalendarMentionPreview,
+    calendar_events_core::models::CalendarMentionRequestItem,
+    calendar_events_core::models::CalendarOccurrence,
+    calendar_events_core::models::CalendarOccurrenceCursor,
+    calendar_events_core::models::CalendarProvider,
+    calendar_events_core::models::CalendarSyncFailure,
+    calendar_events_core::models::CalendarSyncHealth,
+    calendar_events_core::models::CalendarSyncStatus, calendar_events_core::models::EventReminders,
+    calendar_events_core::models::EventStatus, calendar_events_core::models::EventType,
+    calendar_events_core::models::EventVisibility, calendar_events_core::models::GuestPolicy,
+    calendar_events_core::models::MeetingCopy, calendar_events_core::models::OccurrenceException,
+    calendar_events_core::models::OccurrenceListing, calendar_events_core::models::TeamOutOfOffice,
+    calendar_events_core::models::ViewerCapabilities,
+    calendar_events_core::models::VisibleCalendar,
+    calendar_events_core::ports::CalendarMutationError,
+    calendar_events_core::ports::CalendarRsvpScope,
+    calendar_events_core::ports::CalendarUpdateScope,
+};
 
 const URL: &str = "https://macro.com/app/meet/join/0123456789abcdef0123456789abcdef";
 const HOST: &str = "macro|host@example.com";

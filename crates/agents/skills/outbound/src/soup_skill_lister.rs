@@ -14,9 +14,13 @@ use item_filters::ast::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{SimpleSortMethod, TypeEraseCursor};
-use {soup_core::models::SoupQuery, soup_core::models::SoupRequest, soup_core::models::SoupSortDirection, soup_core::models::SoupType, soup_core::ports::SoupService};
 use soup_types::item::SoupItem;
 use uuid::Uuid;
+use {
+    soup_core::models::SoupQuery, soup_core::models::SoupRequest,
+    soup_core::models::SoupSortDirection, soup_core::models::SoupType,
+    soup_core::ports::SoupService,
+};
 
 use skills_core::model::{SkillError, SkillSummary};
 use skills_core::ports::SkillLister;

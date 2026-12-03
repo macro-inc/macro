@@ -1,7 +1,11 @@
 use std::time::Duration;
 
-use {calendar_events_core::ports::CalendarMutationProvider, calendar_events_core::ports::CalendarProviderErrorKind, calendar_events_core::ports::GoogleCalendarProvider};
 use uuid::Uuid;
+use {
+    calendar_events_core::ports::CalendarMutationProvider,
+    calendar_events_core::ports::CalendarProviderErrorKind,
+    calendar_events_core::ports::GoogleCalendarProvider,
+};
 
 use super::*;
 use crate::{Fault, FaultError, Route};

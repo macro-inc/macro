@@ -1,7 +1,10 @@
 use std::sync::Mutex;
 
 use async_graphql::{EmptySubscription, Object, Schema, SimpleObject};
-use {email_core::models::AttachmentDraft, email_core::models::AttachmentForwarded, email_core::models::MessageAttachment};
+use {
+    email_core::models::AttachmentDraft, email_core::models::AttachmentForwarded,
+    email_core::models::MessageAttachment,
+};
 
 use super::*;
 

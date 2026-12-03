@@ -5,9 +5,9 @@
 
 use std::time::Duration;
 
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use import_attio_outbound::client::AttioApi;
 use import_attio_outbound::standin::AttioStandin;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 use super::hubspot::{Crm, crm_for};
 use super::*;

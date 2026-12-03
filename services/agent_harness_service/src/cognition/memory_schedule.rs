@@ -1,9 +1,9 @@
 //! Composition of memory's durable daily work with the internal cron runner.
+use std::sync::Arc;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
 use {memory_core::ports::ComposedMemoryRepo, memory_core::service::MemoryServiceImpl};
 use {scheduled_action_core::lambda, scheduled_action_core::models::Schedule};
-use std::sync::Arc;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 #[cfg(test)]
 mod test;

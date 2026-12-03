@@ -7,7 +7,6 @@ use axum::{
     routing::post,
 };
 use jev_classifier_core::YesNoClassifier;
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use std::sync::Arc;
 use universal_input_core::{
     ClassifyInputRequest, ClassifyInputResponse, ExtractInputRequest, ExtractInputResponse,
@@ -15,6 +14,13 @@ use universal_input_core::{
     temporal::thread_due_date::{
         ThreadDueDateRequest, ThreadDueDateResponse, ThreadDueDateService, ThreadFactExtractor,
     },
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 /// Authenticated inference state; concrete providers are composed by the host.

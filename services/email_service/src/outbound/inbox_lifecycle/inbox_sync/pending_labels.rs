@@ -1,8 +1,11 @@
 use crate::outbound::backfill_jobs::{PgBackfillJobs, worker::PgBackfillWorker};
-use {email_core::mailbox::inbox_sync::read_pending_around, email_core::mailbox::inbox_sync::resync_snapshot};
 use futures::future::BoxFuture;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    email_core::mailbox::inbox_sync::read_pending_around,
+    email_core::mailbox::inbox_sync::resync_snapshot,
+};
 mod test;
 
 async fn read_around<T: Send>(

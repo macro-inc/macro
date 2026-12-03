@@ -6,11 +6,14 @@
 //! cargo run -p agent_code_mode_core --bin export_review_types
 //! ```
 
-use {agent_code_mode_core::reviews::CreateReview, agent_code_mode_core::reviews::ReviewDecision, agent_code_mode_core::reviews::ReviewRecord};
 use specta::Types;
 use specta_typescript::Typescript;
 use std::fs;
 use std::path::Path;
+use {
+    agent_code_mode_core::reviews::CreateReview, agent_code_mode_core::reviews::ReviewDecision,
+    agent_code_mode_core::reviews::ReviewRecord,
+};
 
 fn main() -> Result<(), rootcause::Report> {
     let types = Types::default()

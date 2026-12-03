@@ -69,8 +69,7 @@ impl TimePeriod {
 }
 
 /// What a report's totals are grouped by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum TimeGrouping {
     /// The person who logged the time.
@@ -139,8 +138,7 @@ impl TimeScope {
 }
 
 /// What one total is for.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "by", rename_all = "camelCase")]
 pub enum TimeGroupKey {
     /// One person's time.
@@ -182,8 +180,7 @@ fn report_order(a: (&TimeGroupKey, u32), b: (&TimeGroupKey, u32)) -> Ordering {
 }
 
 /// A total of minutes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TimeTotal {
     /// What the total is for.
@@ -193,8 +190,7 @@ pub struct TimeTotal {
 }
 
 /// The total of one group, and its split by the second grouping.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TimeGroup {
     /// What the group is for.
@@ -209,8 +205,7 @@ pub struct TimeGroup {
 }
 
 /// The time a scope logged over a period.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TimeSummary {
     /// The first day of the period.
@@ -409,8 +404,7 @@ pub struct ExportEntry {
 }
 
 /// A scope's entries over a period as CSV text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TimeExport {
     /// The CSV: one row per entry, oldest day first.

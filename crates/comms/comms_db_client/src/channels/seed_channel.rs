@@ -3,9 +3,9 @@ mod test;
 
 use crate::activity;
 use anyhow::{Context, Result};
-use {channels_core::models::ChannelType, channels_core::models::ParticipantRole};
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
+use {channels_core::models::ChannelType, channels_core::models::ParticipantRole};
 
 /// Options for seeding a channel with a pre-defined UUID.
 #[derive(Debug)]

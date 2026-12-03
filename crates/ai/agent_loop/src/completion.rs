@@ -9,13 +9,13 @@ use crate::model::metering::{MeteringContext, WireProtocol};
 use crate::model::router::{ModelRouter, RoutedModel};
 use crate::model::usage_amount::usage_amount;
 use crate::telemetry::{ChatSpanHook, GenAiContext, TracedModel};
-use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use genai_telemetry::ContentPolicy;
 use rig_agent::agent::{AgentBuilder, PromptResponse};
 use rig_agent::completion::{Prompt, PromptError};
 use rig_core::OneOrMany;
 use rig_core::completion::{CompletionError, CompletionModel};
 use rig_core::message::Message;
+use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 
 const ONE_SHOT_MAX_TOKENS: u64 = 16_000;
 

@@ -1,7 +1,10 @@
 use super::*;
-use {contacts_core::models::page::ContactCursor, contacts_core::models::page::ContactIdPage, contacts_core::models::page::ContactPageSize};
 use rootcause::Report;
 use std::sync::Mutex;
+use {
+    contacts_core::models::page::ContactCursor, contacts_core::models::page::ContactIdPage,
+    contacts_core::models::page::ContactPageSize,
+};
 
 fn id(value: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from(value.to_string()).expect("valid user id")

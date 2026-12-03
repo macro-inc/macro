@@ -9,23 +9,40 @@ use agent_client_protocol::RawJsonRpcMessage;
 use agent_fold_core::log::Message;
 use agent_fold_core::service::FoldedMessageService;
 use agent_loop::StreamPart;
-use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId};
-use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use agent_session_core::connection::RuntimeAttachment;
-use {agent_session_core::model::AgentSessionId, agent_session_core::model::CreateAgentSessionParams};
-use {agent_session_core::ports::AgentSessionLogRepo as _, agent_session_core::ports::NoOpRealtime};
-use {agent_session_core::service::AgentSessionService, agent_session_core::service::AgentSessionServiceImpl};
 use agent_session_core::testing::InMemoryAgentSessionRepo;
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
+use {
+    agent_runtime_protocol_core::action::AgentAction,
+    agent_runtime_protocol_core::action::AgentActionId,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::AcpMessage,
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {
+    agent_session_core::model::AgentSessionId, agent_session_core::model::CreateAgentSessionParams,
+};
+use {
+    agent_session_core::ports::AgentSessionLogRepo as _, agent_session_core::ports::NoOpRealtime,
+};
+use {
+    agent_session_core::service::AgentSessionService,
+    agent_session_core::service::AgentSessionServiceImpl,
+};
 
 use super::*;
 use crate::log_frames::LogFrameSource;
 use agent_inmem_core::engine::AgentIdentity;
 use agent_inmem_core::testing::{ScriptedEngine, TestAdmission, disabled_admission};
 use agent_session_core::model::ReplicaId;
-use {agent_session_core::ports::NoOpAgentSessionNameGenerator, agent_session_core::ports::NoOpTurnObserver, agent_session_core::ports::NoopLifecyclePublisher};
+use {
+    agent_session_core::ports::NoOpAgentSessionNameGenerator,
+    agent_session_core::ports::NoOpTurnObserver, agent_session_core::ports::NoopLifecyclePublisher,
+};
 
 mod summary;
 
@@ -274,9 +291,7 @@ async fn logged_frames(repo: &InMemoryAgentSessionRepo, id: AgentSessionId) -> V
                     _ => return "system-event".to_owned(),
                 },
                 Message::ToRuntime(message) | Message::Notification(message) => match message {
-                    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage::Acp(acp) => {
-                        &acp.0
-                    }
+                    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage::Acp(acp) => &acp.0,
                     _ => return "to-runtime".to_owned(),
                 },
             };
@@ -1039,7 +1054,10 @@ impl agent_inmem_core::mcp::McpToolConnector for RecordingRelease {
 /// what its turn was admitted as and what its engine was asked to meter.
 async fn turn_features(
     billing: agent_session_core::model::SessionBilling,
-) -> (Vec<(String, ai_usage_core::AiFeature)>, Vec<ai_usage_core::AiFeature>) {
+) -> (
+    Vec<(String, ai_usage_core::AiFeature)>,
+    Vec<ai_usage_core::AiFeature>,
+) {
     let repo = InMemoryAgentSessionRepo::new();
     let sessions = AgentSessionServiceImpl::new(
         repo.clone(),
@@ -1129,7 +1147,10 @@ async fn a_non_billable_session_admits_and_meters_its_turns_as_non_billable() {
             ai_usage_core::AiFeature::NonBillableAgentSession
         )]
     );
-    assert_eq!(metered, vec![ai_usage_core::AiFeature::NonBillableAgentSession]);
+    assert_eq!(
+        metered,
+        vec![ai_usage_core::AiFeature::NonBillableAgentSession]
+    );
 }
 
 #[tokio::test]
@@ -1147,10 +1168,7 @@ struct TurnEnds(tokio::sync::mpsc::UnboundedSender<AgentSessionId>);
 
 impl agent_session_core::ports::SessionTurnObserver for TurnEnds {
     fn signal(&self, id: AgentSessionId, signal: agent_fold_core::model::TurnSignal) {
-        if matches!(
-            signal,
-            agent_fold_core::model::TurnSignal::TurnEnded { .. }
-        ) {
+        if matches!(signal, agent_fold_core::model::TurnSignal::TurnEnded { .. }) {
             let _ = self.0.send(id);
         }
     }
@@ -1294,8 +1312,7 @@ async fn an_idle_release_rebuilds_the_conversation_without_losing_or_repeating_i
                 &stored.entry.content,
                 Message::ToServer(
                     agent_runtime_protocol_core::schema::v0::ToServerMessage::Event {
-                        event:
-                            agent_runtime_protocol_core::schema::v0::SystemEvent::Disconnected
+                        event: agent_runtime_protocol_core::schema::v0::SystemEvent::Disconnected
                     }
                 )
             )),

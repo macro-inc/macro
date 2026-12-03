@@ -1,8 +1,8 @@
 use crate::activity;
 use anyhow::{Context, Result};
-use {channels_core::models::ChannelType, channels_core::models::ParticipantRole};
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
+use {channels_core::models::ChannelType, channels_core::models::ParticipantRole};
 
 #[derive(Debug)]
 pub struct CreateChannelOptions {

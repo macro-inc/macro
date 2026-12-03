@@ -1,5 +1,8 @@
-use {agent_session_core::events::AgentSessionLifecycleEvent, agent_session_core::events::AgentSessionLifecycleMacroEvent};
 use entity_kind::Entity;
+use {
+    agent_session_core::events::AgentSessionLifecycleEvent,
+    agent_session_core::events::AgentSessionLifecycleMacroEvent,
+};
 
 use super::*;
 use soup_realtime_core::{

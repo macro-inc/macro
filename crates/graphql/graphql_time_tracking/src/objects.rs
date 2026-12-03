@@ -7,7 +7,11 @@ use entity_kind::EntityType;
 use graphql_common::require_authenticated_user;
 use graphql_soup::{GraphqlSoupDocument, GraphqlSoupEntity, SoupEntityEdges, resolve_soup_entity};
 use macro_user_id::user_id::MacroUserIdStr;
-use {time_tracking_core::models::RunningTimer, time_tracking_core::models::TimeEntry, time_tracking_core::models::TimeEntrySource, time_tracking_core::models::TimerState, time_tracking_core::models::may_change_entry};
+use {
+    time_tracking_core::models::RunningTimer, time_tracking_core::models::TimeEntry,
+    time_tracking_core::models::TimeEntrySource, time_tracking_core::models::TimerState,
+    time_tracking_core::models::may_change_entry,
+};
 
 /// How a time entry was made.
 #[derive(Enum, Copy, Clone, Debug, PartialEq, Eq)]

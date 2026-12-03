@@ -34,12 +34,12 @@
 //! drops candidates their hydration legs reject and refills from the next
 //! page; a short page here still means the feed is exhausted.
 
-use {activity_core::Action, activity_core::Actor};
 use cowlike::CowLike;
 use entity_kind::EntityType;
 use item_filters::ast::properties::properties_filter_matches_propertyless;
 use sqlx::{PgPool, Row};
 use std::str::FromStr;
+use {activity_core::Action, activity_core::Actor};
 
 use crate::pg_soup_repo::candidate_gates::{
     channel_gate, channel_thread_gate, chat_gate, document_gate, email_gate, initiative_gate,

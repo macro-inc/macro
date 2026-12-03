@@ -1,6 +1,9 @@
 use axum::http::request::Builder;
-use {macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER, macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER};
 use serde_json::{Value, json};
+use {
+    macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER,
+};
 
 use super::*;
 

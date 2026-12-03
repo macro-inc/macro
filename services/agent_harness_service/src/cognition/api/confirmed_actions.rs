@@ -19,11 +19,17 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use {calendar_events_inbound::toolset::CreateConfirmedCalendarEvent, calendar_events_inbound::toolset::ToolCalendarEvent};
-use {email_inbound::toolset::SendConfirmedEmail, email_inbound::toolset::SendEmailResponse};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use serde::de::DeserializeOwned;
 use shared_types::response::GenericErrorResponse;
+use {
+    calendar_events_inbound::toolset::CreateConfirmedCalendarEvent,
+    calendar_events_inbound::toolset::ToolCalendarEvent,
+};
+use {email_inbound::toolset::SendConfirmedEmail, email_inbound::toolset::SendEmailResponse};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[cfg(test)]
 mod test;

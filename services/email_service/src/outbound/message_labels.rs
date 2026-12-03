@@ -1,15 +1,25 @@
 //! Persistence for message-label batches, preserving their transaction boundaries.
 use anyhow::Context;
 use email_core::message_labels::state as label_state;
-use {email_core::message_labels::GainingThread, email_core::message_labels::MessageLabelDefinition, email_core::message_labels::MessageLabelInbox, email_core::message_labels::MessageLabelRepository, email_core::message_labels::MessageLabelTarget, email_core::message_labels::StageFailure, email_core::message_labels::StagedLabelWrite, email_core::message_labels::StagedMessageLabels};
 use email_core::models::UserProvider;
-use {email_core::models::mailbox_action::MailboxAction, email_core::models::mailbox_action::MailboxActionMessage, email_core::models::mailbox_action::MailboxActionTarget};
 use email_core::ports::EmailRepo;
-use email_outbound::label_state_pg::PgLabelState;
 use email_db_client::labels::thread_gain;
+use email_outbound::label_state_pg::PgLabelState;
 use email_types::service;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {
+    email_core::message_labels::GainingThread, email_core::message_labels::MessageLabelDefinition,
+    email_core::message_labels::MessageLabelInbox,
+    email_core::message_labels::MessageLabelRepository,
+    email_core::message_labels::MessageLabelTarget, email_core::message_labels::StageFailure,
+    email_core::message_labels::StagedLabelWrite, email_core::message_labels::StagedMessageLabels,
+};
+use {
+    email_core::models::mailbox_action::MailboxAction,
+    email_core::models::mailbox_action::MailboxActionMessage,
+    email_core::models::mailbox_action::MailboxActionTarget,
+};
 
 pub mod gmail_ops;
 

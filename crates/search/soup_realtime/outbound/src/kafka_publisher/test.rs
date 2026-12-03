@@ -1,8 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use entity_kind::{Entity, EntityType};
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::EventPublisher, macro_event_broker_outbound::spawner::GlobalSpawner, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBrokerService, macro_event_broker_core::Topic};
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::EventPublisher,
+    macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_core::Topic, macro_event_broker_outbound::spawner::GlobalSpawner,
+};
 
 use super::*;
 use soup_realtime_core::models::Patch;

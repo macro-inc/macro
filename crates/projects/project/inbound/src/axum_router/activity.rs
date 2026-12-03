@@ -12,10 +12,13 @@ use chrono::{DateTime, Utc};
 use entity_access_core::models::ViewAccessLevel;
 use entity_access_core::ports::EntityAccessService;
 use entity_access_inbound::axum_extractors::InitiativeAccessExtractor;
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::InitiativeIdParams;
 use project_core::{

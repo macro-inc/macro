@@ -1,7 +1,13 @@
-use {calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarEventPatch, calendar_events_core::models::GuestPolicy};
-use {calendar_events_core::ports::CalendarMutationProvider, calendar_events_core::ports::GoogleCalendarProvider};
 use reqwest::Method;
 use serde_json::json;
+use {
+    calendar_events_core::models::AttendeeResponseStatus,
+    calendar_events_core::models::CalendarEventPatch, calendar_events_core::models::GuestPolicy,
+};
+use {
+    calendar_events_core::ports::CalendarMutationProvider,
+    calendar_events_core::ports::GoogleCalendarProvider,
+};
 
 use super::*;
 use crate::AttendeeResponse;

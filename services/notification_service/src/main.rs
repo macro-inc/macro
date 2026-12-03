@@ -17,18 +17,28 @@ use ::notification_outbound::websocket::{ConnectionGatewayClient, WebSocketGatew
 use ::rate_limit_core::RateLimitServiceImpl;
 use anyhow::Context;
 use config::Config;
-use service_urls::ConnectionGatewayUrl;
 use email_formatting::EmailDigestNotification;
 use hmac::{Hmac, Mac};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;
 use macro_env::Environment;
-use {macro_event_broker_outbound::spawner::GlobalSpawner, macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use secretsmanager_client::SecretManager;
+use service_urls::ConnectionGatewayUrl;
 use sha2::Sha256;
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+    macro_event_broker_outbound::spawner::GlobalSpawner,
+};
 
 mod api;
 mod config;

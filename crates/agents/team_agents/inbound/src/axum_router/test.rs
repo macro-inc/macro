@@ -4,9 +4,6 @@ use axum::{
     body::Body,
     http::{Request, header},
 };
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::AdminTeamRole, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
-use {hosted_runtimes_core::agent::AgentEnrollment, hosted_runtimes_core::agent::AgentEnrollmentError, hosted_runtimes_core::enrollment::EnrollmentGeneration};
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use model_user::UserContext;
 use rootcause::Report;
@@ -20,6 +17,24 @@ use team_agents_core::{
     voice::AgentVoice,
 };
 use tower::ServiceExt;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::AdminTeamRole, entity_access_core::models::BotAccessScope,
+    entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole,
+    entity_access_core::models::UserTeamInfo,
+};
+use {
+    hosted_runtimes_core::agent::AgentEnrollment,
+    hosted_runtimes_core::agent::AgentEnrollmentError,
+    hosted_runtimes_core::enrollment::EnrollmentGeneration,
+};
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+};
 
 const USER_ID: &str = "macro|admin@example.com";
 const INTERNAL_KEY: &str = "internal-key";
@@ -139,9 +154,13 @@ impl MacroAuthorizationService for FakeAuthorization {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         let context = self.authorize(jwt).await?;
-        let mut credential = macro_authorization_core::models::ValidatedCredential::session(context);
+        let mut credential =
+            macro_authorization_core::models::ValidatedCredential::session(context);
         match jwt {
             "agent" => {
                 credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
@@ -570,7 +589,10 @@ async fn only_an_internal_caller_finishes_a_removal() {
     let as_internal = internal
         .oneshot(
             Request::delete(&path)
-                .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+                .header(
+                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+                    INTERNAL_KEY,
+                )
                 .body(Body::empty())
                 .unwrap(),
         )

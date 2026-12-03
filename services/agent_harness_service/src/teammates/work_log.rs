@@ -11,12 +11,28 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::AccessError, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
-use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::{cowlike::CowLike as _, user_id::MacroUserIdStr};
-use {teammate_work_log_core::models::EntityLink, teammate_work_log_core::models::NewWorkLog, teammate_work_log_core::models::WorkLogCursor, teammate_work_log_core::models::WorkLogError, teammate_work_log_core::models::WorkLogEvent, teammate_work_log_core::models::WorkLogKind, teammate_work_log_core::models::WorkLogPage, teammate_work_log_core::models::WriteOutcome, teammate_work_log_core::ports::EntityVisibility, teammate_work_log_core::service::WorkLogService, teammate_work_log_outbound::pg_work_log::PgWorkLog};
 use tracing::{Instrument, field::Empty};
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::AccountHolderOrInternal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
+use {
+    teammate_work_log_core::models::EntityLink, teammate_work_log_core::models::NewWorkLog,
+    teammate_work_log_core::models::WorkLogCursor, teammate_work_log_core::models::WorkLogError,
+    teammate_work_log_core::models::WorkLogEvent, teammate_work_log_core::models::WorkLogKind,
+    teammate_work_log_core::models::WorkLogPage, teammate_work_log_core::models::WriteOutcome,
+    teammate_work_log_core::ports::EntityVisibility,
+    teammate_work_log_core::service::WorkLogService,
+    teammate_work_log_outbound::pg_work_log::PgWorkLog,
+};
 
 use super::{Access, BAD_WAKE, HarnessTeams, TeammateRoutes, caller, named_wake, refusal};
 

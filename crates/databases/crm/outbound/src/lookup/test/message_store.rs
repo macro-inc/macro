@@ -1,10 +1,19 @@
 //! Message store behavior on CRM parents, exercised through the real reader.
 
-use {::messages_core::models::*, ::messages_core::ports::*, ::messages_core::service::MessageService, ::messages_core::service::MessageView, ::messages_core::service::MessageWrite, ::messages_outbound::pg_message_repo::PgMessageRepository};
-use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::RequiredPermission};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    ::messages_core::models::*, ::messages_core::ports::*,
+    ::messages_core::service::MessageService, ::messages_core::service::MessageView,
+    ::messages_core::service::MessageWrite,
+    ::messages_outbound::pg_message_repo::PgMessageRepository,
+};
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::RequiredPermission,
+};
 
 use super::super::PgCrmParentReader;
 

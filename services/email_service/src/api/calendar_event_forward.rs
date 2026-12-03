@@ -10,12 +10,22 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use {email_core::event_forward::EventForwardError, email_core::event_forward::EventForwardRequest, email_core::event_forward::forward_event, email_core::models::ContactInfo};
-use {email_inbound::axum::send_router::PROGRAM_SEND_REFUSAL, email_inbound::axum::send_router::refuse_program_send};
-use {macro_authorization_core::models::CredentialAttribution, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    email_core::event_forward::EventForwardError, email_core::event_forward::EventForwardRequest,
+    email_core::event_forward::forward_event, email_core::models::ContactInfo,
+};
+use {
+    email_inbound::axum::send_router::PROGRAM_SEND_REFUSAL,
+    email_inbound::axum::send_router::refuse_program_send,
+};
+use {
+    macro_authorization_core::models::CredentialAttribution,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Who a forwarded invitation goes to, and what its email says.
 #[derive(Debug, Deserialize, ToSchema)]

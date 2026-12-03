@@ -1,11 +1,14 @@
 use std::{collections::HashMap, num::NonZeroU32, sync::Arc};
 
-use {activity_core::ActivityFeedPage, activity_core::ActivityOverview, activity_core::ActivityReads, activity_core::ActivityRecord, activity_core::ActivityWindow, activity_core::EntityType};
 use async_graphql::dataloader::{DataLoader, Loader};
 use chrono::{DateTime, Utc};
 use futures::StreamExt;
 use tracing::Instrument;
 use uuid::Uuid;
+use {
+    activity_core::ActivityFeedPage, activity_core::ActivityOverview, activity_core::ActivityReads,
+    activity_core::ActivityRecord, activity_core::ActivityWindow, activity_core::EntityType,
+};
 
 use crate::objects::GraphqlActivityEvent;
 

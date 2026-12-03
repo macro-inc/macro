@@ -22,12 +22,21 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::email::EmailStr;
 use macro_user_id::email::ReadEmailParts;
 use macro_user_id::user_id::MacroUserIdStr;
-use {notification_core::models::NotifCollapseKey, notification_core::models::Notification, notification_core::models::NotificationExtEmail, notification_core::models::NotificationExtIos, notification_core::models::NotificationTitle, notification_core::models::RateLimitConfig, notification_core::models::RateLimitKey, notification_core::models::apple::APNSPushNotification, notification_core::models::apple::AlertDictionary, notification_core::models::apple::Aps, notification_core::models::apple::PushNotificationData, notification_core::models::queue_message::EmailContent};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use url::Url;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    notification_core::models::NotifCollapseKey, notification_core::models::Notification,
+    notification_core::models::NotificationExtEmail, notification_core::models::NotificationExtIos,
+    notification_core::models::NotificationTitle, notification_core::models::RateLimitConfig,
+    notification_core::models::RateLimitKey,
+    notification_core::models::apple::APNSPushNotification,
+    notification_core::models::apple::AlertDictionary, notification_core::models::apple::Aps,
+    notification_core::models::apple::PushNotificationData,
+    notification_core::models::queue_message::EmailContent,
+};
 
 const DISPLAY_NAME_MAX_CHARS: usize = 64;
 

@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use {messages_core::api::MessageServiceApi, messages_core::events::MessagePostedMetadata};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tracing::Instrument as _;
+use {messages_core::api::MessageServiceApi, messages_core::events::MessagePostedMetadata};
 
 use channel_bots_core::{
     models::BotEvent,

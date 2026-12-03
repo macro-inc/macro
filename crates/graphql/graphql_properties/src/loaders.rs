@@ -1,7 +1,6 @@
 use std::{collections::HashMap, sync::Arc};
 
 use async_graphql::dataloader::{DataLoader, HashMapCache, Loader};
-use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use futures::{StreamExt, stream};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -15,6 +14,10 @@ use properties_types::service::{
 use rootcause::markers::{Cloneable, Dynamic};
 use tracing::Instrument;
 use uuid::Uuid;
+use {
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::ViewAccessLevel,
+};
 
 use crate::definitions::GraphqlPropertyDefinitionScope;
 

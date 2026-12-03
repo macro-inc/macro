@@ -5,14 +5,10 @@
 use std::{sync::Arc, time::Duration};
 
 use agent_loop::{Message, PredefinedModel};
-use {ai_billing_core::AiAdmissionError, ai_billing_core::AiAdmissionService};
-use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use document_sub_type::DocumentSubType;
 use futures::StreamExt as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::compat::IntoRootcause as _;
-use {scheduled_action_core::drafts::finding::DraftCall, scheduled_action_core::drafts::finding::DraftCallError, scheduled_action_core::drafts::finding::ItemKind, scheduled_action_core::drafts::finding::NameAnswer, scheduled_action_core::drafts::finding::NameAnswers, scheduled_action_core::drafts::finding::NameAsked, scheduled_action_core::drafts::finding::NameLookupError, scheduled_action_core::drafts::finding::NameMatch, scheduled_action_core::drafts::finding::same_name};
-use {scheduled_action_core::ports::DraftModel, scheduled_action_core::ports::NameLookups};
 use search_service_client::SearchServiceClient;
 use search_types::channel::ChannelNameSearchRequest;
 use search_types::unified::{
@@ -20,6 +16,20 @@ use search_types::unified::{
     entity_filters_from_include,
 };
 use search_types::{MatchType, SearchOn, TermMatching};
+use {ai_billing_core::AiAdmissionError, ai_billing_core::AiAdmissionService};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
+use {
+    scheduled_action_core::drafts::finding::DraftCall,
+    scheduled_action_core::drafts::finding::DraftCallError,
+    scheduled_action_core::drafts::finding::ItemKind,
+    scheduled_action_core::drafts::finding::NameAnswer,
+    scheduled_action_core::drafts::finding::NameAnswers,
+    scheduled_action_core::drafts::finding::NameAsked,
+    scheduled_action_core::drafts::finding::NameLookupError,
+    scheduled_action_core::drafts::finding::NameMatch,
+    scheduled_action_core::drafts::finding::same_name,
+};
+use {scheduled_action_core::ports::DraftModel, scheduled_action_core::ports::NameLookups};
 
 #[cfg(test)]
 mod test;

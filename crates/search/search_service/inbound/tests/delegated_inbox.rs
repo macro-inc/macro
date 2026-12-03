@@ -8,7 +8,6 @@ use axum::http::Request;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use opensearch_client::date_format::EpochMillis;
 use opensearch_client::upsert::email::UpsertEmailArgs;
-use {search_service_inbound::api::context::SearchHandlerState, search_service_core::search_lanes::SearchLanes};
 use search_service_outbound::adapters::PgSearchAdapters;
 use search_types::SimpleSearchResponse;
 use search_types::unified::{
@@ -19,6 +18,10 @@ use sqlx::PgPool;
 use sqlx::types::Uuid;
 use std::collections::BTreeSet;
 use tower::ServiceExt as _;
+use {
+    search_service_core::search_lanes::SearchLanes,
+    search_service_inbound::api::context::SearchHandlerState,
+};
 
 const OWNER: &str = "macro|owner@delegation.example";
 const DELEGATE: &str = "macro|delegate@delegation.example";
@@ -187,10 +190,7 @@ impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
         Box<
             dyn std::future::Future<
                     Output = Result<
-                        std::collections::HashMap<
-                            Uuid,
-                            calendar_events_core::labels::EventLabels,
-                        >,
+                        std::collections::HashMap<Uuid, calendar_events_core::labels::EventLabels>,
                         rootcause::Report,
                     >,
                 > + Send
@@ -206,10 +206,7 @@ impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
     ) -> std::pin::Pin<
         Box<
             dyn std::future::Future<
-                    Output = Result<
-                        calendar_events_core::models::OwnOrganizers,
-                        rootcause::Report,
-                    >,
+                    Output = Result<calendar_events_core::models::OwnOrganizers, rootcause::Report>,
                 > + Send
                 + 'a,
         >,
@@ -263,17 +260,19 @@ fn state(
             ),
         ),
         authorization_state: macro_authorization_inbound::MacroAuthorizationState::new(
-            std::sync::Arc::new(macro_authorization_core::service::MacroAuthorizationServiceImpl::new(
-                macro_authorization_outbound::MacroAuthJwtValidator::new(
-                    macro_auth::middleware::decode_jwt::JwtValidationArgs::new_testing(),
+            std::sync::Arc::new(
+                macro_authorization_core::service::MacroAuthorizationServiceImpl::new(
+                    macro_authorization_outbound::MacroAuthJwtValidator::new(
+                        macro_auth::middleware::decode_jwt::JwtValidationArgs::new_testing(),
+                    ),
+                    macro_authorization_core::models::InternalAuthConfig {
+                        api_key: INTERNAL_KEY.to_string(),
+                        default_user_id: None,
+                    },
+                    macro_authorization_core::ports::NoBotAuthorizer,
+                    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
                 ),
-                macro_authorization_core::models::InternalAuthConfig {
-                    api_key: INTERNAL_KEY.to_string(),
-                    default_user_id: None,
-                },
-                macro_authorization_core::ports::NoBotAuthorizer,
-                macro_authorization_core::ports::NoUserApiKeyAuthorizer,
-            )),
+            ),
         ),
         calendar_search_enabled: false,
         calendar_event_labels: std::sync::Arc::new(NoLabels),
@@ -318,8 +317,14 @@ async fn post(
         .oneshot(
             Request::post(route)
                 .header("content-type", "application/json")
-                .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
-                .header(macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, user)
+                .header(
+                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+                    INTERNAL_KEY,
+                )
+                .header(
+                    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+                    user,
+                )
                 .body(Body::from(serde_json::to_vec(request)?))?,
         )
         .await?;

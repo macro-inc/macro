@@ -54,14 +54,21 @@ use documents_core::{
     presentation::{NoPresentationFiles, PresentationFiles, PresentationService},
     word_document::WordDocumentFiles,
 };
-use {entity_access_core::models::AccessError, entity_access_core::models::BotAccessScope, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
 use lexical_client::LexicalClient;
 use macro_user_id::user_id::MacroUserIdStr;
-use {messages_core::api::MessageServiceApi, messages_core::models::MessageAttribution, messages_core::ports::MessageError, messages_core::service::MessageWrite};
 use model_owner::CreationPrincipal;
 use std::sync::Arc;
 use sync_service_client::SyncServiceClient;
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::BotAccessScope,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType,
+    entity_access_core::ports::EntityAccessService,
+};
+use {
+    messages_core::api::MessageServiceApi, messages_core::models::MessageAttribution,
+    messages_core::ports::MessageError, messages_core::service::MessageWrite,
+};
 
 /// Backend-owned document creation use case for document tools, over the
 /// host's adapters.

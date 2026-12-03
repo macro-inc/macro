@@ -73,14 +73,25 @@ use std::sync::Arc;
 
 use agent_client_protocol::{AcpAgent, Agent, Client, ConnectTo, Stdio};
 use agent_runtime_protocol_core::channel::Channel;
-use {agent_runtime_protocol_core::connection::RuntimeConnection, agent_runtime_protocol_core::connection::ServerChannel, agent_runtime_protocol_core::connection::ServerConnection};
-use {agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
-use {agent_runtime_protocol_outbound::websocket::ServerTransport, agent_runtime_protocol_outbound::websocket::connect_runtime};
 use agent_session_core::model::Message;
 use chrono::{SecondsFormat, Utc};
 use serde::Serialize;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc;
+use {
+    agent_runtime_protocol_core::connection::RuntimeConnection,
+    agent_runtime_protocol_core::connection::ServerChannel,
+    agent_runtime_protocol_core::connection::ServerConnection,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::SystemEvent,
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {
+    agent_runtime_protocol_outbound::websocket::ServerTransport,
+    agent_runtime_protocol_outbound::websocket::connect_runtime,
+};
 
 #[cfg(test)]
 #[path = "agent_session_recorder/test.rs"]

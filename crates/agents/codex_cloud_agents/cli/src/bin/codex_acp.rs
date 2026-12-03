@@ -1,16 +1,24 @@
 //! Zed stdio ACP composition root using the dedicated direct-OAuth state.
 use clap::Parser;
-use {codex_cloud_agents_core::acp_session::SessionStore, codex_cloud_agents_core::acp_session::StoredSession};
 use codex_cloud_agents_core::cloud::TurnId;
-use {codex_cloud_agents_core::journal::JournalEntry, codex_cloud_agents_core::journal::JournalInput};
 use serde::{Deserialize, Serialize};
 use std::{
     io::{Read as _, Write as _},
     path::{Path, PathBuf},
 };
+use {
+    codex_cloud_agents_core::acp_session::SessionStore,
+    codex_cloud_agents_core::acp_session::StoredSession,
+};
+use {
+    codex_cloud_agents_core::journal::JournalEntry, codex_cloud_agents_core::journal::JournalInput,
+};
 
-use {codex_cloud_agents_core::Probe, codex_cloud_agents_core::acp_session::SessionService, codex_cloud_agents_core::cloud::CloudId};
 use codex_cloud_agents_outbound::openai::OpenAi;
+use {
+    codex_cloud_agents_core::Probe, codex_cloud_agents_core::acp_session::SessionService,
+    codex_cloud_agents_core::cloud::CloudId,
+};
 #[path = "../credentials.rs"]
 mod credentials;
 use credentials::JsonStore;

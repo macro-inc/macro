@@ -1,8 +1,8 @@
 use std::sync::Mutex;
 
 use chrono::Utc;
-use {jev_classifier_core::JevError, jev_classifier_core::Probability};
 use macro_uuid::Uuid;
+use {jev_classifier_core::JevError, jev_classifier_core::Probability};
 use {messages_core::events::MessageEventAttachment, messages_core::models::MessageParent};
 
 use super::*;

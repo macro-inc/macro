@@ -14,13 +14,21 @@ use axum::{
 };
 use axum_extra::extract::Cached;
 use document_sync_router_outbound::do_downstream::DoDialer;
-use {document_sync_router_inbound::session::CLIENT_QUEUE_CAPACITY, document_sync_router_inbound::session::MAX_FRAME_BYTES, document_sync_router_inbound::session::SyncSession, document_sync_router_inbound::session::SyncSessionFactory};
-use {macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternalService};
 use opentelemetry::trace::TraceContextExt;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tracing::Instrument;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
+use {
+    document_sync_router_inbound::session::CLIENT_QUEUE_CAPACITY,
+    document_sync_router_inbound::session::MAX_FRAME_BYTES,
+    document_sync_router_inbound::session::SyncSession,
+    document_sync_router_inbound::session::SyncSessionFactory,
+};
+use {
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternalService,
+};
 
 #[cfg(test)]
 mod test;

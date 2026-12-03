@@ -15,7 +15,15 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use external_chat_outbound::signals::trace_context;
-use {whatsapp_linked_core::signals::ACCOUNT_CHANGED, whatsapp_linked_core::signals::ACCOUNT_RELEASED, whatsapp_linked_core::signals::GROUPS_REQUESTED, whatsapp_linked_core::signals::HISTORY_REQUESTED, whatsapp_linked_core::signals::LOOKUP_REQUESTED, whatsapp_linked_core::signals::PAIRING_REQUESTED, whatsapp_linked_core::signals::SEND_REQUESTED};
+use {
+    whatsapp_linked_core::signals::ACCOUNT_CHANGED,
+    whatsapp_linked_core::signals::ACCOUNT_RELEASED,
+    whatsapp_linked_core::signals::GROUPS_REQUESTED,
+    whatsapp_linked_core::signals::HISTORY_REQUESTED,
+    whatsapp_linked_core::signals::LOOKUP_REQUESTED,
+    whatsapp_linked_core::signals::PAIRING_REQUESTED,
+    whatsapp_linked_core::signals::SEND_REQUESTED,
+};
 
 use crate::domain::ports::Traced;
 use crate::domain::supervisor::Signal;

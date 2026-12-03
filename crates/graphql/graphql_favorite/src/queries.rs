@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
 use async_graphql::{Context, ID, InputObject};
-use {favorites_core::models::Favorite, favorites_core::models::FavoriteFilter, favorites_core::models::FavoritesError, favorites_core::ports::FavoritesService};
 use graphql_common::GraphqlEntityType;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    favorites_core::models::Favorite, favorites_core::models::FavoriteFilter,
+    favorites_core::models::FavoritesError, favorites_core::ports::FavoritesService,
+};
 
 use crate::{GraphqlFavorite, NoOpEntityFavoriteEdgeReader};
 

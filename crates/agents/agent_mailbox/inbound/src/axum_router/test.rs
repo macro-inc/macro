@@ -2,10 +2,13 @@ use std::sync::Mutex;
 
 use axum::body::Body;
 use axum::http::{Request, header};
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use model_user::UserContext;
 use rootcause::Report;
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+};
 
 use super::*;
 use crate::wire::FAKE_VENDOR_NOTICE;
@@ -242,9 +245,13 @@ impl MacroAuthorizationService for FakeAuthorization {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         let context = self.authorize(jwt).await?;
-        let mut credential = macro_authorization_core::models::ValidatedCredential::session(context);
+        let mut credential =
+            macro_authorization_core::models::ValidatedCredential::session(context);
         credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
         Ok(credential)
     }
@@ -511,7 +518,10 @@ async fn release_admits_only_internal_callers() {
     let as_internal = internal_router_for(service.clone())
         .oneshot(
             Request::delete(&path)
-                .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+                .header(
+                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+                    INTERNAL_KEY,
+                )
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -557,7 +567,10 @@ async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() 
     let agent = urlencoding::encode(AGENT).into_owned();
     let get = |path: String| {
         Request::get(path)
-            .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+            .header(
+                macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+                INTERNAL_KEY,
+            )
             .body(Body::empty())
             .unwrap()
     };

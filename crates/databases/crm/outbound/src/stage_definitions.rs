@@ -4,8 +4,6 @@ use std::sync::Arc;
 
 use entity_access_core::models::MemberTeamRole;
 use macro_user_id::user_id::MacroUserIdStr;
-use {properties_core::model::PropertyOptionInsert, properties_core::model::PropertyOptionReplacePlan, properties_core::model::PropertyOptionRewrite};
-use {properties_core::PropertiesErr, properties_core::PropertiesService};
 use properties_types::api::{
     CreatePropertyDefinitionRequest, CreatePropertyScope, PropertyDataType, SelectStringOption,
 };
@@ -13,6 +11,12 @@ use properties_types::service::property_definition_with_options::PropertyDefinit
 use properties_types::service::property_option::{PropertyOption, PropertyOptionValue};
 use properties_types::{DataType, PropertyOwner};
 use uuid::Uuid;
+use {properties_core::PropertiesErr, properties_core::PropertiesService};
+use {
+    properties_core::model::PropertyOptionInsert,
+    properties_core::model::PropertyOptionReplacePlan,
+    properties_core::model::PropertyOptionRewrite,
+};
 
 use crm_core::{
     auth::CrmTeamReceipt,

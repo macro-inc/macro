@@ -7,11 +7,14 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use entity_kind::EntityType;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use notification_core::item_preferences::ItemNotificationPreferenceError;
 use serde::Deserialize;
 use shared_types::response::{EmptyResponse, ErrorResponse};
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use crate::api::context::{ApiContext, AuthorizationService};
 

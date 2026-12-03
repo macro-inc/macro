@@ -34,8 +34,9 @@ pub struct Call {
 
 /// Where a call's discussion lives, decided once when the call is created.
 /// `channel_id` cannot decide this: past channel calls keep their own thread.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CallDiscussion {
     /// A thread in the call's channel, rooted at the message with the call's id.
@@ -115,8 +116,7 @@ pub struct CallParticipant {
 }
 
 /// Response returned when creating or joining a call.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallTokenResponse {
     /// Whether this request allocated the call.
@@ -156,8 +156,9 @@ pub struct CallTokenResponse {
 /// A person's recording choices for the calls they own: channel calls they
 /// start and meetings they organize. Each call keeps the choices its owner
 /// had when it started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
 #[serde(rename_all = "camelCase")]
 pub struct CallRecordingSettings {
     /// Record and transcribe calls. Off starts no recording, transcript or
@@ -301,8 +302,7 @@ pub struct RecordingPartStarted {
 }
 
 /// The answer to resuming a call's recording.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallRecordingResumed {
     /// The call whose recording resumed.
@@ -313,8 +313,7 @@ pub struct CallRecordingResumed {
 }
 
 /// The answer to stopping a call's recording.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallRecordingStopped {
     /// The call whose recording stopped.
@@ -325,8 +324,7 @@ pub struct CallRecordingStopped {
 }
 
 /// Options for an authenticated call join.
-#[derive(Debug, Clone, Default, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Default, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JoinCallRequest {
     /// What to do when this account is participating in another call.
@@ -351,8 +349,7 @@ impl JoinCallRequest {
 }
 
 /// Whether a live call is associated with a channel.
-#[derive(Debug, Clone, Copy, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LiveCallKind {
     /// Call associated with a channel.
@@ -362,8 +359,7 @@ pub enum LiveCallKind {
 }
 
 /// A live call visible to an account that can join it.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveCallSummary {
     /// Session identifier.
@@ -389,16 +385,14 @@ pub struct LiveCallSummary {
 }
 
 /// Response containing every live call this account may join.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 pub struct LiveCallsResponse {
     /// Joinable live calls.
     pub calls: Vec<LiveCallSummary>,
 }
 
 /// A live media track.
-#[derive(Debug, Clone, Copy, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LiveTrackSource {
     /// Microphone audio.
@@ -414,8 +408,7 @@ pub enum LiveTrackSource {
 }
 
 /// Participant kind in the live room.
-#[derive(Debug, Clone, Copy, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LiveParticipantKind {
     /// Signed-in account.
@@ -427,8 +420,7 @@ pub enum LiveParticipantKind {
 }
 
 /// A live media track.
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 pub struct LiveCallTrack {
     /// Microphone, camera, or screen source.
     pub source: LiveTrackSource,
@@ -437,8 +429,7 @@ pub struct LiveCallTrack {
 }
 
 /// A connected participant in an RTC room.
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveCallParticipant {
     /// RTC identity.
@@ -458,16 +449,14 @@ pub struct LiveCallParticipant {
 }
 
 /// A live RTC room roster.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 pub struct LiveCallParticipantsResponse {
     /// Connected participants.
     pub participants: Vec<LiveCallParticipant>,
 }
 
 /// Policy for another active call.
-#[derive(Debug, Clone, Copy, Default, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, Default, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OnOtherCall {
     /// Preserve the other call and return a conflict.
@@ -501,8 +490,7 @@ pub struct VoipPushPayloadRequest<'a> {
 
 /// Per-user status of an incoming-call ring, as reported by the
 /// ring-status endpoint while a native client is ringing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum RingStatus {
     /// The call is active and this user has not joined yet — keep ringing.
@@ -516,8 +504,7 @@ pub enum RingStatus {
 }
 
 /// Response body for `GET /call/ring-status/{call_id}`.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RingStatusResponse {
     /// The ring status for the authenticated user.
@@ -543,8 +530,7 @@ pub struct RtcRoom {
 }
 
 /// Response for the leave/end call operation.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LeaveCallResponse {
     /// Whether the entire call was ended (room deleted).
@@ -552,8 +538,7 @@ pub struct LeaveCallResponse {
 }
 
 /// Response indicating whether an active call exists for a channel.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallActiveResponse {
     /// The call identifier.
@@ -567,8 +552,7 @@ pub struct CallActiveResponse {
 }
 
 /// A currently active call, as returned by the batch active-calls listing.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveCallSummary {
     /// The call identifier.
@@ -585,8 +569,7 @@ pub struct ActiveCallSummary {
 }
 
 /// Response listing all active calls in channels the caller is a member of.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveCallsResponse {
     /// The active calls, newest first.
@@ -641,8 +624,7 @@ pub struct CallWebhookEvent {
 }
 
 /// A transcript segment from LiveKit Inference STT.
-#[derive(Debug, Clone, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptSegmentRequest {
     /// LiveKit segment ID (used for deduplication across multiple submitters).
@@ -724,8 +706,7 @@ pub struct CallTranscriptCustomSpeakerResult {
 }
 
 /// Edit call request, as supplied by inbound callers.
-#[derive(Debug, Clone, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EditCallRecordRequest {
     /// Updated share permissions. `teamShareAccessLevel` shares the call with
@@ -774,8 +755,7 @@ pub struct EditCallRecordRepoArgs {
 /// `diarized_speaker_id`; `Some(macro_user_id)` sets it. The string is
 /// expected to parse as a `MacroUserId` (e.g. `macro|alice@example.com`);
 /// the service layer rejects malformed values with `400 Bad Request`.
-#[derive(Debug, Clone, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomSpeakerAssignment {
     /// The diarization label whose rows this assignment targets.
@@ -791,8 +771,7 @@ pub struct CustomSpeakerAssignment {
 /// `None`) the `custom_speaker` override for every transcript row in the
 /// call whose `diarized_speaker_id` matches. Diarized speakers not listed
 /// are left untouched. Empty `assignments` is a 204 no-op.
-#[derive(Debug, Clone, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EditCallTranscriptRequest {
     /// The set of per-diarized-speaker overrides to apply.
@@ -800,8 +779,7 @@ pub struct EditCallTranscriptRequest {
 }
 
 /// A transcript segment as returned in a [`CallRecord`].
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallRecordTranscriptSegment {
     /// Stable DB-row id for the segment.
@@ -826,8 +804,7 @@ pub struct CallRecordTranscriptSegment {
 }
 
 /// A participant as returned in a [`CallRecord`] (historic — includes `left_at`).
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallRecordParticipant {
     /// The Macro user id.
@@ -839,8 +816,7 @@ pub struct CallRecordParticipant {
 }
 
 /// A non-account guest as returned in a [`CallRecord`].
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallRecordGuest {
     /// Opaque guest identity; matches the guest's transcript `speaker_id`.
@@ -856,8 +832,7 @@ pub struct CallRecordGuest {
 /// One recorded stretch of a call whose owner stopped and resumed its
 /// recording: from the call's start or a resume, until a stop or the call's
 /// end. Each part has its own file.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallRecordingPart {
     /// The part's place in the call, from 0.
@@ -880,8 +855,7 @@ pub struct CallRecordingPart {
 
 /// Full record of a call, unifying rows from `calls` (active) and
 /// `call_records` (archived) into a single response shape.
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallRecord {
     /// The call identifier.
@@ -972,8 +946,7 @@ pub struct CallRecord {
 }
 
 /// Where an imported call came from.
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallRecordSource {
     /// Provider that supplied the call.
@@ -998,8 +971,7 @@ pub struct DeletedCallRecordStorageKeys {
 /// Each requested id resolves to one of two outcomes: the call exists
 /// (`Exists`) or it does not (`DoesNotExist`). The endpoint does not perform
 /// access checks, so there is no separate "not authorized" variant.
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CallRecordPreview {
     /// The call exists (in either the active or archived table).
@@ -1010,8 +982,7 @@ pub enum CallRecordPreview {
 
 /// Wrapper carrying just a call id. Used by the [`CallRecordPreview::DoesNotExist`]
 /// variant.
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WithCallId {
     /// The call identifier.
@@ -1019,8 +990,7 @@ pub struct WithCallId {
 }
 
 /// Preview payload returned for each found call id.
-#[derive(Debug, Clone, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallRecordPreviewData {
     /// The call identifier.
@@ -1048,8 +1018,7 @@ pub const MAX_BATCH_CALL_IDS: usize = 100;
 ///
 /// The `call_ids` list is bounded at [`MAX_BATCH_CALL_IDS`]; the handler
 /// rejects anything larger with a 400 before touching the database.
-#[derive(Debug, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GetBatchCallRecordPreviewRequest {
     /// The call ids to preview. Duplicate ids are deduplicated server-side.
@@ -1058,8 +1027,7 @@ pub struct GetBatchCallRecordPreviewRequest {
 }
 
 /// Response body for `POST /call/record/preview`.
-#[derive(Debug, serde::Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GetBatchCallRecordPreviewResponse {
     /// One entry per deduplicated input id.

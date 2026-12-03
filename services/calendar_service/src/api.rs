@@ -1,7 +1,5 @@
 use anyhow::Context;
 use axum::Router;
-use {calendar_events_inbound::mutation_router::CalendarMutationRouterState, calendar_events_inbound::mutation_router::calendar_mutation_router};
-use {calendar_events_inbound::replacement_router::CalendarReplacementRouterState, calendar_events_inbound::replacement_router::calendar_replacement_router};
 use context::ApiContext;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use std::time::Duration;
@@ -9,6 +7,14 @@ use tower::ServiceBuilder;
 use tower_http::compression::CompressionLayer;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use {
+    calendar_events_inbound::mutation_router::CalendarMutationRouterState,
+    calendar_events_inbound::mutation_router::calendar_mutation_router,
+};
+use {
+    calendar_events_inbound::replacement_router::CalendarReplacementRouterState,
+    calendar_events_inbound::replacement_router::calendar_replacement_router,
+};
 
 pub mod context;
 
@@ -81,14 +87,12 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
             state.authorization_state.clone(),
         ),
     )
-    .merge(
-        calendar_events_inbound::time_zone_router::time_zone_router(
-            calendar_events_inbound::time_zone_router::CalendarTimeZoneRouterState::new(
-                state.calendar_service.clone(),
-                state.authorization_state.clone(),
-            ),
+    .merge(calendar_events_inbound::time_zone_router::time_zone_router(
+        calendar_events_inbound::time_zone_router::CalendarTimeZoneRouterState::new(
+            state.calendar_service.clone(),
+            state.authorization_state.clone(),
         ),
-    );
+    ));
     // Calendar mutations follow the calendar sync kill switch: without sync a
     // provider write would never be reflected locally.
     if state.config.calendar_sync_enabled {

@@ -7,13 +7,9 @@ mod entries;
 #[path = "pipelines/references.rs"]
 mod references;
 
-use {crm_core::auth::CrmTeamReceipt, crm_core::model::CrmError, crm_core::pipelines::*, crm_core::stages::*};
 use crm_outbound::pipelines::PgPipelineRepo;
 use databases_core::models::DatabaseError;
-use {databases_outbound::gateway_event_publisher::NoOpTableEventPublisher, databases_outbound::pg_cell_store::PgCellStore};
-use {databases_outbound::wiring::PgDatabasesService, databases_outbound::wiring::build_service};
 use databases_types::*;
-use {entity_access_core::models::*, entity_access_core::ports::AccessibleDatabases, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::NoopMacroEventBroker;
@@ -23,6 +19,20 @@ use serde_json::json;
 use sqlx::PgPool;
 use std::sync::Arc;
 use uuid::Uuid;
+use {
+    crm_core::auth::CrmTeamReceipt, crm_core::model::CrmError, crm_core::pipelines::*,
+    crm_core::stages::*,
+};
+use {
+    databases_outbound::gateway_event_publisher::NoOpTableEventPublisher,
+    databases_outbound::pg_cell_store::PgCellStore,
+};
+use {databases_outbound::wiring::PgDatabasesService, databases_outbound::wiring::build_service};
+use {
+    entity_access_core::models::*, entity_access_core::ports::AccessibleDatabases,
+    entity_access_core::ports::EntityAccessService,
+    entity_access_core::service::EntityAccessServiceImpl,
+};
 
 const OWNER: &str = "macro|pipeline-owner@macro.com";
 const MEMBER: &str = "macro|pipeline-member@macro.com";
@@ -828,9 +838,18 @@ async fn http_creation_listing_schema_and_records_use_pipeline_access(pool: PgPo
         body::{Body, to_bytes},
         http::{Request, StatusCode},
     };
-    use {crm_inbound::pipelines::PipelineRouterState, crm_inbound::pipelines::router};
-    use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
     use tower::ServiceExt;
+    use {crm_inbound::pipelines::PipelineRouterState, crm_inbound::pipelines::router};
+    use {
+        macro_authorization_core::models::InternalAuthConfig,
+        macro_authorization_core::models::MacroAuthorizationError,
+        macro_authorization_core::models::ValidatedIdentity,
+        macro_authorization_core::ports::JwtValidator,
+        macro_authorization_core::ports::NoBotAuthorizer,
+        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+        macro_authorization_core::service::MacroAuthorizationServiceImpl,
+        macro_authorization_inbound::MacroAuthorizationState,
+    };
     #[derive(Clone)]
     struct Token;
     impl JwtValidator for Token {

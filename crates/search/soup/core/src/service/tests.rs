@@ -16,7 +16,6 @@ use foreign_entity_core::{
     models::{ForeignEntity, SourceId},
     ports::ForeignEntityListQuery,
 };
-use {frecency_core::models::AggregateFrecency, frecency_outbound::mock::MockFrecencyStorage};
 use frecency_core::models::{FrecencyPageRequest, FrecencyPageResponse};
 use frecency_core::ports::MockFrecencyQueryService;
 use frecency_core::services::FrecencyQueryServiceImpl;
@@ -39,6 +38,7 @@ use rootcause::Report;
 use soup_types::document::{SoupDocument, SoupDocumentSubType};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
+use {frecency_core::models::AggregateFrecency, frecency_outbound::mock::MockFrecencyStorage};
 
 use super::*;
 

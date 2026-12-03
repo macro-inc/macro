@@ -9,16 +9,25 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
-use {computer_screen_core::models::DriveId, computer_screen_core::models::EndReason, computer_screen_core::models::Lease, computer_screen_core::models::Mode, computer_screen_core::models::ScreenGrant, computer_screen_core::models::SessionId, computer_screen_core::models::Surface, computer_screen_core::models::TakeOver, computer_screen_core::models::Transport};
 use computer_screen_core::service::ScreenError;
 use futures::{SinkExt as _, StreamExt as _};
 use hosted_runtimes_core::ids::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
-use {team_agents_core::activity::Activity, team_agents_core::activity::ActivityChange, team_agents_core::activity::ActivityEvent};
 use tokio::sync::{Notify, broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 use tracing::field::Empty;
+use {
+    computer_screen_core::models::DriveId, computer_screen_core::models::EndReason,
+    computer_screen_core::models::Lease, computer_screen_core::models::Mode,
+    computer_screen_core::models::ScreenGrant, computer_screen_core::models::SessionId,
+    computer_screen_core::models::Surface, computer_screen_core::models::TakeOver,
+    computer_screen_core::models::Transport,
+};
+use {
+    team_agents_core::activity::Activity, team_agents_core::activity::ActivityChange,
+    team_agents_core::activity::ActivityEvent,
+};
 
 use super::media::{
     DrivingUntil, FromViewer, MediaContext, MediaEnd, MediaError, MediaRun, ScreenMedia, ToViewer,

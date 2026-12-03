@@ -2,12 +2,15 @@
 //! question per privacy rule. A piece is saved only when every rule that
 //! applies to its kind scores below that rule's threshold.
 
-use {ai_usage_core::AiFeature, ai_usage_core::UsageContext};
-use {jev_classifier_core::JevError, jev_classifier_core::YesNoClassifier, jev_classifier_core::YesNoQuestion};
 use macro_user_id::user_id::MacroUserIdStr;
 use memory_core::{models::MemoryKind, ports::*};
 use serde_json::{Value, json};
 use strum::{EnumIter, IntoEnumIterator, IntoStaticStr};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext};
+use {
+    jev_classifier_core::JevError, jev_classifier_core::YesNoClassifier,
+    jev_classifier_core::YesNoQuestion,
+};
 
 #[cfg(test)]
 mod eval;

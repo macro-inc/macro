@@ -9,17 +9,20 @@
 //!   cargo test -p agent_code_mode_inbound --test entity_route_evaluation -- --ignored --nocapture
 //! ```
 
-use {agent_code_mode_core::SelectionStatus, agent_code_mode_core::documentation_for_task, agent_code_mode_core::sdk_documentation};
 use async_trait::async_trait;
 use cognition_core::{
     Cognition, DecisionRequest, DecisionResponse, GenerateObjectRequest, GenerateObjectResponse,
 };
-use {jev_classifier_core::JevProvider as _, jev_classifier_core::YesNoQuestion};
-use {jev_classifier_outbound::SystemOneJev, jev_classifier_outbound::TypesafeApiKey};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
+use {
+    agent_code_mode_core::SelectionStatus, agent_code_mode_core::documentation_for_task,
+    agent_code_mode_core::sdk_documentation,
+};
+use {jev_classifier_core::JevProvider as _, jev_classifier_core::YesNoQuestion};
+use {jev_classifier_outbound::SystemOneJev, jev_classifier_outbound::TypesafeApiKey};
 
 /// Each prompt and the entities it should load.
 const PROMPTS: &[(&str, &[&str])] = &[

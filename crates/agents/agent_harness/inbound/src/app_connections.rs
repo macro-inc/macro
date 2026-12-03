@@ -18,10 +18,13 @@ use axum::routing::post;
 use entity_access_core::models::EditAccessLevel;
 use entity_access_core::ports::EntityAccessService;
 use entity_access_inbound::axum_extractors::AgentSessionAccessLevelExtractor;
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_uuid::Uuid;
 use serde::Deserialize;
 use utoipa::ToSchema;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use agent_harness_core::app_connections::{
     AppConnectedContinuation, AppConnectedError, ConnectedApps, SessionNotifications,

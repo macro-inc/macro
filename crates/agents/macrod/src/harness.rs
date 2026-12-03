@@ -18,10 +18,20 @@ use crate::outbound::acp_process::{AcpProcess, AgentEvent, AttachedAgent, Runnin
 use crate::self_knowledge::SelfKnowledge;
 use crate::turns::ActiveTurns;
 use agent_client_protocol::{LineDirection, RawJsonRpcMessage};
-use {agent_runtime_protocol_core::connection::ConnectionError, agent_runtime_protocol_core::connection::ModelProbeHandler, agent_runtime_protocol_core::connection::RuntimeChannel};
-use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::ModelProbeResult, agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinSet;
+use {
+    agent_runtime_protocol_core::connection::ConnectionError,
+    agent_runtime_protocol_core::connection::ModelProbeHandler,
+    agent_runtime_protocol_core::connection::RuntimeChannel,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::AcpMessage,
+    agent_runtime_protocol_core::schema::v0::ModelProbeResult,
+    agent_runtime_protocol_core::schema::v0::SystemEvent,
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
 
 #[cfg(test)]
 mod test;

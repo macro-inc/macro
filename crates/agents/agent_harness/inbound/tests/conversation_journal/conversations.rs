@@ -25,9 +25,12 @@ fn conversation(
 async fn quota_denial_finishes_queued_conversation_turns_without_stopping_the_running_turn(
     pool: sqlx::PgPool,
 ) {
-    use {agent_harness_core::conversation_turns::ConversationTurnState, agent_harness_core::conversation_turns::ConversationTurnStore};
     use agent_session_core::agent_conversation::AgentConversationRepo;
     use channels_core::agent_dm::AgentDmRepo;
+    use {
+        agent_harness_core::conversation_turns::ConversationTurnState,
+        agent_harness_core::conversation_turns::ConversationTurnStore,
+    };
 
     let journal = Arc::new(
         agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
@@ -411,9 +414,12 @@ async fn an_external_persona_conversation_binds_the_connected_runtime_without_sp
 async fn a_completed_conversation_message_never_runs_again_when_the_broker_replays_it(
     pool: sqlx::PgPool,
 ) {
-    use {agent_harness_core::conversation_turns::ConversationTurnState, agent_harness_core::conversation_turns::ConversationTurnStore};
     use agent_session_core::agent_conversation::AgentConversationRepo;
     use channels_core::agent_dm::AgentDmRepo;
+    use {
+        agent_harness_core::conversation_turns::ConversationTurnState,
+        agent_harness_core::conversation_turns::ConversationTurnStore,
+    };
     let journal = Arc::new(
         agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
     );
@@ -580,9 +586,7 @@ async fn journaled_conversation(
 fn pg_journal(
     pool: &sqlx::PgPool,
 ) -> Arc<agent_harness_outbound::conversation_turns::PgConversationTurnStore> {
-    Arc::new(
-        agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
-    )
+    Arc::new(agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()))
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -648,7 +652,10 @@ async fn an_answer_that_could_not_be_posted_is_posted_by_recovery(pool: sqlx::Pg
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_answer_whose_turn_ended_unwatched_is_still_posted(pool: sqlx::PgPool) {
-    use {agent_harness_core::conversation_turns::ConversationTurnState, agent_harness_core::conversation_turns::ConversationTurnStore};
+    use {
+        agent_harness_core::conversation_turns::ConversationTurnState,
+        agent_harness_core::conversation_turns::ConversationTurnStore,
+    };
     let journal = pg_journal(&pool);
     let (service, announcer, _signals, container, command) =
         journaled_conversation(pool, journal.clone()).await;
@@ -748,9 +755,8 @@ impl agent_harness_core::conversation_turns::ConversationTurnStore for FlakyJour
         session: AgentSessionId,
         channel: macro_uuid::Uuid,
         command: OpenSession,
-    ) -> agent_session_core::error::Result<
-        agent_harness_core::conversation_turns::ConversationTurn,
-    > {
+    ) -> agent_session_core::error::Result<agent_harness_core::conversation_turns::ConversationTurn>
+    {
         self.inner.admit(session, channel, command).await
     }
     async fn get(
@@ -911,7 +917,10 @@ async fn a_turn_end_the_journal_cannot_record_still_frees_the_session(pool: sqlx
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_turn_whose_runtime_dies_fails_once_and_frees_the_conversation(pool: sqlx::PgPool) {
-    use {agent_harness_core::conversation_turns::ConversationTurnState, agent_harness_core::conversation_turns::ConversationTurnStore};
+    use {
+        agent_harness_core::conversation_turns::ConversationTurnState,
+        agent_harness_core::conversation_turns::ConversationTurnStore,
+    };
     let journal = pg_journal(&pool);
     let (service, announcer, _signals, container, command) =
         journaled_conversation(pool, journal.clone()).await;
@@ -998,7 +1007,10 @@ async fn two_queued_behind_a_running_turn(
 /// blocking the conversation, and the message behind it runs.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_message_deleted_while_it_waited_fails_and_the_next_one_runs(pool: sqlx::PgPool) {
-    use {agent_harness_core::conversation_turns::ConversationTurnState, agent_harness_core::conversation_turns::ConversationTurnStore};
+    use {
+        agent_harness_core::conversation_turns::ConversationTurnState,
+        agent_harness_core::conversation_turns::ConversationTurnStore,
+    };
     let journal = pg_journal(&pool);
     let prompt_context = PromptContextMock::default();
     let (service, container, deleted, next) = two_queued_behind_a_running_turn(
@@ -1136,7 +1148,10 @@ async fn an_open_conversation_answers_while_another_one_bootstraps(pool: sqlx::P
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn recovery_posts_the_steps_a_lost_replica_left_running(pool: sqlx::PgPool) {
     use agent_fold_core::model::{ActivityStatus, SegmentKind};
-    use {agent_harness_core::conversation_turns::ConversationTurnState, agent_harness_core::conversation_turns::ConversationTurnStore};
+    use {
+        agent_harness_core::conversation_turns::ConversationTurnState,
+        agent_harness_core::conversation_turns::ConversationTurnStore,
+    };
     let journal = pg_journal(&pool);
     let (service, announcer, _signals, container, command) =
         journaled_conversation(pool, journal.clone()).await;

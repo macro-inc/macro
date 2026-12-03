@@ -8,12 +8,20 @@ mod test;
 use std::{marker::PhantomData, pin::Pin, sync::Arc};
 
 use async_graphql::{Context, Enum, ErrorExtensions, ID, InputObject, Object};
-use {channels_core::models::Activity, channels_core::models::ActivityType, channels_core::ports::ChannelMessagesErr, channels_core::ports::ChannelMutationErr, channels_core::ports::ChannelService};
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::MemberParticipantRole, entity_access_core::ports::EntityAccessService};
 use graphql_common::{parse_id, parse_macro_user_id, require_authenticated_user};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {
+    channels_core::models::Activity, channels_core::models::ActivityType,
+    channels_core::ports::ChannelMessagesErr, channels_core::ports::ChannelMutationErr,
+    channels_core::ports::ChannelService,
+};
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityType, entity_access_core::models::MemberParticipantRole,
+    entity_access_core::ports::EntityAccessService,
+};
 
 /// Domain-facing capability required by the channel activity mutation.
 pub trait ChannelActivityMutationService: Send + Sync + 'static {

@@ -11,10 +11,14 @@ use axum::{
     response::Response,
 };
 use axum_extra::extract::Cached;
-use {crm_core::model::CrmError, crm_core::service::CrmService};
 use lru::LruCache;
-use {macro_authorization_inbound::AnyPrincipal, macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::OptionalMacroAuthorizationExtractor};
 use tokio::{sync::Mutex, time::Instant};
+use {crm_core::model::CrmError, crm_core::service::CrmService};
+use {
+    macro_authorization_core::models::MacroAuthorization,
+    macro_authorization_inbound::AnyPrincipal,
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+};
 
 pub(crate) const HEADER: &str = "x-macro-crm-access";
 pub(crate) const REQUEST_HEADER: &str = "x-macro-crm-access-signal";

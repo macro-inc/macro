@@ -13,8 +13,7 @@ use shared_types::document::DocumentBasic;
 mod test;
 
 /// A markdown document's body and the revision it was read at.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentMarkdown {
     /// The body as Markdown, in the format `text-content` returns.
@@ -25,8 +24,7 @@ pub struct DocumentMarkdown {
 }
 
 /// A body write that landed, or found the body already reading that way.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentMarkdownWritten {
     /// The document's version after the write.

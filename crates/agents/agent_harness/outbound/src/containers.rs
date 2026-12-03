@@ -10,7 +10,10 @@
 //! only the manager does.
 
 use agent_runtime_protocol_core::ports::Transport;
-use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
+use {
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
 use {agent_session_core::model::AgentSessionId, agent_session_core::model::SandboxSize};
 
 use crate::daytona::{DaytonaContainer, DaytonaContainerManager};

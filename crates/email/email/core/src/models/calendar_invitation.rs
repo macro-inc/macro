@@ -50,8 +50,7 @@ pub enum InvitationDateTime {
 }
 
 /// Scheduling participant; saved responses are historical, not current RSVP.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[cfg_attr(feature = "ai_schema", derive(schemars::JsonSchema))]
 pub struct InvitationParticipant {
     /// Participant calendar address.
@@ -63,8 +62,7 @@ pub struct InvitationParticipant {
 }
 
 /// Display snapshot of one meaningful VEVENT, owned by the email domain.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[cfg_attr(feature = "ai_schema", derive(schemars::JsonSchema))]
 pub struct CalendarInvitation {
     /// Content-derived component identity, stable across repeated extraction.

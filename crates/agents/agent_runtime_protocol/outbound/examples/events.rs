@@ -7,9 +7,13 @@
 //! ```
 
 use agent_runtime_protocol_core::channel::Channel;
-use {agent_runtime_protocol_core::connection::RuntimeConnection, agent_runtime_protocol_core::connection::ServerConnection, agent_runtime_protocol_core::connection::SystemEventHandler};
 use agent_runtime_protocol_core::schema::v0::SystemEvent;
 use tokio::sync::mpsc;
+use {
+    agent_runtime_protocol_core::connection::RuntimeConnection,
+    agent_runtime_protocol_core::connection::ServerConnection,
+    agent_runtime_protocol_core::connection::SystemEventHandler,
+};
 
 struct ServiceEvents(mpsc::UnboundedSender<SystemEvent>);
 

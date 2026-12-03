@@ -1,10 +1,15 @@
 use std::sync::{Arc, Mutex};
 
-use {agent_session_core::error::AgentSessionError, agent_session_core::model::AgentSessionId, agent_session_core::work_registration::WorkRegistration, agent_session_core::work_registration::WorkRegistrationChanges, agent_session_core::work_registration::WorkRegistrationId};
 use async_graphql::futures_util::{StreamExt as _, future::BoxFuture, pin_mut};
 use chrono::{DateTime, Utc};
 use entity_kind::Entity;
 use soup_realtime_core::models::Patch;
+use {
+    agent_session_core::error::AgentSessionError, agent_session_core::model::AgentSessionId,
+    agent_session_core::work_registration::WorkRegistration,
+    agent_session_core::work_registration::WorkRegistrationChanges,
+    agent_session_core::work_registration::WorkRegistrationId,
+};
 
 use super::*;
 use crate::{RegisteredWorkGraphqlContext, RegisteredWorkGraphqlService};

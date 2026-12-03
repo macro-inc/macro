@@ -4,7 +4,6 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use {entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::TeamRole, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use properties_core::PropertiesService;
 use properties_types::DataType;
 use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
@@ -12,6 +11,12 @@ use properties_types::service::property_option::PropertyOptionValue;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {
+    entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
+    entity_access_core::models::TeamRole, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
 
 use crm_core::{
     model::{CrmContact, CrmError},

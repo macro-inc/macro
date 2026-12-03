@@ -14,12 +14,21 @@ use axum::{
 };
 use axum_extra::extract::Cached;
 use dictation_core::{DictationError, DictationService, LanguageHint, MAX_AUDIO_BYTES, Transcript};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use model_error_response::ErrorResponse;
-use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitResult, rate_limit_core::RateLimitService, rate_limit_core::models::RateLimitOk, rate_limit_inbound::RateLimitExtractable, rate_limit_inbound::RateLimitExtractor};
 use rootcause::Report;
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Duration};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
+};
+use {
+    rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey,
+    rate_limit_core::RateLimitResult, rate_limit_core::RateLimitService,
+    rate_limit_core::models::RateLimitOk, rate_limit_inbound::RateLimitExtractable,
+    rate_limit_inbound::RateLimitExtractor,
+};
 
 /// Authenticated attempts per hour, including provider failures and retries.
 const PER_USER_TRANSCRIPTIONS_PER_HOUR: u64 = 60;

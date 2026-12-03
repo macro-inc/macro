@@ -6,8 +6,13 @@
 
 use std::time::Duration;
 
-use {calendar_events_core::meeting_links::MeetingLink, calendar_events_core::meeting_links::MeetingLinkError, calendar_events_core::meeting_links::MeetingLinkRequest, calendar_events_core::ports::MeetingLinkProvider};
 use uuid::Uuid;
+use {
+    calendar_events_core::meeting_links::MeetingLink,
+    calendar_events_core::meeting_links::MeetingLinkError,
+    calendar_events_core::meeting_links::MeetingLinkRequest,
+    calendar_events_core::ports::MeetingLinkProvider,
+};
 
 /// Header carrying the shared key for internal service authorization.
 const INTERNAL_API_KEY_HEADER: &str = "x-internal-auth-key";

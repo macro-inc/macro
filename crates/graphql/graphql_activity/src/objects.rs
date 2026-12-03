@@ -1,8 +1,11 @@
-use {activity_core::models::RecordMerge, activity_core::models::TimeLog, activity_core::models::TimeLogSource};
-use {activity_core::Action, activity_core::ActivityRecord, activity_core::RecordedAction};
 use async_graphql::{Enum, ID, Json, SimpleObject, Union};
 use graphql_common::GraphqlEntityType;
 use serde_json::Value;
+use {activity_core::Action, activity_core::ActivityRecord, activity_core::RecordedAction};
+use {
+    activity_core::models::RecordMerge, activity_core::models::TimeLog,
+    activity_core::models::TimeLogSource,
+};
 
 #[cfg(test)]
 mod test;

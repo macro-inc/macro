@@ -1,4 +1,5 @@
 use crate::pg_channels_repo::PgChannelsRepo;
+use channels_core::ThreadId;
 use channels_core::models::{
     AttachmentEntityReference, BotId, BotSenderProfile, ChannelType, ChannelWithParticipants,
     CreateChannelRequest, CreateEntityMentionOptions, GetChannelsParams, GetChannelsRequest,
@@ -19,7 +20,6 @@ use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
 };
-use channels_core::ThreadId;
 use uuid::Uuid;
 
 const CH1: Uuid = Uuid::from_u128(0x00000000_0000_0000_0000_000000000c01);

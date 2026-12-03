@@ -2,10 +2,7 @@ use entity_kind::Entity;
 use macro_user_id::user_id::MacroUserIdStr;
 use notification_core::channel_settings::ChannelNotificationSettings;
 use notification_core::models::TaggedContent;
-use {notification_core::models::request::NotificationListFilters, notification_core::models::request::NotificationStatus};
-use {notification_core::models::DeviceEndpoint, notification_core::models::NotificationIdAndCollapseKey, notification_core::models::SendNotificationRequestBuilder, notification_core::models::UserNotificationRow, notification_core::models::device::DeviceType};
 use notification_core::ports::NotificationRepository;
-use {notification_core::section_settings::ChannelSection, notification_core::section_settings::SectionNotificationSettings};
 use notification_outbound::repository::DbNotificationRepository;
 use pagination_types::{CreatedAt, Query};
 use rootcause::Report;
@@ -16,6 +13,20 @@ use std::collections::HashSet;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use uuid::Uuid;
+use {
+    notification_core::models::DeviceEndpoint,
+    notification_core::models::NotificationIdAndCollapseKey,
+    notification_core::models::SendNotificationRequestBuilder,
+    notification_core::models::UserNotificationRow, notification_core::models::device::DeviceType,
+};
+use {
+    notification_core::models::request::NotificationListFilters,
+    notification_core::models::request::NotificationStatus,
+};
+use {
+    notification_core::section_settings::ChannelSection,
+    notification_core::section_settings::SectionNotificationSettings,
+};
 
 /// Notification repository that wraps the real DB repository but overrides
 /// `get_device_endpoints` to return sandbox-configured endpoints.

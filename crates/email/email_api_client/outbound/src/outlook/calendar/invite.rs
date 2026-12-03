@@ -1,9 +1,9 @@
 //! Adding guests to an Outlook meeting the mailbox organizes.
 use super::{OutlookApiClientRepository, attendee_body, unsupported};
-use {calendar_events_core::models::*, calendar_events_core::ports::*};
 use email_api_client_core::models::AccessToken;
 use serde_json::{Value, json};
 use std::collections::HashSet;
+use {calendar_events_core::models::*, calendar_events_core::ports::*};
 
 impl OutlookApiClientRepository {
     /// Add guests to the meeting `id`, or to one of its occurrences, and

@@ -1,6 +1,11 @@
-use {macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError, macro_event_broker_core::EventPublisher, macro_event_broker_outbound::spawner::GlobalSpawner, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker, macro_event_broker_core::MacroEventBrokerService, macro_event_broker_core::TopicEvent};
 use macro_event_topics::{MacroExampleTopic, Topic};
 use serde::{Deserialize, Serialize};
+use {
+    macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError,
+    macro_event_broker_core::EventPublisher, macro_event_broker_core::MacroEvent,
+    macro_event_broker_core::MacroEventBroker, macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_core::TopicEvent, macro_event_broker_outbound::spawner::GlobalSpawner,
+};
 
 /// Publisher used by the example. Real services should use the Kafka adapter.
 pub struct ExampleEventPublisher;

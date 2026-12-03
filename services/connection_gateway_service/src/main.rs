@@ -20,19 +20,38 @@ use config::Config;
 use constants::ORIGINS;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use {frecency_core::services::EventIngestorImpl, frecency_core::services::PullAggregatorImpl, frecency_inbound::polling_aggregator::FrecencyAggregatorWorkerHandle, frecency_outbound::postgres::FrecencyPgProcessor, frecency_outbound::postgres::FrecencyPgStorage, frecency_outbound::time::DefaultTime};
-use {last_online_tracker_core::services::LastOnlineService, last_online_tracker_inbound::LastOnlineWorker, last_online_tracker_outbound::redis::RedisLastOnlineRepo, last_online_tracker_outbound::time::DefaultTime as LastOnlineDefaultTime};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;
 use macro_env::Environment;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use service::dynamodb::create_dynamo_db_connection_manager;
 use service::redis::poll_messages;
 use sqlx::postgres::PgPoolOptions;
-use {stream_outbound::redis_pg::RedisPostgresStreamManager, stream_outbound::redis_pg::RedisPostgresStreamRepo};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tower_http::cors::CorsLayer;
+use {
+    frecency_core::services::EventIngestorImpl, frecency_core::services::PullAggregatorImpl,
+    frecency_inbound::polling_aggregator::FrecencyAggregatorWorkerHandle,
+    frecency_outbound::postgres::FrecencyPgProcessor,
+    frecency_outbound::postgres::FrecencyPgStorage, frecency_outbound::time::DefaultTime,
+};
+use {
+    last_online_tracker_core::services::LastOnlineService,
+    last_online_tracker_inbound::LastOnlineWorker,
+    last_online_tracker_outbound::redis::RedisLastOnlineRepo,
+    last_online_tracker_outbound::time::DefaultTime as LastOnlineDefaultTime,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {
+    stream_outbound::redis_pg::RedisPostgresStreamManager,
+    stream_outbound::redis_pg::RedisPostgresStreamRepo,
+};
 
 #[tokio::main]
 #[tracing::instrument(ret, err)]

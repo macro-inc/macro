@@ -6,16 +6,9 @@
 use std::time::Duration;
 
 use agent_changes_core::service::AgentChanges;
-use {agent_changes_inbound::axum_router::AgentChangesRouterState, agent_changes_inbound::axum_router::agent_changes_router};
 use agent_egress_core::service::EgressService;
-use {agent_egress_inbound::axum_router::EgressRouterState, agent_egress_inbound::axum_router::egress_router};
 use agent_harness_core::model_load::AgentModelsService;
-use {agent_harness_inbound::model_load::AgentModelsRouterState, agent_harness_inbound::model_load::agent_models_router};
-use {agent_harness_inbound::repositories::AgentRepositoriesRouterState, agent_harness_inbound::repositories::agent_repositories_router};
-use {agent_harness_inbound::runtime_gateway::RuntimeGatewayState, agent_harness_inbound::runtime_gateway::runtime_gateway_router};
-use {agent_session_core::ports::AgentSessionNotificationRecipient, agent_session_core::ports::BotDirectory, agent_session_core::ports::ExternalSessionRequester, agent_session_core::ports::SessionOpener};
 use agent_session_core::service::AgentSessionService;
-use {agent_session_inbound::axum_router::AgentSessionControlState, agent_session_inbound::axum_router::AgentSessionRouterState, agent_session_inbound::axum_router::CreateSessionState, agent_session_inbound::axum_router::agent_coding_preferences_router, agent_session_inbound::axum_router::agent_sandbox_size_router, agent_session_inbound::axum_router::agent_session_control_router, agent_session_inbound::axum_router::agent_session_create_router, agent_session_inbound::axum_router::agent_session_read_router};
 use anyhow::Context;
 use axum::Router;
 use axum::extract::State;
@@ -27,6 +20,41 @@ use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use tower_http::{CompressionLevel, compression::CompressionLayer};
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use {
+    agent_changes_inbound::axum_router::AgentChangesRouterState,
+    agent_changes_inbound::axum_router::agent_changes_router,
+};
+use {
+    agent_egress_inbound::axum_router::EgressRouterState,
+    agent_egress_inbound::axum_router::egress_router,
+};
+use {
+    agent_harness_inbound::model_load::AgentModelsRouterState,
+    agent_harness_inbound::model_load::agent_models_router,
+};
+use {
+    agent_harness_inbound::repositories::AgentRepositoriesRouterState,
+    agent_harness_inbound::repositories::agent_repositories_router,
+};
+use {
+    agent_harness_inbound::runtime_gateway::RuntimeGatewayState,
+    agent_harness_inbound::runtime_gateway::runtime_gateway_router,
+};
+use {
+    agent_session_core::ports::AgentSessionNotificationRecipient,
+    agent_session_core::ports::BotDirectory, agent_session_core::ports::ExternalSessionRequester,
+    agent_session_core::ports::SessionOpener,
+};
+use {
+    agent_session_inbound::axum_router::AgentSessionControlState,
+    agent_session_inbound::axum_router::AgentSessionRouterState,
+    agent_session_inbound::axum_router::CreateSessionState,
+    agent_session_inbound::axum_router::agent_coding_preferences_router,
+    agent_session_inbound::axum_router::agent_sandbox_size_router,
+    agent_session_inbound::axum_router::agent_session_control_router,
+    agent_session_inbound::axum_router::agent_session_create_router,
+    agent_session_inbound::axum_router::agent_session_read_router,
+};
 
 pub mod swagger;
 

@@ -6,11 +6,15 @@ use chrono::{TimeZone, Utc};
 use entity_access_core::ports::NoOpEntityAccessService;
 use entity_kind::Entity;
 use http_body_util::BodyExt;
-use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
 use rootcause::Report;
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::ports::MacroAuthorizationService,
+};
 
 use super::*;
 
@@ -36,7 +40,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)
@@ -148,7 +155,9 @@ fn build_router(service: FakeFavoritesService) -> axum::Router {
     favorites_router(FavoritesRouterState::new(
         Arc::new(service),
         Arc::new(NoOpEntityAccessService),
-        macro_authorization_inbound::MacroAuthorizationState::new(Arc::new(FakeAuthorizationService)),
+        macro_authorization_inbound::MacroAuthorizationState::new(Arc::new(
+            FakeAuthorizationService,
+        )),
     ))
 }
 

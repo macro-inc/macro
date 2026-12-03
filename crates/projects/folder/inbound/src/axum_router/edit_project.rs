@@ -1,11 +1,19 @@
 //! Handler for editing projects.
 
 use axum::{Extension, Json, extract::State};
-use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ProjectAccessLevelExtractor, entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use shared_types::{
     project::{BasicProject, request::PatchProjectRequestV2},
     response::{GenericSuccessResponse, SuccessResponse},
+};
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::ProjectAccessLevelExtractor,
+    entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 use super::ProjectRouterState;

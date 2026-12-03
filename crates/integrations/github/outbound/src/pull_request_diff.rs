@@ -2,11 +2,16 @@
 
 use std::time::Duration;
 
-use {github_pull_requests_core::models::ChangesetRange, github_pull_requests_core::models::GitRef, github_pull_requests_core::models::GithubPullRequestDiff, github_pull_requests_core::models::GithubPullRequestDiffError, github_pull_requests_core::models::PullRequestRef};
 use github_pull_requests_core::ports::GithubPullRequestDiffReader;
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::StatusCode;
 use serde::Deserialize;
+use {
+    github_pull_requests_core::models::ChangesetRange, github_pull_requests_core::models::GitRef,
+    github_pull_requests_core::models::GithubPullRequestDiff,
+    github_pull_requests_core::models::GithubPullRequestDiffError,
+    github_pull_requests_core::models::PullRequestRef,
+};
 
 use github_core::models::GithubError;
 use github_core::ports::{GithubSyncClient, GithubSyncRepo};

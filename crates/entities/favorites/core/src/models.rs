@@ -12,8 +12,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// A favorite is identified by `(entity_type, entity_id)` within the user's
 /// collection; there is no surrogate id.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Favorite {
     /// The type of the favorited entity.
@@ -55,8 +54,7 @@ impl Favorite {
 /// `entity_types = [document], entity_ids = [a, b]` matches only documents
 /// `a` and `b`. An empty vector constrains nothing, which is why the default
 /// filter lists the whole collection.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[derive(utoipa::IntoParams, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, utoipa::IntoParams, Deserialize)]
 #[into_params(parameter_in = Query)]
 pub struct FavoriteFilter {
     /// Restrict to favorites whose entity is one of these types.
@@ -70,8 +68,7 @@ pub struct FavoriteFilter {
 }
 
 /// The user's favorites, in manual order.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FavoritesList {
     /// The requesting user's favorites, in manual order.

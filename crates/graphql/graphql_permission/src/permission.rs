@@ -4,11 +4,15 @@ use async_graphql::{
     Context, Enum, SimpleObject, Union,
     dataloader::{DataLoader, HashMapCache},
 };
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::EntityPermission, entity_access_core::models::ParticipantRole, entity_access_core::models::TeamRole, entity_access_core::ports::EntityAccessService};
 use entity_kind::{Entity, OwnedEntity};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::markers::{Cloneable, Dynamic};
 use tracing::Instrument;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::EntityPermission, entity_access_core::models::ParticipantRole,
+    entity_access_core::models::TeamRole, entity_access_core::ports::EntityAccessService,
+};
 
 /// Item access level resolved for the current viewer.
 #[derive(Enum, Clone, Copy, PartialEq, Eq)]

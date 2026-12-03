@@ -56,8 +56,7 @@ pub fn may_change_entry(entry: &TimeEntry, caller: &MacroUserIdStr<'_>) -> bool 
 }
 
 /// How a time entry was made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema)]
 #[cfg_attr(feature = "toolset", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub enum TimeEntrySource {
@@ -68,8 +67,7 @@ pub enum TimeEntrySource {
 }
 
 /// Time a person logged on a task.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TimeEntry {
     /// The entry's id; a timer's entry keeps the timer's id.
@@ -98,8 +96,7 @@ pub struct TimeEntry {
 }
 
 /// An entry and its task's Time logged after the write that returned it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LoggedTime {
     /// The entry as stored.
@@ -109,8 +106,7 @@ pub struct LoggedTime {
 }
 
 /// A task's Time logged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskTimeTotal {
     /// The task's Time logged, in minutes.
@@ -118,8 +114,7 @@ pub struct TaskTimeTotal {
 }
 
 /// Where a page of entries continues: after this day and id, newest first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TimeEntryCursor {
     /// The day of the last entry returned.
@@ -138,8 +133,7 @@ pub struct TimeEntryPageRequest {
 }
 
 /// A task's entries, newest day first, with its Time logged.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TimeEntryPage {
     /// Entries of this page.
@@ -356,8 +350,7 @@ pub struct NewEntryRow {
 }
 
 /// A person's running timer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RunningTimer {
     /// The timer's id, kept by the entry it becomes.
@@ -369,8 +362,7 @@ pub struct RunningTimer {
 }
 
 /// The caller's timer, if any, and the server's clock to count it from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TimerState {
     /// The running timer.
@@ -391,8 +383,7 @@ pub struct StartTimer {
 }
 
 /// A started timer, and the entry saved for the timer it replaced.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StartedTimer {
     /// The timer now running.
@@ -442,8 +433,7 @@ pub struct StopTimer {
 }
 
 /// The entry a stop saved; none when the timer was discarded or ran under half a minute.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StoppedTimer {
     /// The saved entry and its task's Time logged.

@@ -1,9 +1,12 @@
 use crate::metadata::{ChannelMentionMetadata, ChannelMessageSendMetadata, ChannelReplyMetadata};
 use entity_kind::EntityType;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use {notification_core::models::NotificationExtIos, notification_core::models::apple::PushNotificationData};
 use serde_json::json;
 use uuid::Uuid;
+use {
+    notification_core::models::NotificationExtIos,
+    notification_core::models::apple::PushNotificationData,
+};
 
 #[test]
 fn top_level_message_push_contains_the_destination_before_notification_fetch() {

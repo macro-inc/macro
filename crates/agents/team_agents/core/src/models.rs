@@ -39,8 +39,7 @@ pub enum TeamAgentManager {
 pub const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
 
 /// Where an agent teammate is, from its computer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TeamAgentStatus {
     /// Its computer is being bought, created or booted.
@@ -62,8 +61,7 @@ pub enum TeamAgentStatus {
 }
 
 /// A generated portrait's colour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum PortraitColour {
     /// Blue.
@@ -81,8 +79,7 @@ pub enum PortraitColour {
 }
 
 /// A generated portrait's background.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum PortraitBackground {
     /// Waves.
@@ -95,8 +92,7 @@ pub enum PortraitBackground {
 
 /// The look an agent's generated portrait was drawn from. The client draws
 /// the picture; this lets its editor reopen on the same look.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentPortrait {
     /// Its colour.
@@ -107,8 +103,7 @@ pub struct AgentPortrait {
 
 /// An agent teammate: an AI member of a team with its own Macro account and
 /// its own Macro computer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgent {
     /// The agent's Macro user id (`macro|<email>`).
@@ -140,8 +135,7 @@ pub struct TeamAgent {
 }
 
 /// A team's agents.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgents {
     /// The agents, oldest first.
@@ -149,8 +143,7 @@ pub struct TeamAgents {
 }
 
 /// Input for inviting an agent teammate and buying its computer.
-#[derive(Debug, Clone, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateTeamAgent {
     /// One key per Invite dialog, reused when the invite is retried, so a
@@ -180,8 +173,7 @@ pub struct CreateTeamAgent {
 
 /// A team admin's edit of an existing agent: any of its name, picture and
 /// job description, at least one.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Default, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateTeamAgent {
     /// New display name, checked as at invite.

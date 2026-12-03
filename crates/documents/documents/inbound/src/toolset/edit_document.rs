@@ -11,11 +11,14 @@ use documents_core::ports::{
     create::DocumentCreationService,
     editing::{EditMode, EditingWorkerService},
 };
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
 use permissions_types::share_permission::access_level::AccessLevel;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shared_types::document::{DocumentBasic, FileType};
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType,
+    entity_access_core::ports::EntityAccessService,
+};
 
 use super::DocumentToolContext;
 

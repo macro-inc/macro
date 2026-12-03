@@ -5,7 +5,9 @@ use shared_types::document::{BasicDocument, BasicDocumentSubType};
 use shared_types::item::Item;
 use shared_types::project::Project;
 use sqlx::PgPool;
-use {system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
+use {
+    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
+};
 
 pub(super) async fn get_project_children(
     pool: &PgPool,

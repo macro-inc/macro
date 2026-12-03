@@ -4,11 +4,18 @@ use axum::{
     extract::{Path, State},
 };
 use axum_extra::extract::Cached;
-use {email_inbound::axum::api_types::ApiAttachmentDraft, email_inbound::axum::axum_impls::EmailLinkExtractor, email_inbound::axum::thread_labels_router::UpdateThreadLabelError};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    email_inbound::axum::api_types::ApiAttachmentDraft,
+    email_inbound::axum::axum_impls::EmailLinkExtractor,
+    email_inbound::axum::thread_labels_router::UpdateThreadLabelError,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Reuse the same operation ID when retrying after a lost response.
 #[derive(Deserialize, ToSchema)]

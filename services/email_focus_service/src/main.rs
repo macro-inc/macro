@@ -38,19 +38,19 @@ mod outbound {
 
 use std::{sync::Arc, time::Duration};
 
-use {::jev_classifier_core::JevClassifier, ::jev_classifier_outbound::SystemOneJev};
 use activity_outbound::pg_activity_repo::PgActivityRepo;
-use service_urls::{AgentHarnessServiceUrl, ConnectionGatewayUrl, TypesafeApiUrl};
 use calendar_events_core::service::CalendarService;
 use calendar_events_outbound::pg::PgCalendarRepository;
 use connection_gateway_client::ConnectionGatewayClient;
-use {email_core::focus::FocusService, email_outbound::FocusPgRepository};
 use feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
 use memory_outbound::pg_memory_repo::PgMemoryRepo;
 use rootcause::Report;
+use service_urls::{AgentHarnessServiceUrl, ConnectionGatewayUrl, TypesafeApiUrl};
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use {::jev_classifier_core::JevClassifier, ::jev_classifier_outbound::SystemOneJev};
+use {email_core::focus::FocusService, email_outbound::FocusPgRepository};
 
 use crate::{
     config::Config,

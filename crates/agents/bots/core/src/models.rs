@@ -11,8 +11,7 @@ pub use bot_id::BotId;
 pub use harness_id::HarnessId;
 
 /// Bot kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BotKind {
     /// User- or team-owned bot.
@@ -44,8 +43,7 @@ impl std::str::FromStr for BotKind {
 }
 
 /// Channel type for a channel containing a bot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BotChannelType {
     /// Public channel.
@@ -85,8 +83,7 @@ impl std::str::FromStr for BotChannelType {
 }
 
 /// Bot owner.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case", tag = "type")]
 pub enum BotOwner {
     /// User-owned bot.
@@ -104,8 +101,7 @@ pub enum BotOwner {
 /// Bot row.
 ///
 /// Clients deserialize this, so both derives are used.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Bot {
     /// Bot id.
     pub id: BotId,
@@ -151,8 +147,7 @@ pub const MAX_BOT_OWNER_PROFILE_IDS: usize = 100;
 ///
 /// `owner` is none only for a registry system bot. A persisted row always has
 /// a sponsor.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct BotOwnerProfile {
     /// Bot id.
     pub id: BotId,
@@ -234,8 +229,8 @@ impl Bot {
     Deserialize,
     strum::EnumString,
     strum::IntoStaticStr,
+    utoipa::ToSchema,
 )]
-#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum AgentChannelScope {
@@ -257,8 +252,7 @@ impl AgentChannelScope {
 /// One value for the whole choice, so a selection can never travel without
 /// its scope or a scope without its selection. Serialized with a `scope` tag,
 /// which the generated TypeScript sees as a discriminated union.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "scope", rename_all = "snake_case")]
 pub enum AgentMcpServers {
     /// Whatever apps the person running the session has connected.
@@ -302,8 +296,7 @@ impl AgentMcpServers {
 ///
 /// Only the catalog identity is stored. Whether a given person has connected
 /// the app is theirs, resolved at call time by the egress proxy, never here.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct AgentMcpServer {
     /// Pipedream app slug, e.g. `linear`.
     pub app_slug: String,
@@ -312,8 +305,7 @@ pub struct AgentMcpServer {
 }
 
 /// A persisted user- or team-owned AI agent.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Agent {
     /// The bot identity used for mentions and channel participation.
     pub bot: Bot,
@@ -364,8 +356,7 @@ pub struct DeletedHarnessAgents {
 }
 
 /// Why an agent cannot run right now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentStoppedReason {
     /// A resident (a bound non-coding agent) whose owner no longer has User
@@ -375,8 +366,7 @@ pub enum AgentStoppedReason {
 }
 
 /// Request to create a persisted AI agent.
-#[derive(Debug, Clone, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
 pub struct CreateAgentRequest {
     /// Team owner. Omit for a private, user-owned agent.
     pub team_id: Option<Uuid>,
@@ -416,8 +406,7 @@ pub struct CreateAgentRequest {
 }
 
 /// Request to replace the editable configuration of a persisted AI agent.
-#[derive(Debug, Clone, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
 pub struct UpdateAgentRequest {
     /// Team owner. Omit to make the agent private to the caller.
     pub team_id: Option<Uuid>,
@@ -462,8 +451,7 @@ mod test;
 /// The runtime an agent runs on: a harness slug and, for `macrod`, the
 /// registered harness serving it. Travel together because one without the
 /// other is never a valid choice.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AgentHarnessSelection {
     /// Harness slug, e.g. `in-memory`, `cursor`, or `macrod`.
@@ -476,8 +464,7 @@ pub struct AgentHarnessSelection {
 
 /// Where an agent can be mentioned: everywhere its owner can use it, or
 /// exactly the listed channels.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AgentChannelSelection {
     /// Whether the agent is global or channel-specific.
@@ -494,8 +481,7 @@ pub struct AgentChannelSelection {
 /// patchable here: the profile has [`PatchBotRequest`], and ownership changes
 /// go through [`UpdateAgentRequest`]. Unknown fields are refused, so a
 /// misspelled or flattened setting is never silently ignored.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PatchAgentRequest {
     /// Replacement instructions, whole.
@@ -567,8 +553,7 @@ impl PatchAgentRequest {
 }
 
 /// Channel containing a bot.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct BotChannel {
     /// Channel id.
     pub channel_id: Uuid,
@@ -592,8 +577,7 @@ pub enum BotChannelListCaller {
 }
 
 /// Bot token metadata.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct BotToken {
     /// Token id.
     pub id: Uuid,
@@ -632,8 +616,7 @@ pub struct BotTokenCandidate {
 }
 
 /// Request to create a bot.
-#[derive(Debug, Clone, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
 pub struct CreateBotRequest {
     /// Team owner. The caller must be a team administrator or owner. Omit for a user-owned bot.
     pub team_id: Option<Uuid>,
@@ -650,8 +633,7 @@ pub struct CreateBotRequest {
 }
 
 /// Request to patch a bot.
-#[derive(Debug, Clone, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
 pub struct PatchBotRequest {
     /// Display name.
     pub name: Option<String>,
@@ -666,8 +648,7 @@ pub struct PatchBotRequest {
 }
 
 /// Request to create a bot token.
-#[derive(Debug, Clone, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
 pub struct CreateBotTokenRequest {
     /// Token label.
     pub label: Option<String>,
@@ -676,16 +657,14 @@ pub struct CreateBotTokenRequest {
 }
 
 /// Request to add a bot to a channel.
-#[derive(Debug, Clone, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
 pub struct AddChannelBotRequest {
     /// Bot id.
     pub bot_id: BotId,
 }
 
 /// Request to create a bot scoped to a channel.
-#[derive(Debug, Clone, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
 pub struct CreateChannelScopedBotRequest {
     /// Team owner. The caller must be a team administrator or owner. Omit for a user-owned bot.
     pub team_id: Option<Uuid>,
@@ -706,8 +685,7 @@ pub struct CreateChannelScopedBotRequest {
 }
 
 /// Response containing a newly minted token.
-#[derive(Debug, Clone, Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct CreateBotTokenResponse {
     /// Token metadata.
     pub token: BotToken,
@@ -716,8 +694,7 @@ pub struct CreateBotTokenResponse {
 }
 
 /// Response containing a newly created channel-scoped bot and token.
-#[derive(Debug, Clone, Serialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct CreateChannelScopedBotResponse {
     /// Created bot.
     pub bot: Bot,
@@ -728,8 +705,7 @@ pub struct CreateChannelScopedBotResponse {
 }
 
 /// Request to post a channel webhook message.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ChannelWebhookRequest {
     /// Message body.
     pub content: String,
@@ -739,8 +715,7 @@ pub struct ChannelWebhookRequest {
 }
 
 /// Response returned after posting a channel webhook message.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ChannelWebhookResponse {
     /// Created message id.
     pub message_id: String,

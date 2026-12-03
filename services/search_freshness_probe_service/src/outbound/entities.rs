@@ -9,7 +9,6 @@
 
 use std::collections::HashSet;
 
-use {channels_core::models::ChannelType, channels_core::models::CreateChannelRequest};
 use messages_core::models::PostMessage;
 use messages_core::ports::MessagePatch;
 use permissions_types::share_permission::UpdateSharePermissionRequestV2;
@@ -17,6 +16,7 @@ use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use shared_types::project::request::{CreateProjectRequest, PatchProjectRequestV2};
 use uuid::Uuid;
+use {channels_core::models::ChannelType, channels_core::models::CreateChannelRequest};
 
 use super::macro_api::{ApiError, Call, MacroApi, NO_BODY};
 use crate::domain::model::{EntityId, EntityType, MARKER, Token};

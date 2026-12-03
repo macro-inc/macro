@@ -22,15 +22,30 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use clap::Parser;
-use {hosted_runtimes_core::enrollment::DeviceSecret, hosted_runtimes_core::enrollment::Enrollment};
-use {hosted_runtimes_core::ids::ComputerId, hosted_runtimes_core::ids::HostId, hosted_runtimes_core::ids::PairingId};
-use {hosted_runtimes_core::image::GuestImage, hosted_runtimes_core::image::GuestImages};
-use {hosted_runtimes_core::lifecycle::Context, hosted_runtimes_core::lifecycle::provision};
-use {hosted_runtimes_core::models::Computer, hosted_runtimes_core::models::ComputerName, hosted_runtimes_core::models::ControlPlaneId};
-use {hosted_runtimes_core::ports::Fleet, hosted_runtimes_core::ports::FleetError, hosted_runtimes_core::ports::GuestProcess};
-use {hosted_runtimes_outbound::firecracker_fleet::FirecrackerFleet, hosted_runtimes_outbound::firecracker_fleet::FirecrackerFleetConfig, hosted_runtimes_outbound::firecracker_fleet::FirecrackerFleetError};
 use tokio::io::AsyncReadExt;
 use uuid::Uuid;
+use {
+    hosted_runtimes_core::enrollment::DeviceSecret, hosted_runtimes_core::enrollment::Enrollment,
+};
+use {
+    hosted_runtimes_core::ids::ComputerId, hosted_runtimes_core::ids::HostId,
+    hosted_runtimes_core::ids::PairingId,
+};
+use {hosted_runtimes_core::image::GuestImage, hosted_runtimes_core::image::GuestImages};
+use {hosted_runtimes_core::lifecycle::Context, hosted_runtimes_core::lifecycle::provision};
+use {
+    hosted_runtimes_core::models::Computer, hosted_runtimes_core::models::ComputerName,
+    hosted_runtimes_core::models::ControlPlaneId,
+};
+use {
+    hosted_runtimes_core::ports::Fleet, hosted_runtimes_core::ports::FleetError,
+    hosted_runtimes_core::ports::GuestProcess,
+};
+use {
+    hosted_runtimes_outbound::firecracker_fleet::FirecrackerFleet,
+    hosted_runtimes_outbound::firecracker_fleet::FirecrackerFleetConfig,
+    hosted_runtimes_outbound::firecracker_fleet::FirecrackerFleetError,
+};
 
 #[derive(Parser)]
 struct Args {

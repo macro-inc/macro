@@ -1,11 +1,14 @@
 use std::sync::{Arc, Mutex};
 
-use {agent_harness_core::model_load::CursorModelProbe as _, agent_harness_core::model_load::RawModelProbe};
 use agent_harness_outbound::cursor::keys::ResolvedCursorConfig;
 use axum::extract::{Request, State};
 use axum::routing::any;
 use axum::{Json, Router};
 use cursor_api_key::cipher::CursorApiKey;
+use {
+    agent_harness_core::model_load::CursorModelProbe as _,
+    agent_harness_core::model_load::RawModelProbe,
+};
 
 use super::*;
 
@@ -103,7 +106,10 @@ async fn probe_lists_models_without_creating_an_agent() {
 
 #[tokio::test]
 async fn capabilities_use_the_selected_model_instead_of_the_account_default() {
-    use {agent_harness_core::capability_discovery::CapabilityProbe, agent_harness_core::capability_discovery::RawCapabilityProbe};
+    use {
+        agent_harness_core::capability_discovery::CapabilityProbe,
+        agent_harness_core::capability_discovery::RawCapabilityProbe,
+    };
     let calls = Arc::new(Mutex::new(Vec::new()));
     let app = Router::new()
         .fallback(any(cursor_api))
@@ -135,7 +141,10 @@ async fn capabilities_use_the_selected_model_instead_of_the_account_default() {
 /// default model, and only for it: another model keeps its own default.
 #[tokio::test]
 async fn capabilities_report_the_default_effort_for_the_default_model() {
-    use {agent_harness_core::capability_discovery::CapabilityProbe, agent_harness_core::capability_discovery::RawCapabilityProbe};
+    use {
+        agent_harness_core::capability_discovery::CapabilityProbe,
+        agent_harness_core::capability_discovery::RawCapabilityProbe,
+    };
     let calls = Arc::new(Mutex::new(Vec::new()));
     let app = Router::new()
         .fallback(any(cursor_api))

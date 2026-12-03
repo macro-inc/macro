@@ -10,8 +10,7 @@ use uuid::Uuid;
 
 /// Identifiers and actors for a public call notification. Optional fields are
 /// absent when they do not apply to the event.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CallNotificationMetadata {
     /// Call identifier.
     pub call_id: Uuid,
@@ -56,8 +55,7 @@ impl CallNotificationMetadata {
 }
 
 /// Public call events. Private variants carry a recipient on the broker only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum CallNotificationEvent {
     /// A call started.

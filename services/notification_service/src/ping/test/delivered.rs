@@ -12,7 +12,6 @@ use std::sync::Arc;
 use attention_feed_core::models::FeedViewer;
 use attention_feed_inbound::viewers::EntityAccessFeedViewers;
 use attention_feed_outbound::notifications::ReaderFeedNotifications;
-use {attention_feed_core::test_support::FakeMail, attention_feed_core::test_support::FakeSignals};
 use chrono::Utc;
 use entity_kind::{Entity, EntityType};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -22,20 +21,43 @@ use messages_core::service::MessageService;
 use messages_outbound::pg_message_repo::PgMessageRepository;
 use model_notifications::NotifEvent;
 use notification_core::models::UserNotificationRow;
-use {notification_core::models::email_notification_digest::BulkDigestStateMachine, notification_core::models::email_notification_digest::StateMachineDecisionA};
-use {notification_core::models::queue_message::QueueMessage, notification_core::models::queue_message::RawQueueMessage};
-use {notification_core::ports::NoopNotificationRealtimePublisher, notification_core::ports::NotificationQueue, notification_core::ports::SnsEndpointManager};
-use {notification_core::service::NotificationIngressService, notification_core::service::NotificationReaderService, notification_core::service::PlatformArnConfig};
-use {notification_inbox_core::models::ClearAction, notification_inbox_core::models::InboxQuery, notification_inbox_core::models::InboxScope};
 use notification_inbox_core::ports::ClearUpdates;
-use {notification_inbox_core::service::NotificationInboxService, notification_inbox_core::service::NotificationInboxServiceImpl};
 use notification_outbound::bulk_action::PgBulkActions;
 use notification_outbound::repository::DbNotificationRepository;
 use rootcause::Report;
 use serde::Serialize;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{Pool, Postgres};
-use {work_feed_core::models::WorkFeedMode, work_feed_core::models::WorkFeedQuery, work_feed_core::models::WorkFeedScope};
+use {attention_feed_core::test_support::FakeMail, attention_feed_core::test_support::FakeSignals};
+use {
+    notification_core::models::email_notification_digest::BulkDigestStateMachine,
+    notification_core::models::email_notification_digest::StateMachineDecisionA,
+};
+use {
+    notification_core::models::queue_message::QueueMessage,
+    notification_core::models::queue_message::RawQueueMessage,
+};
+use {
+    notification_core::ports::NoopNotificationRealtimePublisher,
+    notification_core::ports::NotificationQueue, notification_core::ports::SnsEndpointManager,
+};
+use {
+    notification_core::service::NotificationIngressService,
+    notification_core::service::NotificationReaderService,
+    notification_core::service::PlatformArnConfig,
+};
+use {
+    notification_inbox_core::models::ClearAction, notification_inbox_core::models::InboxQuery,
+    notification_inbox_core::models::InboxScope,
+};
+use {
+    notification_inbox_core::service::NotificationInboxService,
+    notification_inbox_core::service::NotificationInboxServiceImpl,
+};
+use {
+    work_feed_core::models::WorkFeedMode, work_feed_core::models::WorkFeedQuery,
+    work_feed_core::models::WorkFeedScope,
+};
 use {work_feed_core::service::WorkFeedService, work_feed_core::service::WorkFeedServiceImpl};
 
 use super::super::outbound::channel_messages::ChannelMessageLinks;

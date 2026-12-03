@@ -5,8 +5,6 @@ use axum::{
 };
 use contacts_core::models::messages::ContactsNodes;
 use http_body_util::BodyExt;
-use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_core::models::ValidatedIdentity};
-use {rate_limit_core::RateLimitCheckResult, rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitExceeded, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitServiceImpl};
 use rootcause::Report;
 use std::collections::HashSet;
 use std::sync::{
@@ -14,6 +12,20 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::ValidatedIdentity,
+    macro_authorization_core::ports::JwtValidator,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+};
+use {
+    rate_limit_core::RateLimitCheckResult, rate_limit_core::RateLimitConfig,
+    rate_limit_core::RateLimitExceeded, rate_limit_core::RateLimitKey,
+    rate_limit_core::RateLimitServiceImpl,
+};
 
 const FOUND_USER_ID: &str = "macro|found@test.com";
 const NOT_FOUND_USER_ID: &str = "macro|notfound@test.com";
@@ -140,7 +152,10 @@ impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.validation_count.fetch_add(1, Ordering::SeqCst);
 
         let user_id = match jwt {

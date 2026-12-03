@@ -1,4 +1,5 @@
 use super::*;
+use crate::ThreadId;
 use crate::{
     dm::ensure_dms_for_joining_member,
     events::ChannelEvent,
@@ -21,7 +22,6 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
-use crate::ThreadId;
 
 mod auto_join;
 mod deletion;

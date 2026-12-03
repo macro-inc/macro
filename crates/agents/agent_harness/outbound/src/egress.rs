@@ -10,10 +10,14 @@
 //! each end reads at runtime as "every request from every sandbox is
 //! unauthenticated".
 
-use {agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::CustomMcpServerListing, agent_egress_core::model::McpServerSlug, agent_egress_core::model::SessionToken, agent_egress_core::model::agent_selection};
-use {connectors_core::models::ConnectorKey, connectors_core::service::McpConnectionsService};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
+use {
+    agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::CustomMcpServerListing,
+    agent_egress_core::model::McpServerSlug, agent_egress_core::model::SessionToken,
+    agent_egress_core::model::agent_selection,
+};
+use {connectors_core::models::ConnectorKey, connectors_core::service::McpConnectionsService};
 
 use agent_harness_core::error::{HarnessError, Result};
 use agent_harness_core::model::{ProvisionedEgress, SandboxEgress};

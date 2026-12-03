@@ -13,10 +13,10 @@ use std::time::Duration;
 use agent_loop::types::{AssistantMessagePart, ChatMessage, ChatMessageContent, Role};
 use agent_loop::{AgentLoop, Message, ReasoningEffort, StreamPart};
 use ai_toolset::AsyncToolCollection;
-use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use futures::StreamExt as _;
 use tokio::sync::mpsc;
 use tracing::Instrument as _;
+use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 
 /// The fastest small model that judged every whole-reply-or-not case right.
 /// Cerebras gpt-oss-120b was about 4x faster but rate-limited under load.

@@ -4,13 +4,20 @@
 use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::PasswordAccessRequestedMetadata;
-use {notification_core::models::SendNotificationRequestBuilder, notification_core::service::NotificationIngress};
 use password_events::{
     AccessRequestResolution, AccessRequestResolvedMetadata, CredentialChangedMetadata,
     PasswordMacroEvent,
 };
-use {passwords_core::agent::StoredRequestStatus, passwords_core::agent::ports::AccessEvent, passwords_core::agent::ports::AccessEventSink, passwords_core::agent::ports::CredentialEvent, passwords_core::models::Error};
 use std::{collections::HashSet, sync::Arc};
+use {
+    notification_core::models::SendNotificationRequestBuilder,
+    notification_core::service::NotificationIngress,
+};
+use {
+    passwords_core::agent::StoredRequestStatus, passwords_core::agent::ports::AccessEvent,
+    passwords_core::agent::ports::AccessEventSink, passwords_core::agent::ports::CredentialEvent,
+    passwords_core::models::Error,
+};
 
 /// Adapters are supplied by main, not constructed across crate boundaries.
 pub struct PasswordAccessDelivery<I, B> {

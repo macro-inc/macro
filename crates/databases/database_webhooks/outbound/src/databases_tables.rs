@@ -4,12 +4,18 @@
 use std::sync::Arc;
 
 use databases_core::catalog::column_kind;
-use {databases_core::models::DatabaseError, databases_core::models::OpBatch, databases_core::models::Viewer};
 use databases_core::ports::DatabasesService;
 use databases_types::{
     CellWrite, DatabaseId, DatabaseOp, OpResult, RowId, RowsChange, RowsResult, TableId,
 };
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
+use {
+    databases_core::models::DatabaseError, databases_core::models::OpBatch,
+    databases_core::models::Viewer,
+};
+use {
+    entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt,
+    entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel,
+};
 
 use database_webhooks_core::mapping::WebhookColumn;
 use database_webhooks_core::ports::WebhookTables;

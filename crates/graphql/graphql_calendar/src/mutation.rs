@@ -1,7 +1,12 @@
 use async_graphql::{Context, ErrorExtensions, Object};
-use {calendar_events_core::changes::CalendarEventChange, calendar_events_core::meeting_links::MacroCallEventError, calendar_events_core::meeting_links::MeetingLinkError, calendar_events_core::ports::CalendarMutationError};
 use graphql_common::require_authenticated_user;
 use uuid::Uuid;
+use {
+    calendar_events_core::changes::CalendarEventChange,
+    calendar_events_core::meeting_links::MacroCallEventError,
+    calendar_events_core::meeting_links::MeetingLinkError,
+    calendar_events_core::ports::CalendarMutationError,
+};
 
 use crate::{
     objects::{GraphqlCalendar, GraphqlCalendarMutationPayload},

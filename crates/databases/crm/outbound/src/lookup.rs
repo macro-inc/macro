@@ -2,9 +2,12 @@
 
 use std::{future::Future, pin::Pin};
 
-use {messages_core::models::MessageParent, messages_core::ports::CrmParentFacts, messages_core::ports::CrmParentReader};
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    messages_core::models::MessageParent, messages_core::ports::CrmParentFacts,
+    messages_core::ports::CrmParentReader,
+};
 
 #[cfg(test)]
 mod test;

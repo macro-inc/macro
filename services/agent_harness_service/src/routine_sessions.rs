@@ -2,17 +2,34 @@
 
 use std::sync::Arc;
 
-use {agent_session_core::ports::AgentSessionNotificationRecipient, agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::BotDirectory, agent_session_core::ports::SessionOpener};
-use {agent_session_core::routines::ConnectedApps, agent_session_core::routines::RoutineSessionsService};
 use agent_session_core::service::AgentSessionService;
-use {agent_session_inbound::routine_sessions::RoutineSessionsState, agent_session_inbound::routine_sessions::routine_sessions_router};
 use axum::Router;
 use bots_core::models::AgentMcpServer;
-use {connectors_core::service::ConnectionManagementService, connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey, connectors_core::service::McpConnectionsService};
-use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use scheduled_action_core::ports::DraftApps;
+use {
+    agent_session_core::ports::AgentSessionNotificationRecipient,
+    agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::BotDirectory,
+    agent_session_core::ports::SessionOpener,
+};
+use {
+    agent_session_core::routines::ConnectedApps,
+    agent_session_core::routines::RoutineSessionsService,
+};
+use {
+    agent_session_inbound::routine_sessions::RoutineSessionsState,
+    agent_session_inbound::routine_sessions::routine_sessions_router,
+};
+use {
+    connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey,
+    connectors_core::service::ConnectionManagementService,
+    connectors_core::service::McpConnectionsService,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use crate::external_session_requests::BrokerExternalSessionRequests;
 

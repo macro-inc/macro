@@ -3,7 +3,11 @@
 
 use super::*;
 use crm_core::import_requests::ImportRequest;
-use {crm_core::record_import::CrmRecordImports, crm_core::record_import::ImportTarget, crm_core::record_import::Imported, crm_core::record_import::ImportedDeal, crm_core::record_import::ImportedOutcome, crm_core::record_import::Resolved};
+use {
+    crm_core::record_import::CrmRecordImports, crm_core::record_import::ImportTarget,
+    crm_core::record_import::Imported, crm_core::record_import::ImportedDeal,
+    crm_core::record_import::ImportedOutcome, crm_core::record_import::Resolved,
+};
 
 fn made(imported: Imported) -> Uuid {
     imported.record().expect("the record is unavailable")

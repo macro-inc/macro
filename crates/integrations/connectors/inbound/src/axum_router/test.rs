@@ -535,7 +535,10 @@ async fn a_persons_account_is_not_closed_at_once() {
     let request = Request::builder()
         .method("DELETE")
         .uri("/internal/connectors/user/macro%7Cowner%40example.com")
-        .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+        .header(
+            macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+            INTERNAL_KEY,
+        )
         .body(Body::empty())
         .unwrap();
 

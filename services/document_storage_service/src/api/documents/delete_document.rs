@@ -6,11 +6,14 @@ use axum::response::Response;
 use axum::{extract::Path, http::StatusCode, response::IntoResponse};
 use documents_core::purge::DocumentPurgeService as _;
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::OwnerAccessLevel;
 use serde::Deserialize;
 use shared_types::response::{
     ErrorResponse, GenericErrorResponse, GenericResponse, GenericSuccessResponse, SuccessResponse,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 #[derive(Deserialize)]

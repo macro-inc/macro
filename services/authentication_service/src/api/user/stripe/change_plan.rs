@@ -1,11 +1,18 @@
 use axum::{Json, extract::State};
-use {entity_access_core::models::AdminTeamRole, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::cowlike::CowLike;
 use serde::{Deserialize, Serialize};
 use team_id::TeamId;
-use {teams_core::model::SetTeamMemberPlanError, teams_core::team_repo::TeamService};
 use utoipa::ToSchema;
+use {
+    entity_access_core::models::AdminTeamRole, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
+use {teams_core::model::SetTeamMemberPlanError, teams_core::team_repo::TeamService};
 
 use super::{PaidPlan, StripeOperationError, refuse_team_member_purchase};
 use crate::api::context::{ApiContext, AuthorizationService};

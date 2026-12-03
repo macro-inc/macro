@@ -10,7 +10,6 @@ mod test;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use agent_credentials::rollout::PgAgentCreators;
-use {ai_billing_core::AiAdmissionError, ai_billing_core::AiStandingReader, ai_billing_core::DenyReason, ai_billing_core::PlanTier};
 use ai_usage_core::AiFeature;
 use axum::{
     Json,
@@ -20,9 +19,21 @@ use axum::{
 };
 use computer_wake_client::WakeCause;
 use macro_user_id::user_id::MacroUserIdStr;
-use {teammate_billing_core::credits::CreditDenial, teammate_billing_core::credits::CreditPauses, teammate_billing_core::credits::PayerPeriod, teammate_billing_core::credits::PayerPlan, teammate_billing_core::credits::PayerStanding, teammate_billing_core::credits::PayerStandings, teammate_billing_core::credits::Payers, teammate_billing_core::credits::RestoreReason, teammate_billing_core::credits::RestoreWakes, teammate_billing_core::credits::SWEEP_EVERY, teammate_billing_core::credits::UsageRestored, teammate_billing_core::ports::SystemClock, teammate_billing_outbound::pg_credit_pauses::PgCreditPauses};
 use tracing::{Instrument, field::Empty};
 use uuid::Uuid;
+use {
+    ai_billing_core::AiAdmissionError, ai_billing_core::AiStandingReader,
+    ai_billing_core::DenyReason, ai_billing_core::PlanTier,
+};
+use {
+    teammate_billing_core::credits::CreditDenial, teammate_billing_core::credits::CreditPauses,
+    teammate_billing_core::credits::PayerPeriod, teammate_billing_core::credits::PayerPlan,
+    teammate_billing_core::credits::PayerStanding, teammate_billing_core::credits::PayerStandings,
+    teammate_billing_core::credits::Payers, teammate_billing_core::credits::RestoreReason,
+    teammate_billing_core::credits::RestoreWakes, teammate_billing_core::credits::SWEEP_EVERY,
+    teammate_billing_core::credits::UsageRestored, teammate_billing_core::ports::SystemClock,
+    teammate_billing_outbound::pg_credit_pauses::PgCreditPauses,
+};
 
 use super::{TeammateRoutes, caller, refusal};
 use crate::computers::agent_wake::CoalescedWaker;

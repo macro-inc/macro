@@ -13,8 +13,12 @@ use date_ranges::GraphqlPropertyBucketing;
 use pagination_types::{
     Base64Str, CursorWithValAndFilter, NotifiedAt, SimpleSortMethod, TouchedByMe,
 };
-use {soup_core::models::DynamicSort, soup_core::models::GroupedSortRequest, soup_core::models::SoupQuery, soup_core::models::SoupRequest, soup_core::models::SoupSortDirection, soup_core::models::SoupType};
 use uuid::Uuid;
+use {
+    soup_core::models::DynamicSort, soup_core::models::GroupedSortRequest,
+    soup_core::models::SoupQuery, soup_core::models::SoupRequest,
+    soup_core::models::SoupSortDirection, soup_core::models::SoupType,
+};
 
 /// Input for `Query.soup`.
 #[derive(async_graphql::OneofObject)]

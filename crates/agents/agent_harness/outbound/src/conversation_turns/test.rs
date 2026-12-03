@@ -6,13 +6,18 @@ use agent_harness_core::conversations::{
 use agent_harness_core::model::{
     AgentKind, AgentRuntimeConfig, AnnounceOrigin, MentionOrigin, ReplyPlacement,
 };
-use {agent_session_core::agent_conversation::AgentConversation, agent_session_core::agent_conversation::AgentConversationRepo};
-use {bots_core::ports::AgentDmEligibility, bots_core::ports::BotError, bots_core::ports::MockBotRepo};
 use channels_core::agent_dm::AgentDmRepo;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
+use {
+    agent_session_core::agent_conversation::AgentConversation,
+    agent_session_core::agent_conversation::AgentConversationRepo,
+};
+use {
+    bots_core::ports::AgentDmEligibility, bots_core::ports::BotError, bots_core::ports::MockBotRepo,
+};
 
 struct Eligibility(bool);
 impl AgentDmEligibility for Eligibility {

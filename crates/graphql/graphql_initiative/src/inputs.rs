@@ -8,7 +8,10 @@ use permissions_types::share_permission::{
     LinkShare, UpdateSharePermissionRequestV2,
     channel_share_permission::{UpdateChannelSharePermission, UpdateOperation},
 };
-use {project_core::models::CreateInitiativeRequest, project_core::models::InitialPropertyValue, project_core::models::UpdateInitiativeRequest, project_core::reads::InitiativeTasksRequest};
+use {
+    project_core::models::CreateInitiativeRequest, project_core::models::InitialPropertyValue,
+    project_core::models::UpdateInitiativeRequest, project_core::reads::InitiativeTasksRequest,
+};
 
 /// Cursor pagination for visible initiative tasks.
 #[derive(Default, InputObject)]

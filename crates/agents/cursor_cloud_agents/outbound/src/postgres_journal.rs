@@ -1,11 +1,14 @@
 //! PostgreSQL native journal, fenced by the existing session management claim.
 use agent_client_protocol::schema::v1::SessionId;
-use {agent_session_core::model::AgentSessionId, agent_session_core::model::ManagerFence, agent_session_core::model::ReplicaId};
 use cursor_cloud_agents_core::journal::{CursorJournal, JournalEntry, JournalInput};
 use cursor_cloud_agents_core::model::CursorRunId;
 use futures::future::BoxFuture;
 use sqlx::PgPool;
 use tracing::Instrument;
+use {
+    agent_session_core::model::AgentSessionId, agent_session_core::model::ManagerFence,
+    agent_session_core::model::ReplicaId,
+};
 
 /// Bound to exactly one authorized host session and its current management
 /// claim. A takeover updates the same locked row and invalidates this writer.

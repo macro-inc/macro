@@ -4,8 +4,12 @@ mod test;
 use async_graphql::{Context, ID, OutputType, SimpleObject, Subscription, Union};
 use graphql_common::{GraphqlCacheDeletion, require_authenticated_user};
 use model_notifications::NotifEvent;
-use {notification_core::models::NotificationSubscriptionUpdate, notification_core::ports::WebSocketNotificationSubscriptionExit, notification_core::ports::WebSocketNotificationSubscriptionService};
 use tokio_stream::Stream;
+use {
+    notification_core::models::NotificationSubscriptionUpdate,
+    notification_core::ports::WebSocketNotificationSubscriptionExit,
+    notification_core::ports::WebSocketNotificationSubscriptionService,
+};
 
 use crate::GraphqlNotification;
 

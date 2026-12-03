@@ -2,10 +2,17 @@
 use super::*;
 use crate::acp::{AcpNotifier, serve_transport};
 use agent_client_protocol::{Channel, RawJsonRpcMessage, TransportFrame};
-use {agent_fold_core::log::AgentSessionId, agent_fold_core::log::AgentSessionLog, agent_fold_core::log::Message};
 use agent_fold_core::model::FoldedMessage;
-use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use futures::StreamExt as _;
+use {
+    agent_fold_core::log::AgentSessionId, agent_fold_core::log::AgentSessionLog,
+    agent_fold_core::log::Message,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::AcpMessage,
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
 
 pub(super) async fn replay(journal: Arc<dyn CursorJournal>, id: SessionId) -> Vec<FoldedMessage> {
     replay_with_tail(journal, id, None).await

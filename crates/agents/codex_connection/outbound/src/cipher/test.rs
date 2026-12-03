@@ -1,6 +1,6 @@
 use super::*;
-use {codex_cloud_agents_core::Credentials, codex_cloud_agents_core::Secret};
 use codex_connection_core::StoredConnection;
+use {codex_cloud_agents_core::Credentials, codex_cloud_agents_core::Secret};
 
 struct Keys;
 #[async_trait]

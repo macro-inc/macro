@@ -13,8 +13,7 @@ use uuid::Uuid;
 /// an ensure that died or failed mid-init; the next ensure for the same id
 /// retries initialization (the initializer tolerates an already-initialized
 /// session), so `Pending` is self-healing rather than terminal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SurfaceState {
     /// Row inserted, sync-service session not yet initialized.

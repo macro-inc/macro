@@ -3,7 +3,6 @@ use crate::{
     api::{ApiContext, context::AuthorizationService},
     service::project_templates::{self as application_service, service},
 };
-use {::project_templates_core::application::ApplyRequest, ::project_templates_core::application::ApplyResponse, ::project_templates_core::CreateProjectTemplateRequest, ::project_templates_core::Error, ::project_templates_core::ProjectTemplate, ::project_templates_core::UpdateProjectTemplateRequest};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -12,11 +11,21 @@ use axum::{
     routing::get,
 };
 use entity_registry_inbound::CreationPrincipalExtractor;
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use serde::Deserialize;
 use shared_types::response::ErrorResponse;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    ::project_templates_core::CreateProjectTemplateRequest, ::project_templates_core::Error,
+    ::project_templates_core::ProjectTemplate,
+    ::project_templates_core::UpdateProjectTemplateRequest,
+    ::project_templates_core::application::ApplyRequest,
+    ::project_templates_core::application::ApplyResponse,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 pub fn router() -> Router<ApiContext> {
     Router::new()
@@ -72,9 +81,13 @@ impl IntoResponse for ApplyApiError {
             application_service::ApplyError::Template(error) => ApiError(error).into_response(),
             application_service::ApplyError::Application(error) => {
                 let status = match error {
-                    ::project_templates_core::application::Error::Invalid => StatusCode::BAD_REQUEST,
+                    ::project_templates_core::application::Error::Invalid => {
+                        StatusCode::BAD_REQUEST
+                    }
                     ::project_templates_core::application::Error::Conflict => StatusCode::CONFLICT,
-                    ::project_templates_core::application::Error::NotAdmitted => StatusCode::NOT_FOUND,
+                    ::project_templates_core::application::Error::NotAdmitted => {
+                        StatusCode::NOT_FOUND
+                    }
                     ::project_templates_core::application::Error::Port(_) => {
                         StatusCode::INTERNAL_SERVER_ERROR
                     }
@@ -224,7 +237,10 @@ pub(crate) async fn capture_project_template(
     Path(initiative_id): Path<Uuid>,
     Json(input): Json<CaptureProjectTemplateRequest>,
 ) -> Result<Json<::project_templates_core::ProjectTemplateConfiguration>, ApiError> {
-    use {entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
+    use {
+        entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel,
+        entity_access_core::ports::EntityAccessService,
+    };
     let receipt = ctx
         .entity_access_service
         .generate_entity_access_receipt::<ViewAccessLevel>(

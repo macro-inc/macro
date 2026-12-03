@@ -1,6 +1,6 @@
 use super::*;
-use {macro_event_broker_core::Event, macro_event_broker_core::MessageParts};
 use user_events::UserPictureChangedMetadata;
+use {macro_event_broker_core::Event, macro_event_broker_core::MessageParts};
 
 struct TestMessage<'a> {
     topic: &'a str,

@@ -5,12 +5,12 @@ mod test;
 
 use std::collections::HashMap;
 
-use {agent_session_core::error::AgentSessionError, agent_session_core::error::Result};
 use bot_id::BotId;
 use bots_core::ports::BotRepo;
 use channel_sender::ChannelSender;
 use sqlx::PgPool;
 use trigger_context::ContextPerson;
+use {agent_session_core::error::AgentSessionError, agent_session_core::error::Result};
 
 use agent_trigger_core::context::PeopleDirectory;
 

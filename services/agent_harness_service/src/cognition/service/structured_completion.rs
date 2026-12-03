@@ -4,13 +4,13 @@ use agent_loop::{
     MeteringContext,
     structured_output::{CompletionThinking, DynamicSchema},
 };
-use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use async_trait::async_trait;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
 use std::{future::Future, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 use tracing::Instrument;
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 
 #[cfg(test)]
 mod test;

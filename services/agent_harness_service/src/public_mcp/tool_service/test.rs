@@ -276,7 +276,6 @@ fn a_call_without_a_caller_is_refused() {
 
 mod code_mode {
     use super::*;
-    use {agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionStatus, agent_code_mode_core::UserCodeMode, agent_code_mode_core::UserExecutionReceipt};
     use ai_toolset::{ToolAnnotated, ToolAnnotations};
     use axum::{
         body::{Body, to_bytes},
@@ -292,6 +291,10 @@ mod code_mode {
     use std::sync::Mutex;
     use tokio_util::sync::CancellationToken;
     use tower::ServiceExt;
+    use {
+        agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionStatus,
+        agent_code_mode_core::UserCodeMode, agent_code_mode_core::UserExecutionReceipt,
+    };
 
     const USER: &str = "user@example.com";
 

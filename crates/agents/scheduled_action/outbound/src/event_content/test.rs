@@ -1,10 +1,10 @@
 use chrono::{TimeZone, Utc};
 use document_sub_type::DocumentSubType;
 use email_core::models::ParsedLabel;
-use {messages_core::models::BotSenderProfile, messages_core::models::MessageParent};
 use model_owner::Owner;
 use properties_core::PropertyOptionInfo;
 use properties_types::{DataType, PropertyOwner};
+use {messages_core::models::BotSenderProfile, messages_core::models::MessageParent};
 
 use super::*;
 
@@ -345,7 +345,9 @@ fn tasks_show_option_labels_and_skip_unset_properties() {
 
 #[test]
 fn calls_show_who_joined_and_what_they_said() {
-    use {call_core::models::CallRecordParticipant, call_core::models::CallRecordTranscriptSegment};
+    use {
+        call_core::models::CallRecordParticipant, call_core::models::CallRecordTranscriptSegment,
+    };
     let at = Utc.with_ymd_and_hms(2026, 10, 8, 14, 0, 0).unwrap();
     let record = CallRecord {
         discussion: call_core::models::CallDiscussion::CallChat {

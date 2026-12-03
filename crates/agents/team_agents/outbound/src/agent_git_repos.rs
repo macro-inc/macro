@@ -2,13 +2,13 @@
 
 use std::sync::Arc;
 
-use agent_git_outbound::client::AgentGitClient;
 use agent_git_core::profile::ProfileChange;
 use agent_git_core::template::PersonaSeed as RepoSeed;
 use agent_git_core::voice::VoiceConfig;
-use service_urls::AgentGitServiceUrl;
+use agent_git_outbound::client::AgentGitClient;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
+use service_urls::AgentGitServiceUrl;
 use uuid::Uuid;
 
 use team_agents_core::models::{AgentRepo, PersonaSeed, RepoToken, TeamAgentError, VoiceModel};

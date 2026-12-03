@@ -1,8 +1,13 @@
 //! Current CRM visibility across an open subscription and retained session activity.
 use super::*;
-use {activity_core::ActivityRecord, activity_core::ActivitySubscription, activity_core::ActivitySubscriptionExit, activity_core::ActivitySubscriptionService, activity_core::ActivitySubscriptionUpdate, activity_core::ports::ActivityFeedPage, activity_core::ports::AgentActivityReads};
 use async_graphql::{EmptyMutation, Object, Schema, futures_util::StreamExt};
 use std::num::NonZeroU32;
+use {
+    activity_core::ActivityRecord, activity_core::ActivitySubscription,
+    activity_core::ActivitySubscriptionExit, activity_core::ActivitySubscriptionService,
+    activity_core::ActivitySubscriptionUpdate, activity_core::ports::ActivityFeedPage,
+    activity_core::ports::AgentActivityReads,
+};
 
 fn crm_records() -> Vec<ActivityRecord> {
     [
@@ -112,7 +117,10 @@ async fn open_graphql_subscription_rechecks_crm_access_after_revocation_and_regr
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn open_session_subscription_rechecks_queued_crm_events(pool: sqlx::PgPool) {
-    use {activity_core::ActivityTopicEvent, activity_core::ActivityTopicEventConsumer, activity_core::ActivityWireRow};
+    use {
+        activity_core::ActivityTopicEvent, activity_core::ActivityTopicEventConsumer,
+        activity_core::ActivityWireRow,
+    };
 
     struct Consumer(tokio::sync::Mutex<tokio::sync::mpsc::Receiver<ActivityTopicEvent>>);
     impl ActivityTopicEventConsumer for Consumer {
@@ -141,9 +149,9 @@ async fn open_session_subscription_rechecks_queued_crm_events(pool: sqlx::PgPool
     .await
     .unwrap();
     let (sender, receiver) = tokio::sync::mpsc::channel(4);
-    let consumer = Arc::new(activity_core::ActivityRealtimeConsumerService::new(Consumer(
-        tokio::sync::Mutex::new(receiver),
-    )));
+    let consumer = Arc::new(activity_core::ActivityRealtimeConsumerService::new(
+        Consumer(tokio::sync::Mutex::new(receiver)),
+    ));
     let subscriptions = crate::agent_session_activity_subscriptions(consumer.clone(), pool);
     let harness = harness();
     harness

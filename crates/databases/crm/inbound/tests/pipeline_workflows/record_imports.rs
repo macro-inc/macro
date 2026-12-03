@@ -4,7 +4,12 @@
 use super::*;
 use crm_core::crm_transfer::TransferError;
 use crm_core::import_requests::ImportRecordKind;
-use {crm_core::import_requests::ImportRequest, crm_core::model::CrmError, crm_core::record_import::CrmRecordImports, crm_core::record_import::Imported, crm_core::record_import::Requested, crm_core::service::CrmService, crm_core::service::ImportContactParent};
+use {
+    crm_core::import_requests::ImportRequest, crm_core::model::CrmError,
+    crm_core::record_import::CrmRecordImports, crm_core::record_import::Imported,
+    crm_core::record_import::Requested, crm_core::service::CrmService,
+    crm_core::service::ImportContactParent,
+};
 
 type Imports = CrmRecordImports<Crm, Access, Workflows>;
 

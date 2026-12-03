@@ -11,8 +11,7 @@ use super::content::DocumentContent;
 use super::models::TeamTaskMetadata;
 
 /// Full document metadata plus content lifecycle metadata.
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, utoipa::ToSchema)]
 #[cfg_attr(feature = "ai_tools", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentMetadataWithContent {
@@ -52,8 +51,7 @@ impl DocumentMetadataWithContent {
 }
 
 /// Create/copy response metadata plus content lifecycle metadata.
-#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentResponseMetadataWithContent {
     /// Legacy create/copy response metadata.
@@ -91,8 +89,7 @@ impl DocumentResponseMetadataWithContent {
 }
 
 /// Document response with content lifecycle metadata.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentResponse {
     /// The document metadata.
@@ -103,8 +100,7 @@ pub struct DocumentResponse {
 }
 
 /// Create document response data with content lifecycle metadata.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateDocumentResponseData {
     /// Document metadata and upload URL.
@@ -140,8 +136,7 @@ impl CreateDocumentResponseData {
 pub type CreateDocumentResponse = TypedSuccessResponse<CreateDocumentResponseData>;
 
 /// Get document response data with content lifecycle metadata.
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GetDocumentResponseData {
     /// The metadata of the document.
@@ -156,8 +151,7 @@ pub struct GetDocumentResponseData {
 pub type GetDocumentResponse = TypedSuccessResponse<GetDocumentResponseData>;
 
 /// Location response with content lifecycle metadata.
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
-#[derive(utoipa::ToSchema)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, utoipa::ToSchema)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",

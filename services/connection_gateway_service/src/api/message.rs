@@ -14,7 +14,10 @@ use connection_gateway_models::{
 };
 use entity_kind::{Entity, EntityType};
 use futures::future::try_join_all;
-use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 pub fn router<S>(state: AppState) -> Router<S>
 where
