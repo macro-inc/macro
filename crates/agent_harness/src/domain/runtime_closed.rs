@@ -50,4 +50,6 @@ impl<Archive: AutoArchive> SessionTurnObserver for ArchiveOnRuntimeClosed<Archiv
             .in_current_span(),
         );
     }
+
+    fn runtime_credential(&self, _id: AgentSessionId, _stale: bool) {}
 }

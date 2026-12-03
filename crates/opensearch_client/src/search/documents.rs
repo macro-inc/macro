@@ -123,8 +123,11 @@ impl TaskStatusFilterArg {
 #[derive(Clone)]
 pub(crate) struct DocumentSearchConfig;
 
+/// Parent field holding who owns the document.
+const OWNER_KEY: &str = "owner_id";
+
 impl SearchQueryConfig for DocumentSearchConfig {
-    const USER_ID_KEY: Option<&'static str> = Some("owner_id");
+    const USER_ID_KEY: Option<&'static str> = Some(OWNER_KEY);
     const TITLE_KEY: &'static str = "document_name";
     const ENTITY_INDEX: OpenSearchEntityType = OpenSearchEntityType::Documents;
 }
@@ -136,6 +139,8 @@ pub(crate) struct DocumentQueryBuilder {
     mode: DocumentSearchMode,
     property_filters: Vec<PropertyFilterArg>,
     task_status_filters: Vec<TaskStatusFilterArg>,
+    excluded_property_filters: Vec<PropertyFilterArg>,
+    excluded_owner_ids: Vec<String>,
     tag_groups: Vec<Vec<String>>,
     term_matching: DocumentTermMatching,
 }
@@ -149,6 +154,8 @@ impl DocumentQueryBuilder {
             mode: DocumentSearchMode::default(),
             property_filters: Vec::new(),
             task_status_filters: Vec::new(),
+            excluded_property_filters: Vec::new(),
+            excluded_owner_ids: Vec::new(),
             tag_groups: Vec::new(),
             term_matching: DocumentTermMatching::default(),
         }
@@ -190,6 +197,20 @@ impl DocumentQueryBuilder {
 
     pub fn task_status_filters(mut self, filters: Vec<TaskStatusFilterArg>) -> Self {
         self.task_status_filters = filters;
+        self
+    }
+    /// Leaves out the documents that meet any of these property filters.
+    pub fn excluded_property_filters(
+        mut self,
+        excluded_property_filters: Vec<PropertyFilterArg>,
+    ) -> Self {
+        self.excluded_property_filters = excluded_property_filters;
+        self
+    }
+
+    /// Leaves out the documents these people own.
+    pub fn excluded_owner_ids(mut self, excluded_owner_ids: Vec<String>) -> Self {
+        self.excluded_owner_ids = excluded_owner_ids;
         self
     }
 
@@ -259,6 +280,17 @@ impl DocumentQueryBuilder {
             &self.task_status_filters,
             &self.property_filters,
         );
+        for filter in &self.excluded_property_filters {
+            if let Some(nested) = build_property_filter(filter) {
+                bool_query.must_not(nested);
+            }
+        }
+        if !self.excluded_owner_ids.is_empty() {
+            bool_query.must_not(QueryType::terms(
+                OWNER_KEY.to_string(),
+                self.excluded_owner_ids.clone(),
+            ));
+        }
 
         // Tag filter: nested clause(s) matching `properties.values` with no
         // definition_id constraint. Option ids are globally unique, so this
@@ -662,6 +694,10 @@ pub struct DocumentSearchArgs {
     pub property_filters: Vec<PropertyFilterArg>,
     /// Semantic task status conditions, applied only to tasks.
     pub task_status_filters: Vec<TaskStatusFilterArg>,
+    /// Property filters a hit must meet none of.
+    pub excluded_property_filters: Vec<PropertyFilterArg>,
+    /// Owners whose documents are left out.
+    pub excluded_owner_ids: Vec<String>,
     pub tag_groups: Vec<Vec<String>>,
     pub term_matching: DocumentTermMatching,
 }
@@ -681,6 +717,8 @@ impl From<DocumentSearchArgs> for DocumentQueryBuilder {
             .mode(args.mode)
             .property_filters(args.property_filters)
             .task_status_filters(args.task_status_filters)
+            .excluded_property_filters(args.excluded_property_filters)
+            .excluded_owner_ids(args.excluded_owner_ids)
             .tag_groups(args.tag_groups)
             .term_matching(args.term_matching)
     }

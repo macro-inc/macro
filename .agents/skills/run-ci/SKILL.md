@@ -62,9 +62,12 @@ releases fail on a Projects (classic) error before adding the label.
 
 ## Wait for it
 
-Use the `babysit-pr` skill's watcher: `pr-wait <pr> --until green`. It exits 1
-with the command to run when CI has not run on the head, and exits 1 when
-`CI gate` fails. Never poll with your own loop.
+Once `CI gate` says `Running on <sha>`, watch it with
+`gh pr checks <pr> --watch --required --fail-fast`. It returns when the
+required checks (`CI gate`, `cla`) finish, and exits nonzero when one fails.
+Don't start it while `CI gate` says `Not run on this commit`: that status
+stays pending until a run starts, so the watch never ends. Never poll with
+your own loop.
 
 To read the state once, look at the `CI gate` row of `gh pr checks <pr>`:
 

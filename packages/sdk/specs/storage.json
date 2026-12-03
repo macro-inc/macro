@@ -55223,6 +55223,10 @@
             "type": "string",
             "description": "The user the session belongs to."
           },
+          "runtime_credential_stale": {
+            "type": "boolean",
+            "description": "The agent the daemon runs for the session still holds a Macro\ncredential the session has since replaced, so its Macro calls fail\nuntil the daemon relaunches it. Absent from older services."
+          },
           "session_id": {
             "type": "string",
             "format": "uuid",
@@ -67017,6 +67021,7 @@
               "ownerId",
               "botId",
               "harness",
+              "ownerFollows",
               "status",
               "createdAt",
               "updatedAt"
@@ -67060,6 +67065,10 @@
               "name": {
                 "type": "string",
                 "description": "The user-facing name of the session"
+              },
+              "ownerFollows": {
+                "type": "boolean",
+                "description": "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
               },
               "ownerId": {
                 "type": "string",

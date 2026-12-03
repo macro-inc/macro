@@ -13844,6 +13844,12 @@ export type HarnessSession = {
      */
     owner_id: string;
     /**
+     * The agent the daemon runs for the session still holds a Macro
+     * credential the session has since replaced, so its Macro calls fail
+     * until the daemon relaunches it. Absent from older services.
+     */
+    runtime_credential_stale?: boolean;
+    /**
      * The session id.
      */
     session_id: string;
@@ -21345,6 +21351,11 @@ export type SoupAgentSessionSoupPropertiesField = {
      * The user-facing name of the session
      */
     name: string;
+    /**
+     * Whether the session's owner follows it: they prompted it from the
+     * session itself, which lists a hidden session for them.
+     */
+    ownerFollows: boolean;
     /**
      * Who the session belongs to
      */

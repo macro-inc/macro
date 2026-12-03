@@ -23,6 +23,7 @@ import {
   type JSX,
   Match,
   Show,
+  Suspense,
   Switch,
   useContext,
 } from 'solid-js';
@@ -77,6 +78,7 @@ function TemplateOption(props: {
   value: string;
   selected: boolean;
   label?: string;
+  disabled?: boolean;
   children: JSX.Element;
   onSelect(): void;
 }) {
@@ -92,6 +94,7 @@ function TemplateOption(props: {
           class="min-w-0 justify-start"
           aria-label={props.label}
           aria-pressed={props.selected}
+          disabled={props.disabled}
           onClick={props.onSelect}
         >
           {props.children}
@@ -103,6 +106,7 @@ function TemplateOption(props: {
         class="min-w-0 flex-1 group-hover/template:bg-ink/5 group-focus-within/template:bg-ink/5"
         aria-label={props.label}
         textValue={props.label}
+        disabled={props.disabled}
         onSelect={props.onSelect}
       >
         {props.children}
@@ -195,6 +199,18 @@ function TemplateEdit(props: {
   );
 }
 
+function TemplateLoading() {
+  return (
+    <div
+      role="status"
+      class="flex items-center gap-2 px-2 py-4 text-sm text-ink-muted"
+    >
+      <LoadingSpinner class="size-5 p-0" />
+      {t('common.loading')}
+    </div>
+  );
+}
+
 function TemplateChoices(
   props: TemplateChoicesProps & { menu: boolean; onClose(): void }
 ) {
@@ -282,6 +298,7 @@ function TemplateChoices(
           <TemplateOption
             value="none"
             selected={props.selectedKey === 'none'}
+            disabled={props.pending}
             onSelect={() => run(props.onSelectNone)}
           >
             <FileIcon class="size-4 shrink-0" />
@@ -304,13 +321,7 @@ function TemplateChoices(
               </div>
             </Match>
             <Match when={props.loading && props.items.length === 0}>
-              <div
-                role="status"
-                class="flex items-center gap-2 px-2 py-4 text-sm text-ink-muted"
-              >
-                <LoadingSpinner class="size-5 p-0" />
-                {t('common.loading')}
-              </div>
+              <TemplateLoading />
             </Match>
             <Match when={filtered().length === 0}>
               <div
@@ -356,6 +367,7 @@ function TemplateChoices(
                           value={item.key}
                           selected={props.selectedKey === item.key}
                           label={item.label}
+                          disabled={props.pending || props.loading}
                           onSelect={() => run(item.select)}
                         >
                           <div
@@ -434,14 +446,14 @@ function TemplateChoices(
             <div class="flex items-center justify-between gap-2 p-1.5">
               <TemplateCommand
                 variant="ghost"
-                disabled={props.pending}
+                disabled={props.pending || props.loading}
                 onSelect={() => props.onReset && run(props.onReset)}
               >
                 {props.labels?.reset ?? t('create.taskTemplateReset')}
               </TemplateCommand>
               <TemplateCommand
                 variant="primary"
-                disabled={props.pending}
+                disabled={props.pending || props.loading}
                 onSelect={() => props.onUpdate && run(props.onUpdate)}
               >
                 {props.labels?.update ?? t('create.taskTemplateUpdate')}
@@ -500,13 +512,15 @@ export function TemplateDropdown(
         }
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <Dropdown.RadioGroup value={props.selectedKey}>
-          <TemplateChoices
-            {...props}
-            menu
-            onClose={() => props.onOpenChange(false)}
-          />
-        </Dropdown.RadioGroup>
+        <Suspense fallback={<TemplateLoading />}>
+          <Dropdown.RadioGroup value={props.selectedKey}>
+            <TemplateChoices
+              {...props}
+              menu
+              onClose={() => props.onOpenChange(false)}
+            />
+          </Dropdown.RadioGroup>
+        </Suspense>
       </Dropdown.Content>
     </Dropdown>
   );
@@ -529,11 +543,13 @@ export function TemplatePicker(
             {props.labels?.pickerTitle ?? t('create.taskTemplatePickerTitle')}
           </Dialog.Title>
         </div>
-        <TemplateChoices
-          {...props}
-          menu={false}
-          onClose={() => props.onOpenChange(false)}
-        />
+        <Suspense fallback={<TemplateLoading />}>
+          <TemplateChoices
+            {...props}
+            menu={false}
+            onClose={() => props.onOpenChange(false)}
+          />
+        </Suspense>
       </div>
     </Dialog>
   );

@@ -6,9 +6,10 @@ import {
 } from '@app/features/tasks-view/tasks-view-context';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { TagSetsQueryProvider } from '@property/tags/tag-sets-context';
 import type { TeamAgent } from '@service-auth/team-agents';
-import { Show } from 'solid-js';
+import { createEffect, on, onCleanup, Show } from 'solid-js';
 import { PaneError, PaneLoading, PaneMessage } from './pane-states';
 
 /**
@@ -44,7 +45,7 @@ export function TasksPane(props: { agent: TeamAgent }) {
               useTasksDataSource(state, options)
             }
           >
-            <TasksPaneList name={props.agent.name} />
+            <TasksPaneList agent={props.agent} />
           </TasksViewProvider>
         </TagSetsQueryProvider>
       )}
@@ -52,8 +53,19 @@ export function TasksPane(props: { agent: TeamAgent }) {
   );
 }
 
-function TasksPaneList(props: { name: string }) {
+/** The list is read again this often while the pane is shown. */
+const TASKS_POLL_MS = 60_000;
+
+function TasksPaneList(props: { agent: TeamAgent }) {
   const { source } = useTasksView();
+  // Nothing pushes a task the teammate makes to the viewer's list, so it is
+  // read again as the teammate's status changes (it works on the task) and
+  // every minute while shown.
+  const refresh = () =>
+    fireAndForget(source.refresh(), 'teammate-sidebar.tasks.refresh');
+  createEffect(on(() => props.agent.activity?.at, refresh, { defer: true }));
+  const timer = setInterval(refresh, TASKS_POLL_MS);
+  onCleanup(() => clearInterval(timer));
 
   return (
     <div data-teammate-tasks class="flex min-h-0 flex-1 flex-col">
@@ -69,7 +81,7 @@ function TasksPaneList(props: { name: string }) {
           <PaneMessage
             title={t('teammateSidebar.tasksEmpty')}
             description={t('teammateSidebar.tasksEmptyDescription', {
-              name: props.name,
+              name: props.agent.name,
             })}
           />
         }

@@ -714,7 +714,7 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await expect(setup).toContainText('Setting up Ada');
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Setting up');
   await expect(
-    setup.getByRole('listitem').filter({ hasText: 'Says hello' })
+    setup.getByRole('listitem').filter({ hasText: 'Load agent brain' })
   ).toBeVisible();
   // The panel says it, so the banner above the composer doesn't.
   await expect(dm.locator('[data-agent-dm-status]')).toHaveCount(0);

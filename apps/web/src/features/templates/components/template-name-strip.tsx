@@ -1,41 +1,28 @@
 import { t } from '@app/lib/i18n';
 import { onElementConnect } from '@core/util/onElementConnect';
 import LayoutIcon from '@icon/system/regular/layout.svg';
-import { Input, ToggleSwitch } from '@ui';
+import { Input } from '@ui';
 import type { Accessor } from 'solid-js';
 import { Show } from 'solid-js';
 
-/** Template identity and immutable ownership, separate from template defaults. */
+/** Template identity, separate from the footer's sharing default. */
 export function TemplateNameStrip(props: {
   mode: Accessor<'new' | 'editing' | null>;
   name: Accessor<string>;
-  teamId: Accessor<string | null>;
-  team: Accessor<{ id: string; name: string } | undefined>;
   saving: Accessor<boolean>;
   onNameChange(name: string): void;
-  onTeamIdChange(teamId: string | null): void;
   labels?: Partial<{
     name: string;
     placeholder: string;
-    shareVisibility: string;
-    team: string;
   }>;
 }) {
-  const teamName = () =>
-    props.team()?.name ?? props.labels?.team ?? t('create.taskTemplateTeam');
   const placeholder = () =>
     props.labels?.placeholder ?? t('create.taskTemplateNamePlaceholder');
   return (
     <Show when={props.mode() !== null}>
-      <div class="flex min-w-0 flex-1 items-center gap-3 mobile:flex-wrap">
-        <div class="flex min-w-0 flex-1 items-center gap-2">
-          {/* Template identity stays neutral; the accent is reserved for editing state. */}
-          <span
-            aria-hidden="true"
-            class="grid size-8 shrink-0 place-items-center rounded-lg bg-ink/10"
-          >
-            <LayoutIcon class="size-4 text-ink" />
-          </span>
+      <div class="flex min-w-0 flex-1 items-center gap-2">
+        <LayoutIcon aria-hidden="true" class="size-4 shrink-0 text-ink" />
+        <div class="min-w-0 flex-1 border-b border-edge-muted focus-within:border-accent">
           <Input
             variant="bare"
             maxLength={120}
@@ -45,7 +32,7 @@ export function TemplateNameStrip(props: {
                 if (props.mode() === 'new') input.focus();
               })
             }
-            class="ph-no-capture flex-1 min-w-0 w-full truncate rounded-none border-b border-b-edge-muted px-0 text-base placeholder:text-base font-semibold focus:border-b-accent"
+            class="ph-no-capture min-w-0 w-full truncate rounded-none px-0 text-base placeholder:text-base font-semibold"
             aria-label={props.labels?.name ?? t('create.taskTemplateName')}
             placeholder={placeholder()}
             autocomplete="off"
@@ -55,25 +42,6 @@ export function TemplateNameStrip(props: {
             onInput={(event) => props.onNameChange(event.currentTarget.value)}
           />
         </div>
-        <Show when={props.team() || props.teamId()}>
-          <div class="flex min-w-0 max-w-1/2 shrink-0 items-center mobile:max-w-full mobile:basis-full">
-            <ToggleSwitch
-              class="min-w-0 max-w-full"
-              checked={Boolean(props.teamId())}
-              onChange={(checked) => {
-                const team = props.team();
-                if (props.mode() === 'new' && team)
-                  props.onTeamIdChange(checked ? team.id : null);
-              }}
-              disabled={props.saving() || props.mode() !== 'new'}
-              label={
-                props.labels?.shareVisibility ??
-                t('create.taskTemplateShareWithTeam', { name: teamName() })
-              }
-              labelClass="min-w-0 truncate text-sm text-ink-muted font-normal"
-            />
-          </div>
-        </Show>
       </div>
     </Show>
   );

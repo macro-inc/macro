@@ -306,6 +306,8 @@ export type SearchOperatorGroup = {
   terms: string[];
   /** How many operators were typed: `status:open` is one with three values. */
   typed?: number;
+  /** A minus stood before it (`-from:me`): it leaves out what it names. */
+  exclude?: boolean;
 };
 
 /** The term that joins two values of one operator, in any case. */
@@ -486,13 +488,39 @@ function isStatusStart(term: string): boolean {
   );
 }
 
+/** An operator read from a term. */
+type ReadOperator = {
+  name: SearchOperatorName;
+  values: SearchOperatorValue[];
+  exclude?: boolean;
+};
+
+/**
+ * The operators a minus before leaves out what they name: the people
+ * `from:`, `author:` and `assignee:` name. Before any other, a minus leaves
+ * out the term as a word.
+ */
+const LEAVES_OUT: readonly SearchOperatorName[] = [
+  'assignee',
+  'author',
+  'from',
+];
+
 /**
  * The operator `term` names, if it is one with a valid value, and the values
- * it names: one, but `status:open` names several.
+ * it names: one, but `status:open` names several. A minus before `from:`,
+ * `author:` or `assignee:` (`-from:me`) reads it as one that leaves out
+ * its people, as the service reads it.
  */
-function operator(
-  term: string
-): { name: SearchOperatorName; values: SearchOperatorValue[] } | undefined {
+function operator(term: string): ReadOperator | undefined {
+  if (!leavesOut(term)) return includedOperator(term);
+  const read = includedOperator(term.slice(1));
+  return read && LEAVES_OUT.includes(read.name)
+    ? { ...read, exclude: true }
+    : undefined;
+}
+
+function includedOperator(term: string): ReadOperator | undefined {
   const parsed = NAME_AND_VALUE.exec(term);
   if (!parsed) return undefined;
   const [, typedName = '', value = ''] = parsed;
@@ -538,6 +566,25 @@ function operator(
 }
 
 /**
+ * Whether `read` is the operator `group` is, which `OR` joins it to. A minus
+ * is part of the operator: `-from:a OR -from:b` leaves out both, and
+ * `from:a OR -from:b` joins nothing.
+ */
+const sameOperator = (group: SearchOperatorGroup, read: ReadOperator) =>
+  group.name === read.name && !!group.exclude === !!read.exclude;
+
+const newGroup = (
+  read: ReadOperator,
+  terms: string[]
+): SearchOperatorGroup => ({
+  name: read.name,
+  values: read.values,
+  terms,
+  typed: 1,
+  ...(read.exclude ? { exclude: true } : {}),
+});
+
+/**
  * A word, an operator, or where a repeated operator stood that joined an
  * earlier group, so an `OR` beside it reads its neighbours in the order typed.
  */
@@ -563,7 +610,7 @@ function entries(
     const term = terms[index] ?? '';
     const binding = bound.get(term);
     const readTerms = [term];
-    let read = binding
+    let read: ReadOperator | undefined = binding
       ? (({ name, value }) => ({ name, values: [value] }))(
           boundOperator(binding)
         )
@@ -594,7 +641,7 @@ function entries(
       'word' in or &&
       isOr(or.word) &&
       before &&
-      before.name === read.name
+      sameOperator(before, read)
     ) {
       joined.pop();
       before.values.push(...read.values);
@@ -616,9 +663,7 @@ function entries(
       joined.push({ folded: same.group });
       continue;
     }
-    joined.push({
-      group: { name, values: read.values, terms: readTerms, typed: 1 },
-    });
+    joined.push({ group: newGroup(read, readTerms) });
   }
   const kept: Entry[] = [];
   joined.forEach((entry, index) => {
@@ -667,10 +712,12 @@ export function searchOperatorLabel(
 /**
  * Whether a `from:` or an `in:` applies to email too: mail meets one sender
  * by its From and one name without a `#` by its label, but neither of two
- * joined by `OR`.
+ * joined by `OR`. A `from:` after a minus leaves out each of its senders,
+ * which mail can.
  */
 export function reachesEmail(group: SearchOperatorGroup): boolean {
-  if (group.name === 'from') return group.values.length === 1;
+  if (group.name === 'from')
+    return group.exclude === true || group.values.length === 1;
   if (group.name === 'in') return searchOperatorLabel(group) !== undefined;
   return false;
 }
@@ -721,8 +768,10 @@ export function readSearchOperators(
   scope?: SearchOperatorScope
 ): SearchOperators {
   const read = entries(terms, bindings);
+  // A scoped field reads no minus before an operator: find in a channel
+  // can't leave a sender out, so `-from:` stays a word there.
   const inScope = (group: SearchOperatorGroup) =>
-    !scope || appliesInScope(group, scope);
+    !scope || (appliesInScope(group, scope) && !group.exclude);
   const typeKinds = read.flatMap((entry) =>
     'group' in entry && entry.group.name === 'type' && inScope(entry.group)
       ? [applies(entry.group)]
@@ -834,12 +883,15 @@ const LISTED_VALUES: Partial<Record<SearchOperatorName, readonly string[]>> = {
  * the search leaves it out rather than looking for it as a word.
  */
 export function isUnfinishedSearchOperator(term: string): boolean {
-  const parsed = NAME_AND_VALUE.exec(term);
+  const minus = term.startsWith('-') && !term.startsWith('--');
+  const parsed = NAME_AND_VALUE.exec(minus ? term.slice(1) : term);
   if (!parsed) return false;
   const [, typedName = '', value = ''] = parsed;
   const name = typedName.toLowerCase();
   if (!isOneOf(SEARCH_OPERATOR_NAMES, name) || readsAsSearchOperator(term))
     return false;
+  // A minus before any other operator leaves out a word, typed whole.
+  if (minus && !LEAVES_OUT.includes(name)) return false;
   if (name === 'in') return value === '' || value.startsWith('#');
   if (value === '') return true;
   // `from:ana` is a whole email operator: mail from a name.

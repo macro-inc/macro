@@ -9844,6 +9844,11 @@ type GraphqlSoupAgentSession implements GraphqlSoupEntity {
 	"""
 	visibility: GraphqlAgentSessionVisibility!
 	"""
+	Whether the session's owner follows it: they prompted it from the
+	session itself, which lists a hidden session for them.
+	"""
+	ownerFollows: Boolean!
+	"""
 	The session's last known status: `no_messages`, `disconnected`, or the
 	wire name of the most recent system event (for example `session/end`).
 	"""
@@ -14658,7 +14663,9 @@ input SaveEmailDraftInput {
 	"""
 	linkId: ID
 	"""
-	Message this draft replies to, when it is a reply.
+	Message this draft replies to, when it is a reply: a server ID, or
+	the draft handle of a message sent from this client, resolved like
+	`draftId`.
 	"""
 	replyingToId: ID
 	"""

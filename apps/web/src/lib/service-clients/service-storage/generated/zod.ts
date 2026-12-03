@@ -51344,6 +51344,12 @@ export const listHarnessSessionsResponseItem = zod
     modified_at: zod.iso.datetime({}).describe('Last-activity timestamp.'),
     name: zod.string().describe("The session's display name."),
     owner_id: zod.string().describe('The user the session belongs to.'),
+    runtime_credential_stale: zod
+      .boolean()
+      .optional()
+      .describe(
+        'The agent the daemon runs for the session still holds a Macro\ncredential the session has since replaced, so its Macro calls fail\nuntil the daemon relaunches it. Absent from older services.'
+      ),
     session_id: zod.uuid().describe('The session id.'),
     status: zod
       .string()
@@ -56966,6 +56972,11 @@ export const getItemsSoupResponse = zod
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
+                    ownerFollows: zod
+                      .boolean()
+                      .describe(
+                        "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                      ),
                     ownerId: zod
                       .string()
                       .describe('Who the session belongs to'),
@@ -63115,6 +63126,11 @@ export const postItemsSoupResponse = zod
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
+                    ownerFollows: zod
+                      .boolean()
+                      .describe(
+                        "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                      ),
                     ownerId: zod
                       .string()
                       .describe('Who the session belongs to'),
@@ -68592,6 +68608,11 @@ export const postItemsSoupAstResponse = zod
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
+                    ownerFollows: zod
+                      .boolean()
+                      .describe(
+                        "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                      ),
                     ownerId: zod
                       .string()
                       .describe('Who the session belongs to'),
@@ -74657,6 +74678,11 @@ export const postItemsSoupAstGroupedResponse = zod
                           name: zod
                             .string()
                             .describe('The user-facing name of the session'),
+                          ownerFollows: zod
+                            .boolean()
+                            .describe(
+                              "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                            ),
                           ownerId: zod
                             .string()
                             .describe('Who the session belongs to'),
@@ -80120,6 +80146,11 @@ export const postItemsSoupAstGroupedResponse = zod
                           name: zod
                             .string()
                             .describe('The user-facing name of the session'),
+                          ownerFollows: zod
+                            .boolean()
+                            .describe(
+                              "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                            ),
                           ownerId: zod
                             .string()
                             .describe('Who the session belongs to'),
