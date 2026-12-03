@@ -53,13 +53,15 @@ function SearchDocsLink(props: { url: string }) {
 }
 
 /**
- * The info button beside a search's title: hovering it lists the tips, and
- * pressing it opens the full list on the docs site.
+ * The info button beside a search's title or field: hovering it lists the
+ * tips, and pressing it opens the full list on the docs site.
  */
 export function SearchTipsButton(props: {
   tips: readonly SearchTip[];
   docsUrl: string;
   class?: string;
+  /** Where the card opens; `bottom-end` for a button at the header's end. */
+  placement?: 'bottom-start' | 'bottom-end';
 }) {
   // A field that closes when it loses focus (Mail's empty wide field) would
   // take the button and its card with it, so a press keeps focus in place.
@@ -78,7 +80,7 @@ export function SearchTipsButton(props: {
           buttonClasses({ variant: 'ghost', size: 'icon-sm' }),
           props.class
         )}
-        placement="bottom-start"
+        placement={props.placement ?? 'bottom-start'}
         contentClass="flex-col items-stretch p-3 text-sm text-ink"
         content={
           <div

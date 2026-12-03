@@ -25,7 +25,6 @@ vi.mock('../../soup-view-context', () => ({
 }));
 vi.mock('@components/app/split-layout/components/SplitToolbar', () => ({
   SplitToolbarLeft: (props: ParentProps) => <>{props.children}</>,
-  SplitToolbarRight: (props: ParentProps) => <>{props.children}</>,
 }));
 // The split toolbar's priority collapse, which the test sets per case.
 vi.mock('@components/app/split-layout/components/CollapsibleItem', () => ({

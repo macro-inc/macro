@@ -455,48 +455,32 @@ export const SoupView = (props: SoupViewProps) => {
                   <MobileSoupViewTabs />
                 </Show>
                 <Show when={!isTouchDevice()}>
-                  <div class="flex items-center gap-1">
-                    {/* Typed Search's field says what the view is; its ribbon sits below. */}
-                    <Show
-                      when={
-                        !(
-                          isComponentListView('search') &&
-                          soupView.typedSearch()
-                        )
-                      }
-                    >
+                  {/* Typed Search's field says what the view is, and its tips sit beside it. */}
+                  <Show
+                    when={
+                      !(isComponentListView('search') && soupView.typedSearch())
+                    }
+                  >
+                    <div class="flex items-center gap-1">
                       <span class="text-sm font-semibold">
                         {props.viewName}
                       </span>
-                    </Show>
-                    <Show
-                      when={
-                        isComponentListView('search') && soupView.typedSearch()
-                      }
-                      fallback={
-                        <Show when={docsUrl()}>
-                          {(url) => (
-                            <Button
-                              aria-label="View documentation"
-                              tooltip="View documentation"
-                              size="icon-sm"
-                              variant="ghost"
-                              class="@max-[380px]/split-header:hidden"
-                              onClick={() => openExternalUrl(url())}
-                            >
-                              <InfoIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-                            </Button>
-                          )}
-                        </Show>
-                      }
-                    >
-                      <SearchTipsButton
-                        tips={searchViewTips()}
-                        docsUrl={SEARCH_OPERATORS_DOCS_URL}
-                        class="@max-[380px]/split-header:hidden"
-                      />
-                    </Show>
-                  </div>
+                      <Show when={docsUrl()}>
+                        {(url) => (
+                          <Button
+                            aria-label="View documentation"
+                            tooltip="View documentation"
+                            size="icon-sm"
+                            variant="ghost"
+                            class="@max-[380px]/split-header:hidden"
+                            onClick={() => openExternalUrl(url())}
+                          >
+                            <InfoIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+                          </Button>
+                        )}
+                      </Show>
+                    </div>
+                  </Show>
                 </Show>
                 <Show when={!isComponentListView('search')}>
                   <Show when={!isTouchDevice()}>
@@ -531,7 +515,16 @@ export const SoupView = (props: SoupViewProps) => {
                 fallback={
                   <>
                     <Layer depth={2}>
-                      <div class="grow ml-2 min-w-0 [contain:inline-size]">
+                      <div
+                        class={cn(
+                          'grow min-w-0 [contain:inline-size]',
+                          // With nothing on the header's left, typed search's
+                          // field starts where the ribbon's tabs do, 8px in:
+                          // back over the row's 4px, the two 8px insets of the
+                          // empty left region and the actions' 8px padding.
+                          soupView.typedSearch() ? '-ml-5' : 'ml-2'
+                        )}
+                      >
                         <SoupSearchbar
                           variant="secondary"
                           placeholder="Search, @mention contacts"
@@ -539,6 +532,13 @@ export const SoupView = (props: SoupViewProps) => {
                         />
                       </div>
                     </Layer>
+                    <Show when={soupView.typedSearch()}>
+                      <SearchTipsButton
+                        tips={searchViewTips()}
+                        docsUrl={SEARCH_OPERATORS_DOCS_URL}
+                        placement="bottom-end"
+                      />
+                    </Show>
                     <SearchAskAiButton />
                   </>
                 }

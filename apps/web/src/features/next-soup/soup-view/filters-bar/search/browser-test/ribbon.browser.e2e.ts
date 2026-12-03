@@ -9,11 +9,13 @@ const box = async (locator: Locator) => {
   return rect;
 };
 
-// The kinds and the filters share one row: the filters' middles sit on the
-// kinds' middle, and every filter is right of the last kind.
+// The kinds and the filters share one row, left-aligned: the filters' middles
+// sit on the kinds' middle, and they follow the kinds 8px on, each 8px after
+// the one before.
 async function expectOneRow(page: Page, kinds: Locator) {
   const last = await box(kinds.last());
   const middle = last.y + last.height / 2;
+  let end = last.x + last.width;
   for (const name of ['From', 'Date', 'Unread']) {
     const filter = await box(
       page
@@ -21,7 +23,8 @@ async function expectOneRow(page: Page, kinds: Locator) {
         .getByRole('button', { name })
     );
     expect(Math.abs(filter.y + filter.height / 2 - middle)).toBeLessThan(2);
-    expect(filter.x).toBeGreaterThan(last.x + last.width);
+    expect(Math.abs(filter.x - end - 8)).toBeLessThan(1);
+    end = filter.x + filter.width;
   }
 }
 

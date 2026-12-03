@@ -19,10 +19,7 @@ import {
 } from '@app/features/next-soup/core/search-starters';
 import { t } from '@app/lib/i18n';
 import { CollapsibleToolbarItem } from '@components/app/split-layout/components/CollapsibleItem';
-import {
-  SplitToolbarLeft,
-  SplitToolbarRight,
-} from '@components/app/split-layout/components/SplitToolbar';
+import { SplitToolbarLeft } from '@components/app/split-layout/components/SplitToolbar';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { Button, cn, Dropdown, SingleSelectCheck, Tabs } from '@ui';
 import { createMemo, For, Match, Show, Switch } from 'solid-js';
@@ -38,13 +35,13 @@ export type SearchRibbonField = Pick<
 >;
 
 /**
- * The desktop Search view's ribbon under typed search: a tab per kind of
- * item on the toolbar's left, and on its right the filters that kind is
- * searched by, each a press away. Every control writes operators into the
+ * The desktop Search view's ribbon under typed search, on the toolbar's
+ * left: a tab per kind of item, then the filters that kind is searched by,
+ * each a press away. Every control writes operators into the
  * field (`core/search-ribbon.ts`), which stays the search's only source, so
  * the ribbon and the typed text never disagree. The toolbar's left region
  * sizes to its content, so the tabs collapse to a menu through the toolbar's
- * priority collapse when the split is too narrow, never by a width query.
+ * priority collapse when the row runs out of room, never by a width query.
  */
 export function SearchRibbon() {
   return <SearchRibbonBar field={useSoupView()} />;
@@ -68,8 +65,8 @@ export function SearchRibbonBar(props: { field: SearchRibbonField }) {
     soup.setSearchText(pickSearchRibbonTab(text(), value, bindings()));
 
   return (
-    <>
-      <SplitToolbarLeft>
+    <SplitToolbarLeft>
+      <div class="flex items-center gap-2">
         <CollapsibleToolbarItem id="search-ribbon-tabs" priority={0}>
           {(collapsed) => (
             <Show
@@ -92,8 +89,6 @@ export function SearchRibbonBar(props: { field: SearchRibbonField }) {
             </Show>
           )}
         </CollapsibleToolbarItem>
-      </SplitToolbarLeft>
-      <SplitToolbarRight>
         <div
           role="group"
           aria-label={t('searchOperators.ribbonFilters')}
@@ -103,8 +98,8 @@ export function SearchRibbonBar(props: { field: SearchRibbonField }) {
             {(filter) => <RibbonFilter field={soup} filter={filter} />}
           </For>
         </div>
-      </SplitToolbarRight>
-    </>
+      </div>
+    </SplitToolbarLeft>
   );
 }
 

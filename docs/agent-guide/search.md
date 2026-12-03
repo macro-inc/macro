@@ -35,12 +35,13 @@ cursor in it, and going Back to a search restores the field as it was, @mention
 pills included. In this field, find in a channel and Command K's **Search
 for**, `;` types a semicolon: the field offers people but no snippets menu.
 
-The field holds the whole search. On desktop a ribbon fills the split's
-toolbar under the header (`filters-bar/search/search-ribbon.tsx`, rules in
-`core/search-ribbon.ts`), in one row: on the left tabs for All, Email, Docs,
+The field holds the whole search and starts at the header's left edge, in
+line with the ribbon below it. On desktop the ribbon sits on the left of the
+split's toolbar under the header (`filters-bar/search/search-ribbon.tsx`,
+rules in `core/search-ribbon.ts`), in one row: tabs for All, Email, Docs,
 Tasks, Channels, Calls and Folders (folded into a menu by the toolbar's
-priority collapse when the row runs out of room), and on the right the filters
-the picked kind is searched by: All
+priority collapse when the row runs out of room), then the filters the picked
+kind is searched by: All
 has From, Date and Unread; Email From, Date, Inbox and Unread; Docs Created by
 and Tag; Tasks Assigned to me, Assignee, Status and Priority; Channels In
 channel and From; Calls From and Status; Folders Tag. Date and Unread are Mail's
@@ -142,7 +143,7 @@ view a pick binds `in:#` to that one channel (a later pick for the same token
 replaces it), and the rows stay listed when the name is typed whole. Command
 K's **Search for** and phone Search write the name, which searches all of
 them, and close the rows once it is typed whole.
-Hovering the info button at the start of Search's header lists eight operators with
+Hovering the info button between Search's field and Ask AI lists eight operators with
 what each finds, and pressing it (or `All search operators`) opens the docs'
 `#search-operators` section; on touch, the empty bottom field has an info
 button beside the X that opens the same list as a `Search tips` sheet. With words beside them the
