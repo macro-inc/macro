@@ -1,15 +1,23 @@
-import type { LexicalEditor, NodeKey } from 'lexical';
-import { type Component, createMemo, For, onCleanup } from 'solid-js';
+import { $getNodeByKey, type LexicalEditor, type NodeKey } from 'lexical';
+import {
+  type Component,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  Show,
+} from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { Dynamic, Portal } from 'solid-js/web';
 import { MarkdownStackingContext } from '../../constants';
 
-type Decorator = [HTMLElement, Component];
+type Decorator = [HTMLElement, Component, boolean];
 type DecoratorMap = Record<NodeKey, Decorator>;
 type DecoratorItem = {
   key: NodeKey;
   mountRef: HTMLElement;
   component: Component;
+  inline: boolean;
 };
 
 /**
@@ -25,11 +33,29 @@ function validDecorators(
     if (!mountRef) continue;
     const component = decorators[key];
     if (!(component instanceof Function)) continue;
-    if (mountRef) {
-      nextDecorators[key] = [mountRef, component as Component];
-    }
+    const inline = editor
+      .getEditorState()
+      .read(() => $getNodeByKey(key)?.isInline() ?? false);
+    nextDecorators[key] = [mountRef, component as Component, inline];
   }
   return nextDecorators;
+}
+
+/**
+ * A word break the keyboard reads beside an inline decorator, but nobody sees.
+ *
+ * The browser hands an Android keyboard the editor's text, which includes a
+ * chip's label (`@Alina`). A keyboard that composes words (Gboard, Samsung)
+ * takes a caret touching that label for the end of a word and composes over
+ * it: the label can't be edited, so the browser puts the composed word
+ * (`Alinaok`) in the text beside the chip instead, and the typed name shows
+ * twice. The browser reads an image to the keyboard as a non-letter, so the
+ * caret touches no word and the keyboard starts a new one. A text separator
+ * does that too, but gives the browser a caret position inside the chip: an
+ * Enter beside it hid the keyboard.
+ */
+function WordSeparator() {
+  return <img alt="" aria-hidden="true" class="inline size-0" src="data:," />;
 }
 
 export function DecoratorRenderer(props: { editor: LexicalEditor }) {
@@ -40,7 +66,7 @@ export function DecoratorRenderer(props: { editor: LexicalEditor }) {
   const cleanup = props.editor.registerDecoratorListener((rawDecorators) => {
     const incomingDecorators = validDecorators(props.editor, rawDecorators);
     for (const key in incomingDecorators) {
-      const [mountRef, component] = incomingDecorators[key];
+      const [mountRef, component, inline] = incomingDecorators[key];
 
       // Solid portals render wrapped in a div that cannot be targeted with JSX.
       // This is a workaround that targets the first-div-child of the mount ref
@@ -52,6 +78,7 @@ export function DecoratorRenderer(props: { editor: LexicalEditor }) {
         key,
         mountRef,
         component,
+        inline,
       });
     }
 
@@ -63,6 +90,9 @@ export function DecoratorRenderer(props: { editor: LexicalEditor }) {
   });
 
   onCleanup(cleanup);
+
+  const [editable, setEditable] = createSignal(props.editor.isEditable());
+  onCleanup(props.editor.registerEditableListener(setEditable));
 
   const list = createMemo(() => {
     return Object.values(decoratorItems);
@@ -77,7 +107,13 @@ export function DecoratorRenderer(props: { editor: LexicalEditor }) {
         {(item) => {
           return (
             <Portal mount={item.mountRef}>
+              <Show when={item.inline && editable()}>
+                <WordSeparator />
+              </Show>
               <Dynamic component={item.component} />
+              <Show when={item.inline && editable()}>
+                <WordSeparator />
+              </Show>
             </Portal>
           );
         }}
