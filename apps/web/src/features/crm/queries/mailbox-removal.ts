@@ -207,25 +207,24 @@ function forgetRecordReads(
   client: QueryClient,
   records: { companies: string[]; contacts: string[] }
 ) {
-  const variants = (ids: string[]) => [
-    ...new Set(ids.flatMap((id) => [id, id.toLowerCase()])),
+  const variants = (ids: string[]) =>
+    new Set(ids.flatMap((id) => [id, id.toLowerCase()]));
+  const companies = variants(records.companies);
+  const contacts = variants(records.contacts);
+  const scopes: [readonly unknown[], Set<string>][] = [
+    [crmKeys.company._def, companies],
+    [crmKeys.companyContacts._def, companies],
+    [crmKeys.contact._def, contacts],
   ];
-  for (const id of variants(records.companies)) {
-    client.removeQueries({
-      queryKey: crmKeys.company(id).queryKey,
-      type: 'inactive',
-    });
-    client.removeQueries({
-      queryKey: crmKeys.companyContacts(id).queryKey,
-      type: 'inactive',
-    });
-  }
-  for (const id of variants(records.contacts)) {
-    client.removeQueries({
-      queryKey: crmKeys.contact(id).queryKey,
-      type: 'inactive',
-    });
-  }
+  client.removeQueries({
+    type: 'inactive',
+    predicate: ({ queryKey }) =>
+      scopes.some(
+        ([scope, ids]) =>
+          scope.every((part, index) => queryKey[index] === part) &&
+          ids.has(String(queryKey[scope.length]))
+      ),
+  });
 }
 
 export function createMailboxRemovalSource(

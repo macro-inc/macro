@@ -116,6 +116,7 @@ it('drops what a removal took from the cache and the reads it leaves behind', as
   client.setQueryData(crmKeys.company('company-1').queryKey, { id: 'x' });
   client.setQueryData(crmKeys.contact('contact-1').queryKey, { id: 'y' });
   client.setQueryData(crmKeys.company('kept').queryKey, { id: 'z' });
+  client.setQueryData(crmKeys.companyContacts('company-1').queryKey, []);
 
   expect(await source().remove({ preview: PREVIEW, requestKey: 'k' })).toEqual({
     ok: true,
@@ -132,6 +133,9 @@ it('drops what a removal took from the cache and the reads it leaves behind', as
   ).toBeUndefined();
   expect(
     client.getQueryData(crmKeys.contact('contact-1').queryKey)
+  ).toBeUndefined();
+  expect(
+    client.getQueryData(crmKeys.companyContacts('company-1').queryKey)
   ).toBeUndefined();
   expect(client.getQueryData(crmKeys.company('kept').queryKey)).toEqual({
     id: 'z',
