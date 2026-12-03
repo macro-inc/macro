@@ -264,6 +264,8 @@ pub(super) struct Crm {
     /// Each user's team as CRM sees it: a resolve for any other team is a
     /// team change, as CRM's is.
     pub(super) memberships: Mutex<std::collections::HashMap<String, Uuid>>,
+    /// The user and team of every resolve, in order.
+    pub(super) resolved: Mutex<Vec<(String, Uuid)>>,
 }
 
 impl Crm {
@@ -552,6 +554,10 @@ impl CrmImportWriter for Crm {
         team: Uuid,
         target: CrmTarget,
     ) -> anyhow::Result<CrmResolved> {
+        self.resolved
+            .lock()
+            .unwrap()
+            .push((user.as_ref().to_owned(), team));
         let member_of = self.memberships.lock().unwrap().get(user.as_ref()).copied();
         if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) || member_of != Some(team) {
             return Ok(CrmResolved::TeamChanged);
