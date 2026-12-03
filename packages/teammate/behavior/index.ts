@@ -18,6 +18,11 @@ import {
   restoredSource,
 } from './agent/restored.ts';
 import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
+import { aboutContext } from './capabilities/about/context.ts';
+import {
+  type AboutNeeds,
+  aboutCapabilities,
+} from './capabilities/about/index.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
 import type { CallSessions } from './capabilities/calls/brain.ts';
@@ -108,6 +113,7 @@ import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
 import { settingsSection } from './context/settings.ts';
 import type { Side, SideRun } from './context/side.ts';
+import { showAbout } from './events/handlers/about.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { credentialsHandlers } from './events/handlers/credentials.ts';
@@ -344,6 +350,17 @@ export const assistant = (
     sleep: base.clock.sleep,
     log: (entry) => base.log.event('wakes', entry),
   });
+  // What the agent is and can do, read from the areas above.
+  const about = aboutContext(base, {
+    mailbox: mailbox.decorations.mailbox,
+    jobs: later.decorations.jobs,
+    schedules: scheduled.decorations.schedules,
+    mcp: mcp.decorations.mcp,
+    secrets: secrets.decorations.secrets,
+    screen: screen.decorations.screen,
+    skills: skills.decorations.skills,
+    credits: creditsTold,
+  });
   const built = behavior()
     .decorate(base)
     .decorate({
@@ -426,6 +443,8 @@ export const assistant = (
     .use(mailbox)
     .use(mailboxEvents)
     .use(mailboxCapabilities)
+    .use(about)
+    .use(aboutCapabilities)
     .use(mcp)
     .use(mcpCapabilities)
     .use(migrations)
@@ -456,8 +475,17 @@ export const assistant = (
           ChatContext &
           SecretsNeeds &
           SkillsContext &
-          SteerNeeds
-      >([showIdentity, showTasks, showJobs, showPeople, noteAccess, showSkills])
+          SteerNeeds &
+          AboutNeeds
+      >([
+        showIdentity,
+        showAbout,
+        showTasks,
+        showJobs,
+        showPeople,
+        noteAccess,
+        showSkills,
+      ])
     );
   // Each skill is in the catalog by its full name, for describe; the
   // always-shown list carries only the skills module's line.

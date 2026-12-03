@@ -238,6 +238,12 @@ test('an admin removes what a teammate’s mailbox added, which stops it sharing
     0
   );
   await expect(
+    page.getByRole('button', {
+      name: 'Options for riley@example.com',
+      exact: true,
+    })
+  ).toBeFocused();
+  await expect(
     page.getByText('From riley@example.com', { exact: true })
   ).toBeVisible();
   await shot(

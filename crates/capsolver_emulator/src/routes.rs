@@ -23,6 +23,18 @@ const SUPPORTED_TASK_TYPES: &[&str] = &[
     "ReCaptchaV3TaskProxyLess",
     "ReCaptchaV3EnterpriseTaskProxyLess",
     TURNSTILE,
+    "ReCaptchaV2EnterpriseTask",
+    "ReCaptchaV3EnterpriseTask",
+];
+/// The task types that solve through the caller's own proxy and need one.
+const PROXY_TASK_TYPES: &[&str] = &["ReCaptchaV2EnterpriseTask", "ReCaptchaV3EnterpriseTask"];
+/// The separate proxy fields a proxy task needs, the password among them.
+const PROXY_FIELDS: &[&str] = &[
+    "proxyType",
+    "proxyAddress",
+    "proxyPort",
+    "proxyLogin",
+    "proxyPassword",
 ];
 const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) CapsolverEmulator/1.0";
 /// Largest request: a recognition carries base64 images.
@@ -44,6 +56,17 @@ struct CreateTask {
     #[serde(default)]
     client_key: String,
     task: Value,
+}
+
+/// Whether `task` names a whole proxy, in separate fields or as one `proxy`
+/// string.
+fn has_proxy(task: &Value) -> bool {
+    let set = |field: &str| match &task[field] {
+        Value::String(value) => !value.is_empty(),
+        Value::Number(_) => true,
+        _ => false,
+    };
+    set("proxy") || PROXY_FIELDS.iter().all(|field| set(field))
 }
 
 #[derive(Deserialize)]
@@ -76,6 +99,7 @@ async fn create_task(
     let task_type = request.task["type"].as_str().unwrap_or_default().to_owned();
     let recognition = RecognitionType::from_task_type(&task_type);
     let field = |name: &str| request.task[name].as_str().unwrap_or_default();
+    let needs_proxy = PROXY_TASK_TYPES.contains(&task_type.as_str());
 
     let mut state = emulator.state();
     let (outcome, solution) = match recognition {
@@ -113,7 +137,7 @@ async fn create_task(
         Some("ERROR_KEY_DENIED_ACCESS")
     } else if recognition.is_none() && !SUPPORTED_TASK_TYPES.contains(&task_type.as_str()) {
         Some("ERROR_TASK_NOT_SUPPORTED")
-    } else if invalid {
+    } else if invalid || (needs_proxy && !has_proxy(&request.task)) {
         Some("ERROR_INVALID_TASK_DATA")
     } else if outcome == Outcome::RateLimited {
         Some("ERROR_RATE_LIMIT")
@@ -129,7 +153,20 @@ async fn create_task(
     if state.created.len() == KEPT_TASKS {
         state.created.remove(0);
     }
+    // Like the client key, a proxy password may be a real one: it is never
+    // kept, only whether it was sent.
     let mut kept = request.task;
+    let proxy_password_sent = kept
+        .as_object_mut()
+        .and_then(|task| task.remove("proxyPassword"))
+        .is_some_and(|password| {
+            password
+                .as_str()
+                .is_some_and(|password| !password.is_empty())
+        });
+    if let Some(proxy) = kept.get_mut("proxy") {
+        *proxy = Value::String("(kept out)".to_owned());
+    }
     for image in ["image", "imageBackground", "body"] {
         let chars = kept[image].as_str().map(str::len).unwrap_or_default();
         if chars > KEPT_IMAGE_CHARS {
@@ -138,6 +175,7 @@ async fn create_task(
     }
     state.created.push(CreatedTask {
         client_key_sent: !request.client_key.is_empty(),
+        proxy_password_sent,
         task: kept,
         task_id: task_id.clone(),
     });

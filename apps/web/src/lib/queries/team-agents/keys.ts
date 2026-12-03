@@ -9,4 +9,5 @@ export const teamAgentKeys = createQueryKeys('team-agents', {
   mail: (userId: string) => [userId],
   mailMessage: (userId: string, messageId: string) => [userId, messageId],
   costs: (userId: string, month: string) => [userId, month],
+  browserNetwork: (userId: string) => [userId],
 });

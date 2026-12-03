@@ -4,7 +4,12 @@
 //! running recording from people who join later.
 
 use super::*;
-use crate::domain::models::CallRecordingSettings;
+use anyhow::Context;
+
+use crate::domain::models::{
+    CallRecordingResumed, CallRecordingSettings, CallRecordingState, CallRecordingStopped,
+    ResumedCallRecording,
+};
 
 impl<
     R: CallRepository + Clone,
@@ -36,9 +41,10 @@ impl<
     }
 
     /// What `participant`'s client is told about the recording of the call
-    /// they are joining: whether it is recorded, and whether they must agree
-    /// before publishing anything. The owner set that policy, so they are
-    /// never asked.
+    /// they are joining: whether it is recorded right now, whether they must
+    /// agree before publishing anything, and whether they may stop or resume
+    /// it. The owner set that policy, so they are never asked and only they
+    /// may stop or resume it; while it is stopped nobody is asked.
     pub(super) async fn recording_for_participant(
         &self,
         call: &Call,
@@ -52,18 +58,411 @@ impl<
         let Some(recording) = recording else {
             return Ok(ParticipantRecording::default());
         };
+        let is_owner = call.created_by == participant;
+        let recording_enabled = recording.is_recording();
+        let stopped = recording.is_stopped();
         Ok(ParticipantRecording {
-            recording_enabled: recording.recording_enabled,
-            consent_required: recording.asks_consent() && call.created_by != participant,
+            recording_enabled,
+            consent_required: recording.asks_consent() && !is_owner,
+            can_stop: is_owner && recording_enabled,
+            stopped,
+            can_resume: is_owner && stopped,
+        })
+    }
+
+    /// The live call `call_id` and its recording, when `actor` owns it and it
+    /// is recorded: only the owner may stop or resume its recording.
+    async fn owned_recorded_call(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        call_id: Uuid,
+        span: &tracing::Span,
+    ) -> Result<(Call, CallRecordingState), CallError> {
+        let call = self
+            .repo
+            .get_call_by_id(&call_id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?;
+        let Some(call) = call else {
+            span.record("outcome", "not_live");
+            return Err(CallError::NotFound("call".to_string()));
+        };
+        if call.created_by != actor.as_ref() {
+            span.record("outcome", "not_owner");
+            return Err(CallError::Forbidden(
+                "Only the call's owner can stop or resume its recording".to_string(),
+            ));
+        }
+        let recording = self
+            .repo
+            .get_call_recording(&call_id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?
+            .ok_or_else(|| CallError::NotFound("call".to_string()))?;
+        if !recording.settings.recording_enabled {
+            span.record("outcome", "not_recorded");
+            return Err(CallError::Conflict("This call isn't recorded".to_string()));
+        }
+        Ok((call, recording))
+    }
+
+    /// Run a stop or resume of the call's recording while it holds the
+    /// recording, so two never interleave: a stop listing the transcription
+    /// agents could take out the one a resume just dispatched, and the later
+    /// announcement must be the one that holds. The hold is let go however
+    /// the change ends; a crashed one expires.
+    async fn holding_recording_change<T>(
+        &self,
+        call_id: &Uuid,
+        span: &tracing::Span,
+        change: impl Future<Output = Result<T, CallError>>,
+    ) -> Result<T, CallError> {
+        let claimed = self
+            .repo
+            .claim_recording_change(call_id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?;
+        let Some(until) = claimed else {
+            span.record("outcome", "changing");
+            return Err(CallError::Conflict(
+                "The call's recording is being stopped or resumed. Try again in a moment."
+                    .to_string(),
+            ));
+        };
+        let result = change.await;
+        self.repo
+            .release_recording_change(call_id, until)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(error=?error, "failed to release the call's recording change")
+            })
+            .ok();
+        result
+    }
+
+    /// Stop recording and transcribing a live call until its owner resumes
+    /// it. Only the call's owner may. The stop is stored first, so a recorder
+    /// or transcript segment that arrives late is refused; then the recorder
+    /// and the transcription agent are stopped, and everyone in the call is
+    /// told. Asking again redoes the stop steps, so a retry finishes a failed
+    /// one.
+    #[tracing::instrument(
+        name = "call.stop_recording",
+        err,
+        skip_all,
+        fields(
+            call.id = %call_id,
+            outcome = tracing::field::Empty,
+            recording.egress = tracing::field::Empty,
+            recording.transcription = tracing::field::Empty,
+            recording.announced = tracing::field::Empty,
+        )
+    )]
+    pub(super) async fn stop_recording(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        call_id: Uuid,
+    ) -> Result<CallRecordingStopped, CallError> {
+        let span = tracing::Span::current();
+        let (call, recording) = self.owned_recorded_call(actor, call_id, &span).await?;
+        self.holding_recording_change(&call_id, &span, async {
+            self.stop_held(&call, recording.stopped_at.is_some(), &span)
+                .await
+        })
+        .await
+    }
+
+    async fn stop_held(
+        &self,
+        call: &Call,
+        already_stopped: bool,
+        span: &tracing::Span,
+    ) -> Result<CallRecordingStopped, CallError> {
+        let call_id = call.id;
+        let stopped = self
+            .repo
+            .mark_recording_stopped(&call_id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?
+            .ok_or_else(|| CallError::NotFound("call".to_string()))?;
+
+        let egress = async {
+            let Some(egress_id) = stopped.egress_id.as_deref() else {
+                return Ok("none");
+            };
+            self.rtc_client
+                .stop_egress(egress_id)
+                .await
+                .map(|()| "stopped")
+        };
+        let transcription = self.rtc_client.stop_transcription(&call.room_name);
+        let (egress, transcription) = tokio::join!(egress, transcription);
+        span.record(
+            "recording.egress",
+            egress.as_ref().map_or("failed", |outcome| *outcome),
+        );
+        span.record(
+            "recording.transcription",
+            if transcription.is_ok() {
+                "stopped"
+            } else {
+                "failed"
+            },
+        );
+        // The stop is stored, so nothing more reaches the record; but a
+        // recorder still running must not be reported as stopped. The owner
+        // retries, which redoes both steps.
+        if egress.is_err() || transcription.is_err() {
+            span.record("outcome", "media_not_stopped");
+        }
+        egress
+            .context("failed to stop the call's recorder")
+            .map_err(CallError::Internal)?;
+        transcription
+            .context("failed to stop the call's transcription")
+            .map_err(CallError::Internal)?;
+
+        let announced = self
+            .rtc_client
+            .announce_recording_stopped(&call.room_name)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(error=?error, "failed to tell the call's room its recording stopped")
+            })
+            .is_ok();
+        span.record("recording.announced", announced);
+        self.send_call_participant_event(
+            &call_id,
+            RECORDING_STOPPED_EVENT,
+            &serde_json::json!({
+                "call_id": call_id,
+                "channel_id": call.channel_id,
+                "stopped_at": stopped.stopped_at,
+            }),
+        )
+        .await;
+        span.record(
+            "outcome",
+            if already_stopped {
+                "already_stopped"
+            } else {
+                "stopped"
+            },
+        );
+        Ok(CallRecordingStopped {
+            call_id,
+            stopped_at: stopped.stopped_at,
+        })
+    }
+
+    /// Resume recording and transcribing a live call its owner stopped, from
+    /// now on, in a new part with its own recorder; what was said while it
+    /// was stopped stays out of the record. Only the call's owner may.
+    ///
+    /// Everyone is told first, and only then are the recorder and the
+    /// transcription agent started: when the owner asks people to agree
+    /// before they are recorded, a participant who never agreed unpublishes
+    /// on the announcement, while the recorder and agent take seconds to
+    /// join. Resuming again answers with the same resume, announces it again,
+    /// and starts only what didn't start.
+    #[tracing::instrument(
+        name = "call.resume_recording",
+        err,
+        skip_all,
+        fields(
+            call.id = %call_id,
+            outcome = tracing::field::Empty,
+            recording.part = tracing::field::Empty,
+            recording.egress = tracing::field::Empty,
+            recording.transcription = tracing::field::Empty,
+            recording.announced = tracing::field::Empty,
+        )
+    )]
+    pub(super) async fn resume_recording(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        call_id: Uuid,
+    ) -> Result<CallRecordingResumed, CallError> {
+        let span = tracing::Span::current();
+        let (call, recording) = self.owned_recorded_call(actor, call_id, &span).await?;
+        if recording.periods.is_empty() && recording.stopped_at.is_none() {
+            span.record("outcome", "never_stopped");
+            return Err(CallError::Conflict(
+                "This call's recording isn't stopped".to_string(),
+            ));
+        }
+        self.holding_recording_change(&call_id, &span, async {
+            self.resume_held(&call, recording.settings, &span).await
+        })
+        .await
+    }
+
+    async fn resume_held(
+        &self,
+        call: &Call,
+        settings: CallRecordingSettings,
+        span: &tracing::Span,
+    ) -> Result<CallRecordingResumed, CallError> {
+        let call_id = call.id;
+        let resumed = self
+            .repo
+            .resume_recording(&call_id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?
+            .ok_or_else(|| CallError::NotFound("call".to_string()))?;
+        let (part, newly_resumed) = match resumed {
+            ResumedCallRecording::Resumed(part) => (part, true),
+            ResumedCallRecording::AlreadyRecording(part) => (part, false),
+            ResumedCallRecording::NeverStopped => {
+                span.record("outcome", "never_stopped");
+                return Err(CallError::Conflict(
+                    "This call's recording isn't stopped".to_string(),
+                ));
+            }
+        };
+        span.record("recording.part", part.part_index);
+
+        // Tell the room before anything captures it: guests and Macro
+        // participants alike learn it from the room's metadata. Without that,
+        // someone who never agreed would not know to unpublish, so nothing
+        // starts; a retry announces again and starts it.
+        let consent_required = settings.asks_consent();
+        let announced = self
+            .rtc_client
+            .announce_recording_resumed(&call.room_name, consent_required)
+            .await
+            .inspect_err(|error| {
+                tracing::error!(error=?error, "failed to tell the call's room its recording resumed")
+            })
+            .is_ok();
+        span.record("recording.announced", announced);
+        self.send_call_participant_event(
+            &call_id,
+            RECORDING_RESUMED_EVENT,
+            &serde_json::json!({
+                "call_id": call_id,
+                "channel_id": call.channel_id,
+                "resumed_at": part.started_at,
+                "consent_required": consent_required,
+            }),
+        )
+        .await;
+        if !announced {
+            span.record("outcome", "not_announced");
+            return Err(CallError::Internal(anyhow::anyhow!(
+                "failed to tell the call's room its recording resumed"
+            )));
+        }
+
+        // A part with a recorder started its media on an earlier ask.
+        let media_started = part.egress_id.is_some();
+        let egress = async {
+            if media_started {
+                return Ok("kept");
+            }
+            start_part_recorder(
+                &self.repo,
+                self.rtc_client.as_ref(),
+                call,
+                part.part_index,
+                self.egress_s3_config.as_ref(),
+            )
+            .await
+        };
+        let transcription = async {
+            if media_started {
+                return Ok("kept");
+            }
+            // An earlier ask that started the agent but not the recorder
+            // left an agent behind; take it out so only one transcribes.
+            if !newly_resumed {
+                self.rtc_client.stop_transcription(&call.room_name).await?;
+            }
+            self.rtc_client
+                .dispatch_transcription_agent(&call.room_name)
+                .await
+                .map(|()| "dispatched")
+        };
+        let (egress, transcription) = tokio::join!(egress, transcription);
+        span.record(
+            "recording.egress",
+            egress.as_ref().map_or("failed", |outcome| *outcome),
+        );
+        span.record(
+            "recording.transcription",
+            transcription.as_ref().map_or("failed", |outcome| *outcome),
+        );
+        if egress.is_err() || transcription.is_err() {
+            span.record("outcome", "media_not_started");
+        }
+        egress
+            .context("failed to start the call's recorder")
+            .map_err(CallError::Internal)?;
+        transcription
+            .context("failed to start the call's transcription")
+            .map_err(CallError::Internal)?;
+
+        span.record(
+            "outcome",
+            if newly_resumed {
+                "resumed"
+            } else {
+                "already_recording"
+            },
+        );
+        Ok(CallRecordingResumed {
+            call_id,
+            resumed_at: part.started_at,
         })
     }
 }
+
+/// Start the recorder of a resumed part and attach it to the part. One that
+/// can't be attached, because the owner stopped the recording again or the
+/// call ended first, is stopped, so nothing it captured reaches the record.
+async fn start_part_recorder<R: CallRepository, C: CallRtcClient>(
+    repo: &R,
+    rtc: &C,
+    call: &Call,
+    part_index: i16,
+    config: Option<&EgressS3Config>,
+) -> anyhow::Result<&'static str> {
+    let Some(config) = config else {
+        return Ok("none");
+    };
+    let egress_id = rtc
+        .start_room_composite_egress(&call.room_name, config)
+        .await?;
+    let attached = repo
+        .attach_recording_part(&call.id, part_index, &egress_id)
+        .await
+        .inspect_err(|error| tracing::error!(error=?error, "failed to attach a part's recorder"))
+        .unwrap_or(false);
+    if attached {
+        return Ok("started");
+    }
+    rtc.stop_egress(&egress_id)
+        .await
+        .context("failed to stop a part's recorder that could not be attached")?;
+    Ok("refused")
+}
+
+/// The participant event that tells a live call's Macro participants its
+/// recording stopped. Guests learn it from the RTC room.
+pub(super) const RECORDING_STOPPED_EVENT: &str = "call_recording_stopped";
+
+/// The participant event that tells a live call's Macro participants its
+/// recording resumed, and whether those who never agreed must agree first.
+pub(super) const RECORDING_RESUMED_EVENT: &str = "call_recording_resumed";
 
 /// How a call's recording applies to one participant joining it.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct ParticipantRecording {
     pub recording_enabled: bool,
     pub consent_required: bool,
+    pub can_stop: bool,
+    pub stopped: bool,
+    pub can_resume: bool,
 }
 
 /// Start the transcription agent and the recorder for a call whose owner
@@ -81,13 +480,38 @@ pub(super) async fn start_recording_and_transcription<R: CallRepository, C: Call
         return;
     }
     let transcription = async {
-        rtc.dispatch_transcription_agent(&call.room_name)
+        let dispatched = rtc
+            .dispatch_transcription_agent(&call.room_name)
             .await
             .inspect_err(
                 |error| tracing::error!(error=?error, "failed to dispatch transcription agent"),
             )
-            .ok();
+            .is_ok();
+        // The owner may have stopped the recording while the agent was being
+        // dispatched; that stop found no agent to remove, so remove it here.
+        if dispatched && stopped_since_start(repo, call).await {
+            rtc.stop_transcription(&call.room_name)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(error=?error, "failed to stop a late transcription agent")
+                })
+                .ok();
+        }
     };
     let recorder = meetings::start_meeting_recording(repo, rtc, call.id, &call.room_name, config);
     tokio::join!(transcription, recorder);
+}
+
+/// Whether the call's owner stopped its recording, or the call ended, while
+/// its media was starting. A failed read counts as stopped: a needless removal
+/// costs a transcript, a missed one records someone who said no.
+async fn stopped_since_start<R: CallRepository>(repo: &R, call: &Call) -> bool {
+    match repo.get_call_recording(&call.id).await {
+        Ok(Some(recording)) => !recording.is_recording(),
+        Ok(None) => true,
+        Err(error) => {
+            tracing::error!(error=?error, "failed to read whether the call's recording stopped");
+            true
+        }
+    }
 }

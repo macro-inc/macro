@@ -3,12 +3,17 @@ import type { GithubPullRequestLabel } from '@entity/types/entity';
 import { authServiceClient } from '@service-auth/client';
 import type {
   EnrichedGithubPullRequest,
+  GithubPullRequestMergeability,
+  GithubPullRequestMergeOptions,
+  GithubPullRequestNumber,
   GithubPullRequestRef,
+  ReadGithubPullRequestMergeStatus,
 } from '@service-auth/generated/schemas';
 import { storageServiceClient } from '@service-storage/client';
 import type {
   GithubPullRequest,
   GithubPullRequestsResponse,
+  StoredGithubPullRequest,
 } from '@service-storage/generated/schemas';
 import {
   type QueryFunctionContext,
@@ -22,6 +27,15 @@ import {
 } from './keys';
 
 const DOCUMENT_GITHUB_PULL_REQUESTS_STALE_TIME = 60 * 1000;
+
+/** Read accepted work without resubmitting a merge or discarding its UUID. */
+export function fetchGithubPullRequestMergeStatus(
+  request: ReadGithubPullRequestMergeStatus
+) {
+  return throwOnErr(() =>
+    authServiceClient.getGithubPullRequestMergeStatus(request)
+  );
+}
 const GITHUB_PULL_REQUEST_REFRESH_STALE_TIME = 5 * 60 * 1000;
 
 type DocumentIdInput =
@@ -51,13 +65,25 @@ function readEnabled(enabled: EnabledInput | undefined): boolean {
  * service doesn't expose body/author/labels yet, so they only arrive via the
  * live enrich merge or stored metadata and must stay optional.
  */
-export type GithubPullRequestWithDetails = GithubPullRequest & {
-  description?: string | null;
-  authorLogin?: string | null;
-  labels?: GithubPullRequestLabel[] | null;
-  /** Whether the pull request is a draft. Absent when the source did not say. */
-  draft?: boolean;
-};
+export type GithubPullRequestWithDetails = GithubPullRequest &
+  Partial<
+    Pick<
+      StoredGithubPullRequest,
+      | 'requestedReviewerGithubUserIds'
+      | 'reviews'
+      | 'reviewDecision'
+      | 'mergedBy'
+      | 'closedBy'
+      | 'mergedAt'
+      | 'closedAt'
+    >
+  > & {
+    description?: string | null;
+    authorLogin?: string | null;
+    labels?: GithubPullRequestLabel[] | null;
+    /** Whether the pull request is a draft. Absent when the source did not say. */
+    draft?: boolean;
+  };
 
 function toGithubPullRequestRef(
   pullRequest: GithubPullRequest
@@ -76,20 +102,42 @@ function toStorageGithubPullRequest(
   pullRequest: EnrichedGithubPullRequest,
   fallbackPullRequest: GithubPullRequestWithDetails | undefined
 ): GithubPullRequestWithDetails {
+  // Only a confirmed live reopen clears stored attribution. A shallow response
+  // says nothing about closing details or the stored aggregate review decision.
+  const isOpen = pullRequest.status === 'open';
+
   return {
     additions: pullRequest.additions ?? fallbackPullRequest?.additions,
     authorLogin: pullRequest.authorLogin ?? fallbackPullRequest?.authorLogin,
     description: pullRequest.description ?? fallbackPullRequest?.description,
     checks: pullRequest.checks ?? fallbackPullRequest?.checks,
+    closedAt: isOpen
+      ? undefined
+      : (pullRequest.closedAt ?? fallbackPullRequest?.closedAt),
+    closedBy: isOpen
+      ? undefined
+      : (pullRequest.closedBy ?? fallbackPullRequest?.closedBy),
     comments: pullRequest.comments ?? fallbackPullRequest?.comments,
     deletions: pullRequest.deletions ?? fallbackPullRequest?.deletions,
     displayName: pullRequest.displayName,
+    draft: pullRequest.draft ?? fallbackPullRequest?.draft,
     foreignEntityId: fallbackPullRequest?.foreignEntityId,
     githubKey: pullRequest.githubKey,
+    mergedAt: isOpen
+      ? undefined
+      : (pullRequest.mergedAt ?? fallbackPullRequest?.mergedAt),
+    mergedBy: isOpen
+      ? undefined
+      : (pullRequest.mergedBy ?? fallbackPullRequest?.mergedBy),
     name: pullRequest.name ?? fallbackPullRequest?.name,
     number: pullRequest.number,
     owner: pullRequest.owner,
     repo: pullRequest.repo,
+    requestedReviewerGithubUserIds:
+      pullRequest.requestedReviewerGithubUserIds ??
+      fallbackPullRequest?.requestedReviewerGithubUserIds,
+    reviewDecision: fallbackPullRequest?.reviewDecision,
+    reviews: pullRequest.reviews ?? fallbackPullRequest?.reviews,
     status: pullRequest.status ?? fallbackPullRequest?.status,
     url: pullRequest.url,
   };
@@ -125,6 +173,25 @@ function hasStoredEnrichedGithubPullRequests(
 export type GithubPullRequestsWithDetailsResponse = {
   pullRequests: GithubPullRequestWithDetails[];
 };
+
+export async function fetchGithubPullRequestMergeability(
+  reference: GithubPullRequestNumber
+): Promise<GithubPullRequestMergeability> {
+  const response = await throwOnErr(() =>
+    authServiceClient.getGithubPullRequestMergeability({
+      pullRequests: [reference],
+    })
+  );
+  return response.pullRequests[0]?.mergeability ?? 'unknown';
+}
+
+export async function fetchGithubPullRequestMergeOptions(
+  reference: GithubPullRequestNumber
+): Promise<GithubPullRequestMergeOptions> {
+  return throwOnErr(() =>
+    authServiceClient.getGithubPullRequestMergeOptions(reference)
+  );
+}
 
 export async function fetchDocumentGithubPullRequests(
   documentId: string,

@@ -1,19 +1,20 @@
 import { firstOrAborted } from '@core/util/abort-signal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/cache-result-metadata';
-import {
-  readRecordsByKeys,
-  selectRecords,
-} from '@graphql-cache/exchange/record-selection';
-import type { CacheHost } from '@graphql-cache/host/types';
+import { queueAttemptOf } from '@graphql-cache/exchange/mutation-queue-runner';
+import { optimisticContextOf } from '@graphql-cache/exchange/optimistic';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
-import { type Exchange, makeResult, type OperationResult } from '@urql/core';
+import {
+  type Exchange,
+  makeResult,
+  type Operation,
+  type OperationResult,
+} from '@urql/core';
 import { filter, makeSubject, map, merge, pipe } from 'wonka';
 import {
-  type EmailTrashRestoreFieldsFragment,
-  EmailTrashRestoreFieldsFragmentDoc,
   RecoverEmailThreadFolderRowDocument,
+  type RecoverEmailThreadFolderRowQuery,
 } from './graphql/generated/graphql';
 
 /** The read waits behind the cache's queue for its own write. */
@@ -45,10 +46,64 @@ export function deferEmailThreadDeletions(
   };
 }
 
-const MAIL_MEMBERSHIP = selectRecords(EmailTrashRestoreFieldsFragmentDoc);
+/** A restore batch taking the re-reads of the Trashes it undoes. */
+type RereadTaker = { trashUuids: ReadonlySet<string>; took: boolean };
+
+const rereadTakers = new Set<RereadTaker>();
+
+export type EmailTrashRereads = {
+  stop: () => void;
+  /** Whether a Trash skipped its re-read for this restore. */
+  took: () => boolean;
+};
+
+/** A queued restore reads the Mail lists again once it is answered. Until
+ * then the Trashes it undoes skip their own re-read after they commit: it is
+ * read before the restore is sent and leaves the threads out. */
+export function leaveEmailTrashRereadsToRestore(
+  trashUuids: readonly string[]
+): EmailTrashRereads {
+  const taker: RereadTaker = { trashUuids: new Set(trashUuids), took: false };
+  if (taker.trashUuids.size > 0) rereadTakers.add(taker);
+  return {
+    stop: () => {
+      rereadTakers.delete(taker);
+    },
+    took: () => taker.took,
+  };
+}
+
+/** For the cache's re-reads after a write commits: true when the write is a
+ * Trash whose restore reads the lists instead. */
+export function emailTrashRereadLeftToRestore(
+  mutation: Operation | undefined
+): boolean {
+  if (!mutation || rereadTakers.size === 0) return false;
+  const uuid =
+    queueAttemptOf(mutation)?.mutation?.uuid ??
+    optimisticContextOf(mutation)?.uuid;
+  if (uuid === undefined) return false;
+  let taken = false;
+  for (const taker of rereadTakers) {
+    if (!taker.trashUuids.has(uuid)) continue;
+    taker.took = true;
+    taken = true;
+  }
+  return taken;
+}
+
+type RecoveredThread = Extract<
+  NonNullable<RecoverEmailThreadFolderRowQuery['user']['soupEntity']>,
+  { __typename: 'GraphqlSoupEmailThread' }
+>;
 
 /** A Trash's own prediction takes exactly these away. */
-function inMail(thread: EmailTrashRestoreFieldsFragment): boolean {
+function inMail(
+  thread: Pick<
+    RecoveredThread,
+    'inboxVisible' | 'mailAllPreview' | 'mailDraftPreview' | 'mailSentPreview'
+  >
+): boolean {
   return (
     thread.inboxVisible ||
     thread.mailAllPreview != null ||
@@ -118,9 +173,7 @@ const OUTCOME = 'email.deletion_recheck.outcome';
  * the thread is gone or out of Mail then: trashed again elsewhere, or the
  * restore was refused.
  */
-export function createEmailRestoreDeletionExchange(
-  host: Pick<CacheHost, 'readRecordsByKeys'> | undefined
-): Exchange {
+export function createEmailRestoreDeletionExchange(): Exchange {
   return ({ client, forward }) => {
     const confirmed = makeSubject<OperationResult>();
     const recheck = (
@@ -137,11 +190,10 @@ export function createEmailRestoreDeletionExchange(
       const isCurrent = () =>
         typeof generation !== 'string' ||
         cacheSessionGeneration.isCurrent(generation);
-      const key = `GraphqlSoupEmailThread:${threadId}`;
       fireAndForget(
         Telemetry.span('email.trash.deletion_recheck', async (span) => {
           span.setAttr('email.thread_id', threadId);
-          if (!host || !isCurrent()) {
+          if (!isCurrent()) {
             span.setAttr(OUTCOME, 'unread');
             return;
           }
@@ -164,23 +216,23 @@ export function createEmailRestoreDeletionExchange(
             );
             return;
           }
-          // The cache derives Mail membership from the answer it writes.
-          const metadata = normalizedCacheResultMetadata(read);
-          if (metadata?.source === 'live-network') await metadata.persistence;
           if (!isCurrent()) {
             span.setAttr(OUTCOME, 'unread');
             return;
           }
-          const cached =
-            read.data?.user?.soupEntity == null
-              ? undefined
-              : (
-                  await readRecordsByKeys(host, MAIL_MEMBERSHIP, [key])
-                ).records.at(0)?.record;
-          if (cached && inMail(cached)) {
+          // The primary's answer decides: in a busy cache, the Trash's own late
+          // writes can land between this answer and a read of it.
+          const thread = read.data?.user?.soupEntity;
+          if (
+            thread?.__typename === 'GraphqlSoupEmailThread' &&
+            inMail(thread)
+          ) {
             span.setAttr(OUTCOME, 'kept');
             return;
           }
+          // Its own write lands first, so the deletion has the last word.
+          const metadata = normalizedCacheResultMetadata(read);
+          if (metadata?.source === 'live-network') await metadata.persistence;
           // A restore of the thread begun after this one was answered may
           // already predict it back: it rechecks once it is answered.
           if (

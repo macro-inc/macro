@@ -36,9 +36,11 @@ use crate::domain::meetings::{
 use crate::domain::models::{
     ActiveCallSummary, AddParticipantError, ArchivedCall, Call, CallError, CallParticipant,
     CallPeople, CallRecord, CallRecordGuest, CallRecordPage, CallRecordParticipant,
-    CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CallRecordingSettings,
-    CustomSpeakerAssignment, DeletedCallRecordStorageKeys, EditCallRecordRepoArgs,
-    EnrichedCallTranscript, TranscriptSegmentRequest, WithCallId,
+    CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CallRecordingPart,
+    CallRecordingSettings, CallRecordingState, CustomSpeakerAssignment,
+    DeletedCallRecordStorageKeys, EditCallRecordRepoArgs, EnrichedCallTranscript,
+    RecordingPartFile, RecordingPartStarted, RecordingPeriod, ResumedCallRecording,
+    StoppedCallRecording, TranscriptSegmentRequest, WithCallId,
 };
 use crate::domain::ports::CallRepository;
 
@@ -437,8 +439,50 @@ impl CallRepository for PgCallRepo {
     async fn get_call_recording(
         &self,
         call_id: &Uuid,
-    ) -> Result<Option<CallRecordingSettings>, Self::Err> {
+    ) -> Result<Option<CallRecordingState>, Self::Err> {
         self.read_call_recording(call_id).await
+    }
+    async fn mark_recording_stopped(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<StoppedCallRecording>, Self::Err> {
+        self.write_recording_stopped(call_id).await
+    }
+    async fn resume_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<ResumedCallRecording>, Self::Err> {
+        self.write_recording_resumed(call_id).await
+    }
+    async fn attach_recording_part(
+        &self,
+        call_id: &Uuid,
+        part_index: i16,
+        egress_id: &str,
+    ) -> Result<bool, Self::Err> {
+        self.write_recording_part_egress(call_id, part_index, egress_id)
+            .await
+    }
+    async fn claim_recording_change(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<DateTime<Utc>>, Self::Err> {
+        PgCallRepo::claim_recording_change(self, call_id).await
+    }
+    async fn release_recording_change(
+        &self,
+        call_id: &Uuid,
+        until: DateTime<Utc>,
+    ) -> Result<(), Self::Err> {
+        PgCallRepo::release_recording_change(self, call_id, until).await
+    }
+    async fn set_recording_part_key(
+        &self,
+        egress_id: &str,
+        recording_key: &str,
+    ) -> Result<Option<RecordingPartFile>, Self::Err> {
+        self.write_recording_part_key(egress_id, recording_key)
+            .await
     }
     async fn add_guest(
         &self,
@@ -1078,6 +1122,14 @@ impl CallRepository for PgCallRepo {
         )
         .execute(tx.as_mut())
         .await?;
+        // Archival moves a call by deleting its `calls` row, so only this
+        // delete, which drops the call outright, takes its parts with it.
+        sqlx::query!(
+            "DELETE FROM call_recording_parts WHERE call_id = $1",
+            call_id,
+        )
+        .execute(tx.as_mut())
+        .await?;
 
         entity_access_db_utils::delete_entity_access_rows(
             &mut tx,
@@ -1112,10 +1164,17 @@ impl CallRepository for PgCallRepo {
     ) -> Result<bool, Self::Err> {
         // This UPDATE takes the same row lock as archival. If it wins, archival
         // copies the egress ID. If archival wins, the second statement sees the
-        // committed archived record under READ COMMITTED.
+        // committed archived record under READ COMMITTED. A recorder that
+        // started after the owner stopped the recording is never attached, so
+        // the caller stops it and nothing it captured reaches the record; nor
+        // is one once the call has parts (it was stopped at least once): each
+        // later part attaches its own recorder (`attach_recording_part`).
         let active = sqlx::query!(
             r#"
-            UPDATE calls SET egress_id = $2 WHERE id = $1
+            UPDATE calls SET egress_id = $2
+             WHERE id = $1
+               AND recording_stopped_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM call_recording_parts WHERE call_id = $1)
             "#,
             call_id,
             egress_id,
@@ -1126,7 +1185,12 @@ impl CallRepository for PgCallRepo {
             return Ok(true);
         }
         sqlx::query!(
-            "UPDATE call_records SET egress_id = $2 WHERE id = $1",
+            r#"
+            UPDATE call_records SET egress_id = $2
+             WHERE id = $1
+               AND recording_stopped_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM call_recording_parts WHERE call_id = $1)
+            "#,
             call_id,
             egress_id,
         )
@@ -1230,6 +1294,19 @@ impl CallRepository for PgCallRepo {
         egress_id: &str,
         started_at: chrono::DateTime<chrono::Utc>,
     ) -> Result<bool, Self::Err> {
+        // A part's recorder; part 0's is also the call's own, below.
+        let part = sqlx::query!(
+            r#"
+            UPDATE call_recording_parts
+               SET recording_started_at = $2
+             WHERE egress_id = $1
+               AND recording_started_at IS NULL
+            "#,
+            egress_id,
+            started_at,
+        )
+        .execute(&self.pool)
+        .await?;
         let active = sqlx::query!(
             r#"
             UPDATE calls
@@ -1260,7 +1337,7 @@ impl CallRepository for PgCallRepo {
         )
         .execute(&self.pool)
         .await?;
-        Ok(archived.rows_affected() > 0)
+        Ok(archived.rows_affected() > 0 || part.rows_affected() > 0)
     }
 
     #[tracing::instrument(err, skip(self, segment))]
@@ -1301,12 +1378,39 @@ impl CallRepository for PgCallRepo {
         //     the webhook, which stores `from_timestamp(secs, 0)`), OR
         //   - the new value is earlier than the existing agent value
         //     (across multiple participants, take the earliest first-audio).
+        //
+        // A call stopped and resumed anchors each part on its own recorder:
+        // the agent dispatched at a resume starts with that part, so its first
+        // audio frame goes to the part it falls in, and never to the call's
+        // own value, which is part 0's.
         if let Some(stream_started_at) = segment.stream_started_at {
+            sqlx::query!(
+                r#"
+                UPDATE call_recording_parts
+                SET recording_started_at = $1
+                WHERE call_id = $2
+                  AND started_at <= $1
+                  AND (stopped_at IS NULL OR $1 < stopped_at)
+                  AND (
+                    recording_started_at IS NULL
+                    OR recording_started_at = date_trunc('second', recording_started_at)
+                    OR $1 < recording_started_at
+                  )
+                "#,
+                stream_started_at,
+                call_id,
+            )
+            .execute(&self.pool)
+            .await?;
             let active = sqlx::query!(
                 r#"
                 UPDATE calls
                 SET recording_started_at = $1
                 WHERE id = $2
+                  AND NOT EXISTS (
+                    SELECT 1 FROM call_recording_parts
+                     WHERE call_id = $2 AND part_index = 0 AND stopped_at <= $1
+                  )
                   AND (
                     recording_started_at IS NULL
                     OR recording_started_at = date_trunc('second', recording_started_at)
@@ -1330,6 +1434,10 @@ impl CallRepository for PgCallRepo {
                     UPDATE call_records
                     SET recording_started_at = $1
                     WHERE id = $2
+                      AND NOT EXISTS (
+                        SELECT 1 FROM call_recording_parts
+                         WHERE call_id = $2 AND part_index = 0 AND stopped_at <= $1
+                      )
                       AND (
                         recording_started_at IS NULL
                         OR recording_started_at = date_trunc('second', recording_started_at)
@@ -1396,7 +1504,7 @@ impl CallRepository for PgCallRepo {
         // Try active `calls` first.
         if let Some(active) = sqlx::query!(
             r#"
-            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at, c.recording_enabled,
+            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at, c.recording_enabled, c.recording_stopped_at,
                    (SELECT title FROM call_meetings WHERE id = c.meeting_id) AS custom_name,
                    c.share_with_team,
                    ce.discussion,
@@ -1411,6 +1519,7 @@ impl CallRepository for PgCallRepo {
         .fetch_optional(&mut *tx)
         .await?
         {
+            let recording_parts = recording::read_recording_parts(&mut *tx, call_id).await?;
             let participants = sqlx::query!(
                 r#"
                 SELECT user_id, joined_at, left_at
@@ -1499,6 +1608,8 @@ impl CallRepository for PgCallRepo {
                 custom_name: active.custom_name,
                 summary: None,
                 recording_enabled: active.recording_enabled,
+                recording_stopped_at: active.recording_stopped_at,
+                recording_parts,
                 // Live calls report the pending toggle; canonical state is
                 // written when the call is archived.
                 share_with_team: active.share_with_team,
@@ -1516,7 +1627,7 @@ impl CallRepository for PgCallRepo {
         // Fall back to archived `call_records`.
         let Some(archived) = sqlx::query!(
             r#"
-            SELECT cr.id, cr.channel_id, cr.room_name, cr.created_by, cr.started_at, cr.ended_at, cr.duration_ms, cr.egress_id, cr.recording_key, cr.preview_url, cr.recording_started_at, cr.recording_enabled, cr.custom_name, cr.summary,
+            SELECT cr.id, cr.channel_id, cr.room_name, cr.created_by, cr.started_at, cr.ended_at, cr.duration_ms, cr.egress_id, cr.recording_key, cr.preview_url, cr.recording_started_at, cr.recording_enabled, cr.recording_stopped_at, cr.custom_name, cr.summary,
                    ce.discussion,
                    sp.team_share_access_level AS "team_share_access_level?: AccessLevel"
             FROM call_records cr
@@ -1534,6 +1645,7 @@ impl CallRepository for PgCallRepo {
             tx.commit().await?;
             return Ok(imported);
         };
+        let recording_parts = recording::read_recording_parts(&mut *tx, call_id).await?;
 
         let participants = sqlx::query!(
             r#"
@@ -1623,6 +1735,8 @@ impl CallRepository for PgCallRepo {
             custom_name: archived.custom_name,
             summary: archived.summary,
             recording_enabled: archived.recording_enabled,
+            recording_stopped_at: archived.recording_stopped_at,
+            recording_parts,
             share_with_team: archived.team_share_access_level.is_some(),
             team_share_access_level: archived.team_share_access_level,
             is_active: false,
@@ -1824,6 +1938,21 @@ impl CallRepository for PgCallRepo {
     ) -> Result<Option<DeletedCallRecordStorageKeys>, Self::Err> {
         let mut tx = self.pool.begin().await?;
 
+        // The parts' files, before the record's delete trigger removes them.
+        let part_recording_keys: Vec<String> = sqlx::query_scalar!(
+            r#"
+            DELETE FROM call_recording_parts
+             WHERE call_id = $1
+            RETURNING recording_key
+            "#,
+            call_record_id,
+        )
+        .fetch_all(tx.as_mut())
+        .await?
+        .into_iter()
+        .flatten()
+        .collect();
+
         let row = sqlx::query!(
             r#"
             DELETE FROM call_records WHERE id = $1 RETURNING recording_key, preview_url
@@ -1843,6 +1972,7 @@ impl CallRepository for PgCallRepo {
         tx.commit().await?;
         Ok(row.map(|r| DeletedCallRecordStorageKeys {
             recording_key: r.recording_key,
+            part_recording_keys,
             preview_key: r.preview_url,
         }))
     }

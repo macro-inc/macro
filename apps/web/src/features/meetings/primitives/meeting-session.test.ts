@@ -21,6 +21,9 @@ const token: MeetingCredentials = {
   shareToken: 'meeting-secret',
   recordingEnabled: true,
   consentRequired: false,
+  canStopRecording: false,
+  recordingStopped: false,
+  canResumeRecording: false,
 };
 const preferences = { microphoneEnabled: false, cameraEnabled: false };
 

@@ -31,7 +31,6 @@ export default {
   policyCompany: 'Company',
   policyThread: 'Thread',
   policyDomainDescription: 'This domain and its subdomains',
-  policyAddressDescription: 'This email address',
   policyContactDescription: 'All addresses currently on this contact',
   policyCompanyDescription:
     'Current company domains only. Add people with contact rules.',
@@ -111,7 +110,7 @@ export default {
   policyCountDenied: 'Kept private by exclusions',
   policyHistoryTitle: 'Sharing history',
   policyHistoryDescription:
-    'Changes made by you, by agents acting for you, and by merges.',
+    'Changes made by you, by agents acting for you, by merges, and by team admins who stopped your sharing.',
   policyHistoryRecent: 'Recent changes',
   policyHistoryEmpty: 'No changes yet.',
   policyHistoryOlder: 'Load older changes',
@@ -132,6 +131,8 @@ export default {
     'People your sharing rules named were merged, so your rules were updated.',
   emailSharingStoppedByAdminBody:
     'A team admin stopped sharing your email with CRM. You can share it again in CRM settings.',
+  emailSharingStoppedByAdminTrashedBody:
+    'A team admin stopped sharing your email with CRM and moved the {{records}} only your mailbox added to the Trash, where admins can restore them. You can share it again in CRM settings.',
   policyActionUnknown: 'Sharing changed',
   policyActorMember: 'You',
   policyActorAgent: 'Your agent',

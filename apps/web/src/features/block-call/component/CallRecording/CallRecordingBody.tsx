@@ -1,6 +1,6 @@
 import './recording-layout.css';
 import { AskMacroButton } from '@app/features/chat/ChatWithAgentButton';
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { useCallContextOptional } from '@channel/Call/CallContext';
 import { CallDiscussionHistory } from '@channel/Call/chat/CallChatHistory';
@@ -23,6 +23,7 @@ import {
 } from 'solid-js';
 import type { CallTranscriptTarget } from '../../constants';
 import { recordingChatMessages } from '../../core/recording-chat';
+import { recordedSpanSeconds, recordingGaps } from '../../core/recording-parts';
 import { createRecordingIdentity } from '../../primitives/recording-identity';
 import { createRecordingLayout } from '../../primitives/recording-layout';
 import { createRecordingNavigation } from '../../primitives/recording-navigation';
@@ -34,6 +35,7 @@ import { useCallAgain } from '../use-call-again';
 import { CallRecordingChat } from './CallRecordingChat';
 import { CallRecordingMobileActions } from './CallRecordingMobileActions';
 import { CallRecordingMobilePlayback } from './CallRecordingMobilePlayback';
+import { CallRecordingParts } from './CallRecordingParts';
 import { CallRecordingPinnedPlayer } from './CallRecordingPinnedPlayer';
 import { CallRecordingSummarySection } from './CallRecordingSummary';
 import { CallRecordingTitle } from './CallRecordingTitle';
@@ -54,10 +56,24 @@ export function CallRecordingBody(props: {
   const [videoRef, setVideoRef] = createSignal<HTMLVideoElement>();
   const [columnRef, setColumnRef] = createSignal<HTMLDivElement>();
   const playback = createRecordingPlayback(videoRef, columnRef);
+  const {
+    parts,
+    activePart,
+    partPosition,
+    selectPart,
+    handlePartLoaded,
+    handleEnded,
+    timelineStartMs,
+    activeSequenceNum,
+    handleTimeUpdate,
+    seekToSeconds,
+    goToTranscriptSegment,
+    videoSeekGeneration,
+  } = createRecordingTimeline(record, videoRef);
   const layout = createRecordingLayout({
     playback,
     columnRef,
-    hasRecording: () => !!record().recordingUrl,
+    hasRecording: () => parts().length > 0,
   });
   const {
     wideTranscript,
@@ -77,17 +93,13 @@ export function CallRecordingBody(props: {
     setTranscriptCardRef,
   } = layout;
   const transcriptFollow = createTranscriptFollow();
-  const recordingDuration = () => playback.duration() || undefined;
+  // A recording stopped and resumed runs on one clock across its parts.
+  const recordingDuration = () =>
+    recordedSpanSeconds(parts(), record().endedAt) ??
+    (playback.duration() || undefined);
+  const gaps = createMemo(() => recordingGaps(record()));
   const mobilePlaybackActive = () =>
     selectedTab() === 'transcript' && floatingPlayback() && !panel?.isOpen();
-  const {
-    timelineStartMs,
-    activeSequenceNum,
-    handleTimeUpdate,
-    seekToSeconds,
-    goToTranscriptSegment,
-    videoSeekGeneration,
-  } = createRecordingTimeline(record, videoRef);
   const { selectedTab, selectTab } = createRecordingNavigation({
     get callId() {
       return props.callId;
@@ -146,7 +158,7 @@ export function CallRecordingBody(props: {
           recordingChatMessages(discussion.thread())
         );
         const seekRecording = () =>
-          record().recordingUrl ? seekToSeconds : undefined;
+          parts().length > 0 ? seekToSeconds : undefined;
         const readingTabs = () => {
           const tabs = [
             {
@@ -239,25 +251,36 @@ export function CallRecordingBody(props: {
                             onScroll={() => scrollIntent.observeScroll()}
                             class="recording-left-scroll contents @[1108px]/call-column:flex @[1108px]/call-column:min-h-0 @[1108px]/call-column:flex-1 @[1108px]/call-column:flex-col @[1108px]/call-column:gap-7 @[1108px]/call-column:overflow-y-auto @[1108px]/call-column:overscroll-contain @[1108px]/call-column:scrollbar-hidden @[1108px]/call-column:pb-24"
                           >
-                            <Show when={record().recordingUrl}>
-                              {(url) => (
+                            <Show when={activePart()}>
+                              {(part) => (
                                 <section
                                   ref={setPlayerRef}
                                   class="flex shrink-0 flex-col gap-3 mobile:order-1"
                                 >
                                   <div class="overflow-hidden rounded-2xl">
                                     <CallRecordingVideo
-                                      url={url()}
+                                      url={part().url}
                                       playback={playback}
                                       posterUrl={
-                                        record().recordingPreviewUrl ??
-                                        undefined
+                                        part().index === 0
+                                          ? (record().recordingPreviewUrl ??
+                                            undefined)
+                                          : undefined
                                       }
                                       onTimeUpdate={handleTimeUpdate}
+                                      onLoaded={handlePartLoaded}
+                                      onEnded={handleEnded}
                                       setVideoRef={setVideoRef}
                                       transcriptControls={fullscreenControls()}
                                     />
                                   </div>
+                                  <Show when={parts().length > 1}>
+                                    <CallRecordingParts
+                                      parts={parts()}
+                                      position={partPosition()}
+                                      onSelect={selectPart}
+                                    />
+                                  </Show>
                                 </section>
                               )}
                             </Show>
@@ -375,6 +398,10 @@ export function CallRecordingBody(props: {
                                   ? undefined
                                   : t('calls.detailNotRecorded')
                               }
+                              endText={recordingStoppedText(
+                                record().recordingStoppedAt
+                              )}
+                              gaps={gaps()}
                             >
                               <CallTranscript.ScrollArea>
                                 <Show when={transcriptPanel()}>
@@ -424,4 +451,13 @@ export function CallRecordingBody(props: {
       }}
     />
   );
+}
+
+/** Where a recording its owner stopped partway ends, in the reader's time. */
+function recordingStoppedText(stoppedAt: string | null | undefined) {
+  if (!stoppedAt) return undefined;
+  const time = new Intl.DateTimeFormat(formatLocale(), {
+    timeStyle: 'short',
+  }).format(new Date(stoppedAt));
+  return t('calls.detailRecordingStopped', { time });
 }

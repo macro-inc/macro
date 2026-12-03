@@ -23,6 +23,7 @@ import {
 import { heicConversionService } from '@core/heic/service';
 import { openFilePicker, openFolderPicker } from '@core/util/filePicker';
 import { humanFileSize } from '@core/util/humanFileSize';
+import { NativeRequestTooLargeError } from '@core/util/platformFetch';
 import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
 import {
   createStaticUploadFile,
@@ -224,7 +225,12 @@ async function uploadToDSS(
   file: UploadFile,
   options: DssUploadFileOptions
 ): Promise<DssUploadSuccessResult> {
-  if (isNativeStagedUpload(file) && !file.sha256) {
+  // Rust hashes desktop files; iOS staged media has no digest to give.
+  if (
+    isNativeStagedUpload(file) &&
+    !file.sha256 &&
+    file.source !== 'desktop-file'
+  ) {
     throw new UploadError(
       file,
       'dss',
@@ -423,6 +429,11 @@ function handleUploadError(error: Error): void {
         ? `Name too long (max ${maxLength} characters)`
         : 'Name too long'
     );
+    return;
+  }
+  const original = error instanceof UploadError ? error.originalError : error;
+  if (original instanceof NativeRequestTooLargeError) {
+    toast.failure(original.message);
     return;
   }
   if (

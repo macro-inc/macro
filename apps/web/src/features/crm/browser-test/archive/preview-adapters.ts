@@ -6,6 +6,8 @@ import type { CrmContactResponse } from '@service-storage/generated/schemas/crmC
 import { QueryClient } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { type Accessor, createSignal } from 'solid-js';
+import type { TaskCreateOptions } from '../../../tasks-view/types';
+import type { CrmShareRecord } from '../../context/crm-context';
 import type {
   CompanyContactsFilter,
   ItemListSource,
@@ -28,6 +30,12 @@ import {
   useSetContactNameMutation,
 } from '../../queries/contacts';
 import { companyContactsPage } from '../company-contacts-page';
+import {
+  type OpenedAction,
+  opened,
+  recordOpened,
+  ShareStandIn,
+} from './record-actions-preview';
 
 export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 export const analytics = { track() {} };
@@ -440,6 +448,27 @@ export const useCrmContext = () => ({
       .join(''),
   feedback: { success: setMessage, failure: setMessage },
   openCreateContact() {},
+  openEmailComposer(recipient?: string | readonly string[]) {
+    const recipients = typeof recipient === 'string' ? [recipient] : recipient;
+    recordOpened({ action: 'email', recipients: [...(recipients ?? [])] });
+  },
+  openTaskComposer(options?: TaskCreateOptions) {
+    const context = options?.composerContext;
+    const values = Object.values(context?.initialPropertyValues ?? {});
+    recordOpened({
+      action: 'task',
+      key: context?.key ?? '',
+      references: values.flatMap((value) =>
+        value.valueType === 'ENTITY'
+          ? (value.refs ?? []).map((ref) => ref.entity_id)
+          : []
+      ),
+    });
+  },
+  openRecordChat(record: CrmShareRecord) {
+    recordOpened({ action: 'chat', ...record });
+  },
+  ShareRecord: ShareStandIn,
 });
 Object.assign(window, {
   archiveFixture: {
@@ -455,6 +484,7 @@ Object.assign(window, {
     setRole,
     selectContact,
     writes,
+    opened,
     snapshot: () => ({ company, contacts }),
   },
 });
@@ -463,6 +493,10 @@ Object.assign(window, {
 export const AddToPipeline = () => null;
 
 export const useFeatureFlag = () => () => ({ enabled: true, loading: false });
+
+// Quick Access inputs the CRM search builds at import; nothing here reads them.
+export const defineQueryFilters = () => ({});
+export const soupInputFromQuery = () => ({ initial: {} });
 
 declare global {
   interface Window {
@@ -473,6 +507,7 @@ declare global {
       setRole(value: string): void;
       selectContact(value: string): void;
       writes(): number;
+      opened(): OpenedAction[];
       snapshot(): {
         company: CrmCompanyResponse;
         contacts: CrmContactResponse[];

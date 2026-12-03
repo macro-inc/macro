@@ -248,4 +248,42 @@ describe('drive-undo manager', () => {
       dispose();
     });
   });
+
+  it('reinserts a failed out-of-order undo at its original index instead of moving it to the top', async () => {
+    await createRoot(async (dispose) => {
+      const undoMove = vi.fn().mockResolvedValueOnce(false);
+      const undoTrash = vi.fn().mockResolvedValue(true);
+      const undoRename = vi.fn().mockResolvedValue(true);
+
+      const manager = createDriveUndoManager({
+        undoMove,
+        undoTrash,
+        undoRename,
+      });
+
+      const olderMoveId = manager.recordMove({
+        items: [
+          {
+            entity: { id: 'd1', type: 'document', name: 'Old.md' },
+            previousProjectId: null,
+          },
+        ],
+        destinationFolderId: 'f1',
+        destinationName: 'Folder 1',
+      });
+      const newerRenameId = manager.recordRename({
+        entity: { id: 'd2', type: 'document', name: 'New.md' },
+        previousName: 'Before.md',
+        nextName: 'New.md',
+      });
+
+      const failed = await manager.undoById(olderMoveId);
+      expect(failed.status).toBe('failed');
+      expect(manager.size()).toBe(2);
+      // Newer rename remains on top of the stack for the next Cmd+Z.
+      expect(manager.latest()?.id).toBe(newerRenameId);
+
+      dispose();
+    });
+  });
 });

@@ -283,6 +283,20 @@ export const refusalText = (
         "your team's vault isn't set up yet: ask your owner to set it up, retrying won't help"
     )
     .with(
+      'vault_setting_up',
+      () => "your team's vault is being set up: try again in a minute"
+    )
+    .with(
+      'vault_setup_failed',
+      () =>
+        "your team's vault couldn't be set up: tell your owner, retrying won't help"
+    )
+    .with(
+      'vault_needs_recovery',
+      () =>
+        "your team's vault needs repair: tell your owner, retrying won't help"
+    )
+    .with(
       'unexpected',
       () => "the vault answered in a way this agent doesn't understand"
     )

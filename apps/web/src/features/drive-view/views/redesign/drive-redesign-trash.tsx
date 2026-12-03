@@ -328,7 +328,7 @@ export function DriveRedesignTrash() {
                   return (
                     <div
                       class={cn(
-                        'group/trash-row flex h-11 min-w-0 items-center gap-2 border-b border-edge-muted/60 px-3 text-sm transition-colors',
+                        'group/trash-row flex h-11 min-w-0 items-center gap-2 px-3 text-sm transition-colors',
                         selected() ? 'bg-accent/10' : 'hover:bg-hover/60'
                       )}
                     >
