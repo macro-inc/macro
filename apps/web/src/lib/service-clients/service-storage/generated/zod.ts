@@ -4203,6 +4203,11 @@ export const meetingGuestJoinBody = zod
 export const meetingGuestJoinResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canResumeRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may resume the stopped recording: the call's\nowner, while it is stopped."
+      ),
     canStopRecording: zod
       .boolean()
       .describe(
@@ -4222,6 +4227,11 @@ export const meetingGuestJoinResponse = zod
       .boolean()
       .describe(
         'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
+    recordingStopped: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner stopped its recording and it may resume:\nnothing is recorded now, and `recording_enabled` is false."
       ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
@@ -4515,6 +4525,11 @@ export const meetingJoinBody = zod
 export const meetingJoinResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canResumeRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may resume the stopped recording: the call's\nowner, while it is stopped."
+      ),
     canStopRecording: zod
       .boolean()
       .describe(
@@ -4534,6 +4549,11 @@ export const meetingJoinResponse = zod
       .boolean()
       .describe(
         'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
+    recordingStopped: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner stopped its recording and it may resume:\nnothing is recorded now, and `recording_enabled` is false."
       ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
@@ -4864,6 +4884,42 @@ export const getCallRecordResponse = zod
       .describe(
         "Whether the call's owner recorded it. When false, no recording,\ntranscript or AI summary was made. Imported calls are always true."
       ),
+    recordingParts: zod
+      .array(
+        zod
+          .object({
+            index: zod
+              .number()
+              .describe("The part's place in the call, from 0."),
+            recordingStartedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe(
+                "When its recorder began capturing: the file's time 0, for transcript\nsync. Falls back to `started_at` when unknown."
+              ),
+            recordingUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "Presigned URL for the part's file, once it is ready. Left out for an\nagent's program, which reads it through\n`GET \/call\/record\/{id}\/recording?part={index}`."
+              ),
+            startedAt: zod.iso
+              .datetime({})
+              .describe('When the stretch started.'),
+            stoppedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe(
+                'When the owner stopped it or the call ended; `None` while it records.'
+              ),
+          })
+          .describe(
+            "One recorded stretch of a call whose owner stopped and resumed its\nrecording: from the call's start or a resume, until a stop or the call's\nend. Each part has its own file."
+          )
+      )
+      .describe(
+        "The recorded stretches of a call whose owner stopped and resumed its\nrecording, in order, each with its own file; what was said between\nthem was not recorded. Empty for a call never stopped: its one\nrecording is `recording_url`, which is also part 0's file."
+      ),
     recordingPreviewUrl: zod
       .string()
       .nullish()
@@ -4880,7 +4936,7 @@ export const getCallRecordResponse = zod
       .datetime({})
       .nullish()
       .describe(
-        "When the call's owner stopped its recording partway through, if they\ndid. The recording and transcript end there."
+        "When the call's owner stopped its recording partway through, if they\ndid and it stayed stopped. The recording and transcript end there."
       ),
     recordingUrl: zod
       .string()
@@ -5126,6 +5182,11 @@ export const joinCallBody = zod
 export const joinCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canResumeRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may resume the stopped recording: the call's\nowner, while it is stopped."
+      ),
     canStopRecording: zod
       .boolean()
       .describe(
@@ -5145,6 +5206,11 @@ export const joinCallResponse = zod
       .boolean()
       .describe(
         'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
+    recordingStopped: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner stopped its recording and it may resume:\nnothing is recorded now, and `recording_enabled` is false."
       ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
@@ -5277,6 +5343,36 @@ export const getCallParticipantsResponse = zod
 export const getCallRecordingParams = zod.object({
   call_id: zod.uuid().describe('Call ID'),
 });
+
+export const getCallRecordingQueryParams = zod.object({
+  part: zod
+    .number()
+    .optional()
+    .describe(
+      "The part of a recording its owner stopped and resumed\n(`recordingParts[].index`); the first part when left out, which is a\ncall's only recording when it was never stopped."
+    ),
+});
+
+/**
+ * @summary Handler for `POST /call/record/{call_id}/recording/resume`. Resumes
+recording and transcribing a live call its owner stopped, from now on, in
+a new part; what was said while it was stopped stays out of the record.
+Only the call's owner may; resuming again answers with the same resume.
+ */
+export const resumeCallRecordingParams = zod.object({
+  call_id: zod.uuid().describe('The live call'),
+});
+
+export const resumeCallRecordingResponse = zod
+  .object({
+    callId: zod.uuid().describe('The call whose recording resumed.'),
+    resumedAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it resumed. What was said while it was stopped is not recorded,\ntranscribed or summarized.'
+      ),
+  })
+  .describe("The answer to resuming a call's recording.");
 
 /**
  * @summary Handler for `POST /call/record/{call_id}/recording/stop`. Stops recording
@@ -5471,6 +5567,11 @@ export const getOrCreateCallParams = zod.object({
 export const getOrCreateCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canResumeRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may resume the stopped recording: the call's\nowner, while it is stopped."
+      ),
     canStopRecording: zod
       .boolean()
       .describe(
@@ -5490,6 +5591,11 @@ export const getOrCreateCallResponse = zod
       .boolean()
       .describe(
         'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
+    recordingStopped: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner stopped its recording and it may resume:\nnothing is recorded now, and `recording_enabled` is false."
       ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
@@ -5531,6 +5637,11 @@ export const startCallBody = zod
 export const startCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canResumeRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may resume the stopped recording: the call's\nowner, while it is stopped."
+      ),
     canStopRecording: zod
       .boolean()
       .describe(
@@ -5550,6 +5661,11 @@ export const startCallResponse = zod
       .boolean()
       .describe(
         'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
+    recordingStopped: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner stopped its recording and it may resume:\nnothing is recorded now, and `recording_enabled` is false."
       ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod

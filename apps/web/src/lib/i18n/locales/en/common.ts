@@ -47,6 +47,8 @@ export default {
   loadErrorFailed: 'Something went wrong while loading. Try again.',
   pleaseTryAgain: 'Please try again',
   loading: 'Loading…',
+  // Spoken to screen readers when a copy control's check appears.
+  copied: 'Copied',
   loadingConversation: 'Loading conversation',
   loadingPeople: 'Loading people',
   peopleUnavailable: "Couldn't load people",
