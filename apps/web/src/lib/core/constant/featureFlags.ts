@@ -1115,6 +1115,18 @@ export const enableClickupImport = defineFlag({
 });
 
 /**
+ * A task or project date without a time, held at 00:00 UTC, is that calendar
+ * day for every viewer: the app reads it as that day, writes whole days that
+ * way, and sends its time zone so lists compare them by the viewer's day. Off
+ * keeps today's instants.
+ */
+export const enableWholeDayDates = defineFlag({
+  key: 'enable-whole-day-dates',
+  env: 'ENABLE_WHOLE_DAY_DATES',
+  default: onInDev,
+});
+
+/**
  * Link preview cards under channel messages, and the sender's control to
  * remove them. The backend evaluates the same key: it computes cards for the
  * messages of the people it is on for, and refuses removal otherwise. Follows
