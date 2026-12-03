@@ -1,4 +1,3 @@
-import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import type { PreviewDocumentProperties } from '@queries/preview/types';
 import { render } from '@solidjs/testing-library';
@@ -68,35 +67,13 @@ vi.mock('@property/context/PropertiesContext', () => ({
     <section data-can-edit={String(props.canEdit)}>{props.children}</section>
   ),
 }));
-vi.mock('@components/app/split-layout/layout', () => ({
-  useSplitLayout: () => ({
-    replaceOrInsertSplit: vi.fn(),
-    insertSplit: vi.fn(),
-  }),
-}));
-vi.mock('@queries/preview', async () => ({
-  ...(await import('@queries/preview/types')),
-  enqueuePreviewWakeup: vi.fn(),
-  useItemPreview: vi.fn(),
-}));
-vi.mock('./DocumentPreview', () => ({ PopupPreview: () => null }));
-vi.mock('@core/constant/allBlocks', () => ({
-  fileTypeToBlockName: (type: string) => type,
-}));
-vi.mock('@property/views/task-dependency-hover-card', () => ({
-  TaskDependencyHoverCard: (
-    props: import('solid-js').ParentProps<{ class?: string }>
-  ) => <span class={props.class}>{props.children}</span>,
-}));
 
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { InlineTaskProperties } from './InlineTaskProperties';
-import { useItemPreviewData } from './ItemPreview';
 import {
   TaskPropertiesPreview,
   TaskPropertiesPreviewProvider,
 } from './TaskPropertiesPreview';
-import { resolveTaskStatusId, TaskStatusIcon } from './TaskStatusIcon';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -362,149 +339,6 @@ describe('task preview data ownership', () => {
     try {
       expect(propertiesQuery).toHaveBeenCalledTimes(2);
       expect(accessQuery).toHaveBeenCalledTimes(1);
-    } finally {
-      view.unmount();
-    }
-  });
-  it.each([
-    { className: 'text-accent mr-2', theme: undefined, color: 'text-accent' },
-    {
-      className: undefined,
-      theme: undefined,
-      color: 'text-task-status-in-progress',
-    },
-    { className: 'mr-2', theme: 'monochrome' as const, color: 'text-current' },
-  ])(
-    'preserves task preview color $color without duplicating footprint classes',
-    ({ className, theme, color }) => {
-      function PreviewIcon() {
-        const preview = useItemPreviewData(
-          () => ({ id: 'task', type: 'document' }),
-          () => ({
-            id: 'task',
-            type: 'document',
-            access: 'access',
-            loading: false,
-            name: 'Task',
-            rawName: 'Task',
-            subType: { type: 'task', is_completed: false },
-            documentMetadata: {
-              canEdit: false,
-              isBlocked: false,
-              properties: [
-                {
-                  ...status,
-                  valueType: 'SELECT_STRING',
-                  value: [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS],
-                },
-              ],
-            },
-          })
-        );
-        return (
-          <preview.ItemEntityIcon class={className} theme={theme} size="md" />
-        );
-      }
-      const view = render(() => <PreviewIcon />);
-      try {
-        const iconRoot = view.getByRole('img').parentElement;
-        expect(iconRoot?.classList.contains('text-current')).toBe(true);
-        expect(iconRoot?.parentElement?.classList.contains(color)).toBe(true);
-        expect(iconRoot?.classList.contains('mr-2')).toBe(false);
-        expect(view.container.querySelectorAll('.mr-2')).toHaveLength(
-          className ? 1 : 0
-        );
-      } finally {
-        view.unmount();
-      }
-    }
-  );
-
-  it.each([
-    { badgeSize: 'xs' as const, box: 8, mark: 6 },
-    { badgeSize: 'sm' as const, box: 9, mark: 7 },
-    { badgeSize: 'md' as const, box: 11, mark: 8 },
-  ])(
-    'keeps $badgeSize badge size and caller icon class independent of the glyph',
-    ({ badgeSize, box, mark }) => {
-      const view = render(() => (
-        <span class="size-4 text-current">
-          <TaskStatusIcon
-            statusId={PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS}
-            blocked
-            size="fill"
-            badgeSize={badgeSize}
-            class="text-current"
-          />
-        </span>
-      ));
-      const icon = view.getByRole('img');
-      expect(icon.parentElement?.classList.contains('text-current')).toBe(true);
-      expect(icon.parentElement?.classList.contains('w-full')).toBe(true);
-      expect(icon.querySelector('svg')?.classList.contains('size-full')).toBe(
-        true
-      );
-      const badge = icon.querySelector('svg + span');
-      expect(badge?.getAttribute('style')).toContain(`width: ${box}px`);
-      expect(badge?.querySelector('svg')?.getAttribute('style')).toContain(
-        `width: ${mark}px`
-      );
-      view.unmount();
-    }
-  );
-
-  it('resolves hover eligibility against the same status as the icon', () => {
-    expect(resolveTaskStatusId('unknown', true)).toBe(
-      PROPERTY_OPTION_IDS.STATUS.COMPLETED
-    );
-    expect(
-      resolveTaskStatusId(PROPERTY_OPTION_IDS.STATUS.IN_REVIEW, true)
-    ).toBe(PROPERTY_OPTION_IDS.STATUS.IN_REVIEW);
-  });
-
-  it('follows recognized status through terminal and reopened updates before completion hints', () => {
-    const [statusId, setStatusId] = createSignal<string | undefined>(
-      PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS
-    );
-    const [completed, setCompleted] = createSignal(true);
-    const view = render(() => (
-      <TaskStatusIcon
-        statusId={statusId()}
-        completed={completed()}
-        blocked
-        size="xs"
-        badgeSize="md"
-      />
-    ));
-    try {
-      const icon = view.getByRole('img');
-      expect(icon.getAttribute('aria-label')).toBe(
-        'Task: In progress, Blocked'
-      );
-      expect(icon.querySelectorAll('svg')).toHaveLength(2);
-
-      setStatusId(PROPERTY_OPTION_IDS.STATUS.COMPLETED);
-      expect(icon.getAttribute('aria-label')).toBe('Task: Completed');
-      expect(icon.querySelectorAll('svg')).toHaveLength(1);
-
-      setStatusId(PROPERTY_OPTION_IDS.STATUS.CANCELED);
-      expect(icon.getAttribute('aria-label')).toBe('Task: Canceled');
-      expect(icon.querySelectorAll('svg')).toHaveLength(1);
-
-      setStatusId(PROPERTY_OPTION_IDS.STATUS.IN_REVIEW);
-      expect(icon.getAttribute('aria-label')).toBe('Task: In review, Blocked');
-      expect(icon.querySelectorAll('svg')).toHaveLength(2);
-
-      setStatusId('unknown-status');
-      expect(icon.getAttribute('aria-label')).toBe('Task: Completed');
-      expect(icon.querySelectorAll('svg')).toHaveLength(1);
-
-      setStatusId(undefined);
-      setCompleted(false);
-      expect(icon.getAttribute('aria-label')).toBe(
-        'Task: Not started, Blocked'
-      );
-      expect(icon.querySelectorAll('svg')).toHaveLength(2);
     } finally {
       view.unmount();
     }

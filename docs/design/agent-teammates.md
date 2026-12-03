@@ -14,7 +14,7 @@ memory).
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Account, seat, invite | `crates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. |
-| Email mailbox | `crates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
+| Email mailbox | `crates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; new mail wakes the agent (`mail.received`, waking a hibernated computer); deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
 | Connected apps | `crates/connectors` in document cognition | Held under the agent's own account; each is removed when the agent is removed, before it leaves the team: Pipedream and Connect grants are revoked (a refusal fails the removal for a retry), a GitHub link is unlinked, a native server's stored tokens are deleted. |
 | Computer | `crates/hosted_runtimes` (#10186) | Buys and runs the computer. A computer linked to an agent (`agent_user_id`) is created from the agent image (`macro-box-agent`, `macro.box.agentMode`). |
 | Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and its Anthropic gateway access. The key and repo token rotate with each generation. |
@@ -70,9 +70,10 @@ Team admins and owners can read the repo with their Macro credential.
    through the gateway `agent.env` names, OpenAI and Google through the
    harness's brain routes.
 6. **The agent boots**: it reads its credentials, shows online, starts its
-   event sources and records the healthy HEAD. With no saved identity, its
-   first wake uses the configured name if present and DMs its owner to ask
-   what to take on. That wake is done only once its own receipts show the
+   event sources and records the healthy HEAD. On its first start its
+   first wake DMs its owner hello and asks what to take on: by the invite's
+   description when there is one, and otherwise saying it doesn't know yet
+   what it is for. That wake is done only once its own receipts show the
    DM: one that ends without it wakes again a minute later (three tries),
    and after the last the owner gets a fixed hello with no model. The next
    try is set before each wake runs, so a restart mid-wake still leaves one.

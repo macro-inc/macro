@@ -19,6 +19,9 @@ use crate::domain::{
     ports::{PullRequestSessions, SoupRealtimeService, TaskDependencyNeighbors},
     service::SoupRealtimeServiceImpl,
 };
+use agent_session::domain::events::{
+    AgentSessionLifecycleEvent, AgentSessionLifecycleMacroEvent, SessionIdentity,
+};
 use call::domain::events::{CallListChange, CallMacroEvent, CallTopicEvent};
 use channels::domain::{
     broker_events::{ChannelMacroEvent, ChannelTopicEvent},
@@ -33,6 +36,7 @@ use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker::{
     KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
+use macro_user_id::user_id::MacroUserIdStr;
 use messages::domain::models::MessageParent;
 use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
 use model_entity::{Entity, EntityType};
@@ -75,6 +79,7 @@ macro_event_broker::declare_topics!(
         InitiativeMacroEvent,
         CallMacroEvent,
         TimeEntryMacroEvent,
+        AgentSessionLifecycleMacroEvent,
 );
 
 fn entity(entity_type: EntityType, entity_id: impl ToString) -> Entity<'static> {
@@ -142,6 +147,14 @@ fn patches_from_document_event(event: &DocumentTopicEvent) -> Vec<SoupRealtimePa
             {
                 push_unique_update(&mut updates, EntityType::Project, previous_project_id);
             }
+            // Viewers a sharing change left out are no longer current
+            // accessors, so they are named: the document leaves their lists.
+            if !metadata.lost_access.is_empty() {
+                updates.push(SoupRealtimePatch::only_for_former_accessors(
+                    Patch::Deleted(entity(EntityType::Document, &metadata.document_id)),
+                    metadata.lost_access.clone(),
+                ));
+            }
         }
         DocumentTopicEvent::Deleted(metadata) => {
             push_unique_delete(&mut updates, EntityType::Document, &metadata.document_id);
@@ -174,8 +187,22 @@ fn patches_from_document_event(event: &DocumentTopicEvent) -> Vec<SoupRealtimePa
 
 fn patches_from_initiative_event(event: &InitiativeTopicEvent) -> Vec<SoupRealtimePatch> {
     match event {
-        InitiativeTopicEvent::Created(change) | InitiativeTopicEvent::Updated(change) => {
+        InitiativeTopicEvent::Created(change) => {
             vec![update(EntityType::Initiative, change.initiative_id)]
+        }
+        // Removed members and unshared viewers are no longer current
+        // accessors, so they are named: the initiative leaves their lists.
+        // One given access back before the event is consumed hears only the
+        // update.
+        InitiativeTopicEvent::Updated(change) => {
+            let mut patches = vec![update(EntityType::Initiative, change.initiative_id)];
+            if !change.lost_access.is_empty() {
+                patches.push(SoupRealtimePatch::only_for_former_accessors(
+                    Patch::Deleted(entity(EntityType::Initiative, change.initiative_id)),
+                    change.lost_access.clone(),
+                ));
+            }
+            patches
         }
         InitiativeTopicEvent::AppearanceChanged { change, .. } => {
             vec![update(EntityType::Initiative, change.initiative_id)]
@@ -420,7 +447,7 @@ fn patches_from_channel_event(event: &ChannelTopicEvent) -> Vec<SoupRealtimePatc
             };
             vec![
                 update(EntityType::Channel, metadata.channel_id),
-                SoupRealtimePatch::only_for_former_members(
+                SoupRealtimePatch::only_for_former_accessors(
                     for_removed,
                     metadata.removed_user_ids.clone(),
                 ),
@@ -641,6 +668,45 @@ fn patches_from_time_entry_event(event: &TimeEntryTopicEvent) -> Vec<SoupRealtim
     }
 }
 
+/// The owner and everyone who prompted the session, named because the
+/// audience lookup can lag a session that was just created, and finds no one
+/// for a session already deleted.
+fn session_stakeholders(identity: &SessionIdentity) -> Vec<MacroUserIdStr<'static>> {
+    let mut users = identity.audience.clone();
+    users.push(identity.owner_id.clone());
+    users
+}
+
+/// A session entering lists (created, or a warm session claimed) and leaving
+/// them (deleted). Every other change to a listed field reaches viewers
+/// through the session service's realtime (`agent_session`'s
+/// `SessionListRealtime`), so it is not patched again here.
+fn patches_from_agent_session_event(event: &AgentSessionLifecycleEvent) -> Vec<SoupRealtimePatch> {
+    match event {
+        AgentSessionLifecycleEvent::Opened(metadata) => vec![
+            update(EntityType::AgentSession, metadata.identity.session_id)
+                .with_named_recipients(session_stakeholders(&metadata.identity)),
+        ],
+        // The delete removed the session's access rows, so current access
+        // names no one.
+        AgentSessionLifecycleEvent::Deleted(metadata) => vec![SoupRealtimePatch::only_for(
+            Patch::Deleted(entity(
+                EntityType::AgentSession,
+                metadata.identity.session_id,
+            )),
+            session_stakeholders(&metadata.identity),
+        )],
+        AgentSessionLifecycleEvent::TurnStarted(_)
+        | AgentSessionLifecycleEvent::TurnEnded(_)
+        | AgentSessionLifecycleEvent::CommandRejected(_)
+        | AgentSessionLifecycleEvent::Settled(_)
+        | AgentSessionLifecycleEvent::WaitingForInput(_)
+        | AgentSessionLifecycleEvent::InputReceived(_)
+        | AgentSessionLifecycleEvent::Stopped(_)
+        | AgentSessionLifecycleEvent::Renamed(_) => Vec::new(),
+    }
+}
+
 fn patches_from_event(event: &DeclaredMacroEvent) -> Vec<SoupRealtimePatch> {
     match event {
         DeclaredMacroEvent::GithubPullRequestMacroEvent(event) => {
@@ -676,6 +742,9 @@ fn patches_from_event(event: &DeclaredMacroEvent) -> Vec<SoupRealtimePatch> {
         DeclaredMacroEvent::CallMacroEvent(event) => patches_from_call_event(&event.event().event),
         DeclaredMacroEvent::TimeEntryMacroEvent(event) => {
             patches_from_time_entry_event(&event.event().event)
+        }
+        DeclaredMacroEvent::AgentSessionLifecycleMacroEvent(event) => {
+            patches_from_agent_session_event(&event.event().event)
         }
     }
 }

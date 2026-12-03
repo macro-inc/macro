@@ -90,6 +90,10 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   `timeout` or `stillChallenged`. The whole solve has a 5-minute deadline (`config.ts`): past it,
   the harness calls abort and `solveCaptcha` answers `timeout`, inside the driver lease's 7-minute
   staleness. The harness enforces each agent's solve budgets.
+- **On the work log.** Each check the agent meets is a `captcha` row on its work log
+  (`logSeen` in `../work-log`, the challenge's kind and the outcome, nothing of the page),
+  written by `index.ts`, never the model. A failed write is logged in the `work-log` stream
+  and never changes the answer.
 - **One driver.** The solver holds the browser lease for the run, so the agent's own browser steps
   refuse while it does. The owner's take-over (`$HOME/state/screen-driver`, written by the harness)
   beats both, and each attempt checks it again before it touches the page.

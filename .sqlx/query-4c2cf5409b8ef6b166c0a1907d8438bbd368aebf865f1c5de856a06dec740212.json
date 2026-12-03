@@ -1,0 +1,85 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT message_id, thread_id, direction, from_address, to_addresses,\n                cc_addresses, subject, preview, NULL::text AS text_body, at, injection_risk\n            FROM agent_mailbox_messages\n            WHERE user_id = $1\n              AND ($2::timestamptz IS NULL OR (at, message_id) < ($2, $3))\n            ORDER BY at DESC, message_id DESC\n            LIMIT $4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "thread_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "direction",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "from_address",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "to_addresses",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "cc_addresses",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "subject",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "preview",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "text_body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "injection_risk",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "4c2cf5409b8ef6b166c0a1907d8438bbd368aebf865f1c5de856a06dec740212"
+}

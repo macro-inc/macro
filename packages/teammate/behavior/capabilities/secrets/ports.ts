@@ -1,4 +1,5 @@
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import type { WorkLogPorts } from '../work-log/context.ts';
 import type { Clipboard } from './clipboard.ts';
 import { pollEvery, pollSchedule } from './config.ts';
 import type { Vault } from './vault.ts';
@@ -14,6 +15,8 @@ export type SecretsPorts = {
     readonly ensure: () => Promise<void>;
     readonly stop: () => Promise<void>;
   };
+  /** Where a sign-in is logged for people. */
+  readonly workLog: WorkLogPorts;
 };
 
 /** Polling as a standing schedule: set while anything is pending, removed when nothing is. */

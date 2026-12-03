@@ -2430,13 +2430,19 @@ type GraphqlActivityEvent {
 }
 
 """
-A content-free signal to refresh activity through authorized queries.
+A signal to refresh activity through authorized queries.
 """
 type GraphqlActivityInvalidation {
 	"""
 	True when mounted activity queries need a fresh read.
 	"""
 	refresh: Boolean!
+	"""
+	The entities whose activity was removed, when known. Null: refresh
+	every activity read. Otherwise refresh feeds, and a read of one entity
+	only when it is listed. Lists only entities the viewer already knew.
+	"""
+	entityIds: [String!]
 }
 
 """

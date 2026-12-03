@@ -4,6 +4,7 @@ import { useFlow } from '@app/observability/flow';
 import { contentReference } from '@components/app/split-layout/content-reference';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { optimisticMutationDispositionOf } from '@graphql-cache/exchange/optimistic';
@@ -502,6 +503,7 @@ function trackTaskPropertySave(
     source: 'property_editor',
     ...detail,
   });
+  if (detail.completed === true) noteAppReviewMoment('task_completed');
 }
 
 type BulkSaveEntityPropertiesParams = BulkSaveEntityPropertiesInput;

@@ -613,7 +613,10 @@ describe.each(['legacy', 'controller'] as const)(
   (adapter) => {
     const ids = ['top', 'trashed', 'next'];
     const emails = new Map(
-      ids.map((id) => [id, entity('email', { id, linkId: 'link' })])
+      [...ids, 'second'].map((id) => [
+        id,
+        entity('email', { id, linkId: 'link' }),
+      ])
     );
     const listed = (...shown: string[]) => shown.map((id) => emails.get(id)!);
     const undoAction = () =>
@@ -667,6 +670,49 @@ describe.each(['legacy', 'controller'] as const)(
       await vi.waitFor(() => expect(focused()).toBe('trashed'));
       expect(mocks.restoreFocus).toHaveBeenLastCalledWith('trashed');
       expect(soup.focus.id()).toBeDefined();
+    });
+
+    it('moves the cursor past every trashed row, and back to its row on Undo', async () => {
+      const block = ['top', 'trashed', 'second', 'next'];
+      const live = liveListState(adapter, listed(...block), 'trashed');
+      const focused = () => {
+        const id = live.soup.focus.id();
+        return id === undefined
+          ? undefined
+          : live.soup.items.get(id)?.original.id;
+      };
+      await makeDeleteAction({ userId: () => ME }).executeWithSoup(
+        listed('trashed', 'second'),
+        live.soup
+      );
+      expect(focused()).toBe('next');
+      live.setItems(listed('top', 'next'));
+      expect(focused()).toBe('next');
+
+      clickUndo();
+      live.setItems(listed(...block));
+      await vi.waitFor(() => expect(focused()).toBe('trashed'));
+    });
+
+    it('moves the cursor past every trashed row when the Trash hides them at once', async () => {
+      const live = liveListState(
+        adapter,
+        listed('top', 'trashed', 'second', 'next'),
+        'trashed'
+      );
+      // Mail hides the rows a Trash takes out before it returns.
+      mocks.trashEmails.mockImplementationOnce(() => {
+        live.setItems(listed('top', 'next'));
+        return { done: new Promise(() => {}), undo: vi.fn() };
+      });
+      await makeDeleteAction({ userId: () => ME }).executeWithSoup(
+        listed('trashed', 'second'),
+        live.soup
+      );
+      const id = live.soup.focus.id();
+      expect(
+        id === undefined ? undefined : live.soup.items.get(id)?.original.id
+      ).toBe('next');
     });
 
     it('asks the notice to keep the keyboard where it is on a click of Undo', async () => {

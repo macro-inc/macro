@@ -31,7 +31,8 @@ import {
   createCacheSessionExchange,
   sessionSubscriptionExchange,
 } from '@graphql-cache/exchange/session-exchange';
-import { CacheNavigationError } from '@graphql-cache/host/navigation-error';
+import { CacheHostDisposedError } from '@graphql-cache/host/errors';
+import { isCacheNavigationCancellation } from '@graphql-cache/host/navigation-error';
 import { createRetirableCacheHost } from '@graphql-cache/host/retirable-host';
 import { NativeCacheUpgradeRequiredError } from '@graphql-cache/host/tauri-host';
 import type { CacheHost } from '@graphql-cache/host/types';
@@ -49,7 +50,6 @@ import {
   registerCacheHost,
 } from '@graphql-cache/lifecycle';
 import {
-  isAdmittedEnqueueUncertainError,
   isCacheOutageError,
   isCacheSupersededError,
   isOwnerLockUnavailableError,
@@ -802,14 +802,11 @@ export function getGraphqlSoupClient(): Client {
       operationKind?: Operation['kind']
     ) => {
       try {
-        // Navigation cancels outstanding work. Admitted enqueues retain their
-        // uncertainty code to prevent unsafe retries, but preserve navigation
-        // as their cause. Only that expected cancellation is quiet; uncertain
-        // transport failures and unexpected disposal must still report.
+        // Navigation cancels outstanding work. Only that expected
+        // cancellation is quiet; uncertain transport failures and unexpected
+        // disposal must still report.
         if (
-          error instanceof CacheNavigationError ||
-          (isAdmittedEnqueueUncertainError(error) &&
-            error.cause instanceof CacheNavigationError) ||
+          isCacheNavigationCancellation(error) ||
           isOwnerLockUnavailableError(error)
         )
           return;
@@ -848,13 +845,23 @@ export function getGraphqlSoupClient(): Client {
     const lifetime = new AbortController();
     /** Whether the host still served this page's client once they could start. */
     const startSubscriptions = async (target: CacheHost): Promise<boolean> => {
-      await initializeCrmCacheOwner();
-      if (
-        !cachedClient ||
-        cachedCacheHost !== target ||
-        isCacheHostGone(target)
-      )
-        return false;
+      const retired = () =>
+        !cachedClient || cachedCacheHost !== target || isCacheHostGone(target);
+      try {
+        await initializeCrmCacheOwner();
+      } catch (error) {
+        // Signing out, or a page leaving, retires the host while its owner
+        // read is pending, and that read rejects: nothing is left to start.
+        // The same rejection from a host that still serves is a failure.
+        if (
+          retired() &&
+          (error instanceof CacheHostDisposedError ||
+            isCacheNavigationCancellation(error))
+        )
+          return false;
+        throw error;
+      }
+      if (retired()) return false;
       subscriptionsLifecycle.replace(cachedClient, target);
       return !target.disabled;
     };

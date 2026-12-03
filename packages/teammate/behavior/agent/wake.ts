@@ -21,6 +21,7 @@ import {
 import { liftImages, type ToolContent } from './content.ts';
 import { type Guard, refusal } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
+import { inWake } from './wakes.ts';
 
 /** How one wake is run: what it may spend, how long it may take, and where it works. */
 export type Profile = {
@@ -38,14 +39,6 @@ export type Profile = {
  * harness gives it, and no side call, the notices of a person taking over
  * its screen.
  */
-/**
- * The header that names the wake a model request belongs to: the wake id,
- * the same on every request of the wake, whatever its provider. The harness
- * bills the request to that wake, and lets a wake already running finish
- * when the spending limit refuses new work.
- */
-export const wakeHeader = 'x-macro-agent-session-id';
-
 export const mainLoopHeader = {
   name: 'x-macro-agent-loop',
   value: 'main',
@@ -230,10 +223,16 @@ export const spannedWakes = ({
   trace,
   wakeId,
   started,
+  billing,
   run,
 }: {
   readonly trace: Trace;
   readonly wakeId: () => string;
+  /**
+   * How the harness knows the wake (`billing.ts`): told when it finished,
+   * whatever the brain did.
+   */
+  readonly billing: Billing;
   /** Told each wake's id as it starts, with its event, before the wake runs anything. */
   readonly started?: (event: EventContext, id: string) => void | Promise<void>;
   readonly run: (
@@ -243,16 +242,28 @@ export const spannedWakes = ({
   ) => Promise<Woke>;
 }): Agent => ({
   wake: (wake) =>
-    trace(wakeSpan, async (span) => {
+    trace(wakeSpan, (span) => {
       const id = wakeId();
-      await started?.(wake.event, id);
-      span.set('agent.event', wake.event.name);
-      span.set(wakeIdAttribute, id);
-      const woke = await run(wake, id, span);
-      span.set('agent.outcome', woke.kind);
-      return woke;
+      return inWake(id, async () => {
+        await started?.(wake.event, id);
+        span.set('agent.event', wake.event.name);
+        span.set(wakeIdAttribute, id);
+        try {
+          const woke = await run(wake, id, span);
+          span.set('agent.outcome', woke.kind);
+          return woke;
+        } finally {
+          await billing.finish(id);
+        }
+      });
     }),
 });
+
+/** How a brain tells the harness a wake is done (`billing.ts` `finishWake`). */
+export type Billing = {
+  /** Tell the harness the wake is done; never throws. */
+  readonly finish: (wakeId: string) => Promise<void>;
+};
 
 /** The log line of a wake that started, with the brain's session id. */
 export const startedEntry = (event: EventContext, sessionId: string) => ({

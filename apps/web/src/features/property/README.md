@@ -29,7 +29,7 @@ Dependency pills and status badges reuse `extractors/PropertyTooltip.tsx` and it
 
 Optional dependency count displays accept host-provided batched count values and remain disabled by default; rows never start their own count queries. The debug gallery renders the same count component.
 
-`queries/task-dependencies.ts` owns normalized primary task reads, related-state batches, and the dependency model. Related facts use deduplicated 500-ID arrival-order batches, preserving sealed batch identities as pages append.
+`queries/task-dependencies.ts` owns normalized primary task reads, related-state batches, and the dependency model. Related facts use deduplicated 500-ID arrival-order batches, preserving sealed batch identities as pages append. The existing `lib/queries/properties/graphql/task-dependency-source.test.ts` suite exercises permission paging, replacement, retry, and account retirement through real query observers and a controlled transport.
 
 Route every frontend definition label through `utils/transforms.ts`’s `propertyDisplayName`, including Soup conversions, definition pickers, suggestion matching, and column labels. Preserve wire definition names, persisted IDs, and actual SQL identifiers; the canonical dependency i18n key is `taskBlockedBy`.
 

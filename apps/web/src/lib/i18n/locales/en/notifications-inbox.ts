@@ -66,7 +66,17 @@ export default {
   clearAll: 'Clear all',
   clearTodayUnread: 'Clear today’s unread',
   clearAllUnread: 'Clear all unread',
+  clearTodayFiltered: 'Clear today’s filtered',
+  clearAllFiltered: 'Clear all filtered',
+  clearTodayFilteredUnread: 'Clear today’s filtered unread',
+  clearAllFilteredUnread: 'Clear all filtered unread',
+  clearFilteredTo: 'Filtered to {{kinds}}',
+  clearFilteredMore: {
+    one: '{{count}} more',
+    other: '{{count}} more',
+  },
   clearByKind: 'Clear by kind',
+  clearUnreadByKind: 'Clear unread by kind',
   cleared: {
     one: 'Cleared {{count}} notification',
     other: 'Cleared {{count}} notifications',

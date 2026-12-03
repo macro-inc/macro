@@ -1,9 +1,11 @@
 import { createChannelDetail } from '@app/features/channels-view/primitives/create-channel-detail';
 import { createChannelDetailSource } from '@app/features/channels-view/queries/channel-detail-source';
+import { ChannelDetailSoupDocument } from '@service-storage/graphql/generated/graphql';
 import { createChannelListUpdatesHandler } from '@service-storage/graphql-channel-list-updates';
 import { type Client, CombinedError, type RequestPolicy } from '@urql/core';
+import { type FieldNode, Kind, print, visit } from 'graphql';
 import { createEffect, createRoot, createSignal } from 'solid-js';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createChannelDetailQuery } from './detail';
 import { disposeChannelNotificationRefresh } from './notification-refresh';
 import {
@@ -271,4 +273,33 @@ it('keeps admitted channel fields live without refetching unchanged membership',
     'Renamed conversation'
   );
   expect(transport.networkCount()).toBe(count);
+});
+
+describe('channel detail document', () => {
+  it('selects only unread notifications, never the read history', () => {
+    const edges: FieldNode[] = [];
+    visit(ChannelDetailSoupDocument, {
+      Field(node) {
+        if (node.name.value === 'notifications') edges.push(node);
+      },
+    });
+    expect(edges).toHaveLength(2);
+    for (const edge of edges) {
+      const filter = edge.arguments?.find(
+        (argument) => argument.name.value === 'filter'
+      );
+      expect(filter?.value.kind).toBe(Kind.OBJECT);
+      expect(filter && print(filter.value)).toContain('states: [UNSEEN]');
+    }
+    const complete = edges.filter((edge) => !edge.alias);
+    expect(complete).toHaveLength(1);
+    expect(
+      complete[0].arguments?.some((argument) => argument.name.value === 'limit')
+    ).toBe(false);
+    const filter = complete[0].arguments?.find(
+      (argument) => argument.name.value === 'filter'
+    );
+    expect(filter?.value.kind).toBe(Kind.OBJECT);
+    expect(filter && print(filter.value)).toBe('{states: [UNSEEN]}');
+  });
 });
