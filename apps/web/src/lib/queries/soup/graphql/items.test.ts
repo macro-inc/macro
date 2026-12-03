@@ -8025,9 +8025,13 @@ describe('email restore holds', () => {
     };
   }
 
-  function hold(kind: Hold) {
+  /** A restore the cache queued, or with `unqueued` one an Undo started
+   * before it could queue it. */
+  function hold(kind: Hold, { unqueued = false } = {}) {
     if (kind === 'none') return { release: () => {} };
-    return holdEmailRestore(emailFolderWrite(), [
+    const write = emailFolderWrite();
+    if (!unqueued) write.enqueued('restore');
+    return holdEmailRestore(write, [
       kind === 'restored thread' ? 'one' : 'three',
     ]);
   }
@@ -8156,6 +8160,41 @@ describe('email restore holds', () => {
       }
     } finally {
       restore.release();
+    }
+  });
+
+  it("keeps showing a thread an Undo restores while the cache's lists leave it out before its restore is queued", async () => {
+    const f = fixture();
+    const undo = hold('restored thread', { unqueued: true });
+    try {
+      f.serve(['one', 'two']);
+      await f.cache('2', 'one', 'two');
+      // The Trash's prediction lands in the cache before the restore's.
+      await f.cache('3', 'two');
+      const trashed = f.ids();
+      await f.cache('4', 'one', 'two');
+      expect([trashed, f.ids()]).toEqual([
+        ['one', 'two'],
+        ['one', 'two'],
+      ]);
+    } finally {
+      undo.release();
+      f.dispose();
+    }
+  });
+
+  it("lets a thread an Undo restores go once its hold ends without the restore in the cache's lists", async () => {
+    const f = fixture();
+    const undo = hold('restored thread', { unqueued: true });
+    try {
+      f.serve(['one', 'two']);
+      await f.cache('2', 'one', 'two');
+      await f.cache('3', 'two');
+      expect(f.ids()).toEqual(['one', 'two']);
+      undo.release();
+      expect(f.ids()).toEqual(['two']);
+    } finally {
+      f.dispose();
     }
   });
 

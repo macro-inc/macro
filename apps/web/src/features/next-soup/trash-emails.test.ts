@@ -57,6 +57,7 @@ vi.mock('@queries/client', () => ({
 vi.mock('@queries/email/mailbox-state', () => ({
   emailFolderWritesQueued: () => operationMocks.queues,
   emailTrashRestorePoint: () => ({ threads: new Map() }),
+  showEmailUndo: () => () => {},
   // The cache queues every request as it is made, so dispatch is immediate.
   setEmailMailboxFolderStates: (
     ids: string[],

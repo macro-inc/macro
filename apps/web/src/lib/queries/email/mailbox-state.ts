@@ -93,6 +93,23 @@ export function emailTrashRestorePoint(): EmailTrashRestorePoint {
   return { threads: new Map(), trashes: [] };
 }
 
+/** At Undo, before its restore can be queued: a thread whose Trash the
+ * cache has not queued yet is still in the cache's lists, so it shows again
+ * now, and a restore hold keeps it shown through the Trash's prediction
+ * until the restore's own is in. Returns the hold's release, for once the
+ * restore holds the threads itself. */
+export function showEmailUndo(
+  restorePoint: EmailTrashRestorePoint,
+  threadIds: readonly string[]
+): () => void {
+  const { release } = holdEmailRestore(emailFolderWrite(), threadIds);
+  const unqueued = restorePoint.trashes
+    .filter(({ write }) => write.transactionId() === undefined)
+    .flatMap((trash) => trash.threadIds);
+  emailTrashHoldsOf(unqueued)(unqueued);
+  return release;
+}
+
 /** Whether a folder write made now goes through the cache's ordered queue;
  * otherwise it goes straight to the network, ahead of writes still queued. */
 export function emailFolderWritesQueued(): boolean {

@@ -110,6 +110,7 @@ import {
   emailFolderWritesQueued,
   emailTrashRestorePoint,
   setEmailMailboxFolderStates,
+  showEmailUndo,
 } from '@queries/email/mailbox-state';
 import { rememberEmailUndo } from '@queries/email/undo-intents';
 import {
@@ -1266,6 +1267,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       // for the answer, which can say the trash failed.
       rollback();
       const intent = rememberEmailUndo(restorePoint);
+      const stopShowing = showEmailUndo(restorePoint, ids);
       await dispatched;
       intent.queued();
       // Sent without the cache's queue (it paused or retired since the trash
@@ -1273,6 +1275,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       if (!emailFolderWritesQueued()) await Promise.allSettled([done]);
       if (failed) {
         intent.forget();
+        stopShowing();
         return;
       }
       undone = true;
@@ -1301,6 +1304,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
         if (failure) throw failure.reason;
       } finally {
         intent.forget();
+        stopShowing();
         // The legacy lists take their restored rows from the rollback.
         await queryClient.invalidateQueries({
           queryKey: queryKeys.all.email,

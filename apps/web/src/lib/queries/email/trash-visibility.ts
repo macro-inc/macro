@@ -2,6 +2,7 @@ import { onEmailTrashAcknowledged } from '@service-storage/email-mailbox-effects
 import { deferEmailThreadDeletions } from '@service-storage/email-restore-deletions';
 import { getGraphqlCacheHost } from '@service-storage/graphql-soup';
 import { ReactiveMap } from '@solid-primitives/map';
+import { createSignal } from 'solid-js';
 import { queryAccountSession } from '../auth/account-scope';
 
 /** How long a committed Trash keeps hiding its threads, as long as a feed
@@ -37,26 +38,26 @@ export type EmailFolderWrite = {
 export function emailFolderWrite(
   uuid: string = crypto.randomUUID()
 ): EmailFolderWrite {
-  let transactionId: string | undefined;
+  const [transactionId, setTransactionId] = createSignal<string>();
   const waiting: (() => void)[] = [];
   return {
     uuid,
-    transactionId: () => transactionId,
+    transactionId,
     enqueued: (queued) => {
-      if (transactionId !== undefined || queued === undefined) return;
-      transactionId = queued;
+      if (transactionId() !== undefined || queued === undefined) return;
+      setTransactionId(queued);
       for (const replay of waiting.splice(0)) replay();
     },
     own: (event, handle) => {
       if (event.mutationUuid !== uuid) return;
       if (
         event.transactionId === undefined ||
-        event.transactionId === transactionId
+        event.transactionId === transactionId()
       )
         handle(event);
-      else if (transactionId === undefined)
+      else if (transactionId() === undefined)
         waiting.push(() => {
-          if (event.transactionId === transactionId) handle(event);
+          if (event.transactionId === transactionId()) handle(event);
         });
     },
   };
@@ -90,6 +91,20 @@ export function pendingEmailTrashKeys(): ReadonlySet<string> {
 /** Threads a restore is bringing back to Mail. */
 export function restoredEmailKeys(): ReadonlySet<string> {
   return heldKeys(restoreHolds);
+}
+
+/** Threads an Undo is bringing back whose restore is not in the cache's
+ * queue yet: the cache's lists can still leave them out. */
+export function unqueuedRestoreKeys(): ReadonlySet<string> {
+  const session = queryAccountSession();
+  return new Set(
+    [...restoreHolds.values()]
+      .filter(
+        (hold) =>
+          hold.session === session && hold.write.transactionId() === undefined
+      )
+      .flatMap((hold) => hold.keys)
+  );
 }
 
 /** For a later release of threads from the holds hiding them now: a Trash
