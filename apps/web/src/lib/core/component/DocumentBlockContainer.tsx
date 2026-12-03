@@ -1,14 +1,21 @@
 import { DocumentAccessDenied } from '@app/features/access-requests/access-requests';
-import { NonDocumentBlockTypes, useBlockId, useBlockName } from '@core/block';
+import {
+  NonDocumentBlockTypes,
+  useBlockAliasedName,
+  useBlockId,
+  useBlockName,
+} from '@core/block';
 import { BlockContainer } from '@core/component/BlockContainer';
 import { blockDataSignal } from '@core/internal/BlockLoader';
 import { nativeNetworkStatus } from '@core/mobile/native-network-status';
 import { blockErrorSignal, blockLoadRetrySignal } from '@core/signal/load';
+import { lazyNamed } from '@core/util/lazyNamed';
 import {
   type FlowProps,
   type JSX,
   Match,
   Show,
+  Suspense,
   Switch,
   splitProps,
 } from 'solid-js';
@@ -18,6 +25,12 @@ import Unauthorized from './AccessErrorViews/Unauthorized';
 import { LoadErrorPanel } from './EntityLoadGate';
 import { LoadingPanel } from './LoadingSpinner';
 import { PreviewPendingPanel } from './PreviewPendingPanel';
+import { PreviewUnavailable } from './PreviewUnavailable';
+
+const PreviewFailedPanel = lazyNamed(
+  () => import('./PreviewFailedPanel'),
+  'PreviewFailedPanel'
+);
 
 export function DocumentBlockContainer(
   props: FlowProps<{
@@ -27,6 +40,7 @@ export function DocumentBlockContainer(
   }>
 ) {
   const documentId = useBlockId();
+  const entityKind = useBlockAliasedName();
   const isDocument = !NonDocumentBlockTypes.includes(useBlockName());
   const blockData = blockDataSignal.get;
   const blockError = blockErrorSignal.get;
@@ -81,10 +95,25 @@ export function DocumentBlockContainer(
               <Gone />
             </Match>
             <Match when={blockError() === 'PENDING'}>
-              <PreviewPendingPanel
+              <PreviewUnavailable
                 documentId={documentId}
-                onRetry={retryLoad}
-              />
+                entityKind={entityKind}
+              >
+                <PreviewPendingPanel
+                  documentId={documentId}
+                  onRetry={retryLoad}
+                />
+              </PreviewUnavailable>
+            </Match>
+            <Match when={blockError() === 'FAILED'}>
+              <PreviewUnavailable
+                documentId={documentId}
+                entityKind={entityKind}
+              >
+                <Suspense>
+                  <PreviewFailedPanel documentId={documentId} />
+                </Suspense>
+              </PreviewUnavailable>
             </Match>
           </Switch>
         </ContainerWithTopBar>
