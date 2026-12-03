@@ -106,7 +106,11 @@ import {
   archiveEmailThreads,
   type EmailArchiveDisposition,
 } from '@queries/email/integration';
-import { setEmailMailboxFolderStates } from '@queries/email/mailbox-state';
+import {
+  emailFolderWritesQueued,
+  emailTrashRestorePoint,
+  setEmailMailboxFolderStates,
+} from '@queries/email/mailbox-state';
 import {
   type NotificationEntityRef,
   updateNotificationsForEntities,
@@ -699,10 +703,6 @@ const openEntity = async (
   const { allowDuplicate, openInNewSplit, splitHandle, mergeHistory } = options;
   let { location } = options;
 
-  if (!location) {
-    location = getRowClickFallbackLocation(entity);
-  }
-
   // Get dependencies internally
   const splitManager = globalSplitManager();
   if (!splitManager) {
@@ -789,6 +789,23 @@ const openEntity = async (
   }
 
   const content = getEntitySplitContent(entity);
+
+  // A row opens at its first hit. A hosted detail opened at a location may
+  // open a second copy (it goes to the router with `allowDuplicate`), so when
+  // a split already shows the result the row opens it without the hit and
+  // that split is reused. Other opens hand the hit to the split holding the
+  // result themselves. Shift asks for a new split either way.
+  if (!location) {
+    const fallback = getRowClickFallbackLocation(entity);
+    const hostedOpenElsewhere = () =>
+      (reviewsHostedContent(content) ??
+        callsHostedContent(content) ??
+        driveHostedContent(content, { allowDocuments: !isTouchDevice() })) !==
+        undefined && splitManager.findOpenView(content) !== undefined;
+    if (fallback && (openInNewSplit || !hostedOpenElsewhere())) {
+      location = fallback;
+    }
+  }
 
   const channelTarget = getChannelEntityTarget(entity, {
     channelNavigation: options.channelNavigation,
@@ -903,18 +920,36 @@ const openEntity = async (
       channelReadScope: options.channelReadScope,
     });
   };
+  // Shift opens beside the list, but a result another pane already shows is
+  // brought up there at the hit, as a plain click brings it up: the open goes
+  // from the list's pane without a duplicate, so the router's claim yields to
+  // that pane, keeping its route and carrying the hit. The split the open
+  // starts from (the list's, or the active one) doesn't count: Home's preview
+  // still opens beside. Stacked panes on touch keep opening a new pane.
+  const openedFrom = splitHandle ?? splitManager.activeSplit();
+  const yieldsToShown =
+    openInNewSplit &&
+    !isTouchDevice() &&
+    splitManager.paneShowing(splitContent, openedFrom?.id) !== undefined;
   const result = splitManager.openWithSplit(splitContent, {
     search:
       crmOpen?.search ??
-      (target ? searchLocationUpdates(content.id, target) : undefined),
+      (target
+        ? searchLocationUpdates(content.id, target)
+        : yieldsToShown
+          ? {}
+          : undefined),
     onApplied: markNotificationsSeen,
     referredFrom,
     activate: true,
-    preferNewSplit: openInNewSplit,
+    preferNewSplit: openInNewSplit && !yieldsToShown,
+    // The clicked row would otherwise take the keyboard back.
+    focusShownPane: yieldsToShown,
     handle: splitHandle,
     mergeHistory,
     // Hosted details have distinct routes even when they share a component identity.
-    allowDuplicate: allowDuplicate || hostedContent !== undefined,
+    allowDuplicate:
+      !yieldsToShown && (allowDuplicate || hostedContent !== undefined),
     reopen:
       entity.type === 'channel' && !location && openChannelAtLatest
         ? 'latest'
@@ -1105,14 +1140,37 @@ function getEntitySplitContent(entity: Exclude<EntityData, { type: 'team' }>) {
   );
 }
 
-type TrashEmailsHandle = {
+export type TrashEmailsHandle = {
   /** Fire-and-forget promise for the API calls. Rejects on failure (rolls back optimistic update). */
   done: Promise<void>;
-  /** Optimistically restores all entities and asks the API to restore them from trash. */
-  undo: () => Promise<void>;
+  /** Optimistically restores all entities and asks the API to restore them
+   * from trash. Resolves once the restore is answered or queued; a queued
+   * restore the server refuses later calls `onRefused` instead. */
+  undo: (options?: { onRefused?: () => void }) => Promise<void>;
 };
 
 export type TrashEmailTarget = { id: string; linkId?: string };
+
+/** Undoes a Trash and says how it went, once: a restore the queue admitted
+ * can be refused before Undo resolves (one batch of several) or after. */
+export async function undoTrashWithNotice(
+  handle: TrashEmailsHandle,
+  notice: { restored: () => void; failed: () => void }
+): Promise<void> {
+  let failed = false;
+  const fail = () => {
+    if (failed) return;
+    failed = true;
+    notice.failed();
+  };
+  try {
+    await handle.undo({ onRefused: fail });
+  } catch {
+    fail();
+    return;
+  }
+  if (!failed) notice.restored();
+}
 
 /**
  * Trash one or more email threads.
@@ -1153,49 +1211,82 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
     }
   };
 
+  let markDispatched = () => {};
+  const dispatched = new Promise<void>((resolve) => {
+    markDispatched = resolve;
+  });
+  let failed = false;
+  let undone = false;
+  const restorePoint = emailTrashRestorePoint();
+
   const done = (async () => {
     try {
       // Settle every request so a partial failure can be compensated.
-      const outcomes = await setEmailMailboxFolderStates(ids, 'TRASHED', true);
+      const outcomes = await setEmailMailboxFolderStates(ids, 'TRASHED', true, {
+        onDispatched: markDispatched,
+        restorePoint,
+      });
 
       const failure = outcomes.find((o) => o.status === 'rejected');
       if (failure) {
         // Revert the threads that did trash so the server matches the rollback
         // below; best effort, so a failed revert can't mask the original error.
-        await setEmailMailboxFolderStates(
-          ids.filter((_, index) => outcomes[index].status === 'fulfilled'),
-          'TRASHED',
-          false
-        );
+        // An Undo already sent restores every thread.
+        if (!undone)
+          await setEmailMailboxFolderStates(
+            ids.filter((_, index) => outcomes[index].status === 'fulfilled'),
+            'TRASHED',
+            false,
+            { restorePoint }
+          );
         throw failure.reason;
       }
     } catch (err) {
+      failed = true;
       rollback();
       throw err;
     } finally {
+      markDispatched();
       await queryClient.invalidateQueries({ queryKey: queryKeys.all.email });
     }
   })();
 
   return {
     done,
-    undo: async () => {
-      // Wait for the trash calls to finish before restoring the threads. On any
-      // failure `done` has already rolled back and reverted the server, so
-      // there is nothing left to undo.
-      try {
-        await done;
-      } catch {
-        return;
-      }
+    undo: async (options) => {
+      // A trash that already failed was rolled back and reverted on the
+      // server, so there is nothing left to undo.
+      if (failed) return;
 
+      // The threads show again at once: the restore predicts them back as
+      // they were before the trash (one the cache could not read first shows
+      // once the restore is answered). It only has to queue behind the trash,
+      // not wait for the trash's answer; without the cache's queue it waits
+      // for the answer, which can say the trash failed.
       rollback();
+      await dispatched;
+      // Sent without the cache's queue (it paused or retired since the trash
+      // went in), the restore would overtake the trash: wait for its answer.
+      if (!emailFolderWritesQueued()) await Promise.allSettled([done]);
+      if (failed) return;
+      undone = true;
 
+      let refusalReported = false;
       try {
         const outcomes = await setEmailMailboxFolderStates(
           ids,
           'TRASHED',
-          false
+          false,
+          {
+            restorePoint,
+            // Each batch of a large restore is settled on its own.
+            onRestoreRefused: () => {
+              queryClient.invalidateQueries({ queryKey: queryKeys.all.email });
+              if (refusalReported) return;
+              refusalReported = true;
+              options?.onRefused?.();
+            },
+          }
         );
         const failure = outcomes.find(
           (outcome) => outcome.status === 'rejected'

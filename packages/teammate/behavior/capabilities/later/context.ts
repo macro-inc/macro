@@ -2,11 +2,13 @@ import { mkdirSync, watch } from 'node:fs';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { source } from '@macro-inc/muppet/core/event';
 import { BootRecord } from '@macro-inc/muppet/utilities/boot';
+import { agentLedger, capHold } from '../../agent/budget.ts';
 import { readJson } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
 import { maintenanceSource } from '../../context/runtime-maintenance.ts';
+import { pool } from '../../events/handlers/later.ts';
 import type { Chat } from '../chat/macro.ts';
-import type { Receipts } from '../chat/receipts.ts';
+import { answerOnce, type Receipts } from '../chat/receipts.ts';
 import type { Lock } from '../jobs/store.ts';
 import { jobStore } from '../jobs/store.ts';
 import type { JobTasks, Synced } from '../jobs/tasks.ts';
@@ -51,38 +53,24 @@ const directoryChanges = (directory: string): AsyncIterable<void> => ({
 const locksOwner = 'jobs';
 
 /** The later area's context: `work`, which the chat and calls areas hand jobs to, and the job digests. */
-export const laterContext = (
-  {
-    clock,
-    trace,
-    disk,
-    join,
-    state,
-    macro,
-  }: Pick<Base, 'clock' | 'trace' | 'disk' | 'join' | 'macro'> & {
-    readonly state: Pick<Base['state'], 'run' | 'jobs'>;
-  },
-  chat: Pick<Chat, 'send' | 'reply'>,
-  receipts: Pick<Receipts, 'record'>,
-  lock: Lock,
-  /** The running agent's boot record, which a script's process reads to know whose runs are live. */
-  bootRecord: string
-) => {
-  const jobs = jobStore({
-    disk,
-    join,
-    directory: state.jobs,
-    locks: state.run(locksOwner),
-    lock,
-  });
-  // A thread's reply, or a top-level post: where the job was asked. Its
-  // receipt is the wake's like any other send, so a reply run whose only
-  // answer was the acknowledgement counts as having answered.
-  const post: Post = async ({ channelId, root }, text) => {
-    const posted =
+/**
+ * Posts where a job was asked: a thread's reply, or a top-level post. Its
+ * receipt is the wake's like any other send, so a reply run whose only
+ * answer was the acknowledgement counts as having answered; and in a reply
+ * run that already answered there, nothing more is posted
+ * (`AlreadyAnswered`): one answer per ask, the acknowledgement included.
+ */
+export const answeringPost =
+  (
+    chat: Pick<Chat, 'send' | 'reply'>,
+    receipts: Pick<Receipts, 'record' | 'claim' | 'unclaim'>
+  ): Post =>
+  async ({ channelId, root }, text) => {
+    const posted = await answerOnce(receipts, channelId, root, () =>
       root === undefined
-        ? await chat.send(channelId, text)
-        : await chat.reply(channelId, root, text);
+        ? chat.send(channelId, text)
+        : chat.reply(channelId, root, text)
+    );
     await receipts.record({
       kind: root === undefined ? 'post' : 'reply',
       channelId,
@@ -91,6 +79,34 @@ export const laterContext = (
     });
     return posted;
   };
+
+export const laterContext = (
+  {
+    clock,
+    trace,
+    disk,
+    join,
+    state,
+    macro,
+    config,
+  }: Pick<Base, 'clock' | 'trace' | 'disk' | 'join' | 'macro'> & {
+    readonly config: Pick<Base['config'], 'jobPool' | 'budget' | 'timeZone'>;
+    readonly state: Pick<Base['state'], 'run' | 'jobs' | 'jobFiles'>;
+  },
+  chat: Pick<Chat, 'send' | 'reply'>,
+  receipts: Pick<Receipts, 'record' | 'claim' | 'unclaim'>,
+  lock: Lock,
+  /** The running agent's boot record, which a script's process reads to know whose runs are live. */
+  bootRecord: string
+) => {
+  const jobs = jobStore({
+    disk,
+    join,
+    directory: state.jobFiles,
+    locks: state.run(locksOwner),
+    lock,
+  });
+  const post = answeringPost(chat, receipts);
   // Each job's Macro task, as the agent itself (through the relay in a
   // script's process).
   const tasks: JobTasks = {
@@ -98,6 +114,9 @@ export const laterContext = (
       (await (await macro()).tasks.create({ name, markdown })).id,
     setStatus: async (taskId, status) =>
       (await macro()).tasks.byId(taskId).setStatus(status),
+    setPriority: async (taskId, priority) =>
+      (await macro()).tasks.byId(taskId).setPriority(priority),
+    priority: async (taskId) => (await macro()).tasks.byId(taskId).priority(),
     comment: async (taskId, text) => {
       await (await macro()).tasks.byId(taskId).comment(text);
     },
@@ -113,7 +132,15 @@ export const laterContext = (
         tasks,
         /** What was done to each job's Macro task, so it follows the job once per change. */
         synced: new Map<string, Synced>(),
-        slot: { busy: false },
+        pool: pool(config.jobPool),
+        /** Why no new job may start: the day's spending cap. Running jobs go on. */
+        holds: () =>
+          capHold({
+            ledger: agentLedger({ disk, join, state }),
+            caps: config.budget,
+            clock,
+            timeZone: config.timeZone,
+          }),
         /** A boot whose start-up work hasn't all worked yet: the scan tries again. */
         startup,
         /** Each digest's last change as the runner saw it, to tell what changed. */
@@ -131,7 +158,7 @@ export const laterContext = (
       // never watches anything.
       .source({
         digests: maintenanceSource(
-          source(directoryChanges(state.jobs)),
+          source(directoryChanges(state.jobFiles)),
           'dependent'
         ),
       })

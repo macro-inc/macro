@@ -192,10 +192,11 @@ export function createTasksViewSearch(options: {
     },
   });
 
-  const setPrimarySort = (id: TaskSortId) => {
+  /** Toggles the direction when `id` is already the sort, unless `reversed` is given. */
+  const setPrimarySort = (id: TaskSortId, reversed?: boolean) => {
     const current = state.sort[0];
-    const reversed =
-      !isTaskDateSort(id) && current?.id === id ? !current.reversed : false;
+    const toggled = current?.id === id ? !current.reversed : false;
+    reversed = !isTaskDateSort(id) && (reversed ?? toggled);
 
     options.setState('sort', [{ id, reversed }]);
     if (!options.enabled) return;

@@ -39,11 +39,12 @@ ports = []
 # The `image-upgrade` binary the image rollout workflow runs.
 image-upgrade-cli = ["outbound", "dep:clap", "tokio/macros"]
 runtime-update-cli = ["outbound", "dep:clap", "tokio/macros"]
+# The `release-channel` binary operators use to manage release channels.
+release-channel-cli = ["outbound", "dep:clap", "tokio/macros"]
 # OpenAPI schemas for the shared types other crates' routes return.
 schema = ["dep:utoipa"]
 
 [dependencies]
-async-stripe = { workspace = true, default-features = false }
 aws-sdk-s3 = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 bot_id = { path = "../bot_id" }
@@ -110,3 +111,8 @@ required-features = ["image-upgrade-cli"]
 name = "agent-runtime-update"
 path = "src/bin/agent_runtime_update.rs"
 required-features = ["runtime-update-cli"]
+
+[[bin]]
+name = "release-channel"
+path = "src/bin/release_channel.rs"
+required-features = ["release-channel-cli"]

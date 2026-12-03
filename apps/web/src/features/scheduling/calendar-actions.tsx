@@ -1,4 +1,5 @@
 import { ViewSidebar } from '@app/components/view-shell';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
 import { bookingLinksRoute } from '@app/routes/routes';
@@ -10,17 +11,22 @@ import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Dropdown } from '@ui';
-import { For, Match, Show, Suspense, Switch } from 'solid-js';
+import { createSignal, For, Match, Show, Suspense, Switch } from 'solid-js';
 import { copyBookingLink } from './booking-link';
 import type { EventType } from './core/types';
 import { usePersonalBookingProfile } from './queries/source';
 
-function Actions(props: { sidebar?: boolean; compact?: boolean }) {
+function Actions(props: {
+  sidebar?: boolean;
+  compact?: boolean;
+  iconOnly?: boolean;
+}) {
   const user = useUserId();
   const navigate = useNavigate();
   const startAddInbox = useAddInboxFlow();
   const personal = usePersonalBookingProfile(() => user() ?? '');
   const source = personal.profile;
+  const [open, setOpen] = createSignal(false);
 
   const enabledLinks = () => {
     const profile = source.isSuccess ? source.data : undefined;
@@ -39,12 +45,22 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
   };
 
   return (
-    <Dropdown placement={props.sidebar ? 'bottom-start' : 'bottom-end'}>
+    <Dropdown
+      open={open()}
+      onOpenChange={setOpen}
+      placement={props.sidebar ? 'bottom-start' : 'bottom-end'}
+    >
       <Dropdown.Trigger
         aria-label={t('calendar.bookingLinks')}
-        tooltip={t('calendar.bookingLinks')}
+        tooltip={{ content: t('calendar.bookingLinks'), disabled: open() }}
         variant={props.compact ? 'secondary' : 'ghost'}
-        size={props.sidebar || props.compact ? 'md' : 'lg'}
+        size={
+          props.iconOnly
+            ? 'icon-md'
+            : props.sidebar || props.compact
+              ? 'md'
+              : 'lg'
+        }
         class={
           props.sidebar
             ? 'h-(--sidebar-row-height) w-full justify-start gap-(--sidebar-label-gap) rounded-lg px-(--sidebar-item-inset) text-left font-normal touch:h-11'
@@ -62,13 +78,24 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
           </ViewSidebar.Icon>
         </Show>
         <span
-          class={props.sidebar ? 'min-w-0 flex-1 truncate' : 'hidden lg:inline'}
+          class={
+            props.sidebar
+              ? 'min-w-0 flex-1 truncate'
+              : props.compact
+                ? props.iconOnly
+                  ? 'sr-only'
+                  : 'inline'
+                : 'hidden lg:inline'
+          }
         >
           {t('calendar.bookingLinks')}
         </span>
-        <CaretDownIcon class="size-4 shrink-0" />
+        <Show when={!props.iconOnly}>
+          <CaretDownIcon class="size-4 shrink-0" />
+        </Show>
       </Dropdown.Trigger>
       <Dropdown.Content
+        onPointerDownOutside={closeMenuWithoutCreatingEvent}
         class={
           props.sidebar
             ? 'w-[var(--kb-popper-anchor-width)] max-w-[calc(100vw-1rem)]'
@@ -128,10 +155,15 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
 export function CalendarSchedulingActions(props: {
   sidebar?: boolean;
   compact?: boolean;
+  iconOnly?: boolean;
 }) {
   return (
     <Suspense>
-      <Actions sidebar={props.sidebar} compact={props.compact} />
+      <Actions
+        sidebar={props.sidebar}
+        compact={props.compact}
+        iconOnly={props.iconOnly}
+      />
     </Suspense>
   );
 }

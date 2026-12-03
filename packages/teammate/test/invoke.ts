@@ -7,8 +7,9 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Module } from '@macro-inc/muppet/core/capability';
+import type { Exported } from '@macro-inc/muppet/core/code';
 import { describeError } from '@macro-inc/muppet/core/error';
-import { checker } from '@macro-inc/muppet/utilities/scripts';
+import { checker, scriptFiles } from '@macro-inc/muppet/utilities/scripts';
 import typescript from 'typescript';
 import { z } from 'zod';
 
@@ -26,6 +27,20 @@ check.check({
   [join(root, scriptsDirectory, 'warm.ts')]:
     `import type { Script } from ${JSON.stringify(behaviorFile)};\nexport type Warm = Script;`,
 });
+
+/** A script's type errors, or undefined, checked as the agent's loader checks it: its `main` held to `script`. */
+export const scriptErrors = (
+  script: Exported,
+  source: string
+): string | undefined =>
+  check.check(
+    scriptFiles({
+      directory: join(root, scriptsDirectory),
+      name: crypto.randomUUID(),
+      script,
+      source,
+    })
+  );
 
 export type Invoked =
   | { readonly kind: 'succeeded'; readonly output: unknown }

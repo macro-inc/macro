@@ -23,6 +23,7 @@ import {
 } from '../core/booking-change';
 import {
   BookingRejectedError,
+  type ReceiptFailure,
   RescheduleRefusedError,
 } from '../core/booking-error';
 import type { Booking, BookingReceipt, BookingRequest } from '../core/types';
@@ -112,6 +113,22 @@ function isTransientFailure(error: unknown): boolean {
         e.code === 'NETWORK_ERROR' ||
         e.code === 'SERVER_ERROR' ||
         (e.code === 'HTTP_ERROR' && /status: 5\d\d$/.test(e.message ?? ''))
+    )
+  );
+}
+
+/**
+ * The server refused the link itself: no booking has this id and token, or
+ * the id is not one at all. Reading it again cannot help.
+ */
+function refusesTheLink(error: unknown): boolean {
+  return (
+    error instanceof ThrownResultError &&
+    error.errors.length > 0 &&
+    error.errors.every(
+      (e) =>
+        ['NOT_FOUND', 'FORBIDDEN', 'UNAUTHORIZED', 'GONE'].includes(e.code) ||
+        (e.code === 'HTTP_ERROR' && /status: 400$/.test(e.message ?? ''))
     )
   );
 }
@@ -311,6 +328,10 @@ export function createBookingReceiptSource(
   };
   return {
     receipt,
+    failure: (): ReceiptFailure | undefined => {
+      if (!receipt.isError) return undefined;
+      return refusesTheLink(receipt.error) ? 'invalid-link' : 'unreachable';
+    },
     change,
     /** Resolves to the cancelled booking, or nothing when the answer was lost. */
     cancel: async (): Promise<Booking | undefined> => {

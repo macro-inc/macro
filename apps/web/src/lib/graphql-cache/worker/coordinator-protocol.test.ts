@@ -454,6 +454,10 @@ describe('coordinator runtime protocol', () => {
     expect(isCacheRequest({ id: 1, kind: 'sync-stop', run: 4 })).toBe(true);
     expect(isCacheRequest({ id: 1, kind: 'sync-stop', run: 0 })).toBe(false);
     expect(isCacheRequest({ id: 1, kind: 'sync-state' })).toBe(false);
+    expect(isCacheRequest({ id: 1, kind: 'sync-lanes' })).toBe(true);
+    expect(isCacheRequest({ id: 1, kind: 'sync-lanes', pass: 'first' })).toBe(
+      false
+    );
     for (const invalid of [
       { ...args, url: 5 },
       { ...args, headers: { bad: 1 } },

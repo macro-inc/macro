@@ -33,11 +33,12 @@ use super::meetings::{
 use super::models::{
     ActiveCallSummary, ActiveCallsResponse, AddParticipantError, ArchivedCall, Call,
     CallActiveResponse, CallError, CallParticipant, CallRecord, CallRecordPreview,
-    CallRecordTranscriptSegment, CallTokenResponse, CallTranscriptCustomSpeakerResult,
-    CallWebhookEvent, EgressS3Config, EnrichedCallTranscript, GetBatchCallRecordPreviewRequest,
-    GetBatchCallRecordPreviewResponse, GetCallRecordsRequest, JoinCallRequest, LeaveCallResponse,
-    LiveCallParticipant, LiveCallParticipantsResponse, LiveCallsResponse, RingStatusResponse,
-    RtcRoom, TranscriptSegmentRequest, VerifiedRingToken, VoipPushPayloadRequest,
+    CallRecordTranscriptSegment, CallRecordingSettings, CallTokenResponse,
+    CallTranscriptCustomSpeakerResult, CallWebhookEvent, EgressS3Config, EnrichedCallTranscript,
+    GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse, GetCallRecordsRequest,
+    JoinCallRequest, LeaveCallResponse, LiveCallParticipant, LiveCallParticipantsResponse,
+    LiveCallsResponse, RingStatusResponse, RtcRoom, TranscriptSegmentRequest, VerifiedRingToken,
+    VoipPushPayloadRequest,
 };
 
 /// Repository port for persisting call state to the database.
@@ -157,10 +158,12 @@ pub trait CallRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<bool, CallError>> + Send;
     /// Lock the invitation and allocate or reuse its active call, returning whether it was created.
     /// New standalone sessions must have no team grant or pending team-share intent.
+    /// A created call keeps `recording`, its owner's choices at the start.
     fn get_or_create_meeting_call(
         &self,
         meeting_id: &Uuid,
         candidate_call_id: &Uuid,
+        recording: CallRecordingSettings,
     ) -> impl Future<Output = Result<(Call, bool), CallError>> + Send;
     /// Persist a validated guest's participation and name.
     ///
@@ -185,7 +188,8 @@ pub trait CallRepository: Send + Sync + 'static {
     /// this channel (unique-constraint conflict).
     ///
     /// The live `share_with_team` intent starts at its default (on); canonical
-    /// team sharing is only written when the call is archived.
+    /// team sharing is only written when the call is archived. The call keeps
+    /// `recording`, its owner's choices at the start.
     fn create_call<'a>(
         &self,
         call_id: &Uuid,
@@ -193,7 +197,29 @@ pub trait CallRepository: Send + Sync + 'static {
         room_name: &str,
         created_by: MacroUserIdStr<'a>,
         channel_thread: bool,
+        recording: CallRecordingSettings,
     ) -> impl Future<Output = Result<Option<Call>, CallError>> + Send;
+
+    /// A person's recording choices for the calls they own, or the defaults
+    /// when they never changed them.
+    fn get_recording_settings(
+        &self,
+        user_id: &str,
+    ) -> impl Future<Output = Result<CallRecordingSettings, Self::Err>> + Send;
+
+    /// Save a person's recording choices for calls they start from now on.
+    fn set_recording_settings(
+        &self,
+        user_id: &str,
+        settings: CallRecordingSettings,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The recording choices an active call started with, or `None` when no
+    /// active call has this id.
+    fn get_call_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> impl Future<Output = Result<Option<CallRecordingSettings>, Self::Err>> + Send;
 
     /// Read the persisted RTC room for a particular active call session.
     fn get_call_by_id(
@@ -884,6 +910,18 @@ pub trait CallRtcClient: Send + Sync + 'static {
 /// Service interface for call operations.
 #[cfg_attr(test, mockall::automock)]
 pub trait CallService: Send + Sync + 'static {
+    /// The actor's recording choices for the calls they own.
+    fn get_recording_settings<'a>(
+        &self,
+        actor: MacroUserIdStr<'a>,
+    ) -> impl Future<Output = Result<CallRecordingSettings, CallError>> + Send;
+    /// Save the actor's recording choices for calls they start from now on.
+    /// Calls already running keep the choices they started with.
+    fn set_recording_settings<'a>(
+        &self,
+        actor: MacroUserIdStr<'a>,
+        settings: CallRecordingSettings,
+    ) -> impl Future<Output = Result<CallRecordingSettings, CallError>> + Send;
     /// Whether explicit programmatic call routes are enabled for this caller.
     fn programmatic_calls_enabled<'a>(
         &self,

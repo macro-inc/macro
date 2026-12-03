@@ -347,11 +347,17 @@ pub(super) async fn revert_staged_label_change(
 }
 
 async fn set_thread_inbox_visible(
-    tx: &mut sqlx::PgConnection,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     thread_id: Uuid,
     link_id: Uuid,
     inbox_visible: bool,
 ) -> Result<(), sqlx::Error> {
+    // The inbox lists sort by latest_inbound_message_ts, which Gmail's sync
+    // clears when it drops INBOX from mail archived or trashed elsewhere, and
+    // Gmail's echo of this write changes no label to set it again.
+    if inbox_visible {
+        super::thread::update_thread_metadata(tx, thread_id, link_id).await?;
+    }
     // Gmail keeps mail in Trash or Spam out of the inbox whatever its INBOX
     // label, as recompute_thread_metadata does.
     sqlx::query!(
@@ -370,7 +376,7 @@ async fn set_thread_inbox_visible(
         thread_id,
         link_id,
     )
-    .execute(tx)
+    .execute(&mut **tx)
     .await?;
     Ok(())
 }

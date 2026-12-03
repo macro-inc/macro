@@ -41,7 +41,7 @@ pub fn ios_app_store_publish() -> Workflow {
 fn publish_job() -> Job {
     Job::default()
         .name("Release the approved iOS version on the App Store")
-        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .runs_on(runners::Runner::TinyNoCache.with_priority(runners::JobPriority::Production))
         .timeout_minutes(10u32)
         .permissions(Permissions::default().contents(Level::Read))
         .add_step(require_release_tag())

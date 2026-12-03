@@ -16,8 +16,10 @@
 //! `AGENTS.md` says how to start one; CI starts one for every change to this
 //! crate.
 
+mod calendar_organizers;
 mod channel_links;
 mod channel_senders;
+mod cursor_ties;
 mod email_operators;
 mod entity_kinds;
 mod fixtures;

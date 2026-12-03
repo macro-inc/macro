@@ -45,6 +45,7 @@ fn record_with_participants(user_ids: &[&str]) -> CallRecord {
         source: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
     }
 }
 

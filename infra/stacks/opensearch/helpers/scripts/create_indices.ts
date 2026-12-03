@@ -724,6 +724,15 @@ const CALENDAR_EVENTS_BODY = {
         index: true,
         doc_values: true,
       },
+      // Who made the event, lowercased. Google names a group calendar as the
+      // organizer of every event made on it, so on those events the creator
+      // is the person: search's organizer `me` counts one only when the
+      // caller created it.
+      creator_email: {
+        type: 'keyword',
+        index: true,
+        doc_values: true,
+      },
       attendee_emails: {
         type: 'keyword',
         index: true,

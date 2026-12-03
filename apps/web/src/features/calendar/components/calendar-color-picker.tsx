@@ -11,6 +11,7 @@ import {
   normalizeCalendarHex,
   parseCalendarColor,
 } from '../core/calendar-color';
+import { closeMenuWithoutCreatingEvent } from '../utils/open-event-outside-press';
 
 const SWATCHES = [
   { name: 'Rose', color: '#ed6a86' },
@@ -163,7 +164,10 @@ export function CalendarColorPicker(props: {
         </Show>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content class="menu-surface z-action-menu w-72 max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1.5rem)] overflow-y-auto p-3 outline-none menu-open-animation">
+        <Popover.Content
+          class="menu-surface z-action-menu w-72 max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1.5rem)] overflow-y-auto p-3 outline-none menu-open-animation"
+          onPointerDownOutside={closeMenuWithoutCreatingEvent}
+        >
           <div class="mb-3 flex items-start justify-between gap-2 px-1">
             <div class="min-w-0">
               <Popover.Title class="text-sm font-medium">
@@ -285,7 +289,7 @@ export function CalendarColorPicker(props: {
               </Slider.Thumb>
             </Slider.Track>
           </Slider>
-          <div class="flex items-center gap-3 rounded-lg border border-edge-muted px-3 py-2 focus-within:border-accent">
+          <div class="flex items-center gap-3 rounded-lg border border-edge-muted px-3 py-2 keyboard:has-focus-visible:border-input-focus">
             <span
               class="size-5 shrink-0 rounded-md border border-border-secondary"
               style={{ 'background-color': hex() }}

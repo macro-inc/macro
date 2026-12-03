@@ -1,7 +1,6 @@
 import { ViewShell } from '@app/components/view-shell';
-import { AVAILABILITY_TIME_BOUNDS } from '@app/features/calendar/availability/availability';
 import { useAvailabilitySettings } from '@app/features/calendar/availability/settings';
-import { availabilityTimeOptions } from '@app/features/calendar/availability/time-options';
+import { AvailabilityPhoneTime } from '@app/features/calendar/availability/time-controls';
 import { createCalendarSettingsControls } from '@app/features/calendar/components/CalendarSettingsDropdown';
 import { SubscriptionMark } from '@app/features/calendar/components/SourceControls';
 import { TurnOffCalendarDialog } from '@app/features/calendar/components/TurnOffCalendarDialog';
@@ -22,7 +21,7 @@ import {
   useSetAvailabilityCalendarMutation,
 } from '@queries/calendar/availability';
 import { Button, Checkbox, Layer } from '@ui';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import {
   CalendarSettingsGroup,
   CalendarSettingsRow,
@@ -42,6 +41,7 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
   const busy = useAvailabilityCalendarsQuery(user);
   const setBusy = useSetAvailabilityCalendarMutation();
   const [busyPage, setBusyPage] = createSignal(false);
+  const [activeField, setActiveField] = createSignal<string>();
   useAndroidBackNavigation(() => {
     if (!busyPage()) return false;
     setBusyPage(false);
@@ -49,22 +49,6 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
   });
   usePending('calendar.settings.availability', () => busy.isLoading);
   const busyCalendars = () => (busy.isSuccess ? busy.data.calendars : []);
-  const startTime = createMemo(() => availability.settings().startTime);
-  const endTime = createMemo(() => availability.settings().endTime);
-  const timeOptions = (edge: 'start' | 'end', selected: string) => {
-    const bounds = AVAILABILITY_TIME_BOUNDS[edge];
-    return availabilityTimeOptions(0, 23.5, preferences.timeFormat)
-      .filter(({ value }) => {
-        const [hour, minute] = value.split(':').map(Number);
-        const minutes = hour * 60 + minute;
-        return (
-          value === selected || (minutes >= bounds.min && minutes <= bounds.max)
-        );
-      })
-      .map(({ value, label }) => ({ id: value, name: label }));
-  };
-  const startOptions = createMemo(() => timeOptions('start', startTime()));
-  const endOptions = createMemo(() => timeOptions('end', endTime()));
   const back = () => (busyPage() ? setBusyPage(false) : props.onBack());
   return (
     <ViewShell.Root aside={false}>
@@ -167,6 +151,10 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
                   <CalendarSettingsSelect
                     label={t('calendar.weekStartsOn')}
                     value={String(view.displaySettings.weekStartsOn)}
+                    open={activeField() === 'week-start'}
+                    onOpenChange={(open) =>
+                      setActiveField(open ? 'week-start' : undefined)
+                    }
                     options={[
                       { id: '0', name: t('calendar.sunday') },
                       { id: '1', name: t('calendar.monday') },
@@ -178,6 +166,10 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
                   <CalendarSettingsSelect
                     label={t('calendar.timeFormat')}
                     value={view.displaySettings.timeFormat}
+                    open={activeField() === 'time-format'}
+                    onOpenChange={(open) =>
+                      setActiveField(open ? 'time-format' : undefined)
+                    }
                     options={[
                       { id: '12-hour', name: t('calendar.twelveHour') },
                       { id: '24-hour', name: t('calendar.twentyFourHour') },
@@ -236,16 +228,26 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
                   </CalendarSettingsRow>
                 </CalendarSettingsGroup>
                 <CalendarSettingsGroup title={t('calendar.availability')}>
-                  <CalendarSettingsSelect
+                  <AvailabilityPhoneTime
+                    edge="start"
                     label={t('calendar.settingsStartTime')}
                     value={availability.settings().startTime}
-                    options={startOptions()}
+                    format={preferences.timeFormat}
+                    open={activeField() === 'start-time'}
+                    onOpenChange={(open) =>
+                      setActiveField(open ? 'start-time' : undefined)
+                    }
                     onChange={availability.setStartTime}
                   />
-                  <CalendarSettingsSelect
+                  <AvailabilityPhoneTime
+                    edge="end"
                     label={t('calendar.settingsEndTime')}
                     value={availability.settings().endTime}
-                    options={endOptions()}
+                    format={preferences.timeFormat}
+                    open={activeField() === 'end-time'}
+                    onOpenChange={(open) =>
+                      setActiveField(open ? 'end-time' : undefined)
+                    }
                     onChange={availability.setEndTime}
                   />
                   <CalendarSettingsSwitch
@@ -259,7 +261,10 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
                       size="md"
                       fullWidth
                       class="justify-between"
-                      onClick={() => setBusyPage(true)}
+                      onClick={() => {
+                        setActiveField(undefined);
+                        setBusyPage(true);
+                      }}
                     >
                       <span>{t('calendar.busyCalendars')}</span>
                       <span class="flex items-center gap-2 text-ink-muted">
@@ -311,6 +316,10 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
                         value={sharing.sharing}
                         options={calendarSharingOptions()}
                         disabled={sharing.sharing === undefined}
+                        open={activeField() === 'sharing'}
+                        onOpenChange={(open) =>
+                          setActiveField(open ? 'sharing' : undefined)
+                        }
                         onChange={(value) => {
                           if (
                             value === 'all' ||

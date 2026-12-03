@@ -895,7 +895,7 @@ windows in sync by hand. Forecasts, anomalies, Database Monitoring, APM and log
 rules are Datadog-only.
 
 `nixos/grafana-provisioning/email-focus.nix` holds the Email Focus rollout's go/stop checks over the
-worker's `Macro/EmailFocus` metrics. Each becomes a warning and a critical rule
+worker's `Macro/EmailFocus` metrics and MSK's lag for its consumer group. Each becomes a warning and a critical rule
 in the `Email Focus` group and a panel on the `Email Focus rollout` dashboard
 (`/d/email-focus-rollout`), linked the same way as the prod alerts. They never
 page and have no Datadog copies. See `docs/runbooks/email-focus.md`.
@@ -957,7 +957,7 @@ server; see [MCP servers](../../../docs/development/mcp-servers.md#goalert).
 - A nightly timer dumps the database to `s3://<logs bucket>/goalert/`, one object
   per weekday. The dump goes to a file first, so a failed dump never replaces a
   good backup.
-- GoAlert's escalation steps post to `services/bots/goalert-bot`, a Cloudflare
+- GoAlert's escalation steps post to `services/bots_service/goalert-bot`, a Cloudflare
   Worker that posts each alert to Macro Alerts and threads acknowledgements,
   closes and reminders under it. GoAlert's webhook allow-list
   (`goalert.nix`) permits its URL; the secret path segment lives only in the

@@ -23,7 +23,7 @@ on:
 jobs:
   setup:
     name: Check whether ${{ inputs.pulumi-service-name }} ships service code
-    runs-on: namespace-profile-linux-tiny-no-cache
+    runs-on: namespace-profile-linux-tiny-no-cache;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     outputs:
       ships_code: ${{ steps.check.outputs.ships_code }}
     steps:
@@ -84,7 +84,7 @@ jobs:
       - setup
       - check-migrations
     if: '!failure() && !cancelled()'
-    runs-on: namespace-profile-linux-mid
+    runs-on: namespace-profile-linux-mid;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10

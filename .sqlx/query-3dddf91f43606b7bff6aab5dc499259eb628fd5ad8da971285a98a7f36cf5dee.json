@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.record_id AS \"id!\", r.company_id,\n                      EXISTS (SELECT 1 FROM jsonb_array_elements(r.snapshot->'emails') e\n                              JOIN crm_contact_emails held ON held.email = e->>'email'\n                              JOIN crm_contacts live ON live.id = held.contact_id AND live.team_id = $4) AS \"taken!\"\n               FROM crm_removed_records r\n               WHERE r.removal_id = $1 AND r.record_type = 'contact'\n                 AND ($2 OR r.record_id = ANY($3) OR r.company_id = ANY($5))\n               ORDER BY r.record_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "company_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "taken!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "3dddf91f43606b7bff6aab5dc499259eb628fd5ad8da971285a98a7f36cf5dee"
+}

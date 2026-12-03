@@ -1,5 +1,7 @@
+import downloadRedirects from '@download-redirects';
 import { describe, expect, it } from 'vitest';
 import {
+  DESKTOP_DOWNLOAD_URLS,
   desktopInstallers,
   detectDesktopPlatform,
   intelMacPublished,
@@ -18,6 +20,13 @@ describe('detectDesktopPlatform', () => {
     ['', undefined],
   ])('reads %s as %s', (userAgent, platform) => {
     expect(detectDesktopPlatform(userAgent)).toBe(platform);
+  });
+});
+
+describe('DESKTOP_DOWNLOAD_URLS', () => {
+  it('links every installer to a website redirect', () => {
+    for (const url of Object.values(DESKTOP_DOWNLOAD_URLS))
+      expect(Object.keys(downloadRedirects)).toContain(new URL(url).pathname);
   });
 });
 

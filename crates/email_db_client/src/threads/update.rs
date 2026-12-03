@@ -4,34 +4,6 @@ mod test;
 use item_filters::ast::email::AttachmentKind;
 use sqlx::types::Uuid;
 
-// updates a thread's archived status to the passed boolean without performing checks
-#[tracing::instrument(skip(conn), err)]
-pub async fn update_inbox_visible_status(
-    conn: &mut sqlx::PgConnection,
-    thread_id: Uuid,
-    link_id: Uuid,
-    inbox_visible: bool,
-) -> anyhow::Result<()> {
-    sqlx::query!(
-        r#"
-        UPDATE email_threads
-        SET
-            inbox_visible = $1,
-            updated_at = NOW()
-        WHERE
-            id = $2 AND
-            link_id = $3
-        "#,
-        inbox_visible,
-        thread_id,
-        link_id,
-    )
-    .execute(conn)
-    .await?;
-
-    Ok(())
-}
-
 #[tracing::instrument(skip(executor), err)]
 pub async fn update_thread_read_status<'e, E>(
     executor: E,

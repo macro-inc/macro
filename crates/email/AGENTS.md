@@ -18,7 +18,8 @@ tools — hexagonal, heavily feature-gated.
 - `src/domain/scheduled_delivery.rs` (feature `ports`): the composed
   `ScheduledDeliveryService` delegates each delivery to the fenced workflow.
   Its `state`, `identity` and `deletion` modules (feature `mailbox`) own claim,
-  reconciliation and retained-deletion decisions; `outbound/scheduled_delivery_pg.rs`
+  reconciliation and retained-deletion decisions, and `parent` decides when a
+  reply waits for the message it answers; `outbound/scheduled_delivery_pg.rs`
   implements the transaction capabilities.
 - `src/domain/mailbox/calendar_disconnect.rs`, `mailbox/contacts/list.rs`, and
   `scheduled/drafts.rs` (feature `mailbox`): separate use cases for calendar
@@ -499,8 +500,14 @@ tools — hexagonal, heavily feature-gated.
   read over two shared threads.
 
 - Reconcile deferred message deletion before claiming scheduled work; unresolved sends retain their message, attachments, and delivery job.
-- `domain/scheduled_delivery/{state,identity,deletion}.rs` owns claim
-  classification, sent-identity adoption and retained-deletion sequencing.
+- `domain/scheduled_delivery/{state,identity,deletion,parent}.rs` owns claim
+  classification, sent-identity adoption, retained-deletion sequencing and the
+  bounded wait of a Gmail reply for its parent, in the same inbox, that is
+  still being sent. The ids Gmail answers a send with are written onto the
+  schedule row before the completion transaction, so reconciliation adopts
+  them without a provider search; a send whose answer was never recorded is
+  looked up for `RECONCILIATION_WINDOW_SECONDS` after its submission, then
+  stays unconfirmed.
   `outbound/scheduled_delivery_pg.rs` supplies caller-owned and independent
   transaction capabilities using the statement-sized queries in `email_db_client`;
   keep relational guards in SQL. Compose `ScheduledDeliveryService` once while
@@ -523,12 +530,21 @@ tools — hexagonal, heavily feature-gated.
   link, settlement, provider, and retry-queue ports. Provider admission remains
   inside the host's existing Gmail adapter.
 - Recompute thread metadata inside staged Gmail SPAM/TRASH writes so restored All Mail previews, ordering, and signal state do not wait for the provider worker.
+  A staged INBOX write that moves a thread into the inbox recomputes it too,
+  then sets `inbox_visible` itself: Gmail's sync clears
+  `latest_inbound_message_ts`, which every inbox list sorts by, when it drops
+  INBOX from mail archived or trashed elsewhere, and Gmail's echo of the write
+  changes no label to set it again.
 - Gmail Report spam and Not spam move the thread between the inbox and Spam
   (`set_gmail_thread_junk`): a SPAM write and an INBOX write, each its own
   thread label write, and the agent tool `UpdateThreadLabels` routes `SPAM`
   there too. Never send the SPAM label alone for them; only the REST and
   GraphQL label routes (`update_thread_labels_for_user`) write exactly the
-  label they are given.
+  label they are given. Trash and Restore (`set_gmail_thread_trash`) move a
+  thread the same way: Gmail takes INBOX off mail that gains TRASH, so Trash
+  takes INBOX off after TRASH goes on, keeping Macro's copy in step before
+  Gmail's sync arrives, and Restore writes INBOX for received mail before
+  TRASH comes off; TRASH alone would bring the thread back archived.
 - `domain/recent_inbox.rs` merges a user's newest messages read live from
   each of their own inboxes (50 by default, at most 100); an inbox whose read
   fails is skipped. Subjects are cut to 200 characters and snippets to the

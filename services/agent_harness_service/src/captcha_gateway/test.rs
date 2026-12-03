@@ -7,7 +7,7 @@ use ai_usage::{
     UsageTracking,
 };
 use axum::{body::Body, http::Request};
-use capsolver_emulator::{CapsolverEmulator, Outcome};
+use capsolver_emulator::{CapsolverEmulator, Outcome, RecognitionScript, RecognitionType};
 use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
+use super::recognitions::{ReadAnswer, RecognitionAnswer};
 use super::solves::{Created, Polled, SolverError, TaskId};
 use super::*;
 use crate::anthropic_gateway::brain::{
@@ -41,6 +42,9 @@ impl BrainAuthenticator for TwoAgents {
             Ok(Some(BrainCaller {
                 user_id: MacroUserIdStr::parse_from_str(agent).unwrap().into_owned(),
                 team_id: TEAM,
+                payer: MacroUserIdStr::parse_from_str(CREATOR)
+                    .unwrap()
+                    .into_owned(),
             }))
         })
     }
@@ -116,6 +120,7 @@ fn access(on: bool) -> BrainAccess {
         brains: Arc::new(TwoAgents),
         rollout: rollout(on),
         admission: Arc::new(DisabledAiAdmissionService),
+        credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
     }
 }
 
@@ -127,6 +132,8 @@ const FAST: SolveLimits = SolveLimits {
     daily: 100,
     poll_interval: Duration::from_millis(10),
     max_wait: Duration::from_secs(1),
+    recognize_wait: Duration::from_secs(1),
+    recognize_concurrent: 1,
     charge_users: true,
 };
 
@@ -136,15 +143,16 @@ const ROOMY: RunLimits = RunLimits {
     model_calls: 16,
     model_calls_in_flight: 2,
     solves: 10,
+    recognitions: 10,
     concurrent: 1,
     hourly: 20,
     daily: 100,
 };
 
-/// Held shared by every test here and exclusively by the telemetry test: a
-/// thread-local subscriber misses spans whose callsites another thread hits
-/// at the same time.
-static GATEWAY_CALLSITES: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+/// Held shared by every test here and the adapter's, and exclusively by the
+/// telemetry tests: a thread-local subscriber misses spans whose callsites
+/// another thread hits at the same time.
+pub(crate) static GATEWAY_CALLSITES: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 
 /// Every key is held: a person drives the agent's computer past the bound.
 struct Held;
@@ -165,6 +173,7 @@ async fn a_held_agent_is_answered_503_with_retry_after() {
         brains: Arc::new(Held),
         rollout: rollout(true),
         admission: Arc::new(DisabledAiAdmissionService),
+        credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
     };
     let mut headers = HeaderMap::new();
     headers.insert(
@@ -203,7 +212,8 @@ fn ledgers(pool: &PgPool, limits: SolveLimits) -> Ledgers {
     let runs = Arc::new(PgSolverRuns::new(pool.clone(), ROOMY));
     Ledgers {
         runs: runs.clone(),
-        solves: runs,
+        solves: runs.clone(),
+        recognitions: runs,
         run_limits: ROOMY,
         solve_limits: limits,
         tasks: tokio_util::task::TaskTracker::new(),
@@ -317,7 +327,12 @@ async fn a_recaptcha_v2_is_solved_from_its_page_without_query_and_billed_once(po
     );
     let events = usage.events();
     assert_eq!(events.len(), 1);
-    assert_eq!(events[0].user.as_ref(), AGENT);
+    // Billed to the agent's creator, kept per agent.
+    assert_eq!(events[0].user.as_ref(), CREATOR);
+    assert_eq!(
+        events[0].agent_user_id.as_ref().map(|agent| agent.as_ref()),
+        Some(AGENT)
+    );
     assert_eq!(events[0].feature, AiFeature::AgentSession);
     assert_eq!(events[0].model, "capsolver-recaptcha-v2");
     assert_eq!(
@@ -647,6 +662,28 @@ impl CaptchaSolver for GatedSolver {
             user_agent: None,
         }))
     }
+
+    async fn create_recognition(
+        &self,
+        _: &RecognitionTask,
+    ) -> Result<Created<ReadAnswer>, SolverError> {
+        self.entered.notify_one();
+        self.gate.notified().await;
+        Ok(Created::Ready(
+            TaskId::new("task-1".to_owned()),
+            Ok(RecognitionAnswer::ImageToText {
+                text: "read".to_owned(),
+            }),
+        ))
+    }
+
+    async fn recognition_result(
+        &self,
+        _: &RecognitionTask,
+        _: &TaskId,
+    ) -> Result<Polled<ReadAnswer>, SolverError> {
+        unreachable!("every recognition is answered at once")
+    }
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -715,6 +752,7 @@ async fn a_run_answers_its_budget_and_one_is_live_per_agent(pool: PgPool) {
     assert_eq!(started["outcome"], "started");
     assert_eq!(started["modelCalls"], 16);
     assert_eq!(started["solves"], 10);
+    assert_eq!(started["recognitions"], 10);
     let run_id = Uuid::parse_str(started["runId"].as_str().unwrap()).unwrap();
     assert_eq!(run_id.get_version_num(), 7);
     let expires_at =
@@ -772,7 +810,8 @@ async fn a_run_allows_two_solves(pool: PgPool) {
         usage,
         Ledgers {
             runs: runs.clone(),
-            solves: runs,
+            solves: runs.clone(),
+            recognitions: runs,
             run_limits: RunLimits::default(),
             solve_limits: FAST,
             tasks: tokio_util::task::TaskTracker::new(),
@@ -931,6 +970,10 @@ impl<Subscriber: tracing::Subscriber> tracing_subscriber::Layer<Subscriber> for 
         _: &tracing::span::Id,
         _: tracing_subscriber::layer::Context<'_, Subscriber>,
     ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("span={}", attributes.metadata().name()));
         attributes.record(&mut self.clone());
     }
 
@@ -1010,6 +1053,118 @@ async fn telemetry_records_the_host_and_outcome_but_never_the_token_site_key_or_
         "capsolver-key",
     ] {
         assert!(!recorded.contains(secret), "{secret} in {recorded}");
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn every_vendor_call_gets_a_span_with_its_status_but_never_a_secret(pool: PgPool) {
+    let _callsites = GATEWAY_CALLSITES.write().await;
+    insert_agents(&pool).await;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    let recorded = Recorded::default();
+    let _default =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(recorded.clone()));
+    tracing::callsite::rebuild_interest_cache();
+
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    emulator.set_outcome("site-key-slow", Outcome::ProcessingThenReady { polls: 1 });
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    let (_, solved) = answer(
+        &app,
+        solve_request(
+            "mak_agent",
+            &run,
+            json!({
+                "solveId": Uuid::from_u128(1),
+                "challenge": {
+                    "kind": "recaptchaV2",
+                    "pageUrl": "https://shop.example.com/private-path?order=secret-query",
+                    "siteKey": "site-key-slow",
+                },
+            }),
+        ),
+    )
+    .await;
+
+    assert_eq!(solved["outcome"], "solved");
+    let task_id = emulator.created_tasks()[0].task_id.clone().unwrap();
+    let recorded = recorded.0.lock().unwrap().join("\n");
+    let spans = |name: &str| {
+        recorded
+            .lines()
+            .filter(|line| *line == format!("span={name}"))
+            .count()
+    };
+    assert_eq!(spans("capsolver.create_task"), 1, "{recorded}");
+    assert_eq!(spans("capsolver.get_task_result"), 2, "{recorded}");
+    for expected in [
+        "capsolver.status=idle",
+        "capsolver.status=processing",
+        "capsolver.status=ready",
+        "capsolver.error_id=0",
+        "http.response.status_code=200",
+        "otel.kind=client",
+    ] {
+        assert!(recorded.contains(expected), "{expected} not in {recorded}");
+    }
+    assert!(
+        recorded.contains(&format!("captcha.task_id={task_id}")),
+        "{recorded}"
+    );
+    for secret in [
+        "emulated-token",
+        "site-key",
+        "private-path",
+        "secret-query",
+        "capsolver-key",
+    ] {
+        assert!(!recorded.contains(secret), "{secret} in {recorded}");
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_refused_vendor_call_records_its_error_code_and_status(pool: PgPool) {
+    let _callsites = GATEWAY_CALLSITES.write().await;
+    insert_agents(&pool).await;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    let recorded = Recorded::default();
+    let _default =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(recorded.clone()));
+    tracing::callsite::rebuild_interest_cache();
+
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    emulator.set_outcome("key-broke", Outcome::ZeroBalance);
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    answer(
+        &app,
+        solve_request(
+            "mak_agent",
+            &run,
+            json!({
+                "solveId": Uuid::from_u128(1),
+                "challenge": {
+                    "kind": "turnstile",
+                    "pageUrl": "https://shop.example.com/",
+                    "siteKey": "key-broke",
+                },
+            }),
+        ),
+    )
+    .await;
+
+    let recorded = recorded.0.lock().unwrap().join("\n");
+    for expected in [
+        "span=capsolver.create_task",
+        "capsolver.error_id=1",
+        "capsolver.error_code=ERROR_ZERO_BALANCE",
+        "http.response.status_code=400",
+        "otel.status_code=ERROR",
+    ] {
+        assert!(recorded.contains(expected), "{expected} not in {recorded}");
     }
 }
 
@@ -1300,4 +1455,584 @@ async fn with_the_charge_off_a_solve_is_observed_but_not_charged(pool: PgPool) {
 #[test]
 fn solves_are_not_charged_to_users_by_default() {
     assert!(!SolveLimits::default().charge_users);
+}
+
+/// `image`, in base64.
+const IMAGE: &str = "aW1hZ2U=";
+/// `background`, in base64.
+const BACKGROUND: &str = "YmFja2dyb3VuZA==";
+const SIGNUP_PAGE: &str = "https://user:pass@shop.example.com/signup?invite=secret-query#form";
+
+fn recognize_request(key: &str, run: &str, body: Value) -> Request<Body> {
+    Request::post("/brain/captcha/recognize")
+        .header("authorization", format!("Bearer {key}"))
+        .header("content-type", "application/json")
+        .header("x-macro-solver-run", run)
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+fn tiles(recognize_id: u128) -> Value {
+    json!({
+        "recognizeId": Uuid::from_u128(recognize_id),
+        "pageUrl": SIGNUP_PAGE,
+        "kind": "recaptchaTiles",
+        "image": IMAGE,
+        "question": "/m/01bjv",
+        "grid": "3x3",
+    })
+}
+
+fn slider(recognize_id: u128) -> Value {
+    json!({
+        "recognizeId": Uuid::from_u128(recognize_id),
+        "pageUrl": SIGNUP_PAGE,
+        "kind": "vision",
+        "module": "slider_1",
+        "image": IMAGE,
+        "imageBackground": BACKGROUND,
+    })
+}
+
+fn text(recognize_id: u128) -> Value {
+    json!({
+        "recognizeId": Uuid::from_u128(recognize_id),
+        "pageUrl": SIGNUP_PAGE,
+        "kind": "imageToText",
+        "image": IMAGE,
+        "module": "common",
+    })
+}
+
+fn scripted(outcome: Outcome, solution: Option<Value>) -> RecognitionScript {
+    RecognitionScript { outcome, solution }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn each_kind_is_recognized_from_its_page_without_query_and_billed(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    emulator.set_recognition(
+        RecognitionType::RecaptchaClassification,
+        scripted(
+            Outcome::Ready,
+            Some(json!({ "type": "multi", "objects": [6, 2, 2], "size": 3 })),
+        ),
+    );
+    emulator.set_recognition(
+        RecognitionType::VisionEngine,
+        scripted(Outcome::Ready, Some(json!({ "distance": 137.5 }))),
+    );
+    let (app, usage) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+
+    let mut answers = Vec::new();
+    for body in [tiles(1), slider(2), text(3)] {
+        let (status, answered) = answer(&app, recognize_request("mak_agent", &run, body)).await;
+        assert_eq!(status, StatusCode::OK, "{answered}");
+        answers.push(answered);
+    }
+
+    let tasks = emulator.created_tasks();
+    let task_ids: Vec<String> = tasks
+        .iter()
+        .map(|task| task.task_id.clone().unwrap())
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            json!({
+                "outcome": "recognized",
+                "taskId": task_ids[0],
+                "answer": { "kind": "recaptchaTiles", "tiles": [2, 6] },
+            }),
+            json!({
+                "outcome": "recognized",
+                "taskId": task_ids[1],
+                "answer": { "kind": "vision", "distance": 137.5 },
+            }),
+            json!({
+                "outcome": "recognized",
+                "taskId": task_ids[2],
+                "answer": { "kind": "imageToText", "text": "emulated" },
+            }),
+        ]
+    );
+    let page = "https://shop.example.com/signup";
+    assert_eq!(
+        tasks[0].task,
+        json!({ "type": "ReCaptchaV2Classification", "websiteURL": page, "image": IMAGE, "question": "/m/01bjv" })
+    );
+    assert_eq!(
+        tasks[1].task,
+        json!({
+            "type": "VisionEngine", "websiteURL": page, "module": "slider_1",
+            "image": IMAGE, "imageBackground": BACKGROUND,
+        })
+    );
+    assert_eq!(
+        tasks[2].task,
+        json!({ "type": "ImageToTextTask", "websiteURL": page, "body": IMAGE, "module": "common" })
+    );
+    assert!(tasks.iter().all(|task| task.client_key_sent));
+    let models: Vec<String> = usage
+        .events()
+        .iter()
+        .map(|event| event.model.clone())
+        .collect();
+    assert_eq!(
+        models,
+        [
+            "capsolver-recaptcha-classification",
+            "capsolver-vision-engine",
+            "capsolver-image-to-text",
+        ]
+    );
+    let finals = usage.tracked.finals.lock().unwrap();
+    assert_eq!(finals.len(), 3);
+    assert!(
+        finals
+            .iter()
+            .all(|evidence| evidence.provider_request_id.is_some())
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_single_tile_answer_and_a_polled_rotation_are_read(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    emulator.set_recognition(
+        RecognitionType::RecaptchaClassification,
+        scripted(
+            Outcome::Ready,
+            Some(json!({ "type": "single", "hasObject": true, "size": 1 })),
+        ),
+    );
+    emulator.set_recognition(
+        RecognitionType::VisionEngine,
+        scripted(
+            Outcome::ProcessingThenReady { polls: 2 },
+            Some(json!({ "angle": 47 })),
+        ),
+    );
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    let mut rotate = slider(2);
+    rotate["module"] = json!("rotate_1");
+
+    let (_, single) = answer(&app, recognize_request("mak_agent", &run, tiles(1))).await;
+    let (_, rotated) = answer(&app, recognize_request("mak_agent", &run, rotate)).await;
+
+    assert_eq!(
+        single["answer"],
+        json!({ "kind": "recaptchaTiles", "tiles": [0] })
+    );
+    assert_eq!(
+        rotated["answer"],
+        json!({ "kind": "vision", "angle": 47.0 })
+    );
+    let rotate_task = emulator.created_tasks()[1].task_id.clone().unwrap();
+    assert_eq!(emulator.polls(&rotate_task), Some(3));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn unread_images_and_vendor_errors_are_reported_and_only_answers_are_billed(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    emulator.set_recognition(
+        RecognitionType::ImageToText,
+        scripted(Outcome::Unsolvable, None),
+    );
+    emulator.set_recognition(
+        RecognitionType::VisionEngine,
+        scripted(Outcome::ZeroBalance, None),
+    );
+    emulator.set_recognition(
+        RecognitionType::RecaptchaClassification,
+        scripted(Outcome::RateLimited, None),
+    );
+    let (app, usage) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+
+    let (status, unread) = answer(&app, recognize_request("mak_agent", &run, text(1))).await;
+    let (_, broke) = answer(&app, recognize_request("mak_agent", &run, slider(2))).await;
+    let (_, limited) = answer(&app, recognize_request("mak_agent", &run, tiles(3))).await;
+    // A tile off a 3x3 grid is the vendor breaking its contract.
+    emulator.set_recognition(
+        RecognitionType::RecaptchaClassification,
+        scripted(
+            Outcome::Ready,
+            Some(json!({ "type": "multi", "objects": [1, 9] })),
+        ),
+    );
+    let (_, off_grid) = answer(&app, recognize_request("mak_agent", &run, tiles(4))).await;
+    // A module's reading the contract has no field for is no reading.
+    emulator.set_recognition(
+        RecognitionType::VisionEngine,
+        scripted(Outcome::Ready, Some(json!({ "points": [[123, 88]] }))),
+    );
+    let (_, no_reading) = answer(&app, recognize_request("mak_agent", &run, slider(5))).await;
+    emulator.set_recognition(
+        RecognitionType::VisionEngine,
+        scripted(Outcome::Ready, Some(json!({ "box": [1, 2, 3] }))),
+    );
+    let (_, short_box) = answer(&app, recognize_request("mak_agent", &run, slider(6))).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(unread, json!({ "outcome": "unrecognized" }));
+    assert_eq!(
+        broke,
+        json!({ "outcome": "vendorError", "kind": "outOfBalance" })
+    );
+    assert_eq!(
+        limited,
+        json!({ "outcome": "vendorError", "kind": "rateLimited" })
+    );
+    assert_eq!(
+        off_grid,
+        json!({ "outcome": "vendorError", "kind": "unavailable" })
+    );
+    assert_eq!(no_reading, json!({ "outcome": "unrecognized" }));
+    assert_eq!(
+        short_box,
+        json!({ "outcome": "vendorError", "kind": "unavailable" })
+    );
+    // CapSolver charged the three it answered, usable or not.
+    let models: Vec<String> = usage
+        .events()
+        .iter()
+        .map(|event| event.model.clone())
+        .collect();
+    assert_eq!(
+        models,
+        [
+            "capsolver-recaptcha-classification",
+            "capsolver-vision-engine",
+            "capsolver-vision-engine",
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_run_allows_six_recognitions_beside_its_solves(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let runs = Arc::new(PgSolverRuns::new(pool.clone(), RunLimits::default()));
+    let app = router(CaptchaGateway::new(
+        access(true),
+        Capsolver::new("capsolver-key", &emulator.base_url()).unwrap(),
+        Arc::new(RecordingUsage::default()),
+        Ledgers {
+            runs: runs.clone(),
+            solves: runs.clone(),
+            recognitions: runs,
+            run_limits: RunLimits::default(),
+            solve_limits: FAST,
+            tasks: tokio_util::task::TaskTracker::new(),
+        },
+    ));
+    let run = start_run(&app, "mak_agent").await;
+
+    let mut answers = Vec::new();
+    for recognize_id in 1..=7_u128 {
+        answers.push(
+            answer(
+                &app,
+                recognize_request("mak_agent", &run, text(recognize_id)),
+            )
+            .await,
+        );
+    }
+    let (_, solved) = answer(
+        &app,
+        solve_request(
+            "mak_agent",
+            &run,
+            json!({
+                "solveId": SOLVE,
+                "challenge": { "kind": "turnstile", "pageUrl": "https://example.com/", "siteKey": "key" },
+            }),
+        ),
+    )
+    .await;
+
+    for (status, answered) in &answers[..6] {
+        assert_eq!(*status, StatusCode::OK);
+        assert_eq!(answered["outcome"], "recognized");
+    }
+    assert_eq!(answers[6].0, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(answers[6].1["code"], "solver_run_exhausted");
+    assert_eq!(solved["outcome"], "solved");
+    assert_eq!(emulator.created_tasks().len(), 7);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_repeated_recognize_id_on_another_replica_replays_its_answer(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, usage) = gateway_on(&pool, &emulator, FAST);
+    let (replica, replica_usage) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    let other_run = start_run(&replica, "mak_other").await;
+
+    let (_, first) = answer(&app, recognize_request("mak_agent", &run, tiles(1))).await;
+    let (_, repeated) = answer(&replica, recognize_request("mak_agent", &run, tiles(1))).await;
+    let (status, taken) = answer(
+        &replica,
+        recognize_request("mak_other", &other_run, tiles(1)),
+    )
+    .await;
+    // Bound to its run: the agent's next run gets no replay of it.
+    answer(&app, end_request("mak_agent", &run, "{}")).await;
+    let next_run = start_run(&app, "mak_agent").await;
+    let (next_status, next) =
+        answer(&app, recognize_request("mak_agent", &next_run, tiles(1))).await;
+
+    assert_eq!(first["outcome"], "recognized");
+    assert_eq!(repeated, first);
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        taken,
+        json!({ "error": "this recognizeId belongs to another agent or run", "code": "recognize_id_taken" })
+    );
+    assert_eq!(next_status, StatusCode::CONFLICT);
+    assert_eq!(next["code"], "recognize_id_taken");
+    assert_eq!(emulator.created_tasks().len(), 1);
+    assert_eq!(usage.events().len(), 1);
+    assert!(replica_usage.events().is_empty());
+    let used = sqlx::query_scalar!(
+        "SELECT recognitions_used FROM agent_captcha_runs WHERE id = $1",
+        Uuid::parse_str(&run).unwrap()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(used, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_recognition_needs_a_live_run_of_its_own(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    let other_run = start_run(&app, "mak_other").await;
+    let mut without_run = recognize_request("mak_agent", &run, text(1));
+    without_run.headers_mut().remove("x-macro-solver-run");
+
+    let (missing, missing_body) = answer(&app, without_run).await;
+    let (theirs, theirs_body) =
+        answer(&app, recognize_request("mak_agent", &other_run, text(1))).await;
+    let (ended_status, _) = answer(&app, end_request("mak_agent", &run, "{}")).await;
+    let (ended, ended_body) = answer(&app, recognize_request("mak_agent", &run, text(1))).await;
+    sqlx::query!("UPDATE agent_captcha_runs SET expires_at = now() - interval '1 second'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (expired, expired_body) =
+        answer(&app, recognize_request("mak_other", &other_run, text(2))).await;
+
+    assert_eq!(missing, StatusCode::FORBIDDEN);
+    assert_eq!(missing_body["code"], "solver_run_required");
+    assert_eq!(theirs, StatusCode::FORBIDDEN);
+    assert_eq!(theirs_body["code"], "solver_run_required");
+    assert_eq!(ended_status, StatusCode::OK);
+    assert_eq!(ended, StatusCode::FORBIDDEN);
+    assert_eq!(ended_body["code"], "solver_run_ended");
+    assert_eq!(expired, StatusCode::FORBIDDEN);
+    assert_eq!(expired_body["code"], "solver_run_expired");
+    assert!(emulator.created_tasks().is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_recognize_takes_a_body_of_megabytes(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    // About 1.1 MB of image once decoded.
+    let image = "A".repeat(1_500_000);
+    let mut large = text(1);
+    large["image"] = json!(image);
+    let mut too_large = text(2);
+    too_large["image"] = json!("A".repeat(2_200_000));
+
+    let (status, recognized) = answer(&app, recognize_request("mak_agent", &run, large)).await;
+    let (too_large_status, _) = answer(&app, recognize_request("mak_agent", &run, too_large)).await;
+    let (solve_status, _) = answer(
+        &app,
+        solve_request(
+            "mak_agent",
+            &run,
+            json!({
+                "solveId": SOLVE,
+                "challenge": { "kind": "turnstile", "pageUrl": "https://example.com/", "siteKey": image },
+            }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(recognized["outcome"], "recognized");
+    assert_eq!(
+        emulator.created_tasks()[0].task["body"],
+        "<1500000 base64 chars>"
+    );
+    assert_eq!(too_large_status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(solve_status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(emulator.created_tasks().len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn bad_recognitions_never_reach_the_vendor(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    let mut data_url = text(1);
+    data_url["image"] = json!(format!("data:image/png;base64,{IMAGE}"));
+    let mut five_by_five = tiles(1);
+    five_by_five["grid"] = json!("5x5");
+    let mut no_question = tiles(1);
+    no_question["question"] = json!(" ");
+    let mut odd_module = slider(1);
+    odd_module["module"] = json!("slider 1; drop");
+    let mut not_http = text(1);
+    not_http["pageUrl"] = json!("javascript:alert(1)");
+    let mut not_base64 = slider(1);
+    not_base64["imageBackground"] = json!("not base64!");
+
+    let mut refused = Vec::new();
+    for body in [
+        data_url,
+        five_by_five,
+        no_question,
+        odd_module,
+        not_http,
+        not_base64,
+    ] {
+        refused.push(answer(&app, recognize_request("mak_agent", &run, body)).await);
+    }
+
+    for (status, body) in &refused {
+        assert_eq!(*status, StatusCode::BAD_REQUEST, "{body}");
+    }
+    assert_eq!(
+        refused[0].1,
+        json!({ "error": "image and imageBackground must be non-empty base64, without a data: prefix" })
+    );
+    assert!(emulator.created_tasks().is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_second_recognition_while_one_runs_is_refused_and_not_remembered(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let (app, usage) = gateway_with(
+        &pool,
+        GatedSolver {
+            entered: entered.clone(),
+            gate: gate.clone(),
+        },
+        FAST,
+    );
+    let run = start_run(&app, "mak_agent").await;
+
+    let running = tokio::spawn({
+        let app = app.clone();
+        let run = run.clone();
+        async move { answer(&app, recognize_request("mak_agent", &run, text(1))).await }
+    });
+    entered.notified().await;
+    let (_, refused) = answer(&app, recognize_request("mak_agent", &run, text(2))).await;
+    let (joined_status, joined) = answer(&app, recognize_request("mak_agent", &run, text(1))).await;
+    gate.notify_one();
+    let (_, recognized) = running.await.unwrap();
+    gate.notify_one();
+    let (_, retried) = answer(&app, recognize_request("mak_agent", &run, text(2))).await;
+
+    assert_eq!(
+        refused,
+        json!({ "outcome": "budgetExceeded", "limit": "concurrent" })
+    );
+    assert_eq!(joined_status, StatusCode::CONFLICT);
+    assert_eq!(joined["code"], "recognize_in_progress");
+    assert_eq!(
+        recognized,
+        json!({
+            "outcome": "recognized",
+            "taskId": "task-1",
+            "answer": { "kind": "imageToText", "text": "read" },
+        })
+    );
+    assert_eq!(retried["outcome"], "recognized");
+    assert_eq!(usage.events().len(), 2);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn telemetry_records_a_recognitions_kind_and_size_but_never_its_image_or_question(
+    pool: PgPool,
+) {
+    let _callsites = GATEWAY_CALLSITES.write().await;
+    insert_agents(&pool).await;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    let recorded = Recorded::default();
+    let _default =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(recorded.clone()));
+    tracing::callsite::rebuild_interest_cache();
+
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    let mut asked = tiles(1);
+    asked["question"] = json!("Select all images with secret-question");
+    answer(&app, recognize_request("mak_agent", &run, asked)).await;
+
+    let task_id = emulator.created_tasks()[0].task_id.clone().unwrap();
+    let recorded = recorded.0.lock().unwrap().join("\n");
+    for expected in [
+        "captcha.kind=recaptchaTiles".to_owned(),
+        "captcha.outcome=recognized".to_owned(),
+        "captcha.host=shop.example.com".to_owned(),
+        "captcha.image_bytes=5".to_owned(),
+        format!("captcha.run_id={run}"),
+        format!("captcha.task_id={task_id}"),
+    ] {
+        assert!(recorded.contains(&expected), "{expected} not in {recorded}");
+    }
+    for secret in [
+        IMAGE,
+        "secret-question",
+        "secret-query",
+        "signup",
+        "capsolver-key",
+    ] {
+        assert!(!recorded.contains(secret), "{secret} in {recorded}");
+    }
+}
+
+#[tokio::test]
+async fn a_payer_out_of_credits_is_refused_with_the_code() {
+    let response = brain_refused(
+        &tracing::Span::none(),
+        BrainRefusal::OutOfAiCredits(ai_billing::DenyReason::AllowanceExhausted),
+    );
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+    let body: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .starts_with("out_of_ai_credits: "),
+        "{body}"
+    );
+    assert_eq!(body["code"], "out_of_ai_credits");
 }

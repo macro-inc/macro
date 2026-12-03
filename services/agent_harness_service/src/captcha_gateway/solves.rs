@@ -14,12 +14,12 @@ use ai_usage::financial::{
 };
 use ai_usage::{AiFeature, TrackedInvocation, UsageContext, UsageRecorder};
 use chrono::Utc;
-use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use tracing::{Instrument, Span};
 use uuid::Uuid;
 
+use super::recognitions::{ReadAnswer, RecognitionTask};
 use crate::anthropic_gateway::brain::BrainCaller;
 use crate::solver_runs::{
     self, BudgetLimit, Claimed, LedgerError, RunRefusal, SolveCaps, SolveClaim, SolveLedger,
@@ -181,21 +181,7 @@ impl CaptchaTask {
         if too_long(site_key.as_str()) || extras.into_iter().flatten().any(too_long) {
             return Err(InvalidChallenge::TooLong);
         }
-
-        // CapSolver needs the page, not what the agent was doing on it:
-        // query, fragment and any credentials stay here.
-        let mut url = url::Url::parse(page_url.as_str()).map_err(|_| InvalidChallenge::PageUrl)?;
-        if !matches!(url.scheme(), "http" | "https") {
-            return Err(InvalidChallenge::PageUrl);
-        }
-        let host = url.host_str().ok_or(InvalidChallenge::PageUrl)?.to_owned();
-        url.set_query(None);
-        url.set_fragment(None);
-        url.set_username("")
-            .map_err(|_| InvalidChallenge::PageUrl)?;
-        url.set_password(None)
-            .map_err(|_| InvalidChallenge::PageUrl)?;
-        *page_url = url.into();
+        let host = scrub_page_url(page_url)?;
 
         Ok(Self {
             challenge,
@@ -203,6 +189,25 @@ impl CaptchaTask {
             host,
         })
     }
+}
+
+/// Reduce `page_url` to scheme, host and path, and answer its host: CapSolver
+/// needs the page, not what the agent was doing on it, so query, fragment
+/// and any credentials stay here.
+pub(crate) fn scrub_page_url(page_url: &mut String) -> Result<String, InvalidChallenge> {
+    let mut url = url::Url::parse(page_url.as_str()).map_err(|_| InvalidChallenge::PageUrl)?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(InvalidChallenge::PageUrl);
+    }
+    let host = url.host_str().ok_or(InvalidChallenge::PageUrl)?.to_owned();
+    url.set_query(None);
+    url.set_fragment(None);
+    url.set_username("")
+        .map_err(|_| InvalidChallenge::PageUrl)?;
+    url.set_password(None)
+        .map_err(|_| InvalidChallenge::PageUrl)?;
+    *page_url = url.into();
+    Ok(host)
 }
 
 /// A CAPTCHA token. Its `Debug` never shows it.
@@ -244,20 +249,21 @@ pub(crate) struct Solution {
     pub(crate) user_agent: Option<String>,
 }
 
-/// What `createTask` answered.
+/// What `createTask` answered: a token task's [`Solution`], or a
+/// recognition's answer.
 #[derive(Debug)]
-pub(crate) enum Created {
+pub(crate) enum Created<Answer = Solution> {
     /// Poll this task for its result.
     Pending(TaskId),
     /// Solved at once.
-    Ready(TaskId, Solution),
+    Ready(TaskId, Answer),
 }
 
 /// What one `getTaskResult` answered.
 #[derive(Debug)]
-pub(crate) enum Polled {
+pub(crate) enum Polled<Answer = Solution> {
     Pending,
-    Ready(Solution),
+    Ready(Answer),
 }
 
 /// A vendor error, by what the caller can do about it.
@@ -295,6 +301,20 @@ pub(crate) trait CaptchaSolver: Send + Sync + 'static {
         &self,
         task_id: &TaskId,
     ) -> impl Future<Output = Result<Polled, SolverError>> + Send;
+
+    /// Send a recognition; CapSolver usually answers it at once.
+    /// [`SolverError::Unsolvable`] means it could not read the image.
+    fn create_recognition(
+        &self,
+        task: &RecognitionTask,
+    ) -> impl Future<Output = Result<Created<ReadAnswer>, SolverError>> + Send;
+
+    /// A recognition's state now; `task` says how to read its answer.
+    fn recognition_result(
+        &self,
+        task: &RecognitionTask,
+        task_id: &TaskId,
+    ) -> impl Future<Output = Result<Polled<ReadAnswer>, SolverError>> + Send;
 }
 
 /// What `/brain/captcha/solve` answers; a finished one is stored as JSON
@@ -402,6 +422,10 @@ pub(crate) enum SolveRefused {
     Ledger(#[from] LedgerError),
 }
 
+/// CapSolver answers at most this many `getTaskResult` calls per task
+/// (<https://docs.capsolver.com/en/guide/api-gettaskresult/>).
+pub(crate) const MAX_POLLS_PER_TASK: u32 = 120;
+
 /// Per-agent caps and the polling schedule. Every cap counts the solves
 /// ledger, so it holds across replicas.
 #[derive(Debug, Clone, Copy)]
@@ -409,8 +433,18 @@ pub(crate) struct SolveLimits {
     pub(crate) concurrent: u8,
     pub(crate) hourly: u16,
     pub(crate) daily: u16,
+    /// The wait between `getTaskResult` calls. CapSolver documents results
+    /// in 1 to 30 s and no request rate; a rate limit while polling is
+    /// waited out like any other wait. A poll is due only before `max_wait`
+    /// (119 at the defaults), and [`MAX_POLLS_PER_TASK`] is a backstop for
+    /// other limits.
     pub(crate) poll_interval: Duration,
     pub(crate) max_wait: Duration,
+    /// How long a recognition may take in all; CapSolver usually answers
+    /// one from `createTask`.
+    pub(crate) recognize_wait: Duration,
+    /// How many of an agent's recognitions run at once.
+    pub(crate) recognize_concurrent: u8,
     /// Whether a solved task is charged to the agent's user. Off: CapSolver's
     /// terms forbid reselling its service without its written approval, so
     /// until then Macro absorbs the cost and every solve is only observed in
@@ -424,8 +458,10 @@ impl Default for SolveLimits {
             concurrent: 1,
             hourly: 20,
             daily: 100,
-            poll_interval: Duration::from_secs(2),
+            poll_interval: Duration::from_secs(1),
             max_wait: Duration::from_secs(120),
+            recognize_wait: Duration::from_secs(30),
+            recognize_concurrent: 1,
             charge_users: false,
         }
     }
@@ -440,6 +476,34 @@ impl SolveLimits {
             abandoned_after: self.max_wait + ABANDONED_GRACE,
         }
     }
+
+    /// When an unfinished recognition died with its process.
+    pub(crate) fn recognition_abandoned_after(self) -> Duration {
+        self.recognize_wait + ABANDONED_GRACE
+    }
+}
+
+/// The vendor blocked our key; no task or recognition goes out before the
+/// time it holds. Per process: it saves vendor calls, it guards no budget.
+/// Clones share it.
+#[derive(Clone, Default)]
+pub(crate) struct KeyBlock(Arc<Mutex<Option<Instant>>>);
+
+impl KeyBlock {
+    pub(crate) fn is_blocked(&self) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some_and(|until| Instant::now() < until)
+    }
+
+    /// Block the key when the vendor said it is blocked.
+    pub(crate) fn note(&self, kind: Option<VendorErrorKind>) {
+        if kind == Some(VendorErrorKind::KeyBlocked) {
+            *self.0.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some(Instant::now() + KEY_BLOCKED_FOR);
+        }
+    }
 }
 
 /// Solves challenges for agents, once per `solveId`.
@@ -448,27 +512,26 @@ pub(crate) struct Solves<Solver> {
     ledger: Arc<dyn SolveLedger>,
     recorder: Arc<dyn UsageRecorder>,
     limits: SolveLimits,
-    /// The vendor blocked our key; no task goes out before this. Per
-    /// process: it saves vendor calls, it guards no budget.
-    key_blocked_until: Arc<Mutex<Option<Instant>>>,
+    key_block: KeyBlock,
     /// Where the solves run, so shutdown waits for the ones under way.
     tasks: tokio_util::task::TaskTracker,
 }
 
 impl<Solver: CaptchaSolver> Solves<Solver> {
     pub(crate) fn new(
-        solver: Solver,
+        solver: Arc<Solver>,
         ledger: Arc<dyn SolveLedger>,
         recorder: Arc<dyn UsageRecorder>,
         limits: SolveLimits,
+        key_block: KeyBlock,
         tasks: tokio_util::task::TaskTracker,
     ) -> Self {
         Self {
-            solver: Arc::new(solver),
+            solver,
             ledger,
             recorder,
             limits,
-            key_blocked_until: Arc::new(Mutex::new(None)),
+            key_block,
             tasks,
         }
     }
@@ -487,11 +550,7 @@ impl<Solver: CaptchaSolver> Solves<Solver> {
         span: &Span,
     ) -> Result<SolveOutcome, SolveRefused> {
         let solver = self.solver.clone();
-        let key_blocked = self
-            .key_blocked_until
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .is_some_and(|until| Instant::now() < until);
+        let key_blocked = self.key_block.is_blocked();
         let claim = SolveClaim {
             solve_id,
             run,
@@ -507,7 +566,8 @@ impl<Solver: CaptchaSolver> Solves<Solver> {
         let recorder = Arc::clone(&self.recorder);
         let limits = self.limits;
         let solve_span = span.clone();
-        let blocked_until = Arc::clone(&self.key_blocked_until);
+        let key_block = self.key_block.clone();
+        let caller = agent.clone();
         self.tasks.spawn(
             async move {
                 let answer = match ledger.claim(&claim).await {
@@ -515,22 +575,30 @@ impl<Solver: CaptchaSolver> Solves<Solver> {
                     Ok(Claimed::New) => {
                         let (outcome, task_id) =
                             run_task(solver.as_ref(), &task, limits, &solve_span).await;
-                        if outcome
-                            == (SolveOutcome::VendorError {
-                                kind: VendorErrorKind::KeyBlocked,
-                            })
-                        {
-                            *blocked_until.lock().unwrap_or_else(PoisonError::into_inner) =
-                                Some(Instant::now() + KEY_BLOCKED_FOR);
-                        }
+                        key_block.note(match outcome {
+                            SolveOutcome::VendorError { kind } => Some(kind),
+                            _ => None,
+                        });
                         let _ = ledger
                             .finish(solve_id, &outcome, task_id.as_ref().map(TaskId::as_str))
                             .await
                             .inspect_err(|error| {
                                 tracing::error!(error = ?error, "the solve's outcome was not recorded");
                             });
-                        bill(recorder, limits.charge_users, &claim.agent, run, &task, &outcome)
+                        if let SolveOutcome::Solved { task_id, .. } = &outcome {
+                            bill(
+                                recorder,
+                                limits.charge_users,
+                                &caller,
+                                run,
+                                Billed {
+                                    pricing_model: task.task_type.pricing_model(),
+                                    task_type: task.task_type.into(),
+                                    task_id,
+                                },
+                            )
                             .await;
+                        }
                         Ok(outcome)
                     }
                     Ok(Claimed::Finished(outcome)) => Ok(outcome),
@@ -556,26 +624,39 @@ impl<Solver: CaptchaSolver> Solves<Solver> {
     }
 }
 
-/// Observe a solved task (CapSolver charges only those) in the tracking
+/// A task CapSolver answered, and so charges for.
+pub(crate) struct Billed<'a> {
+    /// Its `ai_pricing` row.
+    pub(crate) pricing_model: &'static str,
+    /// CapSolver's task type name.
+    pub(crate) task_type: &'static str,
+    pub(crate) task_id: &'a TaskId,
+}
+
+/// Observe a task CapSolver answered (it charges only those) in the tracking
 /// journal under its run with CapSolver's task id, and, when `charge_users`
-/// is on, charge it on the legacy recorder, which settles it. The journal has
+/// is on, charge it on the legacy recorder, which settles it: billed to the
+/// agent's creator, kept per agent, as every brain route bills. The journal
+/// attributes the call to the agent that made it, never a payer. The journal has
 /// no credit dimension, so its usage is `UnsupportedDimensions`: any charge
 /// is the recorder's alone.
-async fn bill(
+pub(crate) async fn bill(
     recorder: Arc<dyn UsageRecorder>,
     charge_users: bool,
-    agent: &MacroUserIdStr<'static>,
+    caller: &BrainCaller,
     run: SolverRunId,
-    task: &CaptchaTask,
-    outcome: &SolveOutcome,
+    billed: Billed<'_>,
 ) {
-    let SolveOutcome::Solved { task_id, .. } = outcome else {
-        return;
-    };
+    let Billed {
+        pricing_model,
+        task_type,
+        task_id,
+    } = billed;
     if charge_users {
         recorder.record(
-            UsageContext::new(AiFeature::AgentSession, agent.clone())
-                .into_provider_credits_event(task.task_type.pricing_model().to_owned(), 1),
+            UsageContext::new(AiFeature::AgentSession, caller.payer.clone())
+                .with_agent_user(caller.user_id.clone())
+                .into_provider_credits_event(pricing_model.to_owned(), 1),
         );
     }
     let Some(tracking) = recorder.tracking() else {
@@ -583,15 +664,15 @@ async fn bill(
     };
     let (Ok(run_id), Ok(model)) = (
         RunId::try_from(run.0),
-        ProviderModel::new(CAPSOLVER_PROVIDER, <&'static str>::from(task.task_type)),
+        ProviderModel::new(CAPSOLVER_PROVIDER, task_type),
     ) else {
-        tracing::error!("the solve cannot be identified for tracking");
+        tracing::error!("the task cannot be identified for tracking");
         return;
     };
     let invocation = TrackedInvocation {
         run_id,
         invocation_id: InvocationId::new(),
-        user: agent.clone(),
+        user: caller.user_id.clone(),
         feature: AiFeature::AgentSession,
         entity: None,
         model,
@@ -607,10 +688,11 @@ async fn bill(
     solver_runs::track(tracking, invocation, evidence).await;
 }
 
-/// Create the task, then poll it every `poll_interval` until it is decided
-/// or `max_wait` has passed since the start. A rate limit or an outage while
-/// polling is waited out, not given up on: the task may still be solved, and
-/// charged. Answers the vendor's task id when one was created.
+/// Create the task, then poll it every `poll_interval` until it is decided,
+/// `max_wait` has passed since the start, or CapSolver would answer no more.
+/// A rate limit or an outage while polling is waited out, not given up on:
+/// the task may still be solved, and charged. Answers the vendor's task id
+/// when one was created.
 async fn run_task<Solver: CaptchaSolver>(
     solver: &Solver,
     task: &CaptchaTask,
@@ -632,7 +714,7 @@ async fn run_task<Solver: CaptchaSolver>(
     let mut polls: u32 = 0;
     loop {
         let next = Instant::now() + limits.poll_interval;
-        if next >= deadline {
+        if next >= deadline || polls >= MAX_POLLS_PER_TASK {
             span.record("captcha.polls", polls);
             return (SolveOutcome::Timeout, Some(task_id));
         }

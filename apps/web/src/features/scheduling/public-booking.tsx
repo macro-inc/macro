@@ -81,7 +81,7 @@ function ReceiptContent(params: { id: string }) {
   return (
     <BookingReceiptView
       receipt={source.receipt.isPending ? undefined : source.receipt.data}
-      unavailable={source.receipt.isError}
+      failure={source.failure()}
       onRetry={() => fireAndForget(source.receipt.refetch(), 'scheduling')}
       change={source.change()}
       cancel={source.cancel}

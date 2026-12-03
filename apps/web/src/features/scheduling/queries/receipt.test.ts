@@ -230,6 +230,7 @@ async function readReceiptThrough(
       calls: read.mock.calls.length,
       status: source.receipt.data?.booking.status,
       failed: source.receipt.isError,
+      failure: source.failure(),
     };
   } finally {
     read.mockImplementation(async () =>
@@ -247,6 +248,7 @@ it.each(TRANSIENT_FAILURES)(
       calls: 2,
       status: 'confirmed',
       failed: false,
+      failure: undefined,
     });
   }
 );
@@ -255,16 +257,40 @@ it('shows the failure once three retries have not reached the booking', async ()
   const failure = TRANSIENT_FAILURES[0][1];
   expect(
     await readReceiptThrough([[failure], [failure], [failure], [failure]])
-  ).toEqual({ calls: 4, status: undefined, failed: true });
-});
-
-it.each(REFUSALS)('does not retry %s', async (_, failure) => {
-  expect(await readReceiptThrough([[failure]])).toEqual({
-    calls: 1,
+  ).toEqual({
+    calls: 4,
     status: undefined,
     failed: true,
+    failure: 'unreachable',
   });
 });
+
+it.each(REFUSALS)(
+  'does not retry %s, and says the link is not valid',
+  async (_, failure) => {
+    expect(await readReceiptThrough([[failure]])).toEqual({
+      calls: 1,
+      status: undefined,
+      failed: true,
+      failure: 'invalid-link',
+    });
+  }
+);
+
+it.each([
+  ['a rate limit', { code: 'HTTP_ERROR', message: 'HTTP error! status: 429' }],
+  ['an unreadable answer', { code: 'INVALID_JSON', message: 'Invalid JSON' }],
+] as [string, ResultError<BaseFetchErrorCode>][])(
+  'offers Try again after %s, which the link is not to blame for',
+  async (_, failure) => {
+    expect(await readReceiptThrough([[failure]])).toEqual({
+      calls: 1,
+      status: undefined,
+      failed: true,
+      failure: 'unreachable',
+    });
+  }
+);
 
 function withStatus(status: BookingReceipt['booking']['status']) {
   return { ...confirmed, booking: { ...confirmed.booking, status } };

@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AddConnectedMcpServerData, AddConnectedMcpServerErrors, AddConnectedMcpServerResponses, AgentSessionsForPullRequestData, AgentSessionsForPullRequestErrors, AgentSessionsForPullRequestResponses, AgentSessionsForPullRequestsData, AgentSessionsForPullRequestsErrors, AgentSessionsForPullRequestsResponses, AnswerAgentSessionToolApprovalData, AnswerAgentSessionToolApprovalErrors, AnswerAgentSessionToolApprovalResponses, CallConnectedAppToolData, CallConnectedAppToolErrors, CallConnectedAppToolResponses, ChooseAgentModeData, ChooseAgentModeErrors, ChooseAgentModeResponses, ClassifyData, ClassifyErrors, ClassifyResponses, ClaudeSignOutData, ClaudeSignOutErrors, ClaudeSignOutResponses, CompleteClaudeSignInData, CompleteClaudeSignInErrors, CompleteClaudeSignInResponses, ControlAgentSessionData, ControlAgentSessionErrors, ControlAgentSessionResponses, CreateAgentSessionData, CreateAgentSessionErrors, CreateAgentSessionResponses, CreateComputerScreenTicketData, CreateComputerScreenTicketErrors, CreateComputerScreenTicketResponses, CreateSessionReviewData, CreateSessionReviewErrors, CreateSessionReviewResponses, DecideSessionReviewData, DecideSessionReviewErrors, DecideSessionReviewResponses, DeleteAgentSessionData, DeleteAgentSessionErrors, DeleteAgentSessionResponses, DiscoverAgentCapabilitiesHandlerData, DiscoverAgentCapabilitiesHandlerErrors, DiscoverAgentCapabilitiesHandlerResponses, DiscoverConnectedAppsData, DiscoverConnectedAppsErrors, DiscoverConnectedAppsResponses, EditQueuedActionData, EditQueuedActionErrors, EditQueuedActionResponses, ExtractData, ExtractErrors, ExtractResponses, GetAgentAutoArchivePreferencesData, GetAgentAutoArchivePreferencesErrors, GetAgentAutoArchivePreferencesResponses, GetAgentCodingPreferencesData, GetAgentCodingPreferencesErrors, GetAgentCodingPreferencesResponses, GetAgentSandboxSizeData, GetAgentSandboxSizeErrors, GetAgentSandboxSizeResponses, GetAgentSessionActivityData, GetAgentSessionActivityErrors, GetAgentSessionActivityResponses, GetAgentSessionAutoArchiveData, GetAgentSessionAutoArchiveErrors, GetAgentSessionAutoArchiveResponses, GetAgentSessionChangesData, GetAgentSessionChangesErrors, GetAgentSessionChangesPatchData, GetAgentSessionChangesPatchErrors, GetAgentSessionChangesPatchResponses, GetAgentSessionChangesResponses, GetAgentSessionData, GetAgentSessionErrors, GetAgentSessionFoldedLogData, GetAgentSessionFoldedLogErrors, GetAgentSessionFoldedLogResponses, GetAgentSessionLogData, GetAgentSessionLogErrors, GetAgentSessionLogResponses, GetAgentSessionPermissionsData, GetAgentSessionPermissionsErrors, GetAgentSessionPermissionsResponses, GetAgentSessionQueueData, GetAgentSessionQueueErrors, GetAgentSessionQueueResponses, GetAgentSessionResponses, GetAgentVoiceSampleData, GetAgentVoiceSampleErrors, GetAgentVoiceSampleResponses, GetAgentVoicesData, GetAgentVoicesErrors, GetAgentVoicesResponses, GetClaudeModeData, GetClaudeModeErrors, GetClaudeModeResponses, GetCodeExecutionData, GetCodeExecutionErrors, GetCodeExecutionResponses, GetSessionReviewData, GetSessionReviewErrors, GetSessionReviewResponses, LinkAgentSessionPullRequestData, LinkAgentSessionPullRequestErrors, LinkAgentSessionPullRequestResponses, LinkAgentSessionTaskData, LinkAgentSessionTaskErrors, LinkAgentSessionTaskResponses, ListAgentConversationsData, ListAgentConversationsErrors, ListAgentConversationsResponses, ListAgentRepositoriesData, ListAgentRepositoriesErrors, ListAgentRepositoriesResponses, ListAgentRepositoryBranchesData, ListAgentRepositoryBranchesErrors, ListAgentRepositoryBranchesResponses, ListAgentSessionPullRequestsData, ListAgentSessionPullRequestsErrors, ListAgentSessionPullRequestsResponses, ListAgentSessionUpdatesData, ListAgentSessionUpdatesErrors, ListAgentSessionUpdatesResponses, ListAgentWorkRegistrationsData, ListAgentWorkRegistrationsErrors, ListAgentWorkRegistrationsResponses, ListCodingAgentsData, ListCodingAgentsErrors, ListCodingAgentsResponses, ListConnectedAppToolsData, ListConnectedAppToolsErrors, ListConnectedAppToolsResponses, ListExecutionConnectedAppsData, ListExecutionConnectedAppsErrors, ListExecutionConnectedAppsResponses, ListExecutionReviewsData, ListExecutionReviewsErrors, ListExecutionReviewsResponses, LoadAgentModelsHandlerData, LoadAgentModelsHandlerErrors, LoadAgentModelsHandlerResponses, OpenInAppData, OpenInAppErrors, OpenInAppResponses, PresentSessionViewData, PresentSessionViewErrors, PresentSessionViewResponses, PreviewAgentSessionsData, PreviewAgentSessionsErrors, PreviewAgentSessionsResponses, PutAgentAutoArchivePreferencesData, PutAgentAutoArchivePreferencesErrors, PutAgentAutoArchivePreferencesResponses, PutAgentCodingPreferencesData, PutAgentCodingPreferencesErrors, PutAgentCodingPreferencesResponses, PutAgentSandboxSizeData, PutAgentSandboxSizeErrors, PutAgentSandboxSizeResponses, PutAgentSessionAutoArchiveData, PutAgentSessionAutoArchiveErrors, PutAgentSessionAutoArchiveResponses, PutAgentSessionSandboxSizeData, PutAgentSessionSandboxSizeErrors, PutAgentSessionSandboxSizeResponses, RefreshAgentSessionChangesData, RefreshAgentSessionChangesErrors, RefreshAgentSessionChangesResponses, RegisterAgentSessionWorkData, RegisterAgentSessionWorkErrors, RegisterAgentSessionWorkResponses, RemoveQueuedActionData, RemoveQueuedActionErrors, RemoveQueuedActionResponses, RenameAgentSessionData, RenameAgentSessionErrors, RenameAgentSessionResponses, ReportAgentSessionAppConnectedData, ReportAgentSessionAppConnectedErrors, ReportAgentSessionAppConnectedResponses, RetryAgentConversationTurnData, RetryAgentConversationTurnErrors, RetryAgentConversationTurnResponses, SearchConnectedAppToolsData, SearchConnectedAppToolsErrors, SearchConnectedAppToolsResponses, SetAgentSessionArchivedData, SetAgentSessionArchivedErrors, SetAgentSessionArchivedResponses, StartClaudeSignInData, StartClaudeSignInErrors, StartClaudeSignInResponses, StartFreshAgentConversationData, StartFreshAgentConversationErrors, StartFreshAgentConversationResponses, SteerQueuedActionData, SteerQueuedActionErrors, SteerQueuedActionResponses, UnlinkAgentSessionPullRequestData, UnlinkAgentSessionPullRequestErrors, UnlinkAgentSessionPullRequestResponses, UnregisterAgentSessionWorkData, UnregisterAgentSessionWorkErrors, UnregisterAgentSessionWorkResponses, UpdateAgentSessionPermissionsData, UpdateAgentSessionPermissionsErrors, UpdateAgentSessionPermissionsResponses, WarmAgentSessionHandlerData, WarmAgentSessionHandlerResponses } from './types.gen.js';
+import type { AddConnectedMcpServerData, AddConnectedMcpServerErrors, AddConnectedMcpServerResponses, AgentSessionsForPullRequestData, AgentSessionsForPullRequestErrors, AgentSessionsForPullRequestResponses, AgentSessionsForPullRequestsData, AgentSessionsForPullRequestsErrors, AgentSessionsForPullRequestsResponses, AnswerAgentSessionToolApprovalData, AnswerAgentSessionToolApprovalErrors, AnswerAgentSessionToolApprovalResponses, CallConnectedAppToolData, CallConnectedAppToolErrors, CallConnectedAppToolResponses, CallOwnConnectedAppToolData, CallOwnConnectedAppToolErrors, CallOwnConnectedAppToolResponses, ChooseAgentModeData, ChooseAgentModeErrors, ChooseAgentModeResponses, ClassifyData, ClassifyErrors, ClassifyResponses, ClaudeSignOutData, ClaudeSignOutErrors, ClaudeSignOutResponses, CompleteClaudeSignInData, CompleteClaudeSignInErrors, CompleteClaudeSignInResponses, ControlAgentSessionData, ControlAgentSessionErrors, ControlAgentSessionResponses, CreateAgentSessionData, CreateAgentSessionErrors, CreateAgentSessionResponses, CreateComputerScreenTicketData, CreateComputerScreenTicketErrors, CreateComputerScreenTicketResponses, CreateSessionReviewData, CreateSessionReviewErrors, CreateSessionReviewResponses, DecideSessionReviewData, DecideSessionReviewErrors, DecideSessionReviewResponses, DeleteAgentSessionData, DeleteAgentSessionErrors, DeleteAgentSessionResponses, DiscoverAgentCapabilitiesHandlerData, DiscoverAgentCapabilitiesHandlerErrors, DiscoverAgentCapabilitiesHandlerResponses, DiscoverConnectedAppsData, DiscoverConnectedAppsErrors, DiscoverConnectedAppsResponses, EditQueuedActionData, EditQueuedActionErrors, EditQueuedActionResponses, ExtractData, ExtractErrors, ExtractResponses, GetAgentAutoArchivePreferencesData, GetAgentAutoArchivePreferencesErrors, GetAgentAutoArchivePreferencesResponses, GetAgentCodingPreferencesData, GetAgentCodingPreferencesErrors, GetAgentCodingPreferencesResponses, GetAgentSandboxSizeData, GetAgentSandboxSizeErrors, GetAgentSandboxSizeResponses, GetAgentSessionActivityData, GetAgentSessionActivityErrors, GetAgentSessionActivityResponses, GetAgentSessionAutoArchiveData, GetAgentSessionAutoArchiveErrors, GetAgentSessionAutoArchiveResponses, GetAgentSessionChangesData, GetAgentSessionChangesErrors, GetAgentSessionChangesPatchData, GetAgentSessionChangesPatchErrors, GetAgentSessionChangesPatchResponses, GetAgentSessionChangesResponses, GetAgentSessionData, GetAgentSessionErrors, GetAgentSessionFoldedLogData, GetAgentSessionFoldedLogErrors, GetAgentSessionFoldedLogResponses, GetAgentSessionLogData, GetAgentSessionLogErrors, GetAgentSessionLogResponses, GetAgentSessionPermissionsData, GetAgentSessionPermissionsErrors, GetAgentSessionPermissionsResponses, GetAgentSessionQueueData, GetAgentSessionQueueErrors, GetAgentSessionQueueResponses, GetAgentSessionResponses, GetAgentVoiceSampleData, GetAgentVoiceSampleErrors, GetAgentVoiceSampleResponses, GetAgentVoicesData, GetAgentVoicesErrors, GetAgentVoicesResponses, GetClaudeModeData, GetClaudeModeErrors, GetClaudeModeResponses, GetCodeExecutionData, GetCodeExecutionErrors, GetCodeExecutionResponses, GetOwnTeamAgentBrowserNetworkData, GetOwnTeamAgentBrowserNetworkErrors, GetOwnTeamAgentBrowserNetworkResponses, GetSessionReviewData, GetSessionReviewErrors, GetSessionReviewResponses, LinkAgentSessionPullRequestData, LinkAgentSessionPullRequestErrors, LinkAgentSessionPullRequestResponses, LinkAgentSessionTaskData, LinkAgentSessionTaskErrors, LinkAgentSessionTaskResponses, ListAgentConversationsData, ListAgentConversationsErrors, ListAgentConversationsResponses, ListAgentRepositoriesData, ListAgentRepositoriesErrors, ListAgentRepositoriesResponses, ListAgentRepositoryBranchesData, ListAgentRepositoryBranchesErrors, ListAgentRepositoryBranchesResponses, ListAgentSessionPullRequestsData, ListAgentSessionPullRequestsErrors, ListAgentSessionPullRequestsResponses, ListAgentSessionUpdatesData, ListAgentSessionUpdatesErrors, ListAgentSessionUpdatesResponses, ListAgentWorkRegistrationsData, ListAgentWorkRegistrationsErrors, ListAgentWorkRegistrationsResponses, ListCodingAgentsData, ListCodingAgentsErrors, ListCodingAgentsResponses, ListConnectedAppToolsData, ListConnectedAppToolsErrors, ListConnectedAppToolsResponses, ListExecutionConnectedAppsData, ListExecutionConnectedAppsErrors, ListExecutionConnectedAppsResponses, ListExecutionReviewsData, ListExecutionReviewsErrors, ListExecutionReviewsResponses, ListOwnConnectedAppsData, ListOwnConnectedAppsErrors, ListOwnConnectedAppsResponses, ListOwnConnectedAppToolsData, ListOwnConnectedAppToolsErrors, ListOwnConnectedAppToolsResponses, ListTeamAgentBrowserNetworkEventsData, ListTeamAgentBrowserNetworkEventsErrors, ListTeamAgentBrowserNetworkEventsResponses, LoadAgentModelsHandlerData, LoadAgentModelsHandlerErrors, LoadAgentModelsHandlerResponses, OpenInAppData, OpenInAppErrors, OpenInAppResponses, PresentSessionViewData, PresentSessionViewErrors, PresentSessionViewResponses, PreviewAgentSessionsData, PreviewAgentSessionsErrors, PreviewAgentSessionsResponses, PutAgentAutoArchivePreferencesData, PutAgentAutoArchivePreferencesErrors, PutAgentAutoArchivePreferencesResponses, PutAgentCodingPreferencesData, PutAgentCodingPreferencesErrors, PutAgentCodingPreferencesResponses, PutAgentSandboxSizeData, PutAgentSandboxSizeErrors, PutAgentSandboxSizeResponses, PutAgentSessionAutoArchiveData, PutAgentSessionAutoArchiveErrors, PutAgentSessionAutoArchiveResponses, PutAgentSessionSandboxSizeData, PutAgentSessionSandboxSizeErrors, PutAgentSessionSandboxSizeResponses, RefreshAgentSessionChangesData, RefreshAgentSessionChangesErrors, RefreshAgentSessionChangesResponses, RegisterAgentSessionWorkData, RegisterAgentSessionWorkErrors, RegisterAgentSessionWorkResponses, RemoveQueuedActionData, RemoveQueuedActionErrors, RemoveQueuedActionResponses, RenameAgentSessionData, RenameAgentSessionErrors, RenameAgentSessionResponses, RenewOwnTeamAgentBrowserProxyData, RenewOwnTeamAgentBrowserProxyErrors, RenewOwnTeamAgentBrowserProxyResponses, ReportAgentSessionAppConnectedData, ReportAgentSessionAppConnectedErrors, ReportAgentSessionAppConnectedResponses, ReportOwnTeamAgentBrowserProxyFailedData, ReportOwnTeamAgentBrowserProxyFailedErrors, ReportOwnTeamAgentBrowserProxyFailedResponses, RetryAgentConversationTurnData, RetryAgentConversationTurnErrors, RetryAgentConversationTurnResponses, SearchConnectedAppToolsData, SearchConnectedAppToolsErrors, SearchConnectedAppToolsResponses, SearchOwnConnectedAppToolsData, SearchOwnConnectedAppToolsErrors, SearchOwnConnectedAppToolsResponses, SetAgentNextWakeData, SetAgentNextWakeErrors, SetAgentNextWakeResponses, SetAgentSessionArchivedData, SetAgentSessionArchivedErrors, SetAgentSessionArchivedResponses, StartClaudeSignInData, StartClaudeSignInErrors, StartClaudeSignInResponses, StartFreshAgentConversationData, StartFreshAgentConversationErrors, StartFreshAgentConversationResponses, SteerQueuedActionData, SteerQueuedActionErrors, SteerQueuedActionResponses, UnlinkAgentSessionPullRequestData, UnlinkAgentSessionPullRequestErrors, UnlinkAgentSessionPullRequestResponses, UnregisterAgentSessionWorkData, UnregisterAgentSessionWorkErrors, UnregisterAgentSessionWorkResponses, UpdateAgentSessionPermissionsData, UpdateAgentSessionPermissionsErrors, UpdateAgentSessionPermissionsResponses, WarmAgentSessionHandlerData, WarmAgentSessionHandlerResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -792,6 +792,21 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
+     * Tell Macro when this agent teammate next has something scheduled, so its
+     * computer is awake for it.
+     */
+    public setAgentNextWake<ThrowOnError extends boolean = false>(options: Options<SetAgentNextWakeData, ThrowOnError>): RequestResult<SetAgentNextWakeResponses, SetAgentNextWakeErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<SetAgentNextWakeResponses, SetAgentNextWakeErrors, ThrowOnError>({
+            url: '/computers/agents/me/next-wake',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
      * Issue a ticket to watch, or drive, a computer's screen.
      */
     public createComputerScreenTicket<ThrowOnError extends boolean = false>(options: Options<CreateComputerScreenTicketData, ThrowOnError>): RequestResult<CreateComputerScreenTicketResponses, CreateComputerScreenTicketErrors, ThrowOnError> {
@@ -838,6 +853,95 @@ export class Sdk extends HeyApiClient {
      */
     public claudeSignOut<ThrowOnError extends boolean = false>(options: Options<ClaudeSignOutData, ThrowOnError>): RequestResult<ClaudeSignOutResponses, ClaudeSignOutErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ClaudeSignOutResponses, ClaudeSignOutErrors, ThrowOnError>({ url: '/harnesses/{harness_id}/claude-sign-out', ...options });
+    }
+
+    /**
+     * The calling computer's browser network, with the computer's browser
+     * network key (403 for any other credential): the residential proxy its
+     * agent leases (taken now when one is free), with its sign-in, or direct
+     * while the pool has none free. Never cached. 404 for an agent without a
+     * live computer.
+     */
+    public getOwnTeamAgentBrowserNetwork<ThrowOnError extends boolean = false>(options: Options<GetOwnTeamAgentBrowserNetworkData, ThrowOnError>): RequestResult<GetOwnTeamAgentBrowserNetworkResponses, GetOwnTeamAgentBrowserNetworkErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<GetOwnTeamAgentBrowserNetworkResponses, GetOwnTeamAgentBrowserNetworkErrors, ThrowOnError>({ url: '/team_agents/me/browser_network', ...options });
+    }
+
+    /**
+     * The computer reports its proxy failing, at the generation it ran on.
+     * Macro checks it at once; a failed check makes it bad and moves the agent
+     * to another proxy, which its next renewal sees. A report for a lease the
+     * agent no longer holds is ignored.
+     */
+    public reportOwnTeamAgentBrowserProxyFailed<ThrowOnError extends boolean = false>(options: Options<ReportOwnTeamAgentBrowserProxyFailedData, ThrowOnError>): RequestResult<ReportOwnTeamAgentBrowserProxyFailedResponses, ReportOwnTeamAgentBrowserProxyFailedErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ReportOwnTeamAgentBrowserProxyFailedResponses, ReportOwnTeamAgentBrowserProxyFailedErrors, ThrowOnError>({
+            url: '/team_agents/me/browser_network/failed',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * The computer renews the lease its browser runs on (the proxy and its
+     * generation), every few minutes while it runs, or asks, browsing directly,
+     * whether a proxy freed up. `kept` only when both match the agent's lease;
+     * `changed` means read the network again and restart the browser on it.
+     */
+    public renewOwnTeamAgentBrowserProxy<ThrowOnError extends boolean = false>(options: Options<RenewOwnTeamAgentBrowserProxyData, ThrowOnError>): RequestResult<RenewOwnTeamAgentBrowserProxyResponses, RenewOwnTeamAgentBrowserProxyErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<RenewOwnTeamAgentBrowserProxyResponses, RenewOwnTeamAgentBrowserProxyErrors, ThrowOnError>({
+            url: '/team_agents/me/browser_network/renew',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * An agent's browser network events, newest first: when it leased a
+     * residential IP, moved to another, lost one, or browsed directly for
+     * want of one. Requires a team admin or owner of the agent's team.
+     */
+    public listTeamAgentBrowserNetworkEvents<ThrowOnError extends boolean = false>(options: Options<ListTeamAgentBrowserNetworkEventsData, ThrowOnError>): RequestResult<ListTeamAgentBrowserNetworkEventsResponses, ListTeamAgentBrowserNetworkEventsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<ListTeamAgentBrowserNetworkEventsResponses, ListTeamAgentBrowserNetworkEventsErrors, ThrowOnError>({ url: '/team_agents/{agent_user_id}/browser_network/events', ...options });
+    }
+
+    /**
+     * The connected apps and custom MCP servers the calling teammate has.
+     */
+    public listOwnConnectedApps<ThrowOnError extends boolean = false>(options?: Options<ListOwnConnectedAppsData, ThrowOnError>): RequestResult<ListOwnConnectedAppsResponses, ListOwnConnectedAppsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<ListOwnConnectedAppsResponses, ListOwnConnectedAppsErrors, ThrowOnError>({ url: '/teammates/me/connected-apps', ...options });
+    }
+
+    /**
+     * Find tools across the calling teammate's connected apps by keywords.
+     */
+    public searchOwnConnectedAppTools<ThrowOnError extends boolean = false>(options: Options<SearchOwnConnectedAppToolsData, ThrowOnError>): RequestResult<SearchOwnConnectedAppToolsResponses, SearchOwnConnectedAppToolsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<SearchOwnConnectedAppToolsResponses, SearchOwnConnectedAppToolsErrors, ThrowOnError>({ url: '/teammates/me/connected-apps/tools', ...options });
+    }
+
+    /**
+     * Call one tool of the calling teammate's connected app, as the teammate.
+     */
+    public callOwnConnectedAppTool<ThrowOnError extends boolean = false>(options: Options<CallOwnConnectedAppToolData, ThrowOnError>): RequestResult<CallOwnConnectedAppToolResponses, CallOwnConnectedAppToolErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CallOwnConnectedAppToolResponses, CallOwnConnectedAppToolErrors, ThrowOnError>({
+            url: '/teammates/me/connected-apps/{kind}/{key}/calls',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * The tools one of the calling teammate's connected apps serves.
+     */
+    public listOwnConnectedAppTools<ThrowOnError extends boolean = false>(options: Options<ListOwnConnectedAppToolsData, ThrowOnError>): RequestResult<ListOwnConnectedAppToolsResponses, ListOwnConnectedAppToolsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<ListOwnConnectedAppToolsResponses, ListOwnConnectedAppToolsErrors, ThrowOnError>({ url: '/teammates/me/connected-apps/{kind}/{key}/tools', ...options });
     }
 
     /**

@@ -193,6 +193,8 @@ export function MobileSearchInput() {
             readOnly={sending()}
             aria-busy={sending()}
             enterkeyhint={composing() ? 'enter' : 'search'}
+            // A search that reads operators checks no spelling; a draft does.
+            spellcheck={typedSearch() && !composing() ? false : undefined}
             class={cn(
               'min-h-9 max-h-32 py-1.5 text-base',
               typedSearch() ? 'text-transparent caret-ink' : 'text-ink'

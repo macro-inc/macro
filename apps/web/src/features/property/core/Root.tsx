@@ -210,6 +210,7 @@ export function Root(props: PropertyRootProps) {
       setEditorOpen(false);
       restoreFocusToAnchor();
     },
+    restoreFocus: restoreFocusToAnchor,
   };
 
   const children = () => {

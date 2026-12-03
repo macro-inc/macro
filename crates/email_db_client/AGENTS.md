@@ -135,8 +135,9 @@ Parsed message responses expose the draft generation captured in the same SQL sn
 - A Macro draft (no provider id, or a live `email_mailbox_drafts` row) puts its
   thread in the inbox only when `email_threads.has_received_mail` is true.
   Provider mail puts it there only while in the inbox and in neither Trash
-  nor Spam: Gmail keeps the INBOX label on a trashed message, and on a
-  junked one until its INBOX removal lands. `recompute_thread_metadata` and
+  nor Spam: a staged Trash or Report spam write leaves the message's INBOX
+  label until Gmail's sync drops it (Gmail takes INBOX off mail that gains
+  TRASH) or the INBOX removal lands. `recompute_thread_metadata` and
   the email crate's `thread_mail_projections_by_ids` restate these rules;
   change both together.
 

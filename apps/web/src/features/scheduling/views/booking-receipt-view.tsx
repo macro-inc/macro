@@ -1,9 +1,10 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, cn } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { RescheduleForm } from '../components/reschedule-form';
 import type { ChangeStatus } from '../core/booking-change';
+import type { ReceiptFailure } from '../core/booking-error';
 import { bookingAbandoned } from '../core/booking-list';
 import type { Booking, BookingReceipt } from '../core/types';
 
@@ -57,9 +58,37 @@ function changeFailure(kind: ChangeKind) {
     .exhaustive();
 }
 
+function ReceiptFallback(props: {
+  failure?: ReceiptFailure;
+  onRetry: () => void;
+}) {
+  return (
+    <Switch fallback={<p>Loading booking…</p>}>
+      <Match when={props.failure === 'invalid-link'}>
+        <p>
+          This booking link isn’t valid. Open it again from your calendar
+          invitation.
+        </p>
+      </Match>
+      <Match when={props.failure === 'unreachable'}>
+        <p>
+          We could not load this booking. Keep this private link and try again
+          before making another booking.
+        </p>
+        <div class="mt-6 flex">
+          <Button variant="secondary" onClick={() => props.onRetry()}>
+            Try again
+          </Button>
+        </div>
+      </Match>
+    </Switch>
+  );
+}
+
 export function BookingReceiptView(props: {
   receipt?: BookingReceipt;
-  unavailable: boolean;
+  /** Why the receipt could not be read, once its reads have given up. */
+  failure?: ReceiptFailure;
   onRetry: () => void;
   /** The visitor's own change whose answer was lost, while the receipt follows it. */
   change?: ChangeStatus;
@@ -116,21 +145,7 @@ export function BookingReceiptView(props: {
         <Show
           when={props.receipt}
           fallback={
-            props.unavailable ? (
-              <>
-                <p>
-                  We could not load this booking. Keep this private link and try
-                  again before making another booking.
-                </p>
-                <div class="mt-6 flex">
-                  <Button variant="secondary" onClick={() => props.onRetry()}>
-                    Try again
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <p>Loading booking…</p>
-            )
+            <ReceiptFallback failure={props.failure} onRetry={props.onRetry} />
           }
         >
           {(r) => (

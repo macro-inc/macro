@@ -21,14 +21,6 @@ path = "src/openapi.rs"
 name = "authentication_service_doppler_config"
 path = "src/doppler_config.rs"
 
-
-# Built only by the `build-service-bins` CI job, which needs the real binaries;
-# `test = false` keeps it out of the test job.
-[[test]]
-name = "service_binary_builds"
-path = "tests/service_binary_builds.rs"
-test = false
-
 [features]
 default = ["rate_limit"]
 local = []
@@ -43,6 +35,7 @@ passwords = { path = "../../crates/passwords" }
 agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
 crm = { path = "../../crates/crm", default-features = false, features = ["lookup"] }
 agent_api_keys = { path = "../../crates/agent_api_keys" }
+agent_mailbox = { path = "../../crates/agent_mailbox", features = ["wire"] }
 ai_billing = { path = "../../crates/ai_billing" }
 ai_usage = { path = "../../crates/ai_usage" }
 initiative = { path = "../../crates/initiative", default-features = false, features = ["postgres"] }

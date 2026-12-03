@@ -5,8 +5,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PasswordTopicEventOneOf } from './passwordTopicEventOneOf';
+import type { PasswordTopicEventOneOfThree } from './passwordTopicEventOneOfThree';
 
 /**
  * Events that can be published to [`MacroPasswordsTopic`].
  */
-export type PasswordTopicEvent = PasswordTopicEventOneOf;
+export type PasswordTopicEvent =
+  | PasswordTopicEventOneOf
+  | PasswordTopicEventOneOfThree;

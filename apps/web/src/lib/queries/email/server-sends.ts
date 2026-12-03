@@ -2,7 +2,7 @@ import { anyAbortSignal } from '@core/util/abort-signal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { readPendingEmailSends } from '@service-storage/email-send';
 import type { PendingEmailSendsQuery } from '@service-storage/graphql/generated/graphql';
-import { createSignal } from 'solid-js';
+import { batch, createSignal } from 'solid-js';
 import { readEmailSendIntents, watchEmailSends } from './send-queue';
 
 export type ServerEmailSend =
@@ -12,8 +12,18 @@ const [serverEmailSends, setServerEmailSends] = createSignal<ServerEmailSend[]>(
 );
 const [serverEmailSendsError, setError] = createSignal<string>();
 const [hasMoreServerEmailSends, setHasMore] = createSignal(false);
+/** The number of the read that produced the listed sends; reads are numbered as they start. */
+const [serverEmailSendsRead, setListRead] = createSignal(0);
+let readsStarted = 0;
 
-export { hasMoreServerEmailSends, serverEmailSends, serverEmailSendsError };
+export {
+  hasMoreServerEmailSends,
+  serverEmailSends,
+  serverEmailSendsError,
+  serverEmailSendsRead,
+};
+/** The number of the latest read to start; a list numbered above it was read after this call. */
+export const latestServerEmailSendRead = () => readsStarted;
 
 let current: ReturnType<typeof createServerSendObserver> | undefined;
 let owner: string | undefined;
@@ -67,6 +77,7 @@ function createServerSendObserver(accountId: string) {
   async function load() {
     try {
       if (navigator.onLine === false) return;
+      const read = ++readsStarted;
       controller = new AbortController();
       const signal = anyAbortSignal([
         controller.signal,
@@ -85,9 +96,12 @@ function createServerSendObserver(accountId: string) {
       if (disposed) return;
       const now = Date.now();
       moving = [...collected.values()].some((row) => isMoving(row, now));
-      setServerEmailSends([...collected.values()]);
-      setHasMore(!!after);
-      setError(undefined);
+      batch(() => {
+        setServerEmailSends([...collected.values()]);
+        setListRead(read);
+        setHasMore(!!after);
+        setError(undefined);
+      });
       failed = false;
     } catch {
       failed = true;

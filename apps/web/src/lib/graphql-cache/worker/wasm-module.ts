@@ -50,6 +50,7 @@ import type {
   SearchCachePage,
   WriteResult,
 } from '../protocol';
+import type { SyncLaneState } from '../sync-protocol';
 import type {
   CacheQueueOutcome,
   CacheSchemaChange,
@@ -172,6 +173,8 @@ export interface CacheEngine extends SyncEngine {
   /** Keeps the sync run in progress, if any, from writing these records
    * back. */
   syncFence(keys: string[]): Promise<void>;
+  /** Every lane's saved state; only reads. */
+  syncLanes(): Promise<SyncLaneState[]>;
   currentAuthority(
     identity: string
   ): Promise<import('../authority').CacheAuthority>;

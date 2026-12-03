@@ -187,3 +187,19 @@ async fn sign_out_clears_cookies_when_fusionauth_is_down() {
     assert_eq!(status, StatusCode::OK);
     assert_cookies_cleared(&set_cookies);
 }
+
+/// A FusionAuth that never answers must not hold the response, which is what
+/// carries the cleared cookies.
+#[tokio::test(start_paused = true)]
+async fn sign_out_answers_when_fusionauth_stalls() {
+    let fusionauth = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(3600)))
+        .mount(&fusionauth)
+        .await;
+
+    let (status, set_cookies) = post_logout(&fusionauth).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_cookies_cleared(&set_cookies);
+}

@@ -225,11 +225,12 @@ fn plans_calendar_windows_only_when_asked() {
             "calendar-near-4"
         ]
     );
-    // Calendar windows run after the recent documents, before the ID lanes.
+    // Calendar windows run after the recent email, before the recent
+    // documents.
     let order = ids(&with);
     let position = |id: &str| order.iter().position(|lane| *lane == id).unwrap();
-    assert!(position("documents-recent") < position("calendar-near-0"));
-    assert!(position("calendar-near-4") < position("tasks-ids"));
+    assert!(position("email-recent") < position("calendar-near-0"));
+    assert!(position("calendar-near-4") < position("documents-recent"));
     let november = lane(&with, "calendar-near-0");
     assert_eq!(
         november.draft.variables["input"],

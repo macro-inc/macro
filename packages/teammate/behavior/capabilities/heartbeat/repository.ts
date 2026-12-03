@@ -9,12 +9,17 @@
  * the owner pushes takes effect at the next restart, like a landing's.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import type { Trace } from '../../agent/trace.ts';
 import type { Ran } from '../../context/shell.ts';
 
 /** Runs git in the repository, as the agent. */
 export type Git = (
   args: readonly string[],
-  options?: { readonly cwd?: string }
+  options?: {
+    readonly cwd?: string;
+    /** Added to git's environment, e.g. `GIT_OPTIONAL_LOCKS=0` for a read. */
+    readonly env?: Readonly<Record<string, string>>;
+  }
 ) => Promise<Ran>;
 
 /** The remote SHA a pull last conflicted on, once the owner has been told. Cleared when a pull goes through. */
@@ -39,6 +44,8 @@ export type Repository = {
   readonly hold: (waitMs: number) => Promise<Held | undefined>;
   readonly clock: Pick<Clock, 'now' | 'sleep'>;
   readonly log: (line: string) => Promise<void>;
+  /** The agent's spans: each library commit and each sync is one. */
+  readonly trace: Trace;
 };
 
 /** The remote's main as the last pull or push saw it. */

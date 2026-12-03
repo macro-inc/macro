@@ -10,10 +10,14 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
+use agent_git::domain::migrations::service::BrainMigrationService;
 use agent_git::domain::models::{GitProcessLimits, RepoLimits};
 use agent_git::domain::service::{AgentGitAdapters, AgentGitServiceImpl};
 use agent_git::domain::template::WORKSPACE_TEMPLATE;
-use agent_git::inbound::http::{AgentGitRouterState, agent_git_router};
+use agent_git::inbound::http::migrations::{
+    BrainMigrationsRouterState, IndexAfterPush, brain_migrations_router,
+};
+use agent_git::inbound::http::{AgentGitRouterState, agent_git_router, clone_token_router};
 use agent_git::outbound::bare_repo_store::BareRepoStore;
 use agent_git::outbound::git_http_backend::{GIT_REQUEST_DEADLINE, GitHttpBackend};
 use agent_git::outbound::pg_repo_repository::PgRepoRepository;
@@ -69,6 +73,10 @@ where
         );
     }
     let directories = RepoDirectories::new(settings.repo_storage_root.to_path_buf());
+    let migrations = Arc::new(BrainMigrationService::new(
+        PgRepoRepository::new(pool.clone()),
+        BareRepoStore::new(directories.clone()),
+    ));
     let service = AgentGitServiceImpl::new(
         AgentGitAdapters {
             repos: PgRepoRepository::new(pool.clone()),
@@ -88,11 +96,19 @@ where
         WORKSPACE_TEMPLATE,
     );
     let public_base_url = AgentGitServiceUrl::new()?.to_string();
-    let routes = agent_git_router(AgentGitRouterState::new(
+    let state = AgentGitRouterState::new(
         Arc::new(service),
-        authorization,
+        authorization.clone(),
         public_base_url.trim_end_matches('/').to_owned(),
-    ));
+        Arc::new(IndexAfterPush(Arc::clone(&migrations))),
+    );
+    // The web app mints clone tokens; git's endpoints get no CORS.
+    let routes = agent_git_router(state.clone())
+        .merge(clone_token_router(state).layer(macro_cors::cors_layer()))
+        .merge(brain_migrations_router(BrainMigrationsRouterState::new(
+            migrations,
+            authorization,
+        )));
     // No compression layer: pack streams are already compressed.
     Ok(Router::new().nest(GATEWAY_PATH_PREFIX, routes).layer(
         TraceLayer::new_for_http()

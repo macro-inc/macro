@@ -127,7 +127,8 @@ export async function readRunningTimer(
 
 /**
  * Start timing a task. A timer running on another task stops and saves its
- * entry in the same step (`stoppedEntry`). Not queued offline: the server's
+ * entry in the same step (`stoppedEntry`), or is dropped when it ran under
+ * half a minute. Not queued offline: the server's
  * clock decides the start. `startedAt` restores an earlier start (Undo).
  * The timer keeps `id`, so a caller can recognize it without the reply.
  */
@@ -150,9 +151,10 @@ export async function startTimer(
 }
 
 /**
- * Stop the viewer's timer and save its entry. A timer past the limit is
- * refused (`over-limit`) until `endedAt` or `logAll` says what to log.
- * A timer another device stopped returns the entry it saved.
+ * Stop the viewer's timer and save its entry; one that ran under half a
+ * minute saves none. A timer past the limit is refused (`over-limit`) until
+ * `endedAt` or `logAll` says what to log. A timer another device stopped
+ * returns the entry it saved.
  */
 export async function stopTimer(
   args: { timerId: string; endedAt?: string; logAll?: boolean },

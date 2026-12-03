@@ -2,7 +2,8 @@
 
 ## What it is
 
-Test support for the agent harness's CAPTCHA gateway (`/brain/captcha/solve`):
+Test support for the agent harness's CAPTCHA gateway (`/brain/captcha/solve`
+and `/brain/captcha/recognize`):
 a stand-in for CapSolver's `createTask` / `getTaskResult` API that answers
 scripted outcomes instead of solving anything. The gateway's CapSolver adapter
 runs against it in `cargo test`, as a standalone process, or as the
@@ -17,9 +18,13 @@ CapSolver is never called.
   `127.0.0.1:8483`).
 - It accepts the five token task types the gateway sends
   (`ReCaptchaV2[Enterprise]TaskProxyLess`, `ReCaptchaV3[Enterprise]TaskProxyLess`,
-  `AntiTurnstileTaskProxyLess`); any other is `ERROR_TASK_NOT_SUPPORTED`. An
+  `AntiTurnstileTaskProxyLess`) and the three recognition types
+  (`ReCaptchaV2Classification`, `VisionEngine`, `ImageToTextTask`); any other
+  is `ERROR_TASK_NOT_SUPPORTED`. An
   empty `clientKey` is `ERROR_KEY_DENIED_ACCESS` (401); a missing
-  `websiteURL`/`websiteKey` is `ERROR_INVALID_TASK_DATA`.
+  `websiteURL`/`websiteKey` on a token task, or a recognition's missing image
+  (`image`; `body` for image-to-text), `question` (tiles) or `module`
+  (vision), is `ERROR_INVALID_TASK_DATA`. Requests up to 8 MiB are taken.
 - A task is answered the `Outcome` scripted for its `websiteKey`, `ready`
   when none is: `ready`, `processingThenReady { polls }`, `processing`
   (forever), `unsolvable`, `timeout`, `rateLimited` and `zeroBalance` (the
@@ -28,11 +33,22 @@ CapSolver is never called.
 - The token is `emulated-token-<taskId>`: `gRecaptchaResponse` for
   reCAPTCHA, `token` with `type: "turnstile"` for Turnstile, both with a
   `userAgent`.
+- A recognition is answered the `RecognitionScript` set for its type,
+  `{"outcome": "ready"}` with the type's default solution when none is:
+  tiles `{"type": "multi", "objects": [0, 4, 8], "size": 3}`, vision
+  `{"distance": 100}` (`{"angle": 90}` for a `rotate*` module), text
+  `{"text": "emulated"}`. `ready` answers from `createTask` itself, as
+  CapSolver does; `unsolvable` fails `createTask` with
+  `ERROR_CAPTCHA_UNSOLVABLE`; `processing`, `processingThenReady` and
+  `timeout` answer `processing` and leave the rest to `getTaskResult`.
 - `/_emulator/…` is the control API: `PUT /_emulator/outcomes/{siteKey}`
-  with `{"outcome": "..."}`, `GET /_emulator/tasks` (the last 500
+  with `{"outcome": "..."}`, `PUT /_emulator/recognitions/{taskType}` with
+  `{"outcome": "...", "polls"?: n, "solution"?: {...}}` (the solution in
+  CapSolver's own shape, sent as given), `GET /_emulator/tasks` (the last 500
   `createTask` requests, with the task id each got and `clientKeySent`;
   the `clientKey` itself is never kept or returned, since a service may
-  send a real key here).
+  send a real key here; an image over 4096 characters is kept as
+  `"<N base64 chars>"`).
 - A service reaches it through `OVERRIDE_CAPSOLVER_API_URL`
   (`macro_service_urls::CapsolverApiUrl`). On a local stack it listens on
   container port 8080 as `capsolver-emulator`, published on the instance's
@@ -40,15 +56,16 @@ CapSolver is never called.
 
 ## Start here
 
-- `src/lib.rs`: `CapsolverEmulator`, `Outcome`, `CreatedTask`.
+- `src/lib.rs`: `CapsolverEmulator`, `Outcome`, `RecognitionType`,
+  `RecognitionScript`, `CreatedTask`.
 - `src/routes.rs`: the CapSolver routes and the control API.
 - `src/test.rs`: each outcome over HTTP.
 
 ## Scope
 
 - Owns: the two calls the harness's CapSolver adapter makes.
-- Not here: `getToken`, `getBalance`, image and proxy tasks, Cloudflare
-  Challenge.
+- Not here: `getToken`, `getBalance`, proxy tasks, other image tasks,
+  Cloudflare Challenge.
 
 ## Checks
 

@@ -6,6 +6,7 @@
  */
 import type { PasswordAgentPatchItemMetadataPatch } from './passwordAgentPatchItemMetadataPatch';
 import type { PasswordAgentPatchItemSecretPatch } from './passwordAgentPatchItemSecretPatch';
+import type { PasswordAgentPatchItemUse } from './passwordAgentPatchItemUse';
 
 /**
  * Agent item update.
@@ -17,4 +18,5 @@ export interface PasswordAgentPatchItem {
   /** UUIDv7, stable across retries of this one update. */
   operationId: string;
   secretPatch?: PasswordAgentPatchItemSecretPatch;
+  use?: PasswordAgentPatchItemUse;
 }

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use super::{
     context::{ApiContext, AuthorizationService},
@@ -21,6 +21,10 @@ use tracing::field::Empty;
 #[cfg(test)]
 mod test;
 
+/// How long sign-out waits for FusionAuth before answering anyway. Its client
+/// has no timeout, and the cleared cookies go out only with the response.
+const END_SSO_SESSIONS_DEADLINE: Duration = Duration::from_secs(10);
+
 pub fn router() -> Router<ApiContext> {
     Router::new()
         .route("/", post(handler))
@@ -28,7 +32,7 @@ pub fn router() -> Router<ApiContext> {
         .layer(CookieManagerLayer::new())
 }
 
-/// Signs this device out and ends the user's single sign-on sessions
+/// Signs this device out and tries to end the user's single sign-on sessions
 #[utoipa::path(
         post,
         operation_id = "logout",
@@ -90,16 +94,31 @@ pub(in crate::api) async fn handler(
 }
 
 /// Ends the user's SSO sessions. Answers how many ended, or `None` when there
-/// was no FusionAuth user or the attempt failed.
+/// was no FusionAuth user or the attempt failed or ran out of time (sessions
+/// already ended by then stay ended).
 async fn end_sso_sessions(
     auth_client: &FusionAuthClient,
     fusion_user_id: Option<&str>,
 ) -> Option<usize> {
     let fusion_user_id = fusion_user_id?;
 
-    auth_client
-        .end_sso_sessions(fusion_user_id)
-        .await
-        .inspect_err(|error| tracing::warn!(error = ?error, "failed to end sso sessions"))
-        .ok()
+    match tokio::time::timeout(
+        END_SSO_SESSIONS_DEADLINE,
+        auth_client.end_sso_sessions(fusion_user_id),
+    )
+    .await
+    {
+        Ok(Ok(ended)) => Some(ended),
+        Ok(Err(error)) => {
+            tracing::warn!(error = ?error, "failed to end sso sessions");
+            None
+        }
+        Err(_) => {
+            tracing::warn!(
+                deadline_secs = END_SSO_SESSIONS_DEADLINE.as_secs(),
+                "ending sso sessions timed out"
+            );
+            None
+        }
+    }
 }

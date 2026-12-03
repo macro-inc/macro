@@ -1,57 +1,124 @@
-import { useViewShell, ViewShell } from '@app/components/view-shell';
+import { ViewNavigationControls, ViewShell } from '@app/components/view-shell';
 import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
 import { CALENDAR_PERIODS } from '@app/features/calendar/core/periods';
+import { useCalendarSearchUiFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import type { CalendarPeriodView } from '@app/features/calendar/types';
-import { calendarPeriodLabel } from '@app/features/calendar/utils/calendar-label';
-import { For, type ParentProps, Show } from 'solid-js';
+import {
+  type CalendarMonthLabelFormat,
+  calendarMonthLabel,
+  calendarPeriodLabel,
+} from '@app/features/calendar/utils/calendar-label';
+import { t } from '@app/lib/i18n';
+import { createLabelCollapse } from '@core/signal/create-label-collapse';
+import {
+  createMemo,
+  createSignal,
+  For,
+  type ParentProps,
+  Show,
+} from 'solid-js';
+import {
+  MonthTitleWidth,
+  monthTitlesOfYear,
+} from '../components/month-title-width';
 
 /** Match the desktop header while retaining the touch host's existing chrome. */
 export function CalendarMainSkeleton(
-  props: ParentProps<{ title: string; period: CalendarPeriodView }>
+  props: ParentProps<{ date: Date; period: CalendarPeriodView }>
 ) {
-  const shell = useViewShell();
-  // The toolbar's 20px inline inset offsets the pane's 760px/304px breakpoints.
   return (
     <ViewSkeleton.Main>
-      <ViewShell.TopBar class="h-auto min-h-12 flex-wrap items-start gap-x-2 not-touch:gap-y-4 py-2">
-        <div class="flex min-w-0 flex-1 items-center gap-2">
-          <ViewSkeleton.Control control={2} />
-          <ViewSkeleton.Control
-            control="Today"
-            class="hidden @min-[284px]/split-header:inline-flex"
-          />
-          <ViewSkeleton.Control
-            control={1}
-            class="@min-[284px]/split-header:hidden"
-          />
-          <div class="flex-1" />
-          <div class="hidden items-center gap-1 @min-[740px]/split-header:flex">
-            <For each={CALENDAR_PERIODS}>
-              {(view) => (
-                <ViewSkeleton.Control control={calendarPeriodLabel(view)} />
-              )}
-            </For>
-          </div>
-          <ViewSkeleton.Control
-            control={calendarPeriodLabel(props.period)}
-            class="max-w-18 @min-[740px]/split-header:hidden"
-          />
-          <ViewSkeleton.Control
-            control={1}
-            class="@min-[740px]/split-header:w-52"
-          />
-        </div>
-        <div class="flex min-h-9 min-w-0 basis-full items-center gap-2">
-          <h1 class="min-w-0 flex-1 truncate pl-1 text-xl font-semibold">
-            {props.title}
-          </h1>
-          <Show when={!shell.breakpoints.narrow?.()}>
-            <ViewSkeleton.Control control="Booking links ⌄" />
-          </Show>
-          <ViewSkeleton.Control control="+ New ⌄" />
-        </div>
-      </ViewShell.TopBar>
+      <CalendarHeaderSkeleton date={props.date} period={props.period} />
       {props.children}
     </ViewSkeleton.Main>
+  );
+}
+
+/** The desktop header's placeholder, collapsing its labels as the header does. */
+export function CalendarHeaderSkeleton(props: {
+  date: Date;
+  period: CalendarPeriodView;
+}) {
+  const searchEnabled = useCalendarSearchUiFlag();
+  const [controls, setControls] = createSignal<HTMLDivElement>();
+  const collapsed = createLabelCollapse(
+    controls,
+    () => ['search', 'views', 'new', 'title', 'year', 'today'],
+    { watchContent: true }
+  );
+  const titleFormat = (): CalendarMonthLabelFormat => {
+    if (collapsed('year')) return 'month';
+    if (collapsed('title')) return 'short';
+    return 'full';
+  };
+  const titleLabel = (date: Date) => calendarMonthLabel(date, titleFormat());
+  const titleWidthLabels = createMemo(() =>
+    monthTitlesOfYear(props.date.getFullYear(), titleLabel)
+  );
+  // Each placeholder holds its control's label and pads it by the control's
+  // icons, caret and padding, so it collapses where the header's does in any
+  // language.
+  return (
+    <ViewShell.TopBar class="h-auto min-h-12 gap-2 py-2" navigation={false}>
+      <div
+        ref={setControls}
+        class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 @max-[420px]/split-header:gap-1"
+      >
+        <div class="flex min-w-0 shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1">
+          <ViewNavigationControls size="icon-md" />
+          <ViewSkeleton.Control control={2} />
+          <Show
+            when={!collapsed('today')}
+            fallback={<ViewSkeleton.Control control={1} />}
+          >
+            <ViewSkeleton.Control control="Today" class="px-[9px]" />
+          </Show>
+        </div>
+        <h1 class="grid min-w-0 max-w-full shrink-0 grid-cols-[minmax(0,max-content)] overflow-hidden">
+          <MonthTitleWidth labels={titleWidthLabels()} />
+          <span
+            data-title-label=""
+            class="col-start-1 row-start-1 min-w-0 truncate px-2 text-xl font-semibold tabular-nums"
+          >
+            {titleLabel(props.date)}
+          </span>
+        </h1>
+        <div class="min-w-0 flex-1" />
+        <div class="ml-auto flex shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1">
+          <Show
+            when={!collapsed('views')}
+            fallback={
+              <ViewSkeleton.Control
+                control={calendarPeriodLabel(props.period)}
+                class="px-5"
+              />
+            }
+          >
+            <div class="flex items-center gap-0.5 px-[3px]">
+              <For each={CALENDAR_PERIODS}>
+                {(view) => (
+                  <ViewSkeleton.Control
+                    control={calendarPeriodLabel(view)}
+                    class="px-[13px]"
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
+          <Show
+            when={!collapsed('new')}
+            fallback={<ViewSkeleton.Control control={1} />}
+          >
+            <ViewSkeleton.Control control={t('create.new')} class="px-[31px]" />
+          </Show>
+        </div>
+        <Show when={searchEnabled()}>
+          <ViewSkeleton.Control
+            control={1}
+            class={collapsed('search') ? undefined : 'w-52'}
+          />
+        </Show>
+      </div>
+    </ViewShell.TopBar>
   );
 }
