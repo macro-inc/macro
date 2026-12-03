@@ -20618,6 +20618,11 @@ export type RunningTimer = {
      */
     id: string;
     /**
+     * The caller's planned session it was started from, while that session
+     * exists; stopping the timer replaces the session with the entry.
+     */
+    plannedSessionId?: string | null;
+    /**
      * When it started, by the server's clock.
      */
     startedAt: string;
@@ -24155,6 +24160,11 @@ export type StartTimerRequest = {
      */
     id?: string | null;
     /**
+     * The caller's planned session on the task to work from; the entry the
+     * timer saves replaces it.
+     */
+    plannedSessionId?: string | null;
+    /**
      * An earlier start within the last 24 hours; only Undo on a switch sends it.
      */
     startedAt?: string | null;
@@ -24173,6 +24183,11 @@ export type StartTimerRequest = {
  */
 export type StartedTimer = {
     stopped?: null | LoggedTime;
+    /**
+     * The planned session that saved entry replaced, when the previous timer
+     * was started from one.
+     */
+    stoppedReplacedSessionId?: string | null;
     /**
      * The timer now running.
      */
@@ -24271,6 +24286,12 @@ export type StopTimerRequest = {
  */
 export type StoppedTimer = {
     logged?: null | LoggedTime;
+    /**
+     * The planned session the entry replaced, when the timer was started
+     * from one. A stop sent again after the first saved the entry leaves it
+     * out.
+     */
+    replacedSessionId?: string | null;
 };
 
 /**

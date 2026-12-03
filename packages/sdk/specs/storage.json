@@ -66871,6 +66871,11 @@
             "format": "uuid",
             "description": "The timer's id, kept by the entry it becomes."
           },
+          "plannedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
+          },
           "startedAt": {
             "type": "string",
             "format": "date-time",
@@ -72347,6 +72352,11 @@
             "format": "uuid",
             "description": "A UUIDv7 chosen by the client, so a retry starts once; generated when omitted."
           },
+          "plannedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
+          },
           "startedAt": {
             "type": ["string", "null"],
             "format": "date-time",
@@ -72378,6 +72388,11 @@
                 "description": "The previous timer's saved entry, when starting stopped one that ran half a minute or more."
               }
             ]
+          },
+          "stoppedReplacedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The planned session that saved entry replaced, when the previous timer\nwas started from one."
           },
           "timer": {
             "$ref": "#/components/schemas/RunningTimer",
@@ -72522,6 +72537,11 @@
                 "description": "The saved entry and its task's Time logged."
               }
             ]
+          },
+          "replacedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The planned session the entry replaced, when the timer was started\nfrom one. A stop sent again after the first saved the entry leaves it\nout."
           }
         }
       },
