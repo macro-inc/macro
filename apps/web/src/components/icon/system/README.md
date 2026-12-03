@@ -162,6 +162,8 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Sender to Noise | `regular/waveform.svg` |
 | Block sender | `regular/prohibit.svg` |
 | Ask Macro / Chat with Agent | `regular/sparkle.svg` |
+| Stop a call's recording | `regular/stop.svg` |
+| Resume a call's recording | `regular/record.svg` |
 
 Notification mute icons describe the offered action: use the slashed bell for
 Mute and the unslashed bell for Unmute. Keep mute-duration choices text-only.

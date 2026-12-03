@@ -38,11 +38,10 @@ async function open(page: Page, query: string) {
   await page.goto(`${PATH}?count=3&chat=off&work=off&${query}`);
   // By element, not role: an open consent notice hides `main` from the tree.
   await page.locator('main').waitFor({ state: 'attached', timeout: 60_000 });
-  // The fixture's own Refresh discussion button sits where the pill does.
-  if (SHOTS)
-    await page.addStyleTag({
-      content: 'button.absolute.top-0.left-0.z-50 { visibility: hidden; }',
-    });
+  // The fixture's own Refresh discussion button sits over the pill.
+  await page.addStyleTag({
+    content: 'button.absolute.top-0.left-0.z-50 { visibility: hidden; }',
+  });
 }
 
 async function shot(page: Page, name: string, project: string) {
@@ -57,6 +56,9 @@ const pill = (page: Page) => page.locator('[data-call-recording-indicator]');
 /** The owner's pill, a button that asks to stop the recording. */
 const pillButton = (page: Page) =>
   page.getByRole('button', { name: 'Recording, stop recording' });
+/** The owner's stopped pill, a button that resumes the recording. */
+const resumePill = (page: Page) =>
+  page.getByRole('button', { name: 'Recording stopped, resume recording' });
 /** The separate Stop recording button the pill replaced, never shown. */
 const stopButton = (page: Page) =>
   page.getByRole('button', { name: 'Stop recording', exact: true });
@@ -73,12 +75,12 @@ async function expectConfirm(page: Page) {
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Stop recording?');
   await expect(dialog).toContainText(
-    'The rest of this call won’t be recorded or transcribed. What’s been recorded so far is kept.'
+    'Nothing more is recorded or transcribed until you resume. What’s been recorded so far is kept.'
   );
   return dialog;
 }
 
-test('the owner can stop recording from the pill and the pill goes away', async ({
+test('the owner can stop recording from the pill, which then offers to resume', async ({
   page,
 }, testInfo) => {
   const project = testInfo.project.name;
@@ -106,12 +108,12 @@ test('the owner can stop recording from the pill and the pill goes away', async 
 
   await expect(dialog).toBeHidden();
   await expect(pill(page)).toHaveText('Recording stopped');
-  // Stopped, the pill is a plain status again.
+  // Stopped, the owner's pill stays, offering to resume it.
   await expect(pillButton(page)).toHaveCount(0);
-  await expect(pill(page)).toHaveRole('status');
+  await expect(resumePill(page)).toBeVisible();
   await shot(page, 'pill-after', project);
-  // It says so briefly, then goes away.
-  await expect(pill(page)).toBeHidden({ timeout: 10_000 });
+  await page.waitForTimeout(5_000);
+  await expect(resumePill(page)).toBeVisible();
   await expect(stopButton(page)).toHaveCount(0);
 });
 
@@ -132,7 +134,6 @@ test('the owner can stop recording from the More menu', async ({
 
   await expect(dialog).toBeHidden();
   await expect(pill(page)).toHaveText('Recording stopped');
-  await expect(pill(page)).toBeHidden({ timeout: 10_000 });
   await moreButton(page).click();
   await expect(page.getByRole('menuitem').first()).toBeVisible();
   await expect(
