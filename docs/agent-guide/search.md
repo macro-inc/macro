@@ -85,7 +85,9 @@ while it holds a draft. Find in a channel and Command K's
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
 move the highlight and leave the cursor where it is, Enter, Tab or a click writes
-the highlighted row, and Escape hides them. The rows offer no value the search
+the highlighted row, and Escape hides them. As in Mail's field, the rows open
+with none highlighted after every edit, the same text typed again included,
+and when focus comes back to the field. The rows offer no value the search
 already names: no kind or file type for `type:`, by any of its names (beside
 `type:meeting`, no `type:calendar`), and no person or tag it already has, whatever
 its case or quotes (beside `from:me`, neither `from:me` nor the person's own
