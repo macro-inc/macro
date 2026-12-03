@@ -6,14 +6,16 @@ use std::{collections::HashSet, fmt};
 use macro_user_id::email::Email;
 use serde_json::Value;
 
-const MACRO_EMAIL_DOMAIN: &str = "macro.com";
+/// Domains admitted on every Develop allowlist policy without an exact entry.
+const ALLOWED_EMAIL_DOMAINS: &[&str] = &["macro.com", "wilsgaard.com"];
 
 /// The configured signup admission policy.
 #[derive(Clone, Eq, PartialEq)]
 pub enum SignupPolicy {
     /// Admit every signup origin.
     AllowAll,
-    /// Admit public signups when their normalized email is a Macro address or present.
+    /// Admit public signups when their normalized email is on an allowed
+    /// domain or present as an exact allowlist address.
     EmailAllowlist { allowed_emails: HashSet<String> },
 }
 
@@ -25,7 +27,8 @@ impl SignupPolicy {
 
     /// Create an exact-address allowlist from a JSON array of email strings.
     ///
-    /// The resulting policy also admits every `@macro.com` address.
+    /// The resulting policy also admits every address on
+    /// [`ALLOWED_EMAIL_DOMAINS`].
     pub fn from_allowlist_json(raw_json: &str) -> Result<Self, SignupPolicyConfigError> {
         let value = serde_json::from_str::<Value>(raw_json)
             .map_err(|_| SignupPolicyConfigError::MalformedJson)?;
@@ -52,7 +55,9 @@ impl SignupPolicy {
             Self::AllowAll => Ok(()),
             Self::EmailAllowlist { allowed_emails } => {
                 let normalized_email = normalize_public_email(email)?;
-                if is_macro_email(&normalized_email) || allowed_emails.contains(&normalized_email) {
+                if is_allowed_domain_email(&normalized_email)
+                    || allowed_emails.contains(&normalized_email)
+                {
                     Ok(())
                 } else {
                     Err(SignupPolicyDenial::PublicEmailNotAllowed)
@@ -161,8 +166,8 @@ fn normalize_email(email: &str) -> Result<String, ()> {
     Ok(lowercased_email)
 }
 
-fn is_macro_email(normalized_email: &str) -> bool {
+fn is_allowed_domain_email(normalized_email: &str) -> bool {
     normalized_email
         .rsplit_once('@')
-        .is_some_and(|(_, domain)| domain == MACRO_EMAIL_DOMAIN)
+        .is_some_and(|(_, domain)| ALLOWED_EMAIL_DOMAINS.contains(&domain))
 }
