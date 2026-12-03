@@ -258,10 +258,6 @@ async function setEmailMailboxFolderState(
         { input },
         {
           [TRACE_PARENT_CONTEXT_KEY]: trace,
-          // The browser finishes a keepalive request after its tab closes. A
-          // write the cache cannot queue is sent straight on, and closing the
-          // tab must not cancel it before the server has it.
-          fetchOptions: { keepalive: true },
           ...(restored
             ? optimisticMutationContext(restored, {
                 uuid,

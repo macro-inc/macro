@@ -181,40 +181,6 @@ async function isLegacyProjectionValidationError(
   }
 }
 
-// Browsers refuse a keepalive request once the page's pending keepalive bodies
-// would pass 64 KiB, with the same TypeError a network failure gives, so a
-// refusal cannot be told apart and resent safely. This transport keeps its own
-// keepalive bodies under a share of that, leaving the rest to the page's other
-// keepalive senders, and sends a request that would not fit as an ordinary one.
-const KEEPALIVE_BUDGET_BYTES = 48 * 1024;
-let pendingKeepaliveBytes = 0;
-
-async function sendWithinKeepaliveBudget(
-  span: Span,
-  init: RequestInit | undefined,
-  send: (init: RequestInit | undefined) => Promise<Response>
-): Promise<Response> {
-  if (!init?.keepalive) return send(init);
-  const size =
-    typeof init.body === 'string'
-      ? new TextEncoder().encode(init.body).byteLength
-      : undefined;
-  if (
-    size === undefined ||
-    pendingKeepaliveBytes + size > KEEPALIVE_BUDGET_BYTES
-  ) {
-    span.setAttr('graphql.keepalive', false);
-    return send({ ...init, keepalive: false });
-  }
-  span.setAttr('graphql.keepalive', true);
-  pendingKeepaliveBytes += size;
-  try {
-    return await send(init);
-  } finally {
-    pendingKeepaliveBytes -= size;
-  }
-}
-
 /** A transport response and when its headers arrived. */
 export type GraphqlTransportResponse = {
   response: Response;
@@ -248,10 +214,8 @@ export async function sendGraphqlTransportRequest(
       }),
     };
     span.event('request_dispatch');
-    const response = await sendWithinKeepaliveBudget(
-      span,
-      transportInit,
-      (request) => span.run(() => authorizedDssGraphqlFetch(input, request))
+    const response = await span.run(() =>
+      authorizedDssGraphqlFetch(input, transportInit)
     );
     const headersAt = performance.now();
     span.setAttr('graphql.response_headers_ms', headersAt - started);
@@ -282,10 +246,8 @@ export async function sendGraphqlTransportRequest(
     // metadata field and suppress v2 local authority for this session. Backfill
     // still refuses to checkpoint missing required Document supplements.
     soupProjectionServerSupported = false;
-    const retried = await sendWithinKeepaliveBudget(
-      span,
-      legacyInit,
-      (request) => span.run(() => authorizedDssGraphqlFetch(input, request))
+    const retried = await span.run(() =>
+      authorizedDssGraphqlFetch(input, legacyInit)
     );
     return { response: retried, headersAt: performance.now() };
   } catch (error) {

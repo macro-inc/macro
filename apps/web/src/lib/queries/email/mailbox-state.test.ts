@@ -410,21 +410,6 @@ describe('setEmailMailboxFolderStates', () => {
     });
   });
 
-  it('sends every Trash and restore so that closing the tab does not cancel it', async () => {
-    mocks.readRecordsByKeys.mockResolvedValue({ records: [] });
-    mocks.answers.true = 'forward';
-
-    await setEmailMailboxFolderStates(['one'], 'TRASHED', true, {
-      restorePoint: emailTrashRestorePoint(),
-    });
-    await setEmailMailboxFolderStates(['one'], 'TRASHED', false);
-
-    expect(mocks.contexts.map((context) => context.fetchOptions)).toEqual([
-      { keepalive: true },
-      { keepalive: true },
-    ]);
-  });
-
   it('never says a Trash is queued when the cache sends it straight on', async () => {
     mocks.readRecordsByKeys.mockResolvedValue({ records: [] });
     mocks.answers.true = 'forward';

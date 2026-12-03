@@ -879,57 +879,6 @@ describe('GraphQL Soup browser cache session gate', () => {
     );
   });
 
-  it('sends keepalive requests past the browser budget as ordinary ones', async () => {
-    const answers: Array<() => void> = [];
-    mocks.platformFetch.mockImplementation(
-      () =>
-        new Promise<Response>((resolve) => {
-          answers.push(() => resolve(new Response('{}')));
-        })
-    );
-    const soup = await import('./graphql-soup');
-    const body = JSON.stringify({
-      query: 'mutation Write { write }',
-      variables: { pad: 'x'.repeat(10_000) },
-    });
-    const write = () =>
-      soup.dssGraphqlFetch('http://dss.test/graphql', {
-        method: 'POST',
-        body,
-        keepalive: true,
-      });
-    const sentAsKeepalive = () =>
-      mocks.platformFetch.mock.calls.map(
-        ([, init]) => (init as RequestInit).keepalive
-      );
-
-    const first = Array.from({ length: 6 }, write);
-    await vi.waitFor(() => expect(answers).toHaveLength(6));
-    expect(sentAsKeepalive()).toEqual([true, true, true, true, false, false]);
-
-    for (const answer of answers) answer();
-    await Promise.all(first);
-    const later = write();
-    await vi.waitFor(() => expect(answers).toHaveLength(7));
-    answers[6]?.();
-    await later;
-    expect(sentAsKeepalive()[6]).toBe(true);
-  });
-
-  it('never resends a keepalive request the browser refuses', async () => {
-    mocks.platformFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    const soup = await import('./graphql-soup');
-
-    await expect(
-      soup.dssGraphqlFetch('http://dss.test/graphql', {
-        method: 'POST',
-        body: JSON.stringify({ query: 'mutation Write { write }' }),
-        keepalive: true,
-      })
-    ).rejects.toThrow(TypeError);
-    expect(mocks.platformFetch).toHaveBeenCalledOnce();
-  });
-
   it('reports the queued mutations a sign-out deletes', async () => {
     const now = Date.now();
     mocks.host.inspectMutations.mockResolvedValueOnce([
