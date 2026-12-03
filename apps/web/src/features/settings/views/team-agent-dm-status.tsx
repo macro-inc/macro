@@ -339,12 +339,14 @@ function StatusChip(props: {
   marker: JSX.Element;
   attributes: Record<`data-${string}`, string>;
 }) {
-  const compact = props.collapser
-    ? useRegisterPriorityCollapseItem(props.collapser, {
-        id: 'team-agent-status',
-        priority: 2,
-      })
-    : () => false;
+  // A chip that shrinks gives up width instead of collapsing to its dot.
+  const compact =
+    props.collapser && !props.shrinks
+      ? useRegisterPriorityCollapseItem(props.collapser, {
+          id: 'team-agent-status',
+          priority: 2,
+        })
+      : () => false;
 
   return (
     <span
@@ -353,7 +355,8 @@ function StatusChip(props: {
       title={compact() || props.shrinks ? props.label : undefined}
       class={cn(
         'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-edge-muted py-0.5 text-xs text-ink-muted',
-        props.shrinks && !compact() ? 'min-w-0 shrink' : 'shrink-0',
+        // Gives up width before anything beside it (the title, the tabs).
+        props.shrinks && !compact() ? 'min-w-0 shrink-[1000]' : 'shrink-0',
         compact() ? 'h-5 px-1.5' : 'px-2'
       )}
     >
@@ -361,7 +364,7 @@ function StatusChip(props: {
       <span
         classList={{
           'sr-only': compact(),
-          'min-w-0 max-w-80 truncate': props.shrinks && !compact(),
+          'min-w-0 truncate': props.shrinks && !compact(),
         }}
       >
         {props.label}

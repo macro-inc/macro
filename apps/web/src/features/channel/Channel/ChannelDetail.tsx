@@ -26,6 +26,7 @@ import {
   useDmTeammate,
 } from '@app/features/teammate-sidebar/views/teammate-sidebar';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
+import { t } from '@app/lib/i18n';
 import { TraceFlow } from '@app/observability/flow';
 import { ChannelAttachmentsTab } from '@channel/Attachments/ChannelAttachmentsTab';
 import { useChannelBotManagement } from '@channel/Bots/use-channel-bot-management';
@@ -323,8 +324,12 @@ export function ChannelDetailActions(
           </DebugSuspense>
         </Show>
       </HeaderActionGroup>
-      {/* A teammate DM's side panel: its own button, right of Call. */}
-      <TeammateSidebarToggle />
+      {/* A teammate DM's side panel: its own button, framed like Call, right of it. */}
+      <Show when={teammateSidebar?.teammate()}>
+        <HeaderActionGroup label={t('teammateSidebar.panes')}>
+          <TeammateSidebarToggle grouped />
+        </HeaderActionGroup>
+      </Show>
     </div>
   );
 }
