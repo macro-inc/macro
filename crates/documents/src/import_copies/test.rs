@@ -170,6 +170,16 @@ async fn only_a_copy_as_the_import_made_it_is_trashed(pool: PgPool) {
     .await
     .unwrap();
     let finalized_file = pending_file(&pool, &owner, false).await;
+    // Content that can never be prepared from the file: still trashed as
+    // made, under the same guards.
+    let failed_file = pending_file(&pool, &owner, false).await;
+    sqlx::query!(
+        r#"UPDATE "Document" SET "contentState" = 'failed', "contentFailure" = 'damaged' WHERE id = $1"#,
+        failed_file.to_string()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let pending_doc = pending(&pool, &owner, false).await;
     let published_doc = pending(&pool, &owner, false).await;
     let missing = Uuid::now_v7();
@@ -226,6 +236,10 @@ async fn only_a_copy_as_the_import_made_it_is_trashed(pool: PgPool) {
         CopyRemoval::Trashed
     );
     assert_eq!(
+        trash(&mut transaction, failed_file, &owner).await,
+        CopyRemoval::Trashed
+    );
+    assert_eq!(
         trash(&mut transaction, missing, &owner).await,
         CopyRemoval::Missing
     );
@@ -244,7 +258,7 @@ async fn only_a_copy_as_the_import_made_it_is_trashed(pool: PgPool) {
         CopyRemoval::Trashed
     );
     transaction.commit().await.unwrap();
-    for gone in [untouched, finalized_file, moved] {
+    for gone in [untouched, finalized_file, failed_file, moved] {
         let row = test_support::read(&pool, gone).await.unwrap().unwrap();
         assert!(row.trashed, "in the owner's trash, whole");
     }

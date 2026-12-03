@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::{
-    models::{ComputerId, TeamAgents},
+    models::{AgentPortrait, ComputerId, PortraitBackground, PortraitColour, TeamAgents},
     oversight::{
         CostMonth, MailPageRequest, TeamAgentCosts, TeamAgentMail, TeamAgentMailPage,
         TeamAgentMailbox, TeamAgentOversight,
@@ -101,6 +101,21 @@ impl TeamAgentService for Reached {
         &self,
         _: EntityAccessReceipt<MemberTeamRole>,
     ) -> Result<(), TeamAgentError> {
+        self.reached()
+    }
+    async fn browser_country(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<BrowserCountry, TeamAgentError> {
+        self.reached()
+    }
+    async fn set_browser_country(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: BrowserCountry,
+    ) -> Result<BrowserCountry, TeamAgentError> {
         self.reached()
     }
     async fn issue_enrollment(
@@ -636,7 +651,11 @@ async fn an_edit_takes_a_null_picture_and_refuses_unknown_fields() {
 
 #[tokio::test]
 async fn an_invalid_or_empty_edit_is_a_bad_request() {
-    for error in [TeamAgentError::InvalidName, TeamAgentError::NothingToChange] {
+    for error in [
+        TeamAgentError::InvalidName,
+        TeamAgentError::NothingToChange,
+        TeamAgentError::PortraitWithoutPicture,
+    ] {
         let (status, body) = error_body(error).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert!(body["message"].is_string());
@@ -654,5 +673,33 @@ fn a_missing_picture_is_kept_and_a_null_one_removed() {
     assert_eq!(
         set.avatar_url,
         Some(Some("https://static.example.com/ada.png".to_owned()))
+    );
+}
+
+#[test]
+fn an_edit_reads_a_portrait_in_lowercase_and_a_null_one_as_none() {
+    let drawn: UpdateTeamAgent = serde_json::from_str(
+        r#"{"avatarUrl": "https://static.example.com/ada.png", "portrait": {"colour": "teal", "background": "dunes"}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        drawn.portrait,
+        Some(Some(AgentPortrait {
+            colour: PortraitColour::Teal,
+            background: PortraitBackground::Dunes,
+        }))
+    );
+    let cleared: UpdateTeamAgent = serde_json::from_str(
+        r#"{"avatarUrl": "https://static.example.com/ada.png", "portrait": null}"#,
+    )
+    .unwrap();
+    assert_eq!(cleared.portrait, Some(None));
+    let left_out: UpdateTeamAgent = serde_json::from_str(r#"{"name": "Ada"}"#).unwrap();
+    assert_eq!(left_out.portrait, None);
+    assert!(
+        serde_json::from_str::<UpdateTeamAgent>(
+            r#"{"avatarUrl": "https://static.example.com/ada.png", "portrait": {"colour": "Teal", "background": "dunes"}}"#,
+        )
+        .is_err()
     );
 }

@@ -3,7 +3,11 @@
 # /run/macro-agent-inbox, which exists only on an agent's computer (macrod
 # refuses ApplyAgent without it). macro-agent-apply, a root unit, checks the
 # role again and installs it as /var/lib/macrod/agent.env, where the agent's
-# own path unit (`_agent.nix`) picks it up.
+# own path unit (`_agent.nix`) picks it up, without the computer's browser
+# network key: that, with the addresses the browser network needs and the
+# agent's key for its usage reports, goes
+# to /var/lib/macrod/browser-network.env (root's, 0600), which only the
+# browser network's unit loads, so the agent never reads a proxy's sign-in.
 #
 # The role is the image's (`macro.box.role`: the Docker fleet picks the
 # agent image for an agent's computer) or, when null, the restore's:
@@ -20,6 +24,9 @@ let
   inboxDirectory = "/run/macro-agent-inbox";
   inbox = "${inboxDirectory}/agent.env";
   installed = "/var/lib/macrod/agent.env";
+  # The browser network's credential, split out of the environment
+  # (`browserNetworkCredential` in `_agent.nix`).
+  browserNetworkInstalled = "/var/lib/macrod/browser-network.env";
   # What the apply unit is reading; macrod never writes this name.
   claimed = "${inboxDirectory}/agent.env.claimed";
   # The largest environment installed; macrod refuses to stage a larger one
@@ -59,6 +66,15 @@ in
       ];
     }
     (lib.mkIf cfg.agentMode {
+      # This image installs the browser network's key apart from the agent's
+      # environment (macro-agent-apply, below): macrod tells the harness so
+      # when it dials (`IMAGE_KEEPS_BROWSER_NETWORK_KEY` in
+      # crates/coding_agent_worker/src/outbound/link.rs), and only then is
+      # the key sent. An image without this file never gets it.
+      environment.etc."macro-box/keeps-browser-network-key".text = ''
+        macro-agent-apply keeps MACRO_BROWSER_NETWORK_KEY out of agent.env.
+      '';
+
       systemd.targets.macro-agent = {
         description = "This computer runs an agent teammate";
         wantedBy = lib.optionals (cfg.role == "agent") [ "multi-user.target" ];
@@ -87,6 +103,7 @@ in
         description = "Install the agent environment macrod received";
         path = [
           pkgs.coreutils
+          pkgs.gnugrep
           pkgs.util-linux
         ];
         serviceConfig = {
@@ -158,6 +175,24 @@ in
                 echo "macro-agent-apply: could not install the setup trace" >&2
               fi
             fi
+            # The computer's browser network key (MACRO_BROWSER_NETWORK_KEY,
+            # the enrollment's own `browser_network_key`) never reaches the
+            # agent: it, the addresses the browser network needs and the
+            # agent's key (for its usage reports) go to
+            # root's own file first, then agent.env goes in without it, so
+            # the browser network restarts (agent.env's path unit) onto the
+            # new key. An environment without one leaves none: the browser
+            # network doesn't start and the browser browses directly.
+            if grep -q '^MACRO_BROWSER_NETWORK_KEY=' ${installed}.new; then
+              grep -E '^(MACRO_BROWSER_NETWORK_KEY|OVERRIDE_AGENT_HARNESS_SERVICE_URL|MACRO_GATEWAY|OVERRIDE_AGENT_HARNESS_EGRESS_URL|MACRO_API_KEY)=' \
+                ${installed}.new > ${browserNetworkInstalled}.new
+              chmod 0600 ${browserNetworkInstalled}.new
+              mv ${browserNetworkInstalled}.new ${browserNetworkInstalled}
+            else
+              rm -f ${browserNetworkInstalled}
+            fi
+            grep -v '^MACRO_BROWSER_NETWORK_KEY=' ${installed}.new > ${installed}.agent || true
+            mv ${installed}.agent ${installed}.new
             chown macro:macro ${installed}.new
             mv ${installed}.new ${installed}
             as_macro rm -f "$claimed"

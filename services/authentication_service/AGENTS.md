@@ -30,11 +30,13 @@ key issuance, and account merge/link flows.
   `ComputerService` built here), and agent teammates (`crates/team_agents`
   at `/team_agents`, plus its internal enrollment and finish-removal
   routes; computer-facing
-  addresses come from `outbound/agent_addresses.rs`).
+  addresses come from `team_agents::outbound::agent_addresses`).
 - Not here: authorization/permission decisions on other entities →
   `crates/macro_authorization`; metered AI credits → `crates/ai_billing`;
   team lifecycle and seats → `crates/teams`; a person's interface language
   (`/user/language`) → `crates/user_language`.
+
+The authenticated GitHub pull-request router exposes `POST /github_pull_requests/merge_options` and `POST /github_pull_requests/auto_merge`, returning the viewer's live GitHub merge options. Immediate merge still accepts `mergeMethod`, now validated against current repository settings. Native stacks require `includeStack`; merge responses distinguish pending, merged, enqueued, and failed. `POST /github_pull_requests/merge_status` reads one accepted UUID with the same linked viewer grant.
 
 ## Recipes
 
@@ -49,6 +51,13 @@ key issuance, and account merge/link flows.
 ## Computer workers
 
 - Set `COMPUTERS_AGENT_EFFECTS=true` wherever the computers rollout is on: it runs the computers agents worker, the only consumer of `UndoAgentInvite`. Absent means off, and those effects wait in the outbox until it is on.
+
+## Agent browser proxy pool
+
+- The pool's routes and round run in agent_harness_service. Operators use
+  `teammates_admin proxies` (see `tooling/teammates_admin/AGENTS.md`). `AGENT_BROWSER_PROXY_KMS_KEY_ID`
+  stays required here, unread, until a later change removes it after the
+  harness has taken over in each environment.
 
 ## Checks
 
@@ -202,8 +211,10 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   provisional: a code request or SSO sign-in without `is_agent` reverts it
   (`revert_unconfirmed_agent`) until a key exists, setup is confirmed, or an
   agent invite is pending.
-- `POST /user/agent_setup` joins the inviting team and replaces the
-  `Agent signup` API key. It is repeatable until `tutorialComplete` is true.
+- `POST /user/agent_setup` joins the inviting team and mints the
+  `Agent signup` API key when the account holds none. A repeat keeps that key
+  (the agent may be using it) and answers without `api_key`; only
+  `?rotate=true` replaces it. It is repeatable until `tutorialComplete` is true.
 - `POST /user/profile_picture/file` reserves an SFS upload for API-key callers,
   since `static_file_service` cannot check keys. It caps a picture at 16 MB and a
   user at 20 uploads an hour, and signs the declared size into the upload URL so
@@ -223,7 +234,7 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   tracks the referral before the session starts
   (`src/service/user/email_code_signup.rs`). Never grant anything on the code
   request alone.
-- `POST /user/agent_setup` refuses an agent's program or a bot (`middleware::refuse_program_agent_setup`, 403): it returns the agent account's lasting API key and replaces the old one. The operator finishes setup in the browser, signed in as the agent.
+- `POST /user/agent_setup` refuses an agent's program or a bot (`middleware::refuse_program_agent_setup`, 403): it returns the agent account's lasting API key, and with `rotate` revokes the old one. The operator finishes setup in the browser, signed in as the agent.
 - `POST /link/gmail` and `POST /link/github` refuse an agent's program or a bot (`middleware::refuse_program_link`, 403): the consent URL they return works in any browser, and whoever finishes it gets a sign-in on this account. A person links in Settings. The callback is not bound to the browser that started the link; binding it is the deeper fix.
 - `GET /jwt/macro_api_token` refuses a program (`macro_authorization::is_program_run`, 403): it would turn a run's minute-long credential into an hour-long token the model can read. A person's session or API key still exchanges.
 - Match Google link email display names without ASCII case sensitivity: FusionAuth preserves Google's capitalization, while Macro normalizes email addresses. Keep refresh, token lookup, removal, and grant relocation consistent.
@@ -344,6 +355,19 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   refuses any sign-in whose verified id_token lacks `xms_edov: true` (the
   email's domain verified by Microsoft), so FusionAuth creates or links no
   user on an unverified address.
+- `POST /logout` clears this device's cookies and tries to end every
+  FusionAuth SSO session the user has (`end_sso_sessions`), for a FusionAuth
+  access token only. That step is best-effort: a FusionAuth failure, or the
+  whole step taking over 10 seconds, is logged and the response is still 200, so a 200
+  does not confirm the sessions ended. The native apps sign in through
+  a system browser whose `fusionauth.sso` cookie they cannot clear (on iOS
+  once the sign-in sheet shares Safari's cookies, `ephemeralSession: false`
+  in `native-auth.ts`); without this the next sign-in reuses the old
+  account. It revokes no refresh token: a native sign-in gives the app the
+  same refresh token the system browser got in its cookies, so revoking it
+  would sign the other one out too, and other devices stay signed in.
+  FusionAuth's `/oauth2/logout` called from the server ends nothing: it
+  needs the browser's cookie.
 - A session code (`/session/login/{session_code}`, the native and dev-proxy
   SSO handoff) redeems once: `take_mobile_login_session` reads and deletes it
   in one Redis script, so concurrent redemptions yield one success. A failed

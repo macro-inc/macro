@@ -150,6 +150,8 @@ enum Earlier {
     Pending { folder: Option<String> },
     /// The user's file document whose content never became ready.
     PendingFile,
+    /// The user's document whose content can never be prepared.
+    Failed,
     /// Someone else's document holds the id; never touched.
     Foreign,
     /// The user's copy is in the trash; it is left there and the row waits
@@ -168,6 +170,7 @@ fn earlier(
         // A trashed copy, finished or not, is the user's to keep or restore.
         Some((basic, _)) if basic.deleted_at.is_some() => Earlier::Trashed,
         Some((_, DocumentContentState::Ready)) => Earlier::Done,
+        Some((_, DocumentContentState::Failed)) => Earlier::Failed,
         Some((basic, DocumentContentState::Pending | DocumentContentState::Unknown)) => {
             if basic.file_type.as_deref() == Some(FileType::Md.as_str()) {
                 Earlier::Pending {
@@ -214,7 +217,9 @@ impl DriveImportWriter for DriveDocumentWriter {
             Earlier::Pending { folder } if self.sync.exists(&key).await? => DriveTarget::Stored {
                 folder: folder.as_deref().map(str::parse).transpose()?,
             },
-            Earlier::Pending { .. } | Earlier::PendingFile => DriveTarget::Unfinished,
+            Earlier::Pending { .. } | Earlier::PendingFile | Earlier::Failed => {
+                DriveTarget::Unfinished
+            }
             // A snapshot whose document is gone would refuse the new one.
             Earlier::Nothing if self.sync.exists(&key).await? => DriveTarget::Unfinished,
             Earlier::Nothing => DriveTarget::Free,
@@ -447,6 +452,12 @@ mod test {
         assert_eq!(
             earlier(&me, Some((&file, DocumentContentState::Pending))),
             Earlier::PendingFile
+        );
+        // Content that can never be prepared is written again, never
+        // published in place.
+        assert_eq!(
+            earlier(&me, Some((&mine, DocumentContentState::Failed))),
+            Earlier::Failed
         );
         assert_eq!(
             earlier(&me, Some((&theirs, DocumentContentState::Ready))),

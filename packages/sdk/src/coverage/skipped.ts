@@ -49,10 +49,16 @@ export const agentHarnessExcluded = [
   'startClaudeSignIn', // Computer account credentials are managed in the app.
   'getAgentVoices', // The agent voice picker is an admin app flow.
   'getAgentVoiceSample', // The agent voice picker is an admin app flow.
+  // An agent teammate's computer keeps its browser network: it reads it,
+  // renews its residential proxy lease and reports a failing proxy.
+  'getOwnTeamAgentBrowserNetwork',
+  'renewOwnTeamAgentBrowserProxy',
+  'reportOwnTeamAgentBrowserProxyFailed',
 ] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
-export const agentHarnessBacklog =
-  [] as const satisfies readonly (keyof AgentHarnessSdk)[];
+export const agentHarnessBacklog = [
+  'listTeamAgentBrowserNetworkEvents', // The teammate's Activity pane reads it in the app.
+] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
 export const authExcluded = [
   'appleLogin',
@@ -85,6 +91,10 @@ export const authExcluded = [
   'getCodexConnection',
   'getCursorApiKey',
   'getGithubPullRequestMergeability',
+  // PR page lifecycle controls follow the existing web-only GitHub actions.
+  'getGithubPullRequestMergeOptions',
+  // Internal progress reader for the same web-only PR lifecycle actions.
+  'getGithubPullRequestMergeStatus',
   'getGtmInviteOffer',
   'getLegacyUserPermissions',
   'getPermissions',
@@ -148,6 +158,7 @@ export const authExcluded = [
   'sendTeamDomainNotice',
   'sessionCreation',
   'sessionLogin',
+  'setGithubPullRequestAutoMerge',
   'setGithubPullRequestDraft',
   'setGithubPullRequestState',
   'setSystemStatus',
@@ -168,6 +179,8 @@ export const authBacklog = [
   'listTeamAgents', // Agent teammates fit a team entity; wrap with the team namespace later.
   'getTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
   'setTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
+  'getTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
+  'setTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
   'updateTeamAgent', // Renaming or re-describing an agent teammate is an admin app flow in its sidebar for now.
   'getTeamAgentMailbox', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
   'listTeamAgentMail', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
@@ -375,6 +388,14 @@ export const storageExcluded = [
   // The company Team tab's paging; SDK callers read a company's whole contact
   // list with listCompanyContacts.
   'listCompanyContactsPage',
+  // Whether a person's calls are recorded is their own app setting; programs
+  // are refused, so it has no SDK surface.
+  'getCallRecordingSettings',
+  'setCallRecordingSettings',
+  // Stopping and resuming a call's recording is its owner's decision, made in
+  // the call; programs are refused, so neither has SDK surface.
+  'stopCallRecording',
+  'resumeCallRecording',
   // Slack archive imports are browser-admin workflows, not SDK surface in v1.
   'cancelSlackImport',
   'completeSlackImportUploads',
@@ -488,6 +509,7 @@ export const storageExcluded = [
   'passwordsTotp',
   'passwordsUpdate',
   'passwordsUsername',
+  'passwordsVaultReadiness',
   'patchViewHandler',
   'postItemsSoup',
   'postItemsSoupAstGrouped',

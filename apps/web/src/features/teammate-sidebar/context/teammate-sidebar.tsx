@@ -32,6 +32,11 @@ export type TeammateSidebarState = {
   channelId: Accessor<string>;
   isOpen: Accessor<boolean>;
   setOpen: (open: boolean) => void;
+  /**
+   * The frame reports a pane too narrow to dock the sidebar: there it starts
+   * hidden and opens only on request, whatever a wide pane remembers.
+   */
+  setNarrow: (narrow: boolean) => void;
   pane: Accessor<TeammatePane>;
   setPane: (pane: TeammatePane) => void;
 };

@@ -659,13 +659,38 @@ export type EmailShared = "exclude" | "include" | "only";
 export type EmailView = "inbox" | "drafts" | "sent" | "all";
 
 /**  A reference to a workspace item. */
-export type EntityRef = {
+export type EntityRef = EntityRef_Serialize | EntityRef_Deserialize;
+
+/**  A reference to a workspace item. */
+export type EntityRef_Deserialize = {
 	id: string,
 	type: EntityType,
+	/**  The channel a channel_message or channel_thread is in; required for those. */
+	channelId?: string,
+};
+
+/**  A reference to a workspace item. */
+export type EntityRef_Serialize = {
+	id: string,
+	type: EntityType,
+	/**  The channel a channel_message or channel_thread is in; required for those. */
+	channelId?: string,
 };
 
 /**  The kinds of workspace item a view can show. */
-export type EntityType = "user" | "chat" | "channel" | "channel_message" | "document" | "project" | "email_thread" | "calendar_event" | "team" | "call" | "foreign_entity" | "static_file" | "crm_company" | "crm_contact" | "crm_pipeline" | "reminder" | "skill" | "agent_session" | "scheduled_action" | "initiative" | "database" | "database_row" | "form" | "external_chat" | "email" | "routine" | "channel_thread";
+export type EntityType = "user" | "chat" |
+/**  A channel, by its channel id; never a message id. */
+"channel" |
+/**
+ *  A message in a channel: `id` is the message id and `channelId` its
+ *  channel.
+ */
+"channel_message" | "document" | "project" | "email_thread" | "calendar_event" | "team" | "call" | "foreign_entity" | "static_file" | "crm_company" | "crm_contact" | "crm_pipeline" | "reminder" | "skill" | "agent_session" | "scheduled_action" | "initiative" | "database" | "database_row" | "form" | "external_chat" | "email" | "routine" |
+/**
+ *  A thread in a channel: `id` is its root message id and `channelId` its
+ *  channel.
+ */
+"channel_thread";
 
 /**  An external page where the person can act on a [`FailureNotice`]. */
 export type FailureLink = {
@@ -1303,7 +1328,7 @@ export type ListSource_Deserialize =
  *  A fixed set of items. Each one shows, even one the list's query
  *  cannot return; a kind no card loads shows as an unavailable row.
  */
-({ kind: "items"; entities: EntityRef[] }) & { query?: never };
+({ kind: "items"; entities: EntityRef_Deserialize[] }) & { query?: never };
 
 /**  Where a list's items come from. */
 export type ListSource_Serialize =
@@ -1313,7 +1338,7 @@ export type ListSource_Serialize =
  *  A fixed set of items. Each one shows, even one the list's query
  *  cannot return; a kind no card loads shows as an unavailable row.
  */
-({ kind: "items"; entities: EntityRef[] }) & { query?: never };
+({ kind: "items"; entities: EntityRef_Serialize[] }) & { query?: never };
 
 /**  A unit of renderable content. */
 export type MessagePart = MessagePart_Serialize | MessagePart_Deserialize;
@@ -2383,7 +2408,7 @@ export type TimelineEvent_Deserialize = {
 	title: string,
 	description?: string,
 	/**  Links the event to a workspace entity. */
-	entity?: EntityRef,
+	entity?: EntityRef_Deserialize,
 	/**
 	 *  true = upcoming/future event, rendered gray; omitted/false = past,
 	 *  rendered accent.
@@ -2398,7 +2423,7 @@ export type TimelineEvent_Serialize = {
 	title: string,
 	description?: string,
 	/**  Links the event to a workspace entity. */
-	entity?: EntityRef,
+	entity?: EntityRef_Serialize,
 	/**
 	 *  true = upcoming/future event, rendered gray; omitted/false = past,
 	 *  rendered accent.

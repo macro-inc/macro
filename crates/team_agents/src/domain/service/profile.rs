@@ -6,20 +6,30 @@
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
-use crate::domain::models::TeamAgentProfileChange;
+use crate::domain::models::{AgentPicture, TeamAgentProfileChange};
 
-/// An edit's fields, checked as an invite's are.
+/// An edit's fields, checked as an invite's are. A portrait describes the
+/// picture, so it comes only with one, and a new picture without one has no
+/// look.
 fn validate_change(request: UpdateTeamAgent) -> Result<TeamAgentProfileChange, TeamAgentError> {
     if request.name.is_none() && request.avatar_url.is_none() && request.job_description.is_none() {
         return Err(TeamAgentError::NothingToChange);
     }
+    let picture = match (request.avatar_url, request.portrait) {
+        (None, Some(_)) => return Err(TeamAgentError::PortraitWithoutPicture),
+        (None, None) => None,
+        (Some(url), portrait) => Some(AgentPicture {
+            url: avatar_url(url)?,
+            portrait: portrait.flatten(),
+        }),
+    };
     Ok(TeamAgentProfileChange {
         name: request
             .name
             .as_deref()
             .map(AgentName::try_new)
             .transpose()?,
-        avatar_url: request.avatar_url.map(avatar_url).transpose()?,
+        picture,
         job_description: request
             .job_description
             .as_deref()
@@ -89,9 +99,9 @@ where
             return Err(TeamAgentError::NotFound);
         }
 
-        if let Some(avatar_url) = &change.avatar_url {
+        if let Some(picture) = &change.picture {
             self.picture_events
-                .picture_changed(&record.user_id, avatar_url.as_deref());
+                .picture_changed(&record.user_id, picture.url.as_deref());
         }
 
         if change.name.is_some() || change.job_description.is_some() {

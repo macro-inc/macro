@@ -14,25 +14,22 @@ Release outside a target or cancel with Escape to add nothing. Pointer cancel
 and window blur also cancel; the preview and drop indication clear on every
 termination path.
 
-## Recently shared in an agent session
+## Agent Activity in an agent session
 
-With agent session activity enabled, the first side panel section lists items
-the agent changed in code mode, with a **Live** marker while it works. It
-appears only after the session has activity rows; older sessions without rows
-keep it hidden. Each row shows the item's icon, name, latest step (`Edited
-(xN)` for consecutive repeats) and time, with a dot until you have seen it.
-Clicking a row opens the item (Shift-click for a new split); hovering shows
-Copy link on desktop. Items with more than one step show a count and caret that
-open a chronological timeline on a rail under the icon.
+With agent session activity enabled, the first side panel section, **Agent
+Activity (N)**, lists items the agent changed in code mode. It appears only
+after the session has activity rows; older sessions without rows keep it
+hidden. Each row shows the item's icon, name, latest step (`Edited (xN)` for
+consecutive repeats) and time, with a dot until you have seen it. Clicking a
+row opens the item (Shift-click for a new split).
 
 The list has a fixed 300px height, scrolls inside the side panel, and fades
 its edges where it has more. Moved rows slide to their new place and an updated
 row flashes as it lands. While the pointer or keyboard focus is inside the
 list, or it is scrolled away from the top, incoming activity waits behind an
 **N new** pill; a tap's leftover focus on touch does not hold it. Press the
-pill to catch up, or leave the list at the top. An updated item opens its
-timeline when it arrives; a new item stays closed and closes the open one. An
-entity without a resolvable name shows its type and cannot be opened. There is
+pill to catch up, or leave the list at the top. An entity without a resolvable
+name shows its type and cannot be opened. There is
 no show-in-conversation action because activity correlation does not identify a
 transcript position.
 
@@ -416,8 +413,9 @@ reserve space from the returned dimensions, including on image-load failure.
 Historical results without dimensions retain their previous rendering.
 To verify, delay the image download and compare row bounds before and after load
 at desktop and narrow widths; repeat after reopening the conversation.
-Earlier generations saved as DSS documents still render their original document
-card when viewing historical conversations.
+Earlier generations saved as DSS documents still render their document card
+when viewing historical conversations; its preview is a fixed 448×256 frame
+(narrower in a narrow pane) with the image fitted inside, never enlarged.
 Refused prompts, provider failures, and hosts without a Google Generative AI key
 display a failed tool call; the error tells the agent whether to rephrase, retry,
 or stop.
@@ -500,7 +498,10 @@ the shimmer.
   badge (working, waiting on you, online, setting up, setup failed, offline,
   no computer), its name, and its live status line while working or else the
   newest DM line. The most recently active teammates lead; five show before
-  **N more**, and the sidebar search filters them by name. A row opens the
+  **N more**, and the sidebar search filters them by name. For owners and
+  admins a row's ⋯ (on hover or focus; always shown on touch) holds **Remove
+  agent**, with the Members confirmation; the row goes and an open DM stays,
+  read only. A row opens the
   teammate's DM in the Agents main pane at `/app/agents/dm/<channelId>`, with
   the teammate's right sidebar; in a narrow pane that link opens the channel
   itself. **Invite agent** (`+`, for admins and owners) opens the agent
@@ -508,9 +509,14 @@ the shimmer.
   the top of the section showing the agent's face and its name as it is typed
   (**New agent** until named) and "Not added yet". Add replaces the creator
   with the agent's DM in the same pane, and the row then opens that DM until
-  the teammate's own row has it; a reload of the draft shows the Agents view
-  without it. On a phone the section heads the Agents list and its rows and
-  `+` open the DM, or the creator, as a page. Teammates' DMs are listed here,
+  the teammate's own row has it. The draft is UI state only, never saved:
+  leaving the creator without Add ends it and its row, so does the row's X
+  (**Dismiss <name>**), and a reload shows the Agents view without it.
+  Opening the creator closes a teammate's screen split left open beside the
+  last DM. The section's count leaves out agents not added yet. On a
+  phone the section heads the Agents list and its rows and `+` open the DM,
+  or the creator, as a page; for a viewer who can invite, that `+` is the
+  list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
   not in Chat. Backend-free regression:
   `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`.
 
@@ -637,6 +643,20 @@ the shimmer.
   **Clear filters**; runs of routines with it on are always listed. Every
   routine run keeps its clock icon in the desktop row. The list starts without
   hidden runs each time the Agents view opens.
+- Every agent composer (a session, its split block, Home and new
+  conversations, on desktop and phone) shows AI usage beside the model
+  control: a ring that fills with the month's usage (Settings → Usage's
+  **Monthly limit**), turning warning-colored when a fifth of the allowance
+  or less is left to use (the credit balance counts as left, and with
+  automatic reload on, below its monthly limit, usage never reads low) and
+  failure-colored when usage is out. Its tooltip gives the percentage and the
+  reset date; pressing it opens Settings → Usage. While usage is low or out,
+  a plain line above the composer (no pill or background, on the phone's
+  floating Agents composer too) says "You've used 85% of your monthly limit"
+  or "Out of AI credits", with **View usage**. It never wraps: where that
+  doesn't fit on one line it says **Low usage** or **Out of usage**, and drops
+  **View usage** only when even that doesn't fit beside it. Unlimited
+  plans show neither. A session reads usage again when each reply ends.
 - The agent composer's **+ (Add)** menu offers **Add photos**, **Add files**,
   **Add from library** (`@` references), and **Use a skill** (`/`; sessions show
   **Skills & commands**). Desktop uses a scrollable menu; phones use a bottom
@@ -1806,6 +1826,37 @@ who has prompted or answered the session also receive an `agent_session_waiting_
 notification (inbox, browser, and iOS push) when the question is asked; it stays until
 marked done.
 
+## Notification settings for one agent session
+
+Behind `enable-agent-session-notification-settings` (on in local development;
+`VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS` overrides it), a session's
+entity menu (right-click its row in the Agents list or Home, or the open
+session's title menu caret) has **Notification settings**, in a group of its
+own between separators, with the current choice under its name. On a phone the
+row's long-press sheet and the session title menu drill into the same choices,
+with the current choice at the end of the row. It is one choice, for you alone:
+
+- **Everything** (the default): turn ends (`agent_session_settled`), questions
+  (`agent_session_waiting_for_input`, which includes tool calls held for your
+  approval) and pings that link to the session.
+- **Only when it needs me**: questions and pings, no turn ends.
+- **Custom settings…**: a dialog (on a phone, a page of toggling rows) with
+  **Finished a turn**, **Waiting for input** and **Pings**; the choice reads
+  Custom whenever the boxes match no preset.
+- **Nothing**: no notifications from the session, with no duration.
+
+Settings only narrow what notifies: a type off in Settings → Notifications
+stays off, and agent sessions have no Mute entry. Other sessions, and other
+people's notifications from this one, are unaffected. To verify, choose **Only
+when it needs me** on a session, prompt it and let the turn end: no `agent_session_settled` row reaches the inbox, while an
+`/ask` question in the same session still does. The choice is stored on the
+server (`GET /notification_settings/agent_sessions` lists them, `PUT
+/notification_settings/agent_sessions/{session_id}` sets one, for a session
+you can see; any other answers 404), so it shows the same after a reload or on
+another device. The entry stays disabled while the settings load or while a
+change from any menu is saving. Programs read and set it with
+`AgentSession.notificationSettings()` and `setNotificationSettings()`.
+
 ## Tool calls waiting for the session owner
 
 Account-using session tools require an explicit `acting_as` choice. The agent
@@ -2175,7 +2226,9 @@ Sessions also support **Share** from entity list menus and the entity sharing
 shortcut; with several list rows selected, list **Share** opens the bulk dialog
 in [Entity action dialogs](navigation.md#entity-action-dialogs) instead.
 **People with access** lists the owner and shared conversations;
-the owner can change or remove a conversation's access. When that list holds
+the owner can change or remove a conversation's access. On desktop, hover or
+focus a group conversation's shortened name to see its participants in a compact,
+wrapping tooltip with commas between names. When that list holds
 nobody but the owner — what a participant who cannot read the other grants
 sees — the section is titled **Owner** instead. **Link sharing** offers
 None / Public / Team and an access level. **Team access** shares directly with
@@ -2718,10 +2771,13 @@ SDK (`macro.channels.search`, a name search of `macro.search.page`,
 it can or else in its reply, when a name has no exact match or several; then
 `macro.routines.check` and `create` or `update`; then a one- or two-sentence
 reply with the routine's link. The routine is saved switched on. A code step
-takes each item from a knob holding its name, which it looks up when it runs,
-and never messages the routine's owner: an Ask AI step tells them, as in the
-routine drafter. Hosts without code get the skill in the form they can follow:
-each kind's lookup tool (`NameSearch`, `ListLabels`, `ListTeamMembers` and the
+takes each item from an entity knob holding the item, and never messages the
+routine's owner: an Ask AI step tells them, as in the routine drafter. The
+exception is a ping or reminder about an item ("ping me on the Q3 plan at 9am
+tomorrow"): a once routine whose code step calls `macro.notifications.send`
+with the item as its link, so the owner gets a notification on that item. A
+ping wanted now is sent at once, with no routine. Hosts without code get the
+skill in the form they can follow: each kind's lookup tool (`NameSearch`, `ListLabels`, `ListTeamMembers` and the
 like), then `CreateRoutine`, `ReadRoutine` and `UpdateRoutine`.
 GitHub triggers are set on the routine's page, not through these tools.
 **Compose with agent** (right of **Enabled** and **Owned by** under a routine's

@@ -29,6 +29,126 @@
         }
       }
     },
+    "/notification_settings/agent_sessions": {
+      "get": {
+        "tags": ["notification_settings::agent_sessions"],
+        "summary": "List the authenticated user's agent sessions that have any kind turned off.",
+        "operationId": "list_agent_session_notification_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAgentSessionNotificationSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notification_settings/agent_sessions/{session_id}": {
+      "put": {
+        "tags": ["notification_settings::agent_sessions"],
+        "summary": "Choose which kinds one agent session notifies the authenticated user\nabout. Nobody else's notifications change. A session the user can't see\nanswers 404, like one that doesn't exist.",
+        "operationId": "update_agent_session_notification_settings",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "The agent session the settings apply to.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentSessionNotificationSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSessionNotificationSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/notification_settings/channels": {
       "get": {
         "tags": ["notification_settings"],
@@ -1576,6 +1696,15 @@
         ],
         "description": "Someone named the recipient in a prompt to an agent session."
       },
+      "AgentSessionNotificationKind": {
+        "type": "string",
+        "description": "An agent session notification a user can turn off for one session.\n\nEach kind is one notification event type, which is also its wire form.\nA ping is a kind here only when it links to the session.",
+        "enum": [
+          "agent_session_settled",
+          "agent_session_waiting_for_input",
+          "ping"
+        ]
+      },
       "AgentSessionNotificationRef": {
         "type": "object",
         "description": "Flattened into each agent-session kind so the wire keeps these keys at the\ntop level of the metadata, the way [`CommonChannelMetadata`] does.",
@@ -1623,6 +1752,25 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "The thread the session was opened from, when it was."
+          }
+        }
+      },
+      "AgentSessionNotificationSettingsResponse": {
+        "type": "object",
+        "description": "One agent session's notification settings for the user.",
+        "required": ["sessionId", "enabled"],
+        "properties": {
+          "enabled": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSessionNotificationKind"
+            },
+            "description": "Exactly the kinds the session notifies the user about. A kind\nturned off for the whole account stays off whatever this says.",
+            "uniqueItems": true
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -2469,11 +2617,11 @@
       "CrmEmailSharingChangeReason": {
         "type": "string",
         "description": "Why someone's CRM email sharing rules changed without them.",
-        "enum": ["companies_merged", "contacts_merged"]
+        "enum": ["companies_merged", "contacts_merged", "stopped_by_admin"]
       },
       "CrmEmailSharingChangedMetadata": {
         "type": "object",
-        "description": "Metadata for a notice that the recipient's CRM email sharing rules\nchanged because of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed.",
+        "description": "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company or person: the\nrecipient may not be able to see them, and their rules show what changed.",
         "required": ["teamId", "reason"],
         "properties": {
           "reason": {
@@ -2484,6 +2632,18 @@
             "type": "string",
             "format": "uuid",
             "description": "The team whose CRM the rules share mail with."
+          },
+          "trashedCompanies": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "Companies the admin's removal moved to the Trash, when it stopped\nthe sharing to remove what only the recipient's mailbox added.",
+            "minimum": 0
+          },
+          "trashedContacts": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "People the admin's removal moved to the Trash, as `trashed_companies`.",
+            "minimum": 0
           }
         }
       },
@@ -3186,6 +3346,19 @@
               "type": "string"
             },
             "description": "List of user IDs that the item is shared with"
+          }
+        }
+      },
+      "ListAgentSessionNotificationSettingsResponse": {
+        "type": "object",
+        "required": ["sessions"],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSessionNotificationSettingsResponse"
+            },
+            "description": "Every session with any kind turned off; any other session notifies\nfor every kind."
           }
         }
       },
@@ -4545,6 +4718,21 @@
           },
           "item_type": {
             "$ref": "#/components/schemas/EntityType"
+          }
+        }
+      },
+      "UpdateAgentSessionNotificationSettingsRequest": {
+        "type": "object",
+        "description": "The user's new settings for one session, replacing the old ones.",
+        "required": ["enabled"],
+        "properties": {
+          "enabled": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSessionNotificationKind"
+            },
+            "description": "Exactly the kinds the session should notify the user about; the rest\nare turned off.",
+            "uniqueItems": true
           }
         }
       },

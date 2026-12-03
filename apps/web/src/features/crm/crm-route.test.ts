@@ -276,6 +276,30 @@ describe('CRM item URLs', () => {
   });
 
   it.each([
+    [`companies/company/${companyId}`, crmRecordFileItemRoute.id],
+    [
+      `companies/pipeline/${pipelineId}/company/${companyId}`,
+      crmPipelineRecordFileItemRoute.id,
+    ],
+  ])('decodes an email opened from the Overview of %s', (source, id) => {
+    const path = `/${source}/email/${itemId}`;
+    expect(leafOf(path.slice(1))).toEqual({
+      id,
+      params: {
+        recordType: 'company',
+        recordId: companyId,
+        itemType: 'email',
+        itemId,
+      },
+    });
+    expect(resolveMention(appUrl(path))).toEqual({
+      id: itemId,
+      block: 'email',
+      params: {},
+    });
+  });
+
+  it.each([
     [`document/${itemId}/md/task`, 'task'],
     [`document/${itemId}/md`, 'md'],
     [`document/${itemId}/pdf`, 'pdf'],

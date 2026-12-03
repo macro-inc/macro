@@ -1038,6 +1038,13 @@ images rendered inline in Markdown and attachments visible in the composers.
 Try multiple files and a second drop after the first completes. Discard unsent
 drafts after checking. Also check that the file picker still attaches files.
 
+Large files upload from disk in Rust, never through the page. In the CEF build,
+drop a video of 100 MB or more into Drive and into a channel composer, and pick
+one with Drive's Upload and the composer's paperclip (on macOS and Windows the
+system picker opens). Each should show its progress bar moving, finish, and leave
+the app's memory flat. The traces show `file_upload.stage` and
+`file_upload.native_put`. Delete the test uploads afterwards.
+
 Use an actual Finder drag for this check: synthetic browser events bypass
 Tauri's native interception and cannot verify the desktop window configuration.
 The setting and native rebuild requirement are documented in the
@@ -2704,7 +2711,9 @@ Discard unsent test drafts rather than sending them.
 Agents write CRM records as contact chips (`<m-contact-mention>`) instead.
 Clicking one, or pressing Enter on it, opens the company or the person by its
 CRM id, in a new split on desktop like other mentions. A company without a
-domain shows its name.
+domain shows its name. Pointing at one shows its hover card; a finger's tap,
+on a phone or a touchscreen laptop, opens the record or says why not, with no
+hover card.
 
 ## Project mentions
 
@@ -3313,7 +3322,8 @@ Right side of a doc (toggle with `Hide/Show Side Panel`):
   prompt`, `MCP setup instructions`, and an `Open in` group (Claude Code Web,
   Codex Desktop, Cursor, Zed). Tasks add `Copy branch name`. A document prompt
   wraps the title and markdown in `<document>` / `<document-content>` tags with
-  no branch instructions; the toast reads `Prompt copied to clipboard`. The
+  no branch instructions; the pill's icon turns into a check, and the caret
+  menu closes, with no toast. The
   Files-view title menu (three dots beside the breadcrumb) also lists `Copy as
   prompt` directly above `Download` for plain documents.
 - `Details` → Owner, Created, Last updated.

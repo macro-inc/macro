@@ -64,9 +64,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - `src/trigger.rs`: turns channel/webhook triggers into sessions.
 - `src/pull_request_archive.rs`: consumes `macro.github_pull_requests` (group
   `agent-harness-pull-request-archive`) and auto-archives sessions whose
-  linked pull requests finished (`agent_session::domain::auto_archive`), and
-  ends their work registrations first
-  (`agent_session::domain::work_registration`).
+  linked pull requests finished (`agent_session::domain::auto_archive`).
 - `src/internal_mcp.rs`: the internal MCP server exposed to running sessions.
   Each call runs in an `internal_mcp.call_tool` span parented from the
   request's `_meta` trace context, which the in-process agent sends
@@ -81,8 +79,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the `macro_internal` MCP server in `session/new`/`load`/`resume`:
   `ANTHROPIC_BASE_URL` is its URL with `/mcp/internal` replaced by
   `/anthropic`, and `ANTHROPIC_AUTH_TOKEN` is the session egress token from
-  its `Authorization: Bearer` header (re-minted on every attach, so restart
-  the runtime with the latest one). Only sessions whose bot runs on a live Macro
+  its `Authorization: Bearer` header (re-minted on every attach unless the
+  runtime presents the token its running agent holds, as native Herdr
+  sessions do; otherwise restart the runtime with the latest one). Only sessions whose bot runs on a live Macro
   computer harness (`harnesses.computer_id`) are served; anything else, a
   failed lookup included, is a 403 with nothing forwarded. The
   `enable-macro-computers` rollout is not checked: it limits selling
@@ -153,6 +152,18 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   are recorded once, when the socket closes, as the agent's creator's usage
   (`livekit-inference-deepgram-*` pricing rows). Upstream error details stay
   in logs. Span: `speech_gateway.session`; never record transcripts or text.
+- `src/proxy_gateway.rs`: `POST /brain/proxy/usage` on the egress listener,
+  the telemetry of the bytes an agent teammate's browser moves through its
+  proxy pool. The computer's forwarder reports `{sessionId, totalBytes}` (a
+  running total per forwarder run, both directions) every minute with the
+  brain key (same `BrainAccess` auth as the other `/brain` routes). The
+  route records span attributes (`proxy.session_id`, `proxy.reported_bytes`,
+  agent and team) and adds the growth since the session's last report to the
+  `ahs.proxy.bytes` counter. Never priced, billed or written to `ai_usage`:
+  the pool is flat-rate (static IPs, unmetered). The last total per session
+  is kept in memory, so a restart or another replica can count a session's
+  bytes again; the exact figure is the largest `proxy.reported_bytes` per
+  session on the spans. Span: `proxy_gateway.usage`.
 - `src/solver_runs.rs` + `src/solver_runs/pg.rs`: the budget of an agent
   teammate's CAPTCHA run, in Postgres (`agent_captcha_runs`,
   `agent_captcha_solves`) so it holds across replicas and deploys. A run
@@ -178,8 +189,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`crates/teammate_billing`) and their work log (`crates/teammate_work_log`).
   The Anthropic gateway stamps each `/brain/anthropic` message on the wake its
   `x-macro-agent-session-id` names (`wakes.rs` `named_wake`, at its start and
-  its answer's end, the end on `brain_tasks`); a message naming none is on no
-  wake, and a header naming no wake is a 400. The runtime calls `POST
+  its answer's end, the end on `brain_tasks`), and the OpenAI and Gemini
+  gateways stamp every call the same way (`brain_gateways.rs` `LedgerWakes`);
+  a call naming none is on no wake, and a header naming no wake is a 400. The runtime calls `POST
   /brain/teammate/wakes/{id}/finish` and `/brain/teammate/work-log` with its
   key (`work_log.rs`; a row's `detail` must be its kind's), and polls `GET
   /brain/teammate/work-log/revert-requests` (pages, `nextCursor`). People on
@@ -221,7 +233,15 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   that hangs up neither cancels it nor skips its usage. `capsolver.rs`
   is the only adapter (`CapsolverApiUrl`, `OVERRIDE_CAPSOLVER_API_URL` for
   `crates/capsolver_emulator`); a `keyBlocked` answer stops tasks from this
-  process for five minutes. `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are
+  process for five minutes. An Enterprise reCAPTCHA (v2 or v3) goes through the
+  agent's own residential exit when its browser leases a proxy from the pool
+  (`BrowserProxyService::exit_of`, read-only, behind the `AgentExits` port,
+  `agent_exits.rs`): the `ReCaptchaV[23]EnterpriseTask` type with CapSolver's
+  `proxy*` fields from that lease's sign-in and the `userAgent` the teammate
+  sends. An agent browsing directly solves proxyless, and the span says
+  `captcha.proxy=none`, `captcha.score_risk=proxyless`. The pool's
+  credentials are never answered, logged or recorded; an unreadable pool is
+  a 503. `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are
   required and non-blank (`Config::validate_captcha_keys`, run at startup and
   by `doppler_config`): solving is never off, and there is no
   `notConfigured` answer. The no-Doppler local stack runs
@@ -323,6 +343,35 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   The Deepgram catalog (Aura-2 only) is cached for a day, and each voice's
   fixed-line WAV sample per process, billed to the admin's team when it is
   synthesized.
+- `src/browser_proxies.rs`: the residential
+  proxy pool agent teammates' browsers lease from
+  (`team_agents::domain::browser_proxies`, see `crates/team_agents`).
+  `/team_agents` serves `team_agents::inbound::browser_network_router`: the
+  computer's `GET /team_agents/me/browser_network`, `POST .../renew` and
+  `POST .../failed` with the computer's browser network key
+  (`x-macro-browser-network-key`, never the agent's own; the computer calls
+  them under `OVERRIDE_AGENT_HARNESS_SERVICE_URL`, so
+  `/agent-harness/team_agents/...` through the gateway), and
+  `GET /team_agents/{agent_user_id}/browser_network/events` for the team's
+  owner and admins. Each proxy's sign-in is KMS ciphertext under
+  `AGENT_BROWSER_PROXY_KMS_KEY_ID` (required; the key lives in
+  `infra/stacks/authentication-service`, whose key policy allows only the
+  `agent-browser-proxy` encryption context). Computers are read through a
+  `ComputerService` that sells none (`NoComputerSales`): the pool only asks
+  which computer is an agent's and whether it sleeps. Every replica runs the
+  pool's `round` every 60 s on its own `TaskTracker`, drained for up to 60 s
+  at shutdown: lapse expired proxies, end unrenewed leases, check the
+  proxies it claims through Macro's gateway, serve the waiting line, gauge
+  the pool; each step runs even when an earlier one failed (logged with its
+  step), and the pool's lock keeps replicas' changes one at a time.
+  Operators import proxies, read pool counts, and serve the waiting line
+  with `teammates_admin proxies`, which calls this service's internal
+  routes (`POST /internal/browser-proxies/import`, `GET .../status`,
+  `POST .../drain`, internal key only,
+  `team_agents::inbound::browser_proxies_router`), so sign-ins are
+  encrypted with this service's KMS grant; answers are counts only and the
+  list is never logged. See `tooling/teammates_admin/AGENTS.md` for the
+  commands.
 - The operator's goldens pass (every 60 s, every environment,
   `computer.goldens.ensure`) builds, on every admitting Firecracker host, the
   goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` it lacks

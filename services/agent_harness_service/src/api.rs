@@ -83,13 +83,13 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     claude_access: Router,
     capabilities: Router,
     voices: Router,
+    browser_network: Router,
     mode_choice: Router,
     conversations: Router,
     pull_requests: Router,
     session_tasks: Router,
     updates: Router,
     auto_archive: Router,
-    work_registrations: Router,
     tool_approvals: Router,
     app_connections: Router,
     teammates: Router,
@@ -148,13 +148,13 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             claude_access: Router::new(),
             capabilities: Router::new(),
             voices: Router::new(),
+            browser_network: Router::new(),
             mode_choice: Router::new(),
             conversations: Router::new(),
             pull_requests: Router::new(),
             session_tasks: Router::new(),
             updates: Router::new(),
             auto_archive: Router::new(),
-            work_registrations: Router::new(),
             tool_approvals: Router::new(),
             app_connections: Router::new(),
             teammates: Router::new(),
@@ -211,6 +211,12 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the team admin's agent voice catalog and samples.
     pub fn with_voices(mut self, router: Router) -> Self {
         self.voices = router;
+        self
+    }
+
+    /// Attach the agent browser proxy pool's `/team_agents` routes.
+    pub fn with_browser_network(mut self, router: Router) -> Self {
+        self.browser_network = router;
         self
     }
 
@@ -296,12 +302,6 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the caller's auto-archive defaults and per-session choices.
     pub fn with_auto_archive(mut self, router: Router) -> Self {
         self.auto_archive = router;
-        self
-    }
-
-    /// Attach the routes registering sessions as the caller's work.
-    pub fn with_work_registrations(mut self, router: Router) -> Self {
-        self.work_registrations = router;
         self
     }
 
@@ -474,7 +474,6 @@ where
         .merge(agent_sandbox_size_router(states.read.clone()))
         .merge(agent_coding_preferences_router(states.read))
         .merge(states.auto_archive)
-        .merge(states.work_registrations)
         .merge(agent_models_router(states.models))
         .merge(agent_repositories_router(states.repositories))
         .merge(states.routine_sessions)
@@ -482,6 +481,7 @@ where
         .merge(states.claude_access)
         .merge(states.capabilities)
         .merge(states.voices)
+        .merge(states.browser_network)
         .merge(states.mode_choice)
         .merge(states.conversations)
         .merge(states.teammates)

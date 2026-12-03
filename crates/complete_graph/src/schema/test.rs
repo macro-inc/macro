@@ -62,7 +62,6 @@ mod entity_property_effects;
 mod form_activity;
 mod initiative;
 mod notification_inbox;
-mod registered_work;
 mod scheduled_actions;
 mod share_provenance;
 mod soup_patches;
@@ -137,6 +136,7 @@ fn soup_agent_session(id: Uuid) -> SoupItem<()> {
         extra: (),
         source: models_soup::agent_session::AgentSessionSource::User,
         visibility: models_soup::agent_session::AgentSessionVisibility::Listed,
+        owner_follows: false,
     })
 }
 
@@ -2603,6 +2603,7 @@ fn property_cursor(filter: item_filters::ast::EntityFilterAst) -> String {
             sort_type: DynamicSort::Property {
                 property_definition_id: Uuid::from_u128(7),
                 direction: SoupSortDirection::Desc,
+                whole_days_in: None,
             },
             last_val: DynamicSortValue::Property {
                 key: None,

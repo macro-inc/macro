@@ -56,6 +56,7 @@ import {
   type ContentInstance,
   createContentInstanceRegistry,
 } from './contentInstanceRegistry';
+import { createListReturns, type ListReturns } from './list-return';
 import { adjacentPane, type SplitDirection } from './split-direction';
 import { fitsNewColumn, fitsSplit, type TileArea } from './split-geometry';
 import { viewRestorationKey } from './view-restoration-key';
@@ -349,6 +350,8 @@ export type SplitLayoutOptions = {
 
 export type SplitManager = {
   readonly viewState: ViewState;
+  /** Each split's way back from an open item to its view's list. */
+  readonly listReturns: ListReturns;
   /** Whether the router has loaded the URL, so route-owned opens can run. */
   readonly contentNavigationReady: Accessor<boolean>;
   /** Changes when route-owned navigation becomes available. */
@@ -687,6 +690,7 @@ export function createSplitLayout(
     activeOwner: () => state.activeSplitId,
     sessionKey: options.sessionKey,
   });
+  const listReturns = createListReturns();
 
   // A view in a parked split (a background desktop tab) keeps its selection
   // but holds nothing, so another tab can open the same content.
@@ -2055,6 +2059,7 @@ export function createSplitLayout(
 
   return {
     viewState,
+    listReturns,
     splits: () => state.splits,
     /** A split's state, whether open or parked. */
     splitState: findSplitById,

@@ -18,6 +18,7 @@ import { ComposerRoot } from '@app/features/calendar/components/composer/parts/C
 import type { ComposerMetadataChanges } from '@app/features/calendar/core/composer-metadata';
 import { useCalendarSources } from '@app/features/calendar/hooks/use-calendar-sources';
 import { useCalendarGuestInvitesFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { createAgentComposer } from '@app/features/calendar/primitives/create-agent-composer';
 import { DEFAULT_CALENDAR_SOURCE } from '@app/features/calendar/types';
 import {
@@ -117,6 +118,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
   const linksQuery = useEmailLinksQuery();
   const userId = useUserId();
   const startAddInbox = useAddInboxFlow();
+  const connectCalendar = useConnectCalendar();
   const calendars = () => (calendarsQuery.isSuccess ? calendarsQuery.data : []);
   const links = () => (linksQuery.isSuccess ? linksQuery.data.links : []);
   const loadingCalendars = () =>
@@ -327,7 +329,10 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                       fireAndForget(
                         startAddInbox({
                           scopes: calendarConsentScopes(link()),
+                          provider: link().provider,
+                          reconnectLinkId: link().id,
                           emailAddress: link().email_address,
+                          purpose: 'calendar',
                         }),
                         'add-inbox'
                       )
@@ -341,12 +346,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() =>
-                    fireAndForget(
-                      startAddInbox({ scopes: 'gmail_and_calendar' }),
-                      'add-inbox'
-                    )
-                  }
+                  onClick={() => fireAndForget(connectCalendar(), 'add-inbox')}
                 >
                   Connect calendar
                 </Button>

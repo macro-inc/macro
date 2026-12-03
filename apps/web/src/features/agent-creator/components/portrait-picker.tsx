@@ -84,7 +84,9 @@ export function PortraitPicker(props: {
             <PencilIcon class="size-3" />
           </Button>
         </span>
-        <div class="flex min-w-0 flex-wrap items-center justify-end gap-3">
+        {/* On touch the pencil's larger button hangs below the portrait: the
+            colours start clear of it. */}
+        <div class="flex min-w-0 flex-wrap items-center justify-end gap-3 touch:pt-8">
           <PortraitColourSwatches
             label={t('agentCreator.portraitColour')}
             value={look().colour}

@@ -351,7 +351,7 @@ update in mounted ancestor breadcrumbs without rewriting history. Cmd/Ctrl-click
 row toggles selection; Shift-clicking a checkbox selects a range, and Shift+Enter
 opens the focused row in a new split.
 Enter and Shift+Enter open the focused row unless a button or link outside the
-file rows has focus (`driveListKeyboard`): Enter on a tab, a folder, **Filter**,
+file rows has focus (the list controller's `element` option): Enter on a tab, a folder, **Filter**,
 **Sort**, **New**, **Search Drive**, a tutorial (the row above the files
 included) or **Try again** does what a click does, while a row's checkbox a click
 left focused still leaves Enter to the list. Moving with the arrows or j/k brings
@@ -447,13 +447,23 @@ the Drive file detail on desktop, and in the document block on touch, where a
 also offers **Download**, which saves the file rebuilt from its stored parts
 (Drive's own DOCX download, so it works in the native apps). While the panel is
 open it keeps checking the location for two minutes and shows the preview once
-it is ready, without a reload.
+it is ready, or the failed panel below once its content fails, without a
+reload.
+
+A file whose content is `failed` (`content.failure` names why:
+`password_protected`, `damaged` or `not_word_document`) shows **Can’t preview
+this file** in the same places, with one line for the reason and, for a Word
+document, **Download** only: no retry would show it, so the location wait stops
+at the first failed answer. A `failed` answer without a `failure` is treated as
+`pending`. On touch both panels sit under the phone header, with the file's
+name and its menu (Share, Rename, Move, Delete).
 
 Verification: dev's conversions finish in seconds, so make a copy look pending
 with a `navigate_page` init script that wraps `fetch` and sets
 `content.state = 'pending'` on `/documents/<id>/location_v3` responses whose
-`metadata.fileType` is `docx`. @macro.com accounts open `.docx` in the Word
-editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
+`metadata.fileType` is `docx`; for the failed panel set `content.state =
+'failed'` and `content.failure` too. @macro.com accounts open `.docx` in the
+Word editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
 (desktop) or `/app/pdf/<docId>` (390px with touch).
 
 ## Uploading folders
@@ -501,3 +511,54 @@ end toast, and the uploaded tree in Drive. To check resuming, reload during
 **Processing**, open a second tab of the same account, and keep a tab of that
 account open while another sends a folder. Delete the uploaded folders
 afterwards.
+
+## Redesigned Drive workspace (`enable-drive-redesign`)
+
+When the `enable-drive-redesign` feature flag is active (defaults on in local
+development, off in deployed environments), Drive mounts a rebuilt desktop and
+touch workspace via `drive-redesign-entry.tsx` (FE-70) while leaving the
+existing workspace intact when the flag is off.
+
+- **Unified browsing**: **My Drive** defaults to **Browse** mode (top-level
+  owned folders alongside unfiled files, with **Folders first** ordering) and
+  offers a one-click **All files** flat view. **Shared with me** surfaces
+  shared folders alongside shared files, and the sidebar splits **My folders**
+  from **Shared folders** with drag-and-drop spring-loaded auto-expand and
+  hover `+` subfolder creation.
+- **View modes & navigation**: Desktop switches between **List** (with inline
+  folder disclosure up to 3 levels deep and **Recent** time buckets), two-band
+  **Grid** (**Folders** + **Files** cards), and Finder-style **Miller Columns**
+  with a right-hand file preview column. Drop-target breadcrumbs collapse deep
+  trails with an overflow menu and keep **Search** and **Filters** available
+  inside folders, with a **Search all of Drive** escape hatch (it widens the
+  search to **All files**, every owner's files) and dismissible active filter
+  chips.
+- **Filter & Ask AI row**: a second row under the header holds **Ask AI**
+  (opens an agent chat about the open folder, the Drive tab, or the selected
+  items), then the **Type**, **People**, **Modified**, **Source** and, when
+  tags exist, **Tags** filters. On **Shared with me** it adds an **All** /
+  **Shared directly** / **Team & Channels** switcher. Soup filters the listed
+  documents, databases and forms on the server; folders and text-search
+  results are sorted into a source once their provenance arrives. The list
+  groups rows under **Shared directly** and **Team & Channels** with a badge
+  naming how each item reached the viewer.
+- **Inline editing, Trash, & Undo**: There is no Quick Look or inspector
+  pane; open an item to preview it. `Cmd/Ctrl+Shift+N` creates folders
+  inline, `F2` renames inline (selecting only the filename stem before the
+  extension), and **Move**, **Rename**, and
+  **Move to Trash** record entries in an undo stack (`Cmd/Ctrl+Z` or toast
+  **Undo**). **Starred** (`/app/drive/starred`) lists favorited items. **Trash**
+  (`/app/drive/trash`) supports one-click **Restore**, **Delete forever**, and
+  **Empty Trash**, plus a sidebar Trash drop target. It lists trashed documents,
+  folders and chats; a trashed database or form comes back only through the
+  move's **Undo** for now.
+- **Touch / mobile**: Phone and tablet devices get a dedicated floating header
+  with location title, expandable folder-scoped search, List/Grid toggle,
+  universal Sort & Filter drawer (available inside folders), scrollable touch
+  breadcrumbs, 44px+ rows/cards, and bottom item action sheets with inline
+  rename.
+
+Verification: run the backend-free Playwright regression suite with
+`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
+from `apps/web`, and verify live persistence on a seeded local stack with
+`enable-drive-redesign` on and off.

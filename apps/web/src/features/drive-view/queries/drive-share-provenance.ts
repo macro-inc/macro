@@ -32,7 +32,7 @@ import {
 /** Rows per request; Soup caps a client page at 500. */
 const BATCH = 200;
 
-type ProvenanceType = 'document' | 'database' | 'form';
+type ProvenanceType = 'document' | 'database' | 'form' | 'project';
 
 type Entry = { key: string; type: ProvenanceType; id: string };
 
@@ -40,9 +40,14 @@ const TYPENAMES: Partial<Record<string, ProvenanceType>> = {
   GraphqlSoupDocument: 'document',
   GraphqlSoupDatabase: 'database',
   GraphqlSoupForm: 'form',
+  GraphqlSoupProject: 'project',
 };
 
-function provenanceType(type: EntityData['type']): ProvenanceType | undefined {
+function provenanceType(
+  type: EntityData['type'],
+  folders: boolean
+): ProvenanceType | undefined {
+  if (type === 'project') return folders ? type : undefined;
   return type === 'document' || type === 'database' || type === 'form'
     ? type
     : undefined;
@@ -72,6 +77,7 @@ export function driveShareProvenanceInput(
   const documents = ids('document');
   const databases = ids('database');
   const forms = ids('form');
+  const projects = ids('project');
 
   const trees: GraphqlTargetTrees = {
     asf: literalTree({ id: NIL_UUID }),
@@ -83,7 +89,13 @@ export function driveShareProvenanceInput(
     cthf: literalTree({ channelId: NIL_UUID }),
     ef: literalTree({ threadId: NIL_UUID }),
     fef: literalTree({ id: NIL_UUID }),
-    pf: literalTree({ projectId: NIL_UUID }),
+    pf:
+      projects.length > 0
+        ? chainTrees(
+            'or',
+            projects.map((id) => literalTree({ projectIdSelf: id }))
+          )
+        : literalTree({ projectId: NIL_UUID }),
     df: chainTrees(
       'or',
       (documents.length > 0 ? documents : [NIL_UUID]).map((id) =>
@@ -140,6 +152,8 @@ export type DriveShareProvenanceSource = {
     entity: Pick<EntityData, 'type' | 'id'>
   ) => DriveShareProvenance | undefined;
   isLoading: Accessor<boolean>;
+  /** A read since the last refresh failed and left rows without an answer. */
+  hasError: Accessor<boolean>;
   /** Read every row on screen again, as a refreshed list does. */
   refresh: () => void;
 };
@@ -155,11 +169,14 @@ export function createDriveShareProvenanceSource(options: {
   enabled: Accessor<boolean>;
   entities: Accessor<readonly Pick<EntityData, 'type' | 'id'>[]>;
   read: ReadDriveShareProvenance;
+  /** Also read folders' provenance; the redesign lists shared folders. */
+  folders?: Accessor<boolean>;
 }): DriveShareProvenanceSource {
   const [byKey, setByKey] = createSignal<
     ReadonlyMap<string, DriveShareProvenance>
   >(new Map());
   const [pending, setPending] = createSignal(0);
+  const [failed, setFailed] = createSignal(false);
   const [epoch, setEpoch] = createSignal(0);
   const flow = useFlowTrace();
 
@@ -174,7 +191,7 @@ export function createDriveShareProvenanceSource(options: {
     if (!options.enabled()) return [];
     const entries = new Map<string, Entry>();
     for (const entity of options.entities()) {
-      const type = provenanceType(entity.type);
+      const type = provenanceType(entity.type, options.folders?.() ?? false);
       if (!type) continue;
       const key = driveShareProvenanceKey(type, entity.id);
       entries.set(key, { key, type, id: entity.id });
@@ -238,9 +255,11 @@ export function createDriveShareProvenanceSource(options: {
       });
     } finally {
       // Read the rest again when the rows on screen next change.
-      if (current === generation)
-        for (const entry of batch)
-          if (!settled.has(entry.key)) seen.delete(entry.key);
+      if (current === generation) {
+        const unsettled = batch.filter((entry) => !settled.has(entry.key));
+        for (const entry of unsettled) seen.delete(entry.key);
+        if (unsettled.length > 0) setFailed(true);
+      }
     }
   };
 
@@ -276,6 +295,7 @@ export function createDriveShareProvenanceSource(options: {
     seen.clear();
     queue.length = 0;
     setPending(0);
+    setFailed(false);
   };
 
   createEffect(() => {
@@ -308,6 +328,7 @@ export function createDriveShareProvenanceSource(options: {
     get: (entity) =>
       byKey().get(driveShareProvenanceKey(entity.type, entity.id)),
     isLoading: () => pending() > 0,
+    hasError: failed,
     refresh: () => {
       // Keep the labels on screen until their rows are read again.
       reset();

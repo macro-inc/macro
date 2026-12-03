@@ -66,6 +66,7 @@ async fn a_caller_that_stops_reading_counts_as_hung_up_and_the_answer_is_still_m
         &caller,
         BrainModel::Gpt62Sol,
         RunId::default(),
+        None,
         tasks.clone(),
         tracing::Span::none(),
     )

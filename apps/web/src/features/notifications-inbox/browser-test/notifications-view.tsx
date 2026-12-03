@@ -9,12 +9,14 @@ import { t } from '@app/lib/i18n';
 import { type PaneId, SplitRouter } from '@app/lib/split-router';
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
+import { SplitHeaderLeft } from '@components/app/split-layout/components/SplitHeader';
 import {
   SplitLayoutContext,
   SplitPanelContext,
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
+import { createListReturns } from '@components/app/split-layout/list-return';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
@@ -39,12 +41,13 @@ import { queryClient } from '@queries/client';
 import { MutationUndoProvider, useMutationUndoContext } from '@queries/undo';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal, Show } from 'solid-js';
+import { type Accessor, createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import type {
   InboxDoneResult,
   InboxFeedSource,
+  InboxScope,
   NotificationInboxRow,
   NotificationsInboxContext,
 } from '../context/notifications-inbox-context';
@@ -67,6 +70,8 @@ declare global {
     __inboxSeen: string[];
     /** Each claim another pane was brought up for, in order. */
     __inboxActivated: string[];
+    /** Presses the app rail button of the view the split shows. */
+    __pressRail: () => boolean;
   }
 }
 window.__inboxDone = [];
@@ -301,7 +306,7 @@ window.__reactFromOutsider = () =>
   ]);
 
 /** A feed over `rows` that hides done rows at once, as the real one does. */
-function createFixtureFeed(): InboxFeedSource {
+function createFixtureFeed(scope: Accessor<InboxScope>): InboxFeedSource {
   // Hidden row and notification ids.
   const [hidden, setHidden] = createSignal<readonly string[]>([]);
   const hide = (ids: readonly string[]): InboxDoneResult => {
@@ -315,7 +320,15 @@ function createFixtureFeed(): InboxFeedSource {
   return {
     rows: () =>
       withoutDoneNotifications(
-        rows().filter((row) => !hidden().includes(row.id)),
+        rows().filter(
+          (row) =>
+            !hidden().includes(row.id) &&
+            (scope().allKinds ||
+              scope().rowTypes.some(
+                (type) => type === row.type || row.alsoListedAs.includes(type)
+              )) &&
+            (!scope().unreadOnly || row.unseen)
+        ),
         hidden()
       ),
     isLoading: () => false,
@@ -357,7 +370,10 @@ const inboxContext: NotificationsInboxContext = {
     [...PEOPLE, OUTSIDER].find((name) => idOf(name) === userId),
   senderName: () => undefined,
   openUrl: () => {},
-  filterStorage: { read: () => null, write: () => {} },
+  filterStorage: {
+    read: () => localStorage.getItem('inbox-fixture-filters'),
+    write: (value) => localStorage.setItem('inbox-fixture-filters', value),
+  },
   displayStorage: { read: () => null, write: () => {} },
 };
 
@@ -390,6 +406,33 @@ const ROUTER = {
         : undefined,
   },
 } as unknown as SplitRouter;
+
+/**
+ * Stands in for the block a row previews: its title in the preview's top bar,
+ * as a real block contributes it, and a body naming what it shows.
+ */
+function StandInBlock(props: { id: string }) {
+  return (
+    <>
+      <SplitHeaderLeft>
+        <span class="truncate text-sm font-semibold">{props.id}</span>
+      </SplitHeaderLeft>
+      <div data-preview-stand-in={props.id} class="p-4 text-sm">
+        Preview of {props.id}
+      </div>
+    </>
+  );
+}
+
+const ORCHESTRATOR = {
+  createBlockInstance: (type: string, id: string) => ({
+    key: `${type}:${id}`,
+    type,
+    id,
+    element: () => <StandInBlock id={id} />,
+  }),
+  getBlockHandle: async () => undefined,
+} as unknown as BlockOrchestrator;
 
 function UndoButton() {
   const { undo } = useMutationUndoContext();
@@ -441,8 +484,11 @@ function Fixture() {
     layoutRefs: {},
   } as unknown as SplitPanelContextType;
   // The preview guard registers what it shows; the fixture opens nothing.
+  const listReturns = createListReturns();
+  window.__pressRail = () => listReturns.returnToList('notifications-split');
   const layout = {
     manager: {
+      listReturns,
       registerOpenViews: () => () => {},
       findOpenView: () => undefined,
       splits: () => [],
@@ -500,7 +546,7 @@ render(
             notificationSource={
               { mutedEntities: () => [] } as unknown as NotificationSource
             }
-            blockOrchestrator={{} as BlockOrchestrator}
+            blockOrchestrator={ORCHESTRATOR}
           >
             <EntityProvider>
               <UserContextProvider>

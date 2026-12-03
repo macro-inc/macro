@@ -51,7 +51,7 @@ consumer talks to.
   `macro_authorization`.
 - Used by: `agent_harness`, `agent_inmem`, `agent_egress`, `agent_trigger`,
   `agent_changes`, `agent_session_realtime`, `ai_tools` (coding-agent
-  toolset), `complete_graph`, `graphql_registered_work`, `webhook`,
+  toolset), `complete_graph`, `webhook`,
   `search_service`, `soup_realtime`,
   and the cloud-agent crates (`cursor_cloud_agents`, `codex_cloud_agents`).
 
@@ -121,6 +121,13 @@ on both paths: refused from runtimes, dropped for programs. Every
 `set_turn_prompter` overwrites it, a system turn never stores one, and it only
 addresses that person's own tab (`agent_code_mode`'s `ui_commands`).
 
+`agent_session.runtime_credential_stale` is what the runtime last said with
+`_session/credential_stale` (the session actor's `Effect::RuntimeCredential`,
+through `SessionTurnObserver::runtime_credential`): its running agent holds a
+Macro credential the session has replaced. `set_runtime_credential_stale`
+writes only a change and then publishes `publish_updated`; the session
+response and `HarnessSession` expose it.
+
 Archive state lives on `agent_session`: `archived_by`
 (`agent_session_archive_cause`: `user`, `pull_request_merged`,
 `runtime_closed`; NULL is active) and `archived_at`. A person archiving sets
@@ -139,21 +146,15 @@ restore, so a session auto-archives at most once. A session archives for pull
 requests once every linked pull request is closed and at least one merged;
 links with no `github_pull_request` row count as open.
 
-Registered work (`domain/work_registration.rs`, `outbound/postgres/work_registration.rs`,
-`inbound/axum_router/work_registration.rs`, `inbound/work_registration_sweep.rs`): any account
-registers a session it can edit as its work; registering shares nothing, and readers see only
-sessions they can view. Rows in `work_registration` end, never delete, and a later turn does
-not bring one back. Finished pull requests end them from the pull request consumer regardless
-of auto-archive preferences; every archive path ends them in its own transaction, so a new
-archive path must call `end_work_registrations_on_archive`; the sweep ends idle and blocked
-sessions and catches up on the rest, in one guarded statement that is safe across replicas.
-GraphQL is `graphql_registered_work`.
+The `work_registration` table and its `work_registration_end_reason` type are no longer read or
+written (the work registration feature was removed); a later migration drops them once no
+deployed replica writes them. Never use them.
 
-Session lists: `SessionListRealtime` (`domain/work_registration.rs`) wraps a session service's
+Session lists: `SessionListRealtime` (`domain/session_list_realtime.rs`) wraps a session service's
 realtime so every session's list-field changes (turn state, rename, archive, pull request,
 branch, task: whatever calls `publish_updated`, `publish_turn_updated` or `publish_renamed`)
-reach its viewers as Soup patches (`soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal`),
-for their Soup lists and registered work; wrap any new publisher of list-field changes. The
+reach its viewers as Soup patches (`soup_realtime::outbound::agent_sessions::SoupSessionListSignal`),
+for their Soup lists; wrap any new publisher of list-field changes. The
 signal is best effort, spawned off the caller under an `agent_session.soup_patch` span. A
 session entering lists (`opened`, including a warm claim) or leaving them (`deleted`) reaches
 them from the lifecycle topic instead, through `soup_realtime`'s consumer.
@@ -271,9 +272,17 @@ skips the turn before any model call; unset or unreadable, summaries run.
 - `ReadAgentSession` bounds its response, not storage work: it folds the full
   effective history like the app. Raw log limits break replay and turn numbering;
   bounded reads need a persisted conversation projection or a fold-aware port.
-- The row's fenced log writer and the Cursor projection both lock the
-  session row `FOR UPDATE`; never add a second `NOWAIT` locker without
-  checking both paths (see git history on `src/domain/control.rs`).
+- `agent_session.turn_state` is the fold's turn projected with each frame
+  that changes it. A writer with no claim (`record_frame` for held tool
+  calls, `mark_disconnected`) folds the log it read, so it appends through
+  `create_projected_if_current`, which refuses once another writer stored a
+  frame after that read; it then folds again. Otherwise a call settled as its
+  turn fails writes back `running` over the actor's `failed`, and the session
+  lists as working until its next turn.
+- The row's fenced log writer, the Cursor projection and the checked
+  unclaimed append (`create_projected_if_current`) all lock the session row
+  `FOR UPDATE`; never add a second `NOWAIT` locker without
+  checking them (see git history on `src/domain/control.rs`).
 - The search indexing lease (`SearchIndexingRepo::lock`) returns
   `GrantedLease::granted_at`, read from the database clock in the locking
   statement itself. search-processing sends it as the version of every write

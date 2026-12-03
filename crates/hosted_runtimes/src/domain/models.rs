@@ -417,6 +417,9 @@ pub struct RosterStatus {
     /// Its first start waits on the agent reporting online. False for
     /// computers bought before agents reported, which are up once ready.
     pub awaiting_agent: bool,
+    /// Overcommit relief hibernated it: asleep, though its phase still
+    /// reads running.
+    pub hibernated: bool,
 }
 
 /// The coarse status the team sees.

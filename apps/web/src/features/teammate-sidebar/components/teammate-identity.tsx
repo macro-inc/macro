@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
-import { cn, TextField } from '@ui';
+import { cn } from '@ui';
 import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
 
 /** How the teammate is doing, as one dot colour. */
@@ -21,7 +21,8 @@ export type TeammateIdentityEdits = {
  * The sidebar's head: the teammate's face large, its name, what it does and
  * how it is doing. The face is whatever avatar the caller renders. With
  * `edits`, the face opens the portrait editor and the name and role edit in
- * place; without, all of it is read only.
+ * place; without, all of it is read only. `menu` is the teammate's ⋯, in
+ * the head's top corner.
  */
 export function TeammateIdentity(props: {
   face: JSX.Element;
@@ -32,9 +33,13 @@ export function TeammateIdentity(props: {
   /** Smaller on phones, where the sheet is short. */
   compact?: boolean;
   edits?: TeammateIdentityEdits;
+  menu?: JSX.Element;
 }) {
   return (
-    <header class="flex flex-col items-center gap-1 px-4 pt-6 pb-4 text-center">
+    <header class="relative flex flex-col items-center gap-1 px-4 pt-6 pb-4 text-center">
+      <Show when={props.menu}>
+        <div class="absolute top-2 right-2">{props.menu}</div>
+      </Show>
       <div
         class={cn(
           'relative mb-2 shrink-0',
@@ -120,6 +125,12 @@ export function TeammateIdentity(props: {
   );
 }
 
+/** Grow a one-line field to the lines its text wraps to, and no further. */
+function fitToContent(element: HTMLTextAreaElement) {
+  element.style.height = 'auto';
+  element.style.height = `${element.scrollHeight}px`;
+}
+
 /**
  * The role line, which a click turns into a field: Enter or leaving it
  * saves, Shift+Enter adds a line, Escape puts it back.
@@ -142,30 +153,42 @@ function RoleEditor(props: { role: string; onChange: (role: string) => void }) {
   return (
     <Switch>
       <Match when={draft() !== undefined}>
-        <TextField class="w-full" value={draft() ?? ''} onChange={setDraft}>
-          <TextField.TextArea
-            ref={(element) => queueMicrotask(() => element.focus())}
-            aria-label={t('teammateSidebar.role')}
-            placeholder={t('teammateSidebar.rolePlaceholder')}
-            maxLength={MAX_ROLE_CHARS}
-            rows={2}
-            autoResize
-            class="text-center text-sm"
-            onBlur={finish}
-            onKeyDown={(event) => {
-              if (event.isComposing) return;
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault();
-                finish();
-              } else if (event.key === 'Escape') {
-                event.preventDefault();
-                event.stopPropagation();
-                cancelled = true;
-                finish();
-              }
-            }}
-          />
-        </TextField>
+        {/* Set like the line it replaces (size, line height, padding,
+            centring), so opening it moves no text; it grows a line only
+            when the role wraps. */}
+        <textarea
+          ref={(element) =>
+            // Measured once it is in the page, where it has a width.
+            queueMicrotask(() => {
+              fitToContent(element);
+              element.focus();
+            })
+          }
+          data-teammate-role-input
+          aria-label={t('teammateSidebar.role')}
+          placeholder={t('teammateSidebar.rolePlaceholder')}
+          maxLength={MAX_ROLE_CHARS}
+          rows={1}
+          value={draft() ?? ''}
+          class="block w-full resize-none overflow-hidden rounded-md bg-hover px-1 text-center text-sm text-ink-muted outline-none placeholder:text-ink-extra-muted focus-visible:outline-2 focus-visible:outline-accent"
+          onInput={(event) => {
+            setDraft(event.currentTarget.value);
+            fitToContent(event.currentTarget);
+          }}
+          onBlur={finish}
+          onKeyDown={(event) => {
+            if (event.isComposing) return;
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault();
+              finish();
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              cancelled = true;
+              finish();
+            }
+          }}
+        />
       </Match>
       <Match when={true}>
         <button

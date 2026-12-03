@@ -6,6 +6,7 @@
  */
 import type {
   AgentActivityPage,
+  AgentBrowserNetwork,
   AgentConversationsDto,
   AgentModeChoiceRequest,
   AgentModeChoiceResponse,
@@ -24,6 +25,7 @@ import type {
   AppConnectedRequest,
   AutoArchiveOverridesBody,
   AutoArchivePreferencesBody,
+  BrowserNetworkEvents,
   CallConnectedTool,
   ClassifyInputRequest,
   ClassifyInputResponse,
@@ -57,9 +59,11 @@ import type {
   ExtractInputRequest,
   ExtractInputResponse,
   GetAgentSessionActivityParams,
+  LeaseRenewed,
   LinkedTaskResponse,
   LinkTaskRequest,
   ListAgentRepositoryBranchesParams,
+  ListTeamAgentBrowserNetworkEventsParams,
   LoadAgentModelsRequest,
   LoadAgentModelsResponse,
   NextWakeRecorded,
@@ -68,11 +72,13 @@ import type {
   PresentView,
   PreviewAgentSessionsRequest,
   PreviewAgentSessionsResponse,
+  ProxyFailed,
   PullRequestSessionsResponse,
   PullRequestsSessionsResponse,
   PullRequestUrl,
   PullRequestUrls,
   RenameAgentSessionRequest,
+  RenewLease,
   RetryAgentConversationTurnRequest,
   ReviewDecision,
   ReviewRecord,
@@ -92,7 +98,6 @@ import type {
   Voice,
   WarmAgentSessionRequest,
   WarmAgentSessionResponse,
-  WorkRegistrationResponse,
 } from './schemas';
 
 /**
@@ -4191,194 +4196,6 @@ export const presentSessionView = async (
 };
 
 /**
- * @summary Register a session as the caller's work. Requires edit access. Repeating returns the active
-registration. Registering does not share the session: viewers who cannot open it do not see
-it, so share it too.
- */
-export type registerAgentSessionWorkResponse200 = {
-  data: WorkRegistrationResponse;
-  status: 200;
-};
-
-export type registerAgentSessionWorkResponse401 = {
-  data: string;
-  status: 401;
-};
-
-export type registerAgentSessionWorkResponse403 = {
-  data: string;
-  status: 403;
-};
-
-export type registerAgentSessionWorkResponse409 = {
-  data: string;
-  status: 409;
-};
-
-export type registerAgentSessionWorkResponse500 = {
-  data: string;
-  status: 500;
-};
-
-export type registerAgentSessionWorkResponseSuccess =
-  registerAgentSessionWorkResponse200 & {
-    headers: Headers;
-  };
-export type registerAgentSessionWorkResponseError = (
-  | registerAgentSessionWorkResponse401
-  | registerAgentSessionWorkResponse403
-  | registerAgentSessionWorkResponse409
-  | registerAgentSessionWorkResponse500
-) & {
-  headers: Headers;
-};
-
-export type registerAgentSessionWorkResponse =
-  | registerAgentSessionWorkResponseSuccess
-  | registerAgentSessionWorkResponseError;
-
-export const getRegisterAgentSessionWorkUrl = (sessionId: string) => {
-  return `/agent-sessions/${sessionId}/work-registration`;
-};
-
-export const registerAgentSessionWork = async (
-  sessionId: string,
-  options?: RequestInit
-): Promise<registerAgentSessionWorkResponse> => {
-  const res = await fetch(getRegisterAgentSessionWorkUrl(sessionId), {
-    ...options,
-    method: 'PUT',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: registerAgentSessionWorkResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as registerAgentSessionWorkResponse;
-};
-
-/**
- * @summary End the caller's own registration of a session. Repeating does nothing. It touches only the
-caller's own row, so it needs no access to the session: losing access must not strand it.
- */
-export type unregisterAgentSessionWorkResponse204 = {
-  data: void;
-  status: 204;
-};
-
-export type unregisterAgentSessionWorkResponse401 = {
-  data: string;
-  status: 401;
-};
-
-export type unregisterAgentSessionWorkResponse500 = {
-  data: string;
-  status: 500;
-};
-
-export type unregisterAgentSessionWorkResponseSuccess =
-  unregisterAgentSessionWorkResponse204 & {
-    headers: Headers;
-  };
-export type unregisterAgentSessionWorkResponseError = (
-  | unregisterAgentSessionWorkResponse401
-  | unregisterAgentSessionWorkResponse500
-) & {
-  headers: Headers;
-};
-
-export type unregisterAgentSessionWorkResponse =
-  | unregisterAgentSessionWorkResponseSuccess
-  | unregisterAgentSessionWorkResponseError;
-
-export const getUnregisterAgentSessionWorkUrl = (sessionId: string) => {
-  return `/agent-sessions/${sessionId}/work-registration`;
-};
-
-export const unregisterAgentSessionWork = async (
-  sessionId: string,
-  options?: RequestInit
-): Promise<unregisterAgentSessionWorkResponse> => {
-  const res = await fetch(getUnregisterAgentSessionWorkUrl(sessionId), {
-    ...options,
-    method: 'DELETE',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: unregisterAgentSessionWorkResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as unregisterAgentSessionWorkResponse;
-};
-
-/**
- * @summary List the caller's active registrations of sessions they can still view, newest first.
- */
-export type listAgentWorkRegistrationsResponse200 = {
-  data: WorkRegistrationResponse[];
-  status: 200;
-};
-
-export type listAgentWorkRegistrationsResponse401 = {
-  data: string;
-  status: 401;
-};
-
-export type listAgentWorkRegistrationsResponse500 = {
-  data: string;
-  status: 500;
-};
-
-export type listAgentWorkRegistrationsResponseSuccess =
-  listAgentWorkRegistrationsResponse200 & {
-    headers: Headers;
-  };
-export type listAgentWorkRegistrationsResponseError = (
-  | listAgentWorkRegistrationsResponse401
-  | listAgentWorkRegistrationsResponse500
-) & {
-  headers: Headers;
-};
-
-export type listAgentWorkRegistrationsResponse =
-  | listAgentWorkRegistrationsResponseSuccess
-  | listAgentWorkRegistrationsResponseError;
-
-export const getListAgentWorkRegistrationsUrl = () => {
-  return `/agent-work-registrations`;
-};
-
-export const listAgentWorkRegistrations = async (
-  options?: RequestInit
-): Promise<listAgentWorkRegistrationsResponse> => {
-  const res = await fetch(getListAgentWorkRegistrationsUrl(), {
-    ...options,
-    method: 'GET',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: listAgentWorkRegistrationsResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as listAgentWorkRegistrationsResponse;
-};
-
-/**
  * @summary List the coding agents the caller can start a session as: the same
 personas the `ListCodingAgents` tool offers, including built-in ones whose
 runtime the caller has connected (Cursor once its key is saved).
@@ -4891,6 +4708,326 @@ export const claudeSignOut = async (
     status: res.status,
     headers: res.headers,
   } as claudeSignOutResponse;
+};
+
+/**
+ * @summary The calling computer's browser network, with the computer's browser
+network key (403 for any other credential): the residential proxy its
+agent leases (taken now when one is free), with its sign-in, or direct
+while the pool has none free. Never cached. 404 for an agent without a
+live computer.
+ */
+export type getOwnTeamAgentBrowserNetworkResponse200 = {
+  data: AgentBrowserNetwork;
+  status: 200;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponseSuccess =
+  getOwnTeamAgentBrowserNetworkResponse200 & {
+    headers: Headers;
+  };
+export type getOwnTeamAgentBrowserNetworkResponseError = (
+  | getOwnTeamAgentBrowserNetworkResponse401
+  | getOwnTeamAgentBrowserNetworkResponse403
+  | getOwnTeamAgentBrowserNetworkResponse404
+  | getOwnTeamAgentBrowserNetworkResponse500
+) & {
+  headers: Headers;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse =
+  | getOwnTeamAgentBrowserNetworkResponseSuccess
+  | getOwnTeamAgentBrowserNetworkResponseError;
+
+export const getGetOwnTeamAgentBrowserNetworkUrl = () => {
+  return `/team_agents/me/browser_network`;
+};
+
+export const getOwnTeamAgentBrowserNetwork = async (
+  options?: RequestInit
+): Promise<getOwnTeamAgentBrowserNetworkResponse> => {
+  const res = await fetch(getGetOwnTeamAgentBrowserNetworkUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOwnTeamAgentBrowserNetworkResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getOwnTeamAgentBrowserNetworkResponse;
+};
+
+/**
+ * @summary The computer reports its proxy failing, at the generation it ran on.
+Macro checks it at once; a failed check makes it bad and moves the agent
+to another proxy, which its next renewal sees. A report for a lease the
+agent no longer holds is ignored.
+ */
+export type reportOwnTeamAgentBrowserProxyFailedResponse202 = {
+  data: void;
+  status: 202;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponseSuccess =
+  reportOwnTeamAgentBrowserProxyFailedResponse202 & {
+    headers: Headers;
+  };
+export type reportOwnTeamAgentBrowserProxyFailedResponseError = (
+  | reportOwnTeamAgentBrowserProxyFailedResponse401
+  | reportOwnTeamAgentBrowserProxyFailedResponse403
+  | reportOwnTeamAgentBrowserProxyFailedResponse404
+  | reportOwnTeamAgentBrowserProxyFailedResponse500
+) & {
+  headers: Headers;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse =
+  | reportOwnTeamAgentBrowserProxyFailedResponseSuccess
+  | reportOwnTeamAgentBrowserProxyFailedResponseError;
+
+export const getReportOwnTeamAgentBrowserProxyFailedUrl = () => {
+  return `/team_agents/me/browser_network/failed`;
+};
+
+export const reportOwnTeamAgentBrowserProxyFailed = async (
+  proxyFailed: ProxyFailed,
+  options?: RequestInit
+): Promise<reportOwnTeamAgentBrowserProxyFailedResponse> => {
+  const res = await fetch(getReportOwnTeamAgentBrowserProxyFailedUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(proxyFailed),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: reportOwnTeamAgentBrowserProxyFailedResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as reportOwnTeamAgentBrowserProxyFailedResponse;
+};
+
+/**
+ * @summary The computer renews the lease its browser runs on (the proxy and its
+generation), every few minutes while it runs, or asks, browsing directly,
+whether a proxy freed up. `kept` only when both match the agent's lease;
+`changed` means read the network again and restart the browser on it.
+ */
+export type renewOwnTeamAgentBrowserProxyResponse200 = {
+  data: LeaseRenewed;
+  status: 200;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponseSuccess =
+  renewOwnTeamAgentBrowserProxyResponse200 & {
+    headers: Headers;
+  };
+export type renewOwnTeamAgentBrowserProxyResponseError = (
+  | renewOwnTeamAgentBrowserProxyResponse401
+  | renewOwnTeamAgentBrowserProxyResponse403
+  | renewOwnTeamAgentBrowserProxyResponse404
+  | renewOwnTeamAgentBrowserProxyResponse500
+) & {
+  headers: Headers;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse =
+  | renewOwnTeamAgentBrowserProxyResponseSuccess
+  | renewOwnTeamAgentBrowserProxyResponseError;
+
+export const getRenewOwnTeamAgentBrowserProxyUrl = () => {
+  return `/team_agents/me/browser_network/renew`;
+};
+
+export const renewOwnTeamAgentBrowserProxy = async (
+  renewLease: RenewLease,
+  options?: RequestInit
+): Promise<renewOwnTeamAgentBrowserProxyResponse> => {
+  const res = await fetch(getRenewOwnTeamAgentBrowserProxyUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(renewLease),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: renewOwnTeamAgentBrowserProxyResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as renewOwnTeamAgentBrowserProxyResponse;
+};
+
+/**
+ * @summary An agent's browser network events, newest first: when it leased a
+residential IP, moved to another, lost one, or browsed directly for
+want of one. Requires a team admin or owner of the agent's team.
+ */
+export type listTeamAgentBrowserNetworkEventsResponse200 = {
+  data: BrowserNetworkEvents;
+  status: 200;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponseSuccess =
+  listTeamAgentBrowserNetworkEventsResponse200 & {
+    headers: Headers;
+  };
+export type listTeamAgentBrowserNetworkEventsResponseError = (
+  | listTeamAgentBrowserNetworkEventsResponse400
+  | listTeamAgentBrowserNetworkEventsResponse401
+  | listTeamAgentBrowserNetworkEventsResponse403
+  | listTeamAgentBrowserNetworkEventsResponse404
+  | listTeamAgentBrowserNetworkEventsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse =
+  | listTeamAgentBrowserNetworkEventsResponseSuccess
+  | listTeamAgentBrowserNetworkEventsResponseError;
+
+export const getListTeamAgentBrowserNetworkEventsUrl = (
+  agentUserId: string,
+  params?: ListTeamAgentBrowserNetworkEventsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/team_agents/${agentUserId}/browser_network/events?${stringifiedParams}`
+    : `/team_agents/${agentUserId}/browser_network/events`;
+};
+
+export const listTeamAgentBrowserNetworkEvents = async (
+  agentUserId: string,
+  params?: ListTeamAgentBrowserNetworkEventsParams,
+  options?: RequestInit
+): Promise<listTeamAgentBrowserNetworkEventsResponse> => {
+  const res = await fetch(
+    getListTeamAgentBrowserNetworkEventsUrl(agentUserId, params),
+    {
+      ...options,
+      method: 'GET',
+    }
+  );
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTeamAgentBrowserNetworkEventsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listTeamAgentBrowserNetworkEventsResponse;
 };
 
 /**

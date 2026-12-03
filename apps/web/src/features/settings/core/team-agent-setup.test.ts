@@ -82,7 +82,7 @@ describe('teamAgentComputer', () => {
 
 describe('agentSetupStages', () => {
   const hello = (stages: ReturnType<typeof agentSetupStages>) =>
-    stages.find((stage) => stage.id === 'hello')?.state;
+    stages.find((stage) => stage.id === 'brain')?.state;
 
   it("lists the computer's stages, without a Claude sign-in, then the hello", () => {
     const stages = agentSetupStages({ status: 'provisioning' }, computer);
@@ -90,7 +90,7 @@ describe('agentSetupStages', () => {
       'creating',
       'booting',
       'connecting',
-      'hello',
+      'brain',
     ]);
     expect(hello(stages)).toBe('upcoming');
   });
@@ -120,7 +120,7 @@ describe('agentSetupStages', () => {
       { id: 'booting', state: 'done', detail: undefined },
       { id: 'connecting', state: 'done', detail: undefined },
       {
-        id: 'hello',
+        id: 'brain',
         state: 'failed',
         detail:
           "The agent teammate didn't start on its computer. Its computer is set up and connected. Retry starts the agent again on it; contact support if it fails again.",
@@ -131,7 +131,7 @@ describe('agentSetupStages', () => {
   it('starts at creating the computer before the computer is known', () => {
     expect(agentSetupStages({ status: 'provisioning' }, undefined)).toEqual([
       { id: 'creating', label: 'Creating the computer', state: 'current' },
-      { id: 'hello', label: 'Says hello', state: 'upcoming' },
+      { id: 'brain', label: 'Load agent brain', state: 'upcoming' },
     ]);
   });
 });

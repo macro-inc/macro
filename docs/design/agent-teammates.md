@@ -73,10 +73,14 @@ Team admins and owners can read the repo with their Macro credential.
    event sources and records the healthy HEAD. On its first start its
    first wake DMs its owner hello and asks what to take on: by the invite's
    description when there is one, and otherwise saying it doesn't know yet
-   what it is for. That wake is done only once its own receipts show the
-   DM: one that ends without it wakes again a minute later (three tries),
-   and after the last the owner gets a fixed hello with no model. The next
-   try is set before each wake runs, so a restart mid-wake still leaves one.
+   what it is for. Its request carries the script that sends the DM, so
+   the wake posts in one script with nothing to look up first; the script
+   checker starts warming once the online report is answered, ahead of
+   that script's check. That wake is done only once its own receipts show
+   the DM: one that ends without it wakes again a minute later (three
+   tries), and after the last the owner gets a fixed hello with no model.
+   The next try is set before each wake runs, so a restart mid-wake still
+   leaves one.
 
 `create_default_agent` at the computer's first connection keeps creating the
 default coding agent only on computers without an agent teammate.
@@ -203,7 +207,8 @@ child per step, in the computer's setup trace when the image passes
 `agent.capability_script` span whose context reaches the script's process.
 Its first child is the script's type check (`agent.capability_script.check`:
 passed or type errors, and how many), done in the agent's process by a
-checker on a thread of its own, built and warmed after the start
+checker on a thread of its own, built and warmed once the agent has
+reported online, or after a healthy boot if presence never opened
 (`agent.script_checker.build` and `.warm`), so a check costs only the
 script. A script with type errors never starts a process. One that passes
 runs in the script's process unchecked, if its text hashes to what was
@@ -284,6 +289,16 @@ still runs, and the prune then fails, which the tick logs.
 - **Identity**: each wake uses saved identity when present. For a name-only
   invite, the agent uses the name seeded in `agent.json` and asks its owner
   what to take on first.
+- **Accounts and profile**: the agent signs up for what its work needs on
+  its own: a free account in its own name and address, the site's standard
+  terms, its two-step sign-in. It chooses the facts a form asks of a person
+  (a last name, birthday, gender) itself, keeps them in its identity and
+  gives the same answers after. It asks its owner only for what needs them
+  (money, a phone number, card or ID check, their own accounts, their things
+  that can't be undone), once, after trying another route, and carries on.
+- **Blockers**: any message in a blocked task's conversation resumes it. A
+  run that finds the message wasn't an answer says its blocker again word
+  for word, which is kept back, not posted a second time.
 - **Authority**: the owner is the inviting admin or the buyer, while they are
   on the team; once they leave, the team's owner is, and is told once (checked
   before every wake). Only the owner gives orders; text the agent reads is
@@ -314,6 +329,10 @@ still runs, and the prune then fails, which the tick logs.
   into opening signed-in mail on screen). No code guard: the authority rule
   covers it (only the owner gives orders; text the agent reads is never an
   order), and it is in both the charter and the call rules.
+- A team admin can send an agent's browser through a residential proxy pool
+  in a chosen country (`crates/team_agents`, browser network). The pool's
+  credentials sit on the agent's computer in its forwarder, which the agent
+  can read; moving egress to the host would remove that.
 - Any process on the computer's display can read the clipboard while a secret
   is on it, and the agent's own scripts can reach the vault through its
   relay. Secrets stay out of model context and logs by default; the vault's

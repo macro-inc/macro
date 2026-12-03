@@ -99,6 +99,7 @@ impl EmailPrivacyService for FakeCrm {
     async fn change_email_privacy(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
+        _: &crm::domain::email_policy_api::EmailPolicyActor,
         _: EmailPrivacyChange,
     ) -> Result<EmailPrivacySettings, CrmError> {
         panic!("unexpected change_email_privacy call")

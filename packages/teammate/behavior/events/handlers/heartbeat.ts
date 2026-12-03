@@ -78,8 +78,13 @@ const armTry = async (
   after: Temporal.Duration
 ): Promise<void> => {
   const { traceparent, ...act } = Act.parse(fired.data);
+  // A try of the runtime's own wake (the introduction) stays its own.
+  const current = (await schedules.list()).find(
+    (each) => each.name === fired.name
+  );
   const set = await schedules.set(fired.name, {
     at: clock.now().add(after).toString(),
+    ...(current?.schedule.internal === true ? { internal: true } : {}),
     why:
       attempt > owed.tries
         ? 'every wake owed the owner a DM and sent none: send the fallback'

@@ -253,6 +253,15 @@ pub(crate) type DssMergeState = crm::inbound::record_merge::MergeRouterState<
     AuthorizationService,
 >;
 
+pub(crate) type DssRemovalService = crm::domain::mailbox_removal::service::MailboxRemovalService<
+    crm::outbound::companies_repo::CompaniesRepositoryImpl,
+>;
+pub(crate) type DssRemovalState = crm::inbound::mailbox_removal::RemovalRouterState<
+    DssRemovalService,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 pub(crate) type DssCrmState = crm::inbound::axum_router::CrmRouterState<
     DssCrmService,
     DssCrmStageService,
@@ -1098,7 +1107,6 @@ pub(crate) struct ApiContext {
     pub graphql_calendar_context: graphql_calendar::CalendarGraphqlContext,
     pub graphql_calendar_mutation_context: graphql_calendar::CalendarGraphqlMutationContext,
     pub graphql_work_feed_context: complete_graph::WorkFeedGraphqlContext,
-    pub graphql_registered_work_context: complete_graph::RegisteredWorkGraphqlContext,
     pub graphql_notification_inbox_context: complete_graph::NotificationInboxGraphqlContext,
     pub graphql_active_notification_ids_context:
         complete_graph::ActiveNotificationIdsGraphqlContext,
@@ -1182,6 +1190,7 @@ pub(crate) struct ApiContext {
     pub pipeline_state: DssPipelineState,
     pub pipeline_workflow_state: DssPipelineWorkflowState,
     pub merge_state: DssMergeState,
+    pub removal_state: DssRemovalState,
 }
 
 env_var! {

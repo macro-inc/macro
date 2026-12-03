@@ -11,7 +11,8 @@ alwaysApply: false
 Components, styling, and interaction conventions.
 
 - Give top-level More-menu actions one appropriate shared interface icon; use the same glyph for the same action in header, context, and mobile menus, following the [canonical action icons](../../../apps/web/src/components/icon/system/README.md#menu-action-icons), and keep simple choice lists such as mute durations text-only.
-- Keep clipboard menu actions open and transition their explicit icon to a plain green check with CSS blur/fade after success; share copy state, not DOM inspection, and preserve failure feedback and labels.
+- Draw header action icons in the normal icon color, not accent; keep accent only where the icon shows a state rather than offering an action, such as the email reminder bell while a reminder is set.
+- A copy item in a menu or action sheet (`Dropdown.CopyItem`, `CopyMenuItem`, or `copyFromMenu`) copies and closes the menu with no check and no toast; only a row that must show a status the user needs (Clone brain's expiry) stays open. A copy control that stays on screen (`CopyButton`, or `createCopyState` with `CopyFeedback`) turns its icon into a plain green check, never a success toast. Toast "Link copied to clipboard" only for a keyboard shortcut or command-menu copy. Copy helpers report failures and resolve to whether they copied.
 
 - **FE-22** Pending or permission-gated actions render as a dimmed version of
   the real UI with inline accept/reject controls — not a generic placeholder

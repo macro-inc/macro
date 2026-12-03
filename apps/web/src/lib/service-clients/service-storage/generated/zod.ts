@@ -4203,11 +4203,36 @@ export const meetingGuestJoinBody = zod
 export const meetingGuestJoinResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canResumeRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may resume the stopped recording: the call's\nowner, while it is stopped."
+      ),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
+    recordingStopped: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner stopped its recording and it may resume:\nnothing is recorded now, and `recording_enabled` is false."
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -4500,11 +4525,36 @@ export const meetingJoinBody = zod
 export const meetingJoinResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canResumeRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may resume the stopped recording: the call's\nowner, while it is stopped."
+      ),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
+    recordingStopped: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner stopped its recording and it may resume:\nnothing is recorded now, and `recording_enabled` is false."
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -4829,6 +4879,47 @@ export const getCallRecordResponse = zod
           )
       )
       .describe('Macro-account participants (both active and historic).'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner recorded it. When false, no recording,\ntranscript or AI summary was made. Imported calls are always true."
+      ),
+    recordingParts: zod
+      .array(
+        zod
+          .object({
+            index: zod
+              .number()
+              .describe("The part's place in the call, from 0."),
+            recordingStartedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe(
+                "When its recorder began capturing: the file's time 0, for transcript\nsync. Falls back to `started_at` when unknown."
+              ),
+            recordingUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "Presigned URL for the part's file, once it is ready. Left out for an\nagent's program, which reads it through\n`GET \/call\/record\/{id}\/recording?part={index}`."
+              ),
+            startedAt: zod.iso
+              .datetime({})
+              .describe('When the stretch started.'),
+            stoppedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe(
+                'When the owner stopped it or the call ended; `None` while it records.'
+              ),
+          })
+          .describe(
+            "One recorded stretch of a call whose owner stopped and resumed its\nrecording: from the call's start or a resume, until a stop or the call's\nend. Each part has its own file."
+          )
+      )
+      .describe(
+        "The recorded stretches of a call whose owner stopped and resumed its\nrecording, in order, each with its own file; what was said between\nthem was not recorded. Empty for a call never stopped: its one\nrecording is `recording_url`, which is also part 0's file."
+      ),
     recordingPreviewUrl: zod
       .string()
       .nullish()
@@ -4840,6 +4931,12 @@ export const getCallRecordResponse = zod
       .nullish()
       .describe(
         'When the egress recording actually began. `None` until the\n`egress_started` webhook arrives (typically a few seconds after\n`started_at`). Frontend should anchor transcript-to-audio sync to\nthis value when present, falling back to `started_at` otherwise.'
+      ),
+    recordingStoppedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        "When the call's owner stopped its recording partway through, if they\ndid and it stayed stopped. The recording and transcript end there."
       ),
     recordingUrl: zod
       .string()
@@ -5085,11 +5182,36 @@ export const joinCallBody = zod
 export const joinCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canResumeRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may resume the stopped recording: the call's\nowner, while it is stopped."
+      ),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
+    recordingStopped: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner stopped its recording and it may resume:\nnothing is recorded now, and `recording_enabled` is false."
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -5222,6 +5344,56 @@ export const getCallRecordingParams = zod.object({
   call_id: zod.uuid().describe('Call ID'),
 });
 
+export const getCallRecordingQueryParams = zod.object({
+  part: zod
+    .number()
+    .optional()
+    .describe(
+      "The part of a recording its owner stopped and resumed\n(`recordingParts[].index`); the first part when left out, which is a\ncall's only recording when it was never stopped."
+    ),
+});
+
+/**
+ * @summary Handler for `POST /call/record/{call_id}/recording/resume`. Resumes
+recording and transcribing a live call its owner stopped, from now on, in
+a new part; what was said while it was stopped stays out of the record.
+Only the call's owner may; resuming again answers with the same resume.
+ */
+export const resumeCallRecordingParams = zod.object({
+  call_id: zod.uuid().describe('The live call'),
+});
+
+export const resumeCallRecordingResponse = zod
+  .object({
+    callId: zod.uuid().describe('The call whose recording resumed.'),
+    resumedAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it resumed. What was said while it was stopped is not recorded,\ntranscribed or summarized.'
+      ),
+  })
+  .describe("The answer to resuming a call's recording.");
+
+/**
+ * @summary Handler for `POST /call/record/{call_id}/recording/stop`. Stops recording
+and transcribing the rest of a live call; what was recorded so far is kept.
+Only the call's owner may; stopping again answers with the first stop.
+ */
+export const stopCallRecordingParams = zod.object({
+  call_id: zod.uuid().describe('The live call'),
+});
+
+export const stopCallRecordingResponse = zod
+  .object({
+    callId: zod.uuid().describe('The call whose recording stopped.'),
+    stoppedAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it stopped. The recording, transcript and AI summary cover only\nthe call before this.'
+      ),
+  })
+  .describe("The answer to stopping a call's recording.");
+
 /**
  * @summary Read this account's ring state for a call.
  */
@@ -5326,6 +5498,64 @@ export const declineRingParams = zod.object({
 });
 
 /**
+ * @summary Handler for `GET /call/settings`.
+ */
+export const getCallRecordingSettingsResponse = zod
+  .object({
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
+      ),
+  })
+  .describe(
+    "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started."
+  );
+
+/**
+ * @summary Handler for `PUT /call/settings`. Calls already running keep the choices
+they started with.
+ */
+export const setCallRecordingSettingsBody = zod
+  .object({
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
+      ),
+  })
+  .describe(
+    "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started."
+  );
+
+export const setCallRecordingSettingsResponse = zod
+  .object({
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
+      ),
+  })
+  .describe(
+    "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started."
+  );
+
+/**
  * Gets or creates a call for the channel. If a call already exists, joins it;
 otherwise creates a new one. Always returns a join token.
  * @summary Handler for `GET /call/{channel_id}`.
@@ -5337,11 +5567,36 @@ export const getOrCreateCallParams = zod.object({
 export const getOrCreateCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canResumeRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may resume the stopped recording: the call's\nowner, while it is stopped."
+      ),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
+    recordingStopped: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner stopped its recording and it may resume:\nnothing is recorded now, and `recording_enabled` is false."
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -5382,11 +5637,36 @@ export const startCallBody = zod
 export const startCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canResumeRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may resume the stopped recording: the call's\nowner, while it is stopped."
+      ),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
+    recordingStopped: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner stopped its recording and it may resume:\nnothing is recorded now, and `recording_enabled` is false."
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -10296,6 +10576,7 @@ export const listCrmEmailPolicyHistoryResponse = zod
                     'mailbox_revoked',
                     'live_targets_changed',
                     'records_merged',
+                    'stopped_by_admin',
                   ])
                   .describe(
                     'Events in the member-only policy history; records never contain mail content.'
@@ -11035,6 +11316,97 @@ export const listCrmExcludedEmailThreadsResponse = zod
   .describe(
     "A bounded page of the caller's private threads, ordered by thread ID."
   );
+
+/**
+ * @summary Remove the companies and people a preview counted. They go to the CRM
+Trash for 30 days. An admin's removal from a mailbox that still shares
+stops it sharing first; its owner must stop sharing themselves. Refused
+with `removal_preview_stale` when the records changed since the preview.
+ */
+export const removeCrmMailboxRecordsBody = zod
+  .object({
+    linkId: zod.uuid().describe('The mailbox.'),
+    requestKey: zod
+      .uuid()
+      .describe(
+        'A key the caller chooses once per removal: sending the same request\nagain returns the first removal instead of removing twice.'
+      ),
+    revision: zod.string().describe("The preview's revision."),
+  })
+  .describe('A request to remove what one mailbox alone added.');
+
+export const removeCrmMailboxRecordsResponse = zod
+  .object({
+    companies: zod.array(zod.uuid()).describe('Removed companies.'),
+    contacts: zod.array(zod.uuid()).describe('Removed people.'),
+    purgeAfter: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the Trash deletes them for good.'),
+    removalId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The removal in the Trash; `None` when the mailbox added nothing that\ncould go.'
+      ),
+    stoppedSharing: zod
+      .boolean()
+      .describe('Whether this request stopped the mailbox sharing first.'),
+  })
+  .describe('What a removal did.');
+
+/**
+ * @summary Count the companies and people only this mailbox added that nobody has
+worked on. Read-only. The mailbox's owner, or an admin or owner for any
+mailbox.
+ */
+export const previewCrmMailboxRemovalBody = zod
+  .object({
+    linkId: zod.uuid().describe('The mailbox (`email_links.id`).'),
+  })
+  .describe('The mailbox whose records a removal would take.');
+
+export const previewCrmMailboxRemovalResponseArchivedCompaniesMin = 0;
+
+export const previewCrmMailboxRemovalResponseCompaniesMin = 0;
+
+export const previewCrmMailboxRemovalResponseContactsMin = 0;
+
+export const previewCrmMailboxRemovalResponse = zod
+  .object({
+    archivedCompanies: zod
+      .number()
+      .min(previewCrmMailboxRemovalResponseArchivedCompaniesMin)
+      .describe(
+        "Archived companies among them. Removing one ends its domains' team\nexclusion until it is restored."
+      ),
+    companies: zod
+      .number()
+      .min(previewCrmMailboxRemovalResponseCompaniesMin)
+      .describe('Companies that would be removed.'),
+    contacts: zod
+      .number()
+      .min(previewCrmMailboxRemovalResponseContactsMin)
+      .describe(
+        'People that would be removed, those of removed companies included.'
+      ),
+    mailbox: zod
+      .object({
+        email: zod.string().describe('Its address.'),
+        linkId: zod.uuid().describe('The mailbox (`email_links.id`).'),
+        sharing: zod.boolean().describe('Whether it shares with the team now.'),
+        userId: zod.string().describe('The member it belongs to.'),
+      })
+      .describe(
+        "A mailbox that shares, or has shared, a member's email with the team's CRM."
+      ),
+    revision: zod
+      .string()
+      .describe(
+        'Send it back with the removal; a removal whose records changed since\nis refused.'
+      ),
+  })
+  .describe("What removing a mailbox's records would take.");
 
 /**
  * @summary Read fresh authority without requiring CRM access.
@@ -19555,6 +19927,24 @@ export const putCrmTeamSettingsResponse = zod
   );
 
 /**
+ * @summary The team members' mailboxes that share with the team's CRM now, or added
+records to it before. Admins and owners only.
+ */
+export const listCrmSharedMailboxesResponseItem = zod
+  .object({
+    email: zod.string().describe('Its address.'),
+    linkId: zod.uuid().describe('The mailbox (`email_links.id`).'),
+    sharing: zod.boolean().describe('Whether it shares with the team now.'),
+    userId: zod.string().describe('The member it belongs to.'),
+  })
+  .describe(
+    "A mailbox that shares, or has shared, a member's email with the team's CRM."
+  );
+export const listCrmSharedMailboxesResponse = zod.array(
+  listCrmSharedMailboxesResponseItem
+);
+
+/**
  * @summary Replace the team's deal stages; requires `edit_stages_role` (403 otherwise).
  */
 export const putCrmTeamStagesBody = zod
@@ -19600,6 +19990,195 @@ export const putCrmTeamStagesResponse = zod
       .describe('Stages in pipeline order.'),
   })
   .describe("The team's custom stage set.");
+
+/**
+ * @summary The CRM Trash, newest first: every removal for an admin or owner, a
+member's own otherwise.
+ */
+export const listCrmTrashResponseCompaniesMin = 0;
+
+export const listCrmTrashResponseContactsMin = 0;
+
+export const listCrmTrashResponseItem = zod
+  .object({
+    companies: zod
+      .number()
+      .min(listCrmTrashResponseCompaniesMin)
+      .describe('Companies still in the Trash.'),
+    contacts: zod
+      .number()
+      .min(listCrmTrashResponseContactsMin)
+      .describe('People still in the Trash.'),
+    id: zod.uuid().describe('The removal.'),
+    linkId: zod
+      .uuid()
+      .describe('The mailbox whose records it removed; it may be gone since.'),
+    mailbox: zod.string().describe("That mailbox's address."),
+    mailboxUserId: zod.string().describe('The member the mailbox belongs to.'),
+    purgeAfter: zod.iso
+      .datetime({})
+      .describe('When the Trash deletes them for good.'),
+    removedAt: zod.iso.datetime({}).describe('When.'),
+    removedBy: zod.string().describe('Who removed them.'),
+  })
+  .describe('One removal in the Trash.');
+export const listCrmTrashResponse = zod.array(listCrmTrashResponseItem);
+
+/**
+ * @summary One removal in the Trash, with its companies and the people outside them.
+ */
+export const getCrmTrashRemovalParams = zod.object({
+  removal_id: zod.uuid().describe('The removal'),
+});
+
+export const getCrmTrashRemovalResponseCompaniesItemContactsMin = 0;
+
+export const getCrmTrashRemovalResponseRemovalCompaniesMin = 0;
+
+export const getCrmTrashRemovalResponseRemovalContactsMin = 0;
+
+export const getCrmTrashRemovalResponse = zod
+  .object({
+    companies: zod
+      .array(
+        zod
+          .object({
+            contacts: zod
+              .number()
+              .min(getCrmTrashRemovalResponseCompaniesItemContactsMin)
+              .describe('Its people in the same removal, restored with it.'),
+            domain: zod.string().nullish().describe('Its first domain.'),
+            hidden: zod.boolean().describe('Whether it was archived.'),
+            id: zod.uuid().describe('Its id, which a restore gives it back.'),
+            name: zod.string().nullish().describe('Its name, when it had one.'),
+          })
+          .describe('A removed company, as it was removed.')
+      )
+      .describe('Its companies, by name, at most [`TRASH_DETAIL_LIMIT`].'),
+    contacts: zod
+      .array(
+        zod
+          .object({
+            companyId: zod
+              .uuid()
+              .nullish()
+              .describe('The company they were under, which stayed.'),
+            email: zod.string().nullish().describe('Their primary address.'),
+            hidden: zod.boolean().describe('Whether they were archived.'),
+            id: zod
+              .uuid()
+              .describe('Their id, which a restore gives them back.'),
+            name: zod.string().nullish().describe('Their name.'),
+          })
+          .describe('A removed person whose company was not removed with them.')
+      )
+      .describe(
+        'Its people outside those companies, by name, at most\n[`TRASH_DETAIL_LIMIT`].'
+      ),
+    removal: zod
+      .object({
+        companies: zod
+          .number()
+          .min(getCrmTrashRemovalResponseRemovalCompaniesMin)
+          .describe('Companies still in the Trash.'),
+        contacts: zod
+          .number()
+          .min(getCrmTrashRemovalResponseRemovalContactsMin)
+          .describe('People still in the Trash.'),
+        id: zod.uuid().describe('The removal.'),
+        linkId: zod
+          .uuid()
+          .describe(
+            'The mailbox whose records it removed; it may be gone since.'
+          ),
+        mailbox: zod.string().describe("That mailbox's address."),
+        mailboxUserId: zod
+          .string()
+          .describe('The member the mailbox belongs to.'),
+        purgeAfter: zod.iso
+          .datetime({})
+          .describe('When the Trash deletes them for good.'),
+        removedAt: zod.iso.datetime({}).describe('When.'),
+        removedBy: zod.string().describe('Who removed them.'),
+      })
+      .describe('One removal in the Trash.'),
+  })
+  .describe('One removal with the records it holds.');
+
+/**
+ * @summary Put records from the Trash back under their own ids: every record of the
+removal, or the ones named. A company comes back with its people, and a
+person with their company. A record whose domain or address the CRM holds
+again is left out and leaves the Trash.
+ */
+export const restoreCrmTrashRecordsParams = zod.object({
+  removal_id: zod.uuid().describe('The removal'),
+});
+
+export const restoreCrmTrashRecordsBody = zod
+  .object({
+    records: zod
+      .array(
+        zod
+          .union([
+            zod
+              .object({
+                id: zod.uuid().describe('Its id.'),
+                type: zod.enum(['company']),
+              })
+              .describe('A company.'),
+            zod
+              .object({
+                id: zod.uuid().describe('Their id.'),
+                type: zod.enum(['contact']),
+              })
+              .describe('A person.'),
+          ])
+          .describe(
+            'A record to restore. A company comes back with its people in the\nremoval, and a person whose company is in the removal with that company.'
+          )
+      )
+      .nullish()
+      .describe(
+        'The records to restore; every record of the removal when absent.'
+      ),
+  })
+  .describe('What to restore from one removal.');
+
+export const restoreCrmTrashRecordsResponseRemainingCompaniesMin = 0;
+
+export const restoreCrmTrashRecordsResponseRemainingContactsMin = 0;
+
+export const restoreCrmTrashRecordsResponseSkippedCompaniesMin = 0;
+
+export const restoreCrmTrashRecordsResponseSkippedContactsMin = 0;
+
+export const restoreCrmTrashRecordsResponse = zod
+  .object({
+    remainingCompanies: zod
+      .number()
+      .min(restoreCrmTrashRecordsResponseRemainingCompaniesMin)
+      .describe('Companies still in the Trash.'),
+    remainingContacts: zod
+      .number()
+      .min(restoreCrmTrashRecordsResponseRemainingContactsMin)
+      .describe('People still in the Trash.'),
+    restoredCompanies: zod.array(zod.uuid()).describe('Companies back in CRM.'),
+    restoredContacts: zod.array(zod.uuid()).describe('People back in CRM.'),
+    skippedCompanies: zod
+      .number()
+      .min(restoreCrmTrashRecordsResponseSkippedCompaniesMin)
+      .describe(
+        'Companies left out because a company in CRM has their domain now;\nthey leave the Trash with their people.'
+      ),
+    skippedContacts: zod
+      .number()
+      .min(restoreCrmTrashRecordsResponseSkippedContactsMin)
+      .describe(
+        'People left out because someone in CRM has their address now, or\nbecause their company was.'
+      ),
+  })
+  .describe('What a restore did.');
 
 /**
  * @summary List the caller's databases.
@@ -26726,6 +27305,20 @@ export const createDocumentResponse = zod.object({
           zod.object({
             content: zod
               .object({
+                failure: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .enum([
+                        'password_protected',
+                        'damaged',
+                        'not_word_document',
+                      ])
+                      .describe(
+                        "Why a document's content can't be prepared from its stored file."
+                      ),
+                  ])
+                  .optional(),
                 location: zod
                   .union([
                     zod.null(),
@@ -26743,7 +27336,7 @@ export const createDocumentResponse = zod.object({
                   ])
                   .optional(),
                 state: zod
-                  .enum(['unknown', 'pending', 'ready'])
+                  .enum(['unknown', 'pending', 'ready', 'failed'])
                   .describe(
                     'API-visible content lifecycle state derived from current document metadata.'
                   ),
@@ -28353,6 +28946,20 @@ export const getDocumentResponse = zod.object({
           zod.object({
             content: zod
               .object({
+                failure: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .enum([
+                        'password_protected',
+                        'damaged',
+                        'not_word_document',
+                      ])
+                      .describe(
+                        "Why a document's content can't be prepared from its stored file."
+                      ),
+                  ])
+                  .optional(),
                 location: zod
                   .union([
                     zod.null(),
@@ -28370,7 +28977,7 @@ export const getDocumentResponse = zod.object({
                   ])
                   .optional(),
                 state: zod
-                  .enum(['unknown', 'pending', 'ready'])
+                  .enum(['unknown', 'pending', 'ready', 'failed'])
                   .describe(
                     'API-visible content lifecycle state derived from current document metadata.'
                   ),
@@ -29988,6 +30595,20 @@ export const copyDocumentResponse = zod
             zod.object({
               content: zod
                 .object({
+                  failure: zod
+                    .union([
+                      zod.null(),
+                      zod
+                        .enum([
+                          'password_protected',
+                          'damaged',
+                          'not_word_document',
+                        ])
+                        .describe(
+                          "Why a document's content can't be prepared from its stored file."
+                        ),
+                    ])
+                    .optional(),
                   location: zod
                     .union([
                       zod.null(),
@@ -30005,7 +30626,7 @@ export const copyDocumentResponse = zod
                     ])
                     .optional(),
                   state: zod
-                    .enum(['unknown', 'pending', 'ready'])
+                    .enum(['unknown', 'pending', 'ready', 'failed'])
                     .describe(
                       'API-visible content lifecycle state derived from current document metadata.'
                     ),
@@ -30260,6 +30881,21 @@ export const getDocumentGithubPullRequestsResponse = zod
                       .describe(
                         'The id of the pull request review this comment was submitted with.\nOnly ever present on `review_comment` sources.'
                       ),
+                    reviewState: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .enum([
+                            'approved',
+                            'changes_requested',
+                            'commented',
+                            'dismissed',
+                          ])
+                          .describe(
+                            "What a reviewer's latest review on a pull request said."
+                          ),
+                      ])
+                      .optional(),
                     source: zod
                       .string()
                       .describe(
@@ -30425,6 +31061,16 @@ export const getDocumentLocationV3Response = zod
       .object({
         content: zod
           .object({
+            failure: zod
+              .union([
+                zod.null(),
+                zod
+                  .enum(['password_protected', 'damaged', 'not_word_document'])
+                  .describe(
+                    "Why a document's content can't be prepared from its stored file."
+                  ),
+              ])
+              .optional(),
             location: zod
               .union([
                 zod.null(),
@@ -30442,7 +31088,7 @@ export const getDocumentLocationV3Response = zod
               ])
               .optional(),
             state: zod
-              .enum(['unknown', 'pending', 'ready'])
+              .enum(['unknown', 'pending', 'ready', 'failed'])
               .describe(
                 'API-visible content lifecycle state derived from current document metadata.'
               ),
@@ -30481,6 +31127,16 @@ export const getDocumentLocationV3Response = zod
       .object({
         content: zod
           .object({
+            failure: zod
+              .union([
+                zod.null(),
+                zod
+                  .enum(['password_protected', 'damaged', 'not_word_document'])
+                  .describe(
+                    "Why a document's content can't be prepared from its stored file."
+                  ),
+              ])
+              .optional(),
             location: zod
               .union([
                 zod.null(),
@@ -30498,7 +31154,7 @@ export const getDocumentLocationV3Response = zod
               ])
               .optional(),
             state: zod
-              .enum(['unknown', 'pending', 'ready'])
+              .enum(['unknown', 'pending', 'ready', 'failed'])
               .describe(
                 'API-visible content lifecycle state derived from current document metadata.'
               ),
@@ -30548,6 +31204,16 @@ export const getDocumentLocationV3Response = zod
       .object({
         content: zod
           .object({
+            failure: zod
+              .union([
+                zod.null(),
+                zod
+                  .enum(['password_protected', 'damaged', 'not_word_document'])
+                  .describe(
+                    "Why a document's content can't be prepared from its stored file."
+                  ),
+              ])
+              .optional(),
             location: zod
               .union([
                 zod.null(),
@@ -30565,7 +31231,7 @@ export const getDocumentLocationV3Response = zod
               ])
               .optional(),
             state: zod
-              .enum(['unknown', 'pending', 'ready'])
+              .enum(['unknown', 'pending', 'ready', 'failed'])
               .describe(
                 'API-visible content lifecycle state derived from current document metadata.'
               ),
@@ -50102,6 +50768,10 @@ export const getGithubPullRequestResponseCommentsItemPullRequestReviewIdMin = 0;
 
 export const getGithubPullRequestResponseDeletionsMin = 0;
 
+export const getGithubPullRequestResponseStackItemsItemNumberMin = 0;
+
+export const getGithubPullRequestResponseStackPositionMin = 0;
+
 export const getGithubPullRequestResponse = zod
   .object({
     additions: zod
@@ -50184,6 +50854,28 @@ export const getGithubPullRequestResponse = zod
           .describe('A check run associated with a GitHub pull request.')
       )
       .describe("The latest check runs on the pull request's head commit."),
+    closedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When GitHub closed the pull request, including merges.'),
+    closedBy: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            githubUserId: zod
+              .string()
+              .describe('The stable numeric GitHub user id, as a string.'),
+            login: zod
+              .string()
+              .nullish()
+              .describe("The user's GitHub login, when known."),
+          })
+          .describe(
+            'A GitHub user named on a pull request, such as an assignee.'
+          ),
+      ])
+      .optional(),
     comments: zod
       .array(
         zod
@@ -50256,6 +50948,21 @@ export const getGithubPullRequestResponse = zod
               .describe(
                 'The id of the pull request review this comment was submitted with.\nOnly ever present on `review_comment` sources.'
               ),
+            reviewState: zod
+              .union([
+                zod.null(),
+                zod
+                  .enum([
+                    'approved',
+                    'changes_requested',
+                    'commented',
+                    'dismissed',
+                  ])
+                  .describe(
+                    "What a reviewer's latest review on a pull request said."
+                  ),
+              ])
+              .optional(),
             source: zod
               .string()
               .describe(
@@ -50277,6 +50984,10 @@ export const getGithubPullRequestResponse = zod
       .describe(
         "Comments from the pull request's conversation, reviews, and review threads.\nComment `authorId` intentionally retains the shared numeric GitHub comment contract;\nconvert it to a decimal string before comparing it with `authorGithubUserId`."
       ),
+    defaultBranch: zod
+      .string()
+      .nullish()
+      .describe("The base repository's default branch, when known."),
     deletions: zod
       .number()
       .min(getGithubPullRequestResponseDeletionsMin)
@@ -50287,6 +50998,12 @@ export const getGithubPullRequestResponse = zod
       .nullish()
       .describe('The pull request body, as GitHub markdown.'),
     draft: zod.boolean().describe('Whether the pull request is a draft.'),
+    githubCreatedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        'When GitHub opened the pull request; unknown until the next sync for older rows.'
+      ),
     githubKey: zod
       .string()
       .describe("The pull request's `owner\/repo\/pull\/number` key."),
@@ -50328,6 +51045,34 @@ export const getGithubPullRequestResponse = zod
           .describe('A label on a GitHub pull request.')
       )
       .describe("The pull request's labels."),
+    linkedMacroUsers: zod
+      .record(zod.string(), zod.string())
+      .optional()
+      .describe(
+        "GitHub user ids linked to Macro users within the record's source, resolved at read time."
+      ),
+    mergedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When GitHub merged the pull request.'),
+    mergedBy: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            githubUserId: zod
+              .string()
+              .describe('The stable numeric GitHub user id, as a string.'),
+            login: zod
+              .string()
+              .nullish()
+              .describe("The user's GitHub login, when known."),
+          })
+          .describe(
+            'A GitHub user named on a pull request, such as an assignee.'
+          ),
+      ])
+      .optional(),
     number: zod
       .number()
       .describe('The pull request number within its repository.'),
@@ -50340,6 +51085,24 @@ export const getGithubPullRequestResponse = zod
     requestedReviewerGithubUserIds: zod
       .array(zod.string())
       .describe('Stable numeric GitHub user ids of the users asked to review.'),
+    requestedReviewers: zod
+      .array(
+        zod
+          .object({
+            githubUserId: zod
+              .string()
+              .describe('The stable numeric GitHub user id, as a string.'),
+            login: zod
+              .string()
+              .nullish()
+              .describe("The user's GitHub login, when known."),
+          })
+          .describe(
+            'A GitHub user named on a pull request, such as an assignee.'
+          )
+      )
+      .optional()
+      .describe('The users asked to review.'),
     reviewDecision: zod
       .union([
         zod.null(),
@@ -50376,6 +51139,65 @@ export const getGithubPullRequestResponse = zod
           .describe("A reviewer's latest submitted review on a pull request.")
       )
       .describe("Each reviewer's latest submitted review."),
+    stack: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            id: zod
+              .string()
+              .describe('Stable opaque provider or derived stack identity.'),
+            items: zod
+              .array(
+                zod
+                  .object({
+                    macroPrId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        "A visible record in the anchor's source; absent for unindexed or inaccessible records."
+                      ),
+                    number: zod
+                      .number()
+                      .min(getGithubPullRequestResponseStackItemsItemNumberMin)
+                      .describe('Provider review number.'),
+                    providerId: zod
+                      .string()
+                      .describe(
+                        'Stable opaque provider identity; never use this as a Macro navigation ID.'
+                      ),
+                    status: zod
+                      .enum(['open', 'draft', 'merged', 'closed'])
+                      .describe(
+                        "A review's display state, independent of its provider."
+                      ),
+                    title: zod.string().describe('Review title.'),
+                    url: zod
+                      .string()
+                      .describe(
+                        'Provider URL, including for members without a Macro record.'
+                      ),
+                  })
+                  .describe('One member of an ordered stack.')
+              )
+              .describe(
+                'Complete ordered members. Providers must reject truncated or inconsistent snapshots.'
+              ),
+            position: zod
+              .number()
+              .min(getGithubPullRequestResponseStackPositionMin)
+              .describe(
+                'Current review position; one is nearest the base branch.'
+              ),
+            source: zod
+              .enum(['provider_native', 'derived'])
+              .describe('Where the stack relationship comes from.'),
+          })
+          .describe(
+            "An authoritative base-to-tip stack, including the current review's one-based position."
+          ),
+      ])
+      .optional(),
     status: zod
       .union([
         zod.null(),
@@ -50961,6 +51783,12 @@ export const listHarnessSessionsResponseItem = zod
     modified_at: zod.iso.datetime({}).describe('Last-activity timestamp.'),
     name: zod.string().describe("The session's display name."),
     owner_id: zod.string().describe('The user the session belongs to.'),
+    runtime_credential_stale: zod
+      .boolean()
+      .optional()
+      .describe(
+        'The agent the daemon runs for the session still holds a Macro\ncredential the session has since replaced, so its Macro calls fail\nuntil the daemon relaunches it. Absent from older services.'
+      ),
     session_id: zod.uuid().describe('The session id.'),
     status: zod
       .string()
@@ -56583,6 +57411,11 @@ export const getItemsSoupResponse = zod
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
+                    ownerFollows: zod
+                      .boolean()
+                      .describe(
+                        "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                      ),
                     ownerId: zod
                       .string()
                       .describe('Who the session belongs to'),
@@ -62732,6 +63565,11 @@ export const postItemsSoupResponse = zod
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
+                    ownerFollows: zod
+                      .boolean()
+                      .describe(
+                        "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                      ),
                     ownerId: zod
                       .string()
                       .describe('Who the session belongs to'),
@@ -68209,6 +69047,11 @@ export const postItemsSoupAstResponse = zod
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
+                    ownerFollows: zod
+                      .boolean()
+                      .describe(
+                        "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                      ),
                     ownerId: zod
                       .string()
                       .describe('Who the session belongs to'),
@@ -74274,6 +75117,11 @@ export const postItemsSoupAstGroupedResponse = zod
                           name: zod
                             .string()
                             .describe('The user-facing name of the session'),
+                          ownerFollows: zod
+                            .boolean()
+                            .describe(
+                              "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                            ),
                           ownerId: zod
                             .string()
                             .describe('Who the session belongs to'),
@@ -79737,6 +80585,11 @@ export const postItemsSoupAstGroupedResponse = zod
                           name: zod
                             .string()
                             .describe('The user-facing name of the session'),
+                          ownerFollows: zod
+                            .boolean()
+                            .describe(
+                              "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                            ),
                           ownerId: zod
                             .string()
                             .describe('Who the session belongs to'),
@@ -87030,6 +87883,9 @@ export const passwordsImportBatchResponse = zod
                     'busy',
                     'vault_unavailable',
                     'vault_not_provisioned',
+                    'vault_setting_up',
+                    'vault_setup_failed',
+                    'vault_needs_recovery',
                   ])
                   .describe('Closed, sanitized per-item failure categories.'),
               ])
@@ -88641,6 +89497,30 @@ export const passwordsCopyUsernameResponse = zod
   .describe(
     'Current account identifier, without confidential credentials or custom fields.'
   );
+
+/**
+ * @summary How far automatic setup of the team's vault has come. Read-only: it never
+starts a setup; the team's first save does.
+ */
+export const passwordsVaultReadinessParams = zod.object({
+  team: zod.uuid(),
+});
+
+export const passwordsVaultReadinessResponse = zod
+  .object({
+    reason: zod
+      .union([
+        zod.null(),
+        zod
+          .enum(['incompatible', 'needs_recovery'])
+          .describe("Why a team's vault setup failed."),
+      ])
+      .optional(),
+    state: zod
+      .enum(['not_started', 'setting_up', 'ready', 'failed'])
+      .describe("Setup progress of a team's vault."),
+  })
+  .describe("A team's vault readiness, as the API reports it.");
 
 /**
  * @summary Gets the users pinned items

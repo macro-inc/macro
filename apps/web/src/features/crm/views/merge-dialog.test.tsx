@@ -64,6 +64,8 @@ const fixture = vi.hoisted(() => ({
   retry: vi.fn(async () => {}),
   teamFailed: false,
   teamRefetch: vi.fn(async () => {}),
+  /** Restoring an archived person; a test that restores answers it. */
+  restore: vi.fn(async (_input: { contactId: string; hidden: boolean }) => {}),
   /** Whether each close's focus went where the dialog put it. */
   closeFocusTaken: [] as boolean[],
 }));
@@ -97,6 +99,12 @@ vi.mock('../context/crm-context', () => ({
       fixture.commandsFor = recordType;
       return fixture.commands;
     },
+    hideContact: () => ({
+      isPending: false,
+      mutate: () => {},
+      mutateAsync: (input: { contactId: string; hidden: boolean }) =>
+        fixture.restore(input),
+    }),
     createPropertyValueLabel: () => (_property: string, value: unknown) =>
       (value as { value?: unknown } | null)?.value?.toString(),
     createCompanySuggestions: () => ({
@@ -322,6 +330,7 @@ beforeEach(() => {
   fixture.teamFailed = false;
   fixture.teamRefetch.mockClear();
   fixture.commandsFor = undefined;
+  fixture.restore = vi.fn(async () => {});
   fixture.closeFocusTaken = [];
 });
 afterEach(() => {
@@ -1859,7 +1868,10 @@ it('returns focus to the search when Show more runs out of pages', async () => {
   expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
 });
 
-/** The dialog as the app shows it: it goes away once the merge closes it. */
+/**
+ * The dialog as the app shows it: it goes away once the merge closes it.
+ * Returns what opens and closes it.
+ */
 function openClosable(
   records: MergeCandidate[],
   returnFocus: (keptId: string | undefined) => void
@@ -1880,6 +1892,7 @@ function openClosable(
       returnFocus={returnFocus}
     />
   ));
+  return setShown;
 }
 
 it('after a merge, hands focus to the opener with the company kept', async () => {
@@ -1996,4 +2009,85 @@ it('says nothing about a merge held only for a moment', async () => {
 
   expect(screen.queryByText(/taking longer than usual/)).toBeNull();
   expect(onClosedWhileHeld).not.toHaveBeenCalled();
+});
+
+/** A company review blocked until the archived among `people` are restored. */
+const blockedOnArchived = (
+  people: MergeGroupedPerson[],
+  contactIds: string[]
+) => ({
+  ok: true as const,
+  value: sharedPeopleReview('pat-kept', {
+    people,
+    review: null,
+    blocked: { kind: 'archived_people', contactIds },
+  }),
+});
+
+it('after a restore refused for some people, focuses Restore for them in the review that follows', async () => {
+  const people: MergeGroupedPerson[] = [
+    PAT_PAIR[0]!,
+    { ...PAT_PAIR[1]!, archived: true },
+    {
+      contactId: 'pat-new',
+      name: 'Pat New',
+      companyId: 'old',
+      addresses: ['pat@shared.example.com'],
+      archived: true,
+    },
+  ];
+  const reviewMerge = vi
+    .fn()
+    .mockResolvedValueOnce(blockedOnArchived(people, ['pat-old', 'pat-new']))
+    .mockResolvedValueOnce(blockedOnArchived(people, ['pat-new']));
+  fixture.commands = { review: reviewMerge, commit: vi.fn() };
+  fixture.restore = vi.fn(async ({ contactId }) => {
+    if (contactId === 'pat-new') throw new Error('refused');
+  });
+  open();
+  fireEvent.click(screen.getByRole('radio', { name: /Kept Co/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Restore Pat Old and Pat New' })
+  );
+
+  await screen.findByText('Couldn’t restore Pat New. Try again.');
+  const restore = await screen.findByRole('button', {
+    name: 'Restore Pat New',
+  });
+  await vi.waitFor(() => expect(document.activeElement).toBe(restore));
+  expect(reviewMerge).toHaveBeenCalledTimes(2);
+});
+
+it('drops a restore that answers after the dialog closed and opened again', async () => {
+  const people: MergeGroupedPerson[] = [
+    PAT_PAIR[0]!,
+    { ...PAT_PAIR[1]!, archived: true },
+  ];
+  const reviewMerge = vi.fn(async () => blockedOnArchived(people, ['pat-old']));
+  fixture.commands = { review: reviewMerge, commit: vi.fn() };
+  let refuse!: () => void;
+  fixture.restore = vi.fn(
+    () =>
+      new Promise<void>((_, reject) => {
+        refuse = () => reject(new Error('refused'));
+      })
+  );
+  const setShown = openClosable([KEPT, OLD], vi.fn());
+  fireEvent.click(screen.getByRole('radio', { name: /Kept Co/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Restore Pat Old' })
+  );
+  await vi.waitFor(() => expect(fixture.restore).toHaveBeenCalledOnce());
+  setShown(false);
+  setShown(true);
+  refuse();
+
+  const restore = await screen.findByRole('button', {
+    name: 'Restore Pat Old',
+  });
+  await vi.waitFor(() => expect(restore).toHaveProperty('disabled', false));
+  expect(screen.queryByText(/Couldn’t restore/)).toBeNull();
+  expect(reviewMerge).toHaveBeenCalledOnce();
 });

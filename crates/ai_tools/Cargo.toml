@@ -85,7 +85,7 @@ lexical_mention_extractor = { path = "../lexical_mention_extractor" }
 macro_aws_config = { path = "../macro_aws_config" }
 macro_env_var = { path = "../macro_env_var" }
 macro_event_broker = { path = "../macro_event_broker" }
-messages = { path = "../messages", features = ["ai_tools", "broker", "delivery"] }
+messages = { path = "../messages", features = ["ai_tools", "broker", "delivery", "static_media"] }
 macro_queues = { path = "../macro_queues" }
 macro_user_id = { path = "../macro_user_id" }
 connectors = { path = "../connectors" }

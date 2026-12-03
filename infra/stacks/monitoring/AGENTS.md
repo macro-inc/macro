@@ -9,6 +9,8 @@ Prod threshold and anomaly monitors are in `monitors/{macrodb,redis,queues,regre
 monitors that their messages link to; every monitor notifies through `notify.ts`.
 `dashboards/web-performance.ts` holds the web app performance dashboard with the
 APM retention filter and span-based metrics it reads; it has no monitors.
+`monitors/teammate-traces.ts` keeps every dev agent teammate span
+(`service:macro-agent env:dev`) and its trace searchable; it has no monitors.
 
 ## Checks
 
@@ -70,6 +72,10 @@ From `infra/`:
   (authentication-service) and `computer needs an operator`
   (agent-harness-service) that `crates/hosted_runtimes` writes; its header is
   the message and field contract. Renaming either message silences its monitor.
+- `monitors/agent-browser-proxies.ts` reads the logs `agent browser proxy
+  pool exhausted`, `agent browser proxy pool running low` and `agent browser
+  proxy marked bad` that `crates/team_agents` writes from
+  agent-harness-service; its header is the message and field contract.
 - `monitors/stripe-inbox.ts` reads the logs `stripe inbox cursor
   dead-lettered`, `stripe inbox dead cursors`, `stripe inbox backlog` and
   `stripe audit mismatch` that

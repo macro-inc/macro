@@ -29,6 +29,7 @@ export function mountReplyComposer(
   thread: {
     inboxVisible?: boolean;
     replyRequest?: EmailReplySession['replyRequest'];
+    replyTargetId?: EmailReplySession['replyTargetId'];
   } = {}
 ) {
   return createRoot((dispose) => {
@@ -61,6 +62,7 @@ export function mountReplyComposer(
             inbox_visible: thread.inboxVisible ?? false,
           }),
           recipientOptions: () => [],
+          replyTargetId: thread.replyTargetId,
           ownsThreadInbox: () => true,
           isPersonalReply: () => false,
           onDraftRemoved() {},

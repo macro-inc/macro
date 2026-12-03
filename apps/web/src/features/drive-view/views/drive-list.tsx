@@ -43,7 +43,6 @@ import {
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import { useDriveView } from '../context/drive-context';
 import { driveShareProvenanceLabel } from '../core/drive-share-provenance';
-import { driveListKeyboard } from '../drive-list-activation';
 
 export function DriveList() {
   const {
@@ -183,19 +182,14 @@ export function DriveList() {
     }
   }
 
-  const keyboard = driveListKeyboard(
-    grid,
-    () => list.focus.key() !== undefined
-  );
-
   const interactions = useListInteractions({
     controller: list,
     scopeId: panel.splitHotkeyScope,
     enabled: panel.isPanelActive,
     scrollHandle: virtualizer,
+    element: grid,
     navigation: {
       onNavigate: (event) => {
-        keyboard.followHighlight(event);
         if (event.kind !== 'move' || event.direction !== 1) return;
         if (source.error()) return;
 
@@ -206,7 +200,6 @@ export function DriveList() {
     },
 
     activation: {
-      shouldHandleKeyEvent: keyboard.shouldHandleKeyEvent,
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
 
       alternateDescription: 'Open in new split',
@@ -570,6 +563,7 @@ export function DriveList() {
               <EntitySelectionToolbar
                 selected={selected()}
                 onClear={interactions.selection.clear}
+                list={grid}
                 analyticsSource="drive_view_selection_toolbar"
               />
             </Show>

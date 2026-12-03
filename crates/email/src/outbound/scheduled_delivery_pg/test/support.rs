@@ -1,6 +1,6 @@
 //! Typed test call sites for the moved domain APIs.
 use crate::domain::scheduled_delivery::state;
-pub use crate::domain::scheduled_delivery::state::DeliveryClaim;
+pub use crate::domain::scheduled_delivery::state::{DeliveryClaim, ProviderAcceptance};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 pub async fn claim_delivery(
@@ -17,6 +17,13 @@ pub async fn begin_submission(
     lease: i32,
 ) -> anyhow::Result<bool> {
     state::begin_submission(pool, claim, lease).await
+}
+pub async fn record_acceptance(
+    pool: &PgPool,
+    claim: &DeliveryClaim,
+    acceptance: &ProviderAcceptance,
+) -> anyhow::Result<bool> {
+    state::record_acceptance(pool, claim, acceptance).await
 }
 pub async fn release_preparation(
     pool: &PgPool,

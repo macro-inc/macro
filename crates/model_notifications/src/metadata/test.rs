@@ -1939,10 +1939,12 @@ fn a_ping_about_a_channel_message_opens_at_the_message() {
 }
 
 #[test]
-fn a_crm_email_sharing_notice_names_no_company_count_or_person() {
+fn a_crm_email_sharing_notice_names_no_company_or_person() {
     let notice = CrmEmailSharingChangedMetadata {
         team_id: uuid::Uuid::nil(),
         reason: CrmEmailSharingChangeReason::CompaniesMerged,
+        trashed_companies: None,
+        trashed_contacts: None,
     };
     assert_eq!(
         notice.format_title(None).unwrap(),
@@ -1960,6 +1962,8 @@ fn a_crm_email_sharing_notice_names_no_company_count_or_person() {
     let people = CrmEmailSharingChangedMetadata {
         team_id: uuid::Uuid::nil(),
         reason: CrmEmailSharingChangeReason::ContactsMerged,
+        trashed_companies: None,
+        trashed_contacts: None,
     };
     assert_eq!(
         people.format_title(None).unwrap(),
@@ -1973,6 +1977,57 @@ fn a_crm_email_sharing_notice_names_no_company_count_or_person() {
         serde_json::to_value(&people).unwrap()["reason"],
         "contacts_merged"
     );
+
+    let stopped = CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::StoppedByAdmin,
+        trashed_companies: None,
+        trashed_contacts: None,
+    };
+    assert_eq!(
+        stopped.format_body(None).unwrap(),
+        "A team admin stopped sharing your email with CRM. You can share it again in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(&stopped).unwrap(),
+        serde_json::json!({ "teamId": uuid::Uuid::nil(), "reason": "stopped_by_admin" })
+    );
+}
+
+#[test]
+fn an_admin_stop_says_how_many_records_went_to_the_trash() {
+    let stopped = |companies, contacts| CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::StoppedByAdmin,
+        trashed_companies: Some(companies),
+        trashed_contacts: Some(contacts),
+    };
+    let body = |companies, contacts| stopped(companies, contacts).format_body(None).unwrap();
+    assert_eq!(
+        body(2, 5),
+        "A team admin stopped sharing your email with CRM and moved the 2 companies and 5 people only your mailbox added to the Trash, where admins can restore them. You can share it again in CRM settings."
+    );
+    assert!(body(1, 0).contains(" moved the 1 company only your mailbox added "));
+    assert!(body(0, 1).contains(" moved the 1 person only your mailbox added "));
+    assert_eq!(
+        body(0, 0),
+        "A team admin stopped sharing your email with CRM. You can share it again in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(stopped(2, 5)).unwrap(),
+        serde_json::json!({
+            "teamId": uuid::Uuid::nil(),
+            "reason": "stopped_by_admin",
+            "trashedCompanies": 2,
+            "trashedContacts": 5,
+        })
+    );
+    // Notices stored before the counts existed still read.
+    let stored: CrmEmailSharingChangedMetadata = serde_json::from_value(
+        serde_json::json!({ "teamId": uuid::Uuid::nil(), "reason": "stopped_by_admin" }),
+    )
+    .unwrap();
+    assert_eq!(stored.trashed_companies, None);
 }
 
 #[test]

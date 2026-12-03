@@ -79,11 +79,13 @@ export const crmRecordItemParams = crmRecordParams
     ...CRM_SECTION_ITEM_TYPES[params.section],
   }));
 
-/** Files and overview notes need document metadata, unlike typed sections. */
+/**
+ * Files and Overview items name their type, and documents their metadata,
+ * unlike typed sections. Overview lists emails (Recent emails) as well as notes.
+ */
 export const crmRecordFileItemParams = crmRecordParams.extend({
   ...crmItemParams.shape,
   section: z.enum(['overview', 'files']).optional(),
-  itemType: z.literal('document'),
 });
 
 /** The canonical entity kind used by item claims, references, and fallback names. */

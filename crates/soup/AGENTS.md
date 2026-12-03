@@ -158,6 +158,9 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
   thread mention opened stays out until someone follows it. The notified and
   work feeds, and so the ping check, share that rule through
   `notified::agent_session_gate`.
+  Every session row also carries `owner_follows` (the owner has a follower
+  row), the same for every viewer, so a client cache can tell whether a
+  hidden session belongs in its owner's lists from the record alone.
 - A source pinned to the nil id (how CRM tabs, Home, Tasks, and GraphQL
   hydration leave a source out) runs no statement: `exclusions.rs` drops the
   email, channel, channel-thread (by thread or channel id), call, and
@@ -179,6 +182,7 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
 - Extend the existing dynamic query for property sorts and date-range groups; do not rebuild its source UNION in a candidate pipeline.
 - Keep property definition IDs unchecked like existing filters/grouping; enforce item visibility through the existing source access gates.
 - Order property pages by typed key with explicit ASC/DESC and NULLS LAST, then update timestamp and descending ID; keep timestamp SQL unchanged.
+- A date without a time (no `has_time`) stored at 00:00 UTC is a calendar day: given the viewer's zone, filters, property sorts and date-range groups read it as that day's midnight in the zone (`property_date_expression`). The zone rides on what reads dates, `DateRange`, `DynamicSort::Property` and `PropertyDateRanges`, set together by `read_whole_days_in`, so every renderer of a filter (flat, grouped, `source_items`, candidate gates) agrees. Without a zone the SQL is unchanged; timed values keep their instant.
 - Validate caller DATE ranges in REST/GraphQL input conversion; render typed UTC bounds with `to_rfc3339()` and map numeric range indices to caller keys in Rust.
 - Preserve projection-backed hydration, the UUID-keyed item/fact pools, and per-group total/has-more metadata through the shared grouped response.
 - Flat property sorts omit calendar events, email, channels, calls, companies, and agent sessions; grouped reads retain calendar events and timestamp queries retain their existing sources.
@@ -291,6 +295,8 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
   requests). An active email or CRM-contact leg caps the merged page at 500,
   because those services clamp their own pages; the other legs take any size
   (the sync stream's id lists ask for 65,535).
+- `fetch_user_sources` always reads all of the viewer's sources in one query and returns them split (`UserSources { all, direct, team_or_channel }`; direct is `user` + active DM channel, the rest team and non-DM channel). `DocumentLiteral::ShareSource` and `ProjectLiteral::ShareSource` then narrow each document and project arm's driving `source_ids` to one of those sets, keeping `TeamOrChannel` exclusion fenced with `LIMIT 1` + `array_position` (inside `kept` on item-table paths and per-candidate on `source_items`) so stale statistics cannot unnest an anti-join across the item table.
+- `DatabaseLiteral::ShareSource` and `FormLiteral::ShareSource` read the same bound arrays as a semi-join on the viewer's grants of that source (`uuid_share_source_sql`, `idx_entity_access_source_type_entity_plain`), never a per-candidate probe: a probe per candidate runs before the page limit, over every database or form the viewer can open. Provenance is the grant on the database or form itself: a database reached only through a form over it matches neither source. The arrays bind whenever any arm names a share source (`filter_uses_share_source`); without them the literal renders `FALSE`.
 
 ## Related
 

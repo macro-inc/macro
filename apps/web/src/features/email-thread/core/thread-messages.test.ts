@@ -151,6 +151,84 @@ describe('thread message selection', () => {
     expect(input.messages[0]).toBe(newer);
     expect(output.messages).toContain(standalone);
   });
+  it('keeps messages from the same second in the order they were stored, whatever order they arrive in', () => {
+    const second = '2026-09-02T10:00:00Z';
+    const parent = message('01a23a17-0000-7000-8000-000000000001', {
+      internal_date_ts: second,
+    });
+    const reply = message('01a23a17-0000-7000-8000-000000000002', {
+      internal_date_ts: second,
+    });
+    const replyToReply = message('01a23a17-0000-7000-8000-000000000003', {
+      internal_date_ts: second,
+    });
+    const expected = [parent.db_id, reply.db_id, replyToReply.db_id];
+    for (const order of [
+      [replyToReply, reply, parent],
+      [reply, parent, replyToReply],
+      [parent, replyToReply, reply],
+    ]) {
+      expect(
+        selectThreadMessages(thread(order)).filtered.map((m) => m.db_id)
+      ).toEqual(expected);
+    }
+  });
+  it("sorts a reply in its undo window at the time it goes out, as any device reads the server's copies", () => {
+    const at = (seconds: number) =>
+      new Date(
+        Date.parse('2026-12-01T12:00:00Z') + seconds * 1000
+      ).toISOString();
+    const inUndoWindow = (id: string, sentAt: number, goesOutAt: number) =>
+      message(id, {
+        internal_date_ts: null,
+        sent_at: at(sentAt),
+        scheduled_send_time: at(goesOutAt),
+      });
+    const delivered = (id: string, deliveredAt: number) =>
+      message(id, {
+        internal_date_ts: at(deliveredAt),
+        sent_at: at(deliveredAt),
+      });
+    const incoming = message('incoming', { internal_date_ts: at(3) });
+    const order = (...messages: ReturnType<typeof message>[]) =>
+      selectThreadMessages(thread(messages)).filtered.map((m) => m.db_id);
+
+    expect(order(inUndoWindow('first', 0.3, 10.3), incoming)).toEqual([
+      'incoming',
+      'first',
+    ]);
+    expect(
+      order(delivered('first', 11), incoming, inUndoWindow('second', 5.3, 15.3))
+    ).toEqual(['incoming', 'first', 'second']);
+    expect(
+      order(delivered('second', 16), incoming, delivered('first', 11))
+    ).toEqual(['incoming', 'first', 'second']);
+  });
+  it('orders drafts without a received time among received mail the same way for every input order', () => {
+    const first = message('a', {
+      internal_date_ts: '2026-09-02T10:00:00Z',
+      sent_at: '2026-09-02T10:00:05Z',
+    });
+    const draft = message('b', {
+      is_draft: true,
+      internal_date_ts: null,
+      sent_at: '2026-09-02T10:00:02Z',
+    });
+    const second = message('c', {
+      internal_date_ts: '2026-09-02T10:00:03Z',
+      sent_at: '2026-09-02T10:00:01Z',
+    });
+    for (const order of [
+      [first, draft, second],
+      [second, first, draft],
+      [draft, second, first],
+      [second, draft, first],
+    ]) {
+      expect(
+        selectThreadMessages(thread(order)).messages.map((m) => m.db_id)
+      ).toEqual(['a', 'b', 'c']);
+    }
+  });
   it('downloads the newest sent or received message, never a draft or pending send', () => {
     const received = message('received', {
       provider_id: 'p-received',

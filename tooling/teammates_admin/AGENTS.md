@@ -2,19 +2,19 @@
 
 ## What it is
 
-The one operator CLI for agent teammates (`teammates_admin`). It grows by
-area: `mail` now (agent mailboxes at the mail provider); `proxies`
-(residential browser proxies), `computers` (Firecracker hosts and
-computers) and `agents` (provisioning status, finishing a removal) are to
-move in as subcommands, not new binaries.
+The one operator CLI for agent teammates (`teammates_admin`). It has
+`mail` for agent mailboxes and `proxies` for residential browser proxies.
+Add Firecracker computer operations under `computers` and provisioning
+and removal operations under `agents`.
 
 ## Layout
 
 - `src/main.rs`: the `clap` root; one `Command` variant per area, each a
   nested subcommand enum.
-- `src/<area>.rs`: one module per area (`mail.rs`). It declares the config it
+- `src/<area>.rs`: one module per area. It declares the config it
   needs (`macro_env_var::env_vars!`), composes its domain's services from that
-  domain's own outbound adapters, and prints.
+  domain's own outbound adapters (or, where the owning service holds the
+  grant, calls its internal routes, as `proxies` does), and prints.
 - `src/environment.rs`: the environment a command acts on (`ENVIRONMENT`).
 - `src/confirm.rs`: `confirm::typed`, the typed-id confirmation every
   destructive command asks for.
@@ -65,7 +65,35 @@ move in as subcommands, not new binaries.
   as removing the agent; it refuses a seated agent, whose mailbox the
   reconciler would make again.
 
+- `proxies` calls agent_harness_service's internal
+  `/internal/browser-proxies/{import,status,drain}` routes at
+  `AgentHarnessServiceUrl` with `INTERNAL_API_KEY` from the environment's
+  `agent-harness-service` Doppler config. The service encrypts sign-ins
+  with its own KMS grant, so the operator needs no AWS credentials or
+  database access (the pool's KMS key policy admits only the service
+  roles). That Doppler config has no `ENVIRONMENT`, so set it on the
+  command:
+
+  ```bash
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    proxies import ./proxies.txt --country US
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- proxies status
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- proxies drain
+  ```
+
+  Import accepts one `host:port:username:password` per line and skips
+  comments and blank lines. `--scheme` defaults to `http` and also accepts
+  `https` and `socks5`. `--expires YYYY-MM-DD` is the provider's last day
+  in UTC. The import adds or updates endpoints, revives unchanged bad
+  proxies, and serves the waiting line. `status` prints pool counts.
+  `drain` assigns free proxies to waiting computers that are still asking.
+  Output contains counts and invalid line numbers only.
+
 ## Checks
 
 - `cargo check -p teammates_admin`; its use cases are tested in their domain
-  crates (`cargo test -p agent_mailbox --all-features`).
+  crates (`cargo test -p agent_mailbox --all-features` and
+  `cargo test -p team_agents --all-features`).

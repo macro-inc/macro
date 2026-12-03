@@ -76,7 +76,6 @@ members = [
   "crates/jev",
   "crates/universal_input",
   "crates/database_sql",
-  "crates/database_syncs",
   "crates/database_webhooks",
   "crates/databases",
   "crates/databases_sql",
@@ -164,6 +163,7 @@ members = [
   "crates/macro_sync_service_jwt",
   "crates/maybe_send",
   "crates/memory",
+  "crates/media_shape",
   "crates/messages",
   "crates/model_owner",
   "crates/connectors",
@@ -395,6 +395,7 @@ infer = "0.19.0"
 indoc = "2"
 inquire = "0.7"
 insta = { version = "1.48.0", features = ["json"] }
+isocountry = "0.3.2"
 itertools = "0.14"
 jsonschema = { version = "0.58.6", default-features = false }
 jsonwebtoken = { git = "https://github.com/whutchinson98/jsonwebtoken", features = [

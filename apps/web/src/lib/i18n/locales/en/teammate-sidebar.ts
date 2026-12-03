@@ -12,6 +12,7 @@ export default {
   loading: 'Loading',
   retry: 'Try again',
   adminsOnly: 'Only team owners and admins can see this.',
+  actionsFor: 'Actions for {{name}}',
 
   tasks: 'Tasks',
   computer: 'Computer',
@@ -33,6 +34,16 @@ export default {
   screenUnavailableDescription:
     'The computer isn’t connected, or you can’t view it.',
   openScreen: 'Open screen in a split',
+  /** How the teammate's browser reaches the web. */
+  network: 'Network',
+  /** `country` is an ISO 3166-1 alpha-2 code, e.g. US. */
+  networkResidentialIn: 'Residential ({{country}})',
+  networkResidential: 'Residential',
+  networkDirect: 'Direct',
+  networkDirectNoResidentialIp: 'Direct, no residential IP free',
+  networkDirectUnreachable: 'Direct, Macro unreachable',
+  networkDirectProbeFailed: 'Direct, residential proxy failed',
+  networkDirectForwarderExited: 'Direct, proxy forwarder stopped',
 
   mailAddress: 'Address',
   mailEmpty: 'No mail yet',
@@ -77,7 +88,6 @@ export default {
   costsPerDay: 'Per day',
   costsEmpty: 'No usage this month',
   costsFailed: 'Costs couldn’t be loaded.',
-  costsNote: 'Actual AI model usage at API prices.',
   accountManager: 'Account manager',
 
   changePicture: 'Change {{name}}’s picture',
@@ -91,6 +101,6 @@ export default {
   renameFailed: 'Couldn’t rename {{name}}.',
   role: 'Role',
   editRole: 'Edit role',
-  rolePlaceholder: 'Add what it’s responsible for',
+  rolePlaceholder: 'Add role',
   roleFailed: 'Couldn’t save the role.',
 };

@@ -15,7 +15,10 @@ CRM-owned views; the workspace retains its loading, retry, and denied states, an
 keeps its sidebar tools (import, export, new list) disabled until access is proven.
 Settings is the exception: its Stages and Email sync sections read `accessState`
 and stay until access is proven denied, with a retry row after a failed check.
-Keep individually shared pipeline navigation available after CRM denial. A
+Keep individually shared pipeline navigation available after CRM denial: the
+app's Customers entry (`useCustomersEntry` over `primitives/customers-entry.ts`)
+stays while the member's pipeline list is not empty, and the workspace's default tab opens the pipeline they
+opened last, else the first (`primitives/shared-pipelines.ts`). A
 row's company or contact whose own preview is refused is named through the
 pipeline (`pipeline-record-mention.tsx` over
 `queries/pipeline-record-previews.ts`, one batched request per pipeline, keyed
@@ -34,7 +37,7 @@ privacy source rereads settings and policy when the app's primary email link
 changes, so a mailbox linked in place (native OAuth) shows without a reload.
 Keep owner-scoped email privacy controls, excluded-thread lists, and email mentions
 available after CRM viewing access is revoked. The context always supplies the plain
-email mention; privacy settings and the thread header never require CRM record data.
+email mention; privacy settings and the thread menu never require CRM record data.
 Run the root CRM browser config for its immediate fixtures; the archive and privacy
 suites have separate configs and fixture servers in their own directories.
 
@@ -104,6 +107,17 @@ an empty blocklist; failed refreshes retain cached lists with a retry action.
 Browser regression coverage
 is in `browser-test/privacy/selective.browser.e2e.ts`.
 
+Mailbox removal follows the feature layers: `core/mailbox-removal.ts` (types
+and counts), `queries/mailbox-removal.ts` (REST reads, the GraphQL remove and
+restore, refusal mapping), `primitives/mailbox-removal.ts` (the prompt and one
+restore at a time) and `views/` (desktop, `views/mobile/` with a sheet for a
+mailbox's options, `views/shared/`), entered from
+`mailbox-removal-settings.tsx`. A prompt keeps one request key per counted
+preview: an unanswered removal retries with it, and stale counts ask again
+under a new one. The mutations' tombstones and restored rows update the
+normalized cache, so lists are not refetched. Coverage is in
+`browser-test/privacy/removal.browser.e2e.ts`.
+
 Successful domain block and unblock mutations refresh CRM and Soup email
 readers without archiving or restoring records. Failed mutations leave cached
 records intact. Privacy settings show the server's mailbox-domain refusal
@@ -117,9 +131,13 @@ and, on touch, from the filter drawer's Sort section (`CRM_COMPANY_SORT_OPTIONS`
 `CRM_PEOPLE_SORT_OPTIONS`). The `name` sort asks Soup for `sort_method=name` in the
 chosen direction; loaded rows reorder with the same comparator (`compareSoupNames`,
 unnamed rows last, ties newest first). Timestamp reversals still reorder only the
-loaded rows. A header button carries `data-owns-enter`, so the Soup view's Enter
-hotkey leaves it to the button; after a mouse click it focuses the list again
-(`host.focus()`), so Enter opens the highlighted row. The sidebar opens Companies,
+loaded rows. The Soup list registers Enter on the whole split and leaves it to
+any focused button or link outside its rows, so a column header, the sidebar,
+the header's menus and search, Filter, Sort and Group, Close settings, Retry,
+the opt-in banner and the selection toolbar answer Enter themselves. After a
+mouse click a column header focuses the list again (`host.focus()`),
+so Enter opens the highlighted row; a sidebar view picked with the mouse does
+the same. The sidebar opens Companies,
 People and lists with `apply(config, { keepSort: true })`, so applying a saved or
 default view is the only navigation that replaces the sort.
 The Companies search box (`primitives/company-search.ts`) sets the
@@ -135,7 +153,13 @@ CRM supplies row/header/empty state slots, filter choices, grouping policy, and
 its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.
 
-Visible contact and company toolbars put the archive-system icon beside Copy link.
+A record's top bar holds Ask Macro, then Share with Copy link, each its own
+island; Email and Task sit beside the name (`views/record-actions.tsx`), and
+Recent emails, the newest five threads of the Emails list, sits above the
+discussion. `RecordLayout` opens the details panel beside the record in a pane
+960px or wider and leaves it closed elsewhere; a pane that narrows below 960px
+closes it until it widens again. A visible record's Archive sits at the foot of
+Record details in that panel.
 Archived identities group one Archived chip with a flat secondary Restore button;
 on phones the group wraps beneath the name. Keep identity actions and metadata at
 the compact property scale: 24px visible height, 12px text and 12px icons.
@@ -380,8 +404,10 @@ routes from workspace activity and record sections. Tasks, Emails and Calls
 record sections append only `<item-id>` because their section determines
 the renderer; Tasks also omit the redundant `md/task` suffix. These sections reject
 redundant typed item URLs rather than retaining fallback routes. Workspace activity
-retains `<item-type>/<item-id>` and document metadata; record Files and overview
-notes use document-metadata routes restricted to those sections. The route stores
+retains `<item-type>/<item-id>` and document metadata; record Files and Overview
+items (notes, and threads opened from Recent emails or References) keep
+`<item-type>/<item-id>`, with document metadata for documents, on routes
+restricted to those sections. The route stores
 the item name and record trail in entry state. Route params retain the record and
 section; pane search retains the workspace tab. `route-adapter.ts` owns item
 navigation and close/history restoration. Keep workspace/pipeline item variants

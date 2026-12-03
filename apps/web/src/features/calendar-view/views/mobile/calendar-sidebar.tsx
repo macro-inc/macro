@@ -7,6 +7,7 @@ import { CalendarColorPicker } from '@app/features/calendar/components/calendar-
 import { CalendarSourceLabel } from '@app/features/calendar/components/SourceControls';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
 import { useSetCalendarColor } from '@app/features/calendar/hooks/use-calendar-color';
+import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { useHasTeammates } from '@app/features/calendar/hooks/use-team-ooo';
 import { TEAM_OOO_SOURCE_ID } from '@app/features/calendar/types';
 import { calendarPeriodLabel } from '@app/features/calendar/utils/calendar-label';
@@ -32,7 +33,8 @@ import BackIcon from '@icon/system/regular/caret-left.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import GearIcon from '@icon/system/regular/gear.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { Button, Checkbox } from '@ui';
+import { Button, Checkbox, CopyFeedback } from '@ui';
+import { createCopyState } from '@ui/utils/create-copy-state';
 import { batch, createSignal, For, Show } from 'solid-js';
 
 const VIEWS = [
@@ -46,14 +48,14 @@ const VIEWS = [
 function MobileBookingLinks() {
   const user = useUserId();
   const navigate = useNavigate();
-  const connect = useAddInboxFlow();
+  const connectCalendar = useConnectCalendar();
   const personal = usePersonalBookingProfile(() => user() ?? '');
   const source = personal.profile;
   const profile = () => (source.isSuccess ? source.data : undefined);
   const copy = async (slug: string) => {
     const owner = profile();
-    if (!owner?.revision) return;
-    await copyBookingLink(owner, slug);
+    if (!owner?.revision) return false;
+    return copyBookingLink(owner, slug, { silent: true });
   };
   return (
     <section
@@ -116,10 +118,7 @@ function MobileBookingLinks() {
           <ViewSidebar.Item
             onClick={(e) => {
               e.preventDefault();
-              fireAndForget(
-                connect({ scopes: 'gmail_and_calendar' }),
-                'calendar-connect'
-              );
+              fireAndForget(connectCalendar(), 'calendar-connect');
             }}
           >
             <span class="min-w-0 flex-1 truncate">
@@ -133,15 +132,10 @@ function MobileBookingLinks() {
           each={profile()?.eventTypes.filter((event) => event.enabled) ?? []}
         >
           {(event) => (
-            <ViewSidebar.Item
-              onClick={(e) => {
-                e.preventDefault();
-                fireAndForget(copy(event.slug), 'calendar-booking-copy');
-              }}
-            >
-              <span class="min-w-0 flex-1 truncate">{event.title}</span>
-              <CopyIcon class="size-5" />
-            </ViewSidebar.Item>
+            <BookingLinkCopyItem
+              title={event.title}
+              onCopy={() => copy(event.slug)}
+            />
           )}
         </For>
       </Show>
@@ -161,6 +155,27 @@ function MobileBookingLinks() {
         {t('calendar.manageBookingLinks')}
       </ViewSidebar.Item>
     </section>
+  );
+}
+
+/** A booking link row that copies it and turns its icon into a check. */
+function BookingLinkCopyItem(props: {
+  title: string;
+  onCopy: () => Promise<boolean>;
+}) {
+  const { copy, copied } = createCopyState();
+  return (
+    <ViewSidebar.Item
+      onClick={(e) => {
+        e.preventDefault();
+        fireAndForget(copy(props.onCopy), 'calendar-booking-copy');
+      }}
+    >
+      <span class="min-w-0 flex-1 truncate">{props.title}</span>
+      <CopyFeedback copied={copied()}>
+        <CopyIcon class="size-5" />
+      </CopyFeedback>
+    </ViewSidebar.Item>
   );
 }
 
@@ -225,7 +240,10 @@ export function MobileCalendarSidebar() {
                       aria-label={t('calendar.connectAccount')}
                       onClick={() =>
                         fireAndForget(
-                          connect({ scopes: 'gmail_and_calendar' }),
+                          connect({
+                            scopes: 'gmail_and_calendar',
+                            purpose: 'calendar',
+                          }),
                           'calendar-connect'
                         )
                       }

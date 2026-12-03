@@ -48,6 +48,7 @@ use item_filters::{
         initiative::InitiativeLiteral,
         project::ProjectLiteral,
         properties::{EntityRefId, PropertiesLiteral, PropertyEntityType, PropertyMatchValue},
+        share_source::ShareSource,
     },
 };
 use macro_user_id::{cowlike::CowLike, email::EmailStr, user_id::MacroUserIdStr};
@@ -366,6 +367,7 @@ impl GraphqlFilterPropertyMatchValue {
                         .transpose()
                         .map_err(|err| InputError::new(format!("invalid dateRange.end: {err}")))?
                         .map(|value| value.with_timezone(&Utc)),
+                    whole_days_in: None,
                 })
             }
         })
@@ -853,6 +855,29 @@ pub enum GraphqlDocumentLiteral {
     CrmAssociated(GraphqlCrmAssociation),
     /// Case-insensitive substring of the document name.
     NameContains(String),
+    /// Viewer-relative share provenance (direct user/mention/DM vs team/channel).
+    ShareSource(GraphqlShareSource),
+}
+
+/// GraphQL input representing viewer-relative share provenance filtering.
+#[cfg_attr(feature = "server", derive(async_graphql::Enum))]
+#[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum GraphqlShareSource {
+    /// Shared directly with the viewer (direct person share, `@mention`, or DM).
+    Direct,
+    /// Shared through a team or non-DM channel, and not also shared directly.
+    TeamOrChannel,
+}
+
+impl GraphqlShareSource {
+    /// Convert this GraphQL share source into the domain filter value.
+    fn into_model(self) -> ShareSource {
+        match self {
+            Self::Direct => ShareSource::Direct,
+            Self::TeamOrChannel => ShareSource::TeamOrChannel,
+        }
+    }
 }
 
 /// GraphQL input naming the CRM record an association filter restricts to.
@@ -912,6 +937,7 @@ impl IntoFilterExpr<DocumentLiteral> for GraphqlDocumentLiteral {
             }
             Self::CrmAssociated(record) => DocumentLiteral::CrmAssociated(record.into_ast()?),
             Self::NameContains(name) => DocumentLiteral::NameContains(name),
+            Self::ShareSource(source) => DocumentLiteral::ShareSource(source.into_model()),
         };
         Ok(Expr::val(literal))
     }
@@ -964,6 +990,8 @@ pub enum GraphqlProjectLiteral {
     CreatedAt(GraphqlDateLiteral),
     /// The updated at option.
     UpdatedAt(GraphqlDateLiteral),
+    /// Viewer-relative share provenance (direct user/mention/DM vs team/channel).
+    ShareSource(GraphqlShareSource),
 }
 
 impl IntoFilterExpr<ProjectLiteral> for GraphqlProjectLiteral {
@@ -979,6 +1007,7 @@ impl IntoFilterExpr<ProjectLiteral> for GraphqlProjectLiteral {
             Self::NotificationState(state) => ProjectLiteral::NotificationState(state.into()),
             Self::CreatedAt(date) => ProjectLiteral::CreatedAt(date.into_ast()?),
             Self::UpdatedAt(date) => ProjectLiteral::UpdatedAt(date.into_ast()?),
+            Self::ShareSource(source) => ProjectLiteral::ShareSource(source.into_model()),
         };
         Ok(Expr::val(literal))
     }
@@ -1811,6 +1840,10 @@ pub enum GraphqlDatabaseLiteral {
     /// Match databases behind a form kept out of Drive (`true`) or not
     /// (`false`).
     HiddenInDrive(bool),
+    /// Match databases by how the viewer holds a grant on them: by name or
+    /// in a direct message, or only through a team or channel. A database
+    /// reached only through a form over it matches neither.
+    ShareSource(GraphqlShareSource),
 }
 
 impl IntoFilterExpr<DatabaseLiteral> for GraphqlDatabaseLiteral {
@@ -1829,6 +1862,7 @@ impl IntoFilterExpr<DatabaseLiteral> for GraphqlDatabaseLiteral {
             Self::ProjectId(id) => DatabaseLiteral::ProjectId(parse_id(id, "projectId")?),
             Self::Trashed(trashed) => DatabaseLiteral::Trashed(trashed),
             Self::HiddenInDrive(hidden) => DatabaseLiteral::HiddenInDrive(hidden),
+            Self::ShareSource(source) => DatabaseLiteral::ShareSource(source.into_model()),
         }))
     }
 }
@@ -1861,6 +1895,9 @@ pub enum GraphqlFormLiteral {
     Trashed(bool),
     /// Match forms kept out of Drive (`true`) or not (`false`).
     HiddenInDrive(bool),
+    /// Match forms by how the viewer holds a grant on them: by name or in a
+    /// direct message, or only through a team or channel.
+    ShareSource(GraphqlShareSource),
 }
 
 impl IntoFilterExpr<FormLiteral> for GraphqlFormLiteral {
@@ -1877,6 +1914,7 @@ impl IntoFilterExpr<FormLiteral> for GraphqlFormLiteral {
             Self::ProjectId(id) => FormLiteral::ProjectId(parse_id(id, "projectId")?),
             Self::Trashed(trashed) => FormLiteral::Trashed(trashed),
             Self::HiddenInDrive(hidden) => FormLiteral::HiddenInDrive(hidden),
+            Self::ShareSource(source) => FormLiteral::ShareSource(source.into_model()),
         }))
     }
 }

@@ -55,9 +55,10 @@ vi.mock('@core/agent-session/recently-viewed', () => ({
   isRecentlyViewed: () => false,
   retainRecentlyViewed: () => {},
 }));
-vi.mock('@queries/soup/normalized-cache', () => ({
-  refetchSoupEntity: vi.fn(async () => {}),
+const listSync = vi.hoisted(() => ({
+  refreshCreatedAgentSession: vi.fn(async () => {}),
 }));
+vi.mock('@queries/agent-session/list-sync', () => listSync);
 vi.mock('@queries/agent-session/queue-sync', () => ({
   subscribeSocketSessionStarted: () => () => {},
 }));
@@ -570,6 +571,15 @@ describe('first prompt on the create', () => {
       expect(request).not.toHaveProperty('promptClientId');
     }
   );
+
+  it('shows the created session through its row read, not a refetch of every list', async () => {
+    const id = startPendingSession({ prompt: 'Hello' });
+    await settle();
+
+    expect(listSync.refreshCreatedAgentSession).toHaveBeenCalledExactlyOnceWith(
+      id
+    );
+  });
 
   it("keeps an effort's first prompt for after the session is configured", async () => {
     const id = startPendingSession({

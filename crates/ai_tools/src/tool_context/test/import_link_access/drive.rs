@@ -325,6 +325,26 @@ async fn inspecting_an_interrupted_copy_reads_only(pool: PgPool) -> anyhow::Resu
             writer.prepare_target(&users.owner, unfinished).await?,
             DriveTarget::Unfinished
         );
+        // Content that can never be prepared, even with its snapshot
+        // stored: written again as the next generation, never published
+        // in place.
+        let failed = pending_document(&creator, &users.owner).await?;
+        {
+            use documents::domain::content::{DocumentContent, DocumentContentFailure};
+            use documents::domain::ports::create::DocumentCreationService as _;
+            creator
+                .document_service
+                .set_document_content(
+                    &failed.to_string(),
+                    DocumentContent::failed(DocumentContentFailure::Damaged),
+                )
+                .await?;
+        }
+        stored(&host.http, failed).await;
+        assert_eq!(
+            writer.prepare_target(&users.owner, failed).await?,
+            DriveTarget::Unfinished
+        );
         // A snapshot no document holds.
         let orphan = Uuid::now_v7();
         stored(&host.http, orphan).await;
@@ -340,7 +360,7 @@ async fn inspecting_an_interrupted_copy_reads_only(pool: PgPool) -> anyhow::Resu
             DriveTarget::Trashed
         );
         assert_eq!(deletes(&host.http).await, 0, "inspecting deletes nothing");
-        for id in [stored_copy, unfinished, trashed] {
+        for id in [stored_copy, unfinished, failed, trashed] {
             assert!(content_ready(&creator, id).await?.is_some());
         }
         Ok(())

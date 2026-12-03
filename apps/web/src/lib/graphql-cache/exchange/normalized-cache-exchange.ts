@@ -445,12 +445,14 @@ export interface NormalizedCacheExchangeOptions {
   ) => Promise<void>;
   /** Domain-specific deletions inferred from a successful server response. */
   deletedRecordKeys?: (result: OperationResult) => string[];
-  /** Return true to transfer a committed query refresh to an active reader's queue.
-   * Persisted descriptors without an owner retain the normal network fallback. */
+  /** Return true to transfer a committed query refresh to an active reader's
+   * queue, or to a later write that reads it again. Persisted descriptors
+   * without an owner retain the normal network fallback. */
   delegateRevalidation?: (
     client: Client,
     query: QueryRevalidation,
-    trace?: TraceContext
+    trace?: TraceContext,
+    mutation?: Operation
   ) => boolean;
   /** Recover membership dependencies for imperative or durably replayed queries. */
   externalWriteTypes?: (operation: Operation) => readonly string[] | undefined;
@@ -1076,7 +1078,8 @@ export function normalizedCacheExchange(
               options.delegateRevalidation?.(
                 client,
                 query,
-                refetchAll ? parent : undefined
+                refetchAll ? parent : undefined,
+                mutation
               ) === true;
             return [{ revalidation, ...query, delegated }];
           } catch (error) {

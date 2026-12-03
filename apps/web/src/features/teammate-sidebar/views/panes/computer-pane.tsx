@@ -14,21 +14,36 @@ import {
   useComputersQuery,
   useComputerUsageQuery,
 } from '@queries/computers/computers';
+import { useTeamAgentBrowserNetworkQuery } from '@queries/team-agents/oversight';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Button } from '@ui';
 import { createSignal, Show } from 'solid-js';
+import { match, P } from 'ts-pattern';
 import { useTeammateSidebarOrThrow } from '../../context/teammate-sidebar';
+import {
+  type BrowserNetworkState,
+  browserNetworkState,
+} from '../../core/browser-network';
 import { PaneHeading, PaneMessage } from './pane-states';
 
 /**
  * The teammate's computer: its screen live (the screen viewer's own session
- * and controls), its state, and its CPU and memory today. A teammate whose
+ * and controls), its state, how its browser reaches the web (team owners
+ * and admins only), and its CPU and memory today. A teammate whose
  * computer was released, or that the viewer may not watch, says so.
  */
 export function ComputerPane(props: { agent: TeamAgent }) {
   const sidebar = useTeammateSidebarOrThrow();
   const computers = useComputersQuery(() => !!props.agent.computerId);
   const usage = useComputerUsageQuery(() => !!props.agent.computerId);
+  const browserNetwork = useTeamAgentBrowserNetworkQuery(
+    () => props.agent.userId,
+    () => !!props.agent.computerId
+  );
+  const network = () =>
+    browserNetwork.isSuccess
+      ? browserNetworkState(browserNetwork.data.entries)
+      : undefined;
 
   const computer = () =>
     computers.isSuccess
@@ -98,6 +113,21 @@ export function ComputerPane(props: { agent: TeamAgent }) {
                     })}
                   </dd>
                 </div>
+                <Show when={network()}>
+                  {(state) => (
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-ink-muted">
+                        {t('teammateSidebar.network')}
+                      </dt>
+                      <dd
+                        data-teammate-network={state().kind}
+                        class="min-w-0 truncate text-right text-ink"
+                      >
+                        {networkLabel(state())}
+                      </dd>
+                    </div>
+                  )}
+                </Show>
                 <Show when={computerUsage()}>
                   {(today) => (
                     <div class="@container -ml-4">
@@ -114,6 +144,32 @@ export function ComputerPane(props: { agent: TeamAgent }) {
   );
 }
 
+function networkLabel(state: BrowserNetworkState): string {
+  return match(state)
+    .with({ kind: 'residential', country: null }, () =>
+      t('teammateSidebar.networkResidential')
+    )
+    .with({ kind: 'residential', country: P.string }, ({ country }) =>
+      t('teammateSidebar.networkResidentialIn', { country })
+    )
+    .with({ kind: 'direct', reason: 'noResidentialIp' }, () =>
+      t('teammateSidebar.networkDirectNoResidentialIp')
+    )
+    .with({ kind: 'direct', reason: 'unreachable' }, () =>
+      t('teammateSidebar.networkDirectUnreachable')
+    )
+    .with({ kind: 'direct', reason: 'probeFailed' }, () =>
+      t('teammateSidebar.networkDirectProbeFailed')
+    )
+    .with({ kind: 'direct', reason: 'forwarderExited' }, () =>
+      t('teammateSidebar.networkDirectForwarderExited')
+    )
+    .with({ kind: 'direct', reason: null }, () =>
+      t('teammateSidebar.networkDirect')
+    )
+    .exhaustive();
+}
+
 /** The live picture in the sidebar, with the screen viewer's own controls. */
 function EmbeddedScreen(props: { model: AgentScreenModel }) {
   const openScreen = useOpenAgentScreen();
@@ -126,7 +182,9 @@ function EmbeddedScreen(props: { model: AgentScreenModel }) {
         <StatusPill
           status={session().store.status}
           driver={driverLabel(
-            session().drivingMe() || session().resumingDrive(),
+            session().drivingMe() ||
+              session().resumingDrive() ||
+              session().drivingInThisTab(),
             session().drivingElsewhere(),
             props.model.driverName()
           )}
@@ -137,7 +195,12 @@ function EmbeddedScreen(props: { model: AgentScreenModel }) {
           variant="ghost"
           aria-label={t('teammateSidebar.openScreen')}
           tooltip={t('teammateSidebar.openScreen')}
-          onClick={() => openScreen(props.model.harnessId)}
+          onClick={() =>
+            // Driving here, the drive goes with the screen.
+            openScreen(props.model.harnessId, {
+              continueDriving: session().drivingMe(),
+            })
+          }
         >
           <ArrowSquareOutIcon class="size-4" />
         </Button>

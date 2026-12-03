@@ -491,6 +491,9 @@ fn api_router(state: ApiContext) -> Router {
                 ))
                 .merge(crm::inbound::record_merge::router(
                     state.merge_state.clone(),
+                ))
+                .merge(crm::inbound::mailbox_removal::router(
+                    state.removal_state.clone(),
                 )),
         )
         .merge(
