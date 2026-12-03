@@ -1,5 +1,4 @@
 //! Real HTTP adapter/router contract with in-memory scheduling persistence.
-#![cfg(feature = "client")]
 
 use calendar_scheduling_core::testing::*;
 use calendar_scheduling_core::{

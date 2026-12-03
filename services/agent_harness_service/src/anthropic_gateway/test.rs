@@ -579,7 +579,7 @@ mod brain_route {
     };
     use {
         feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
-        feature_flags_outbound::fake::FakeFeatureFlags,
+        feature_flags_core::fake::FakeFeatureFlags,
     };
 
     const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";

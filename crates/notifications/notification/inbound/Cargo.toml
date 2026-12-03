@@ -15,6 +15,7 @@ ai_tool = [
 ]
 # The independent Kafka listener for WebSocket notifications.
 kafka = [
+  "dep:strum",
   "dep:kafka_util",
   "dep:macro_event_broker_core",
   "dep:macro_event_broker_inbound",
@@ -51,6 +52,7 @@ serde_json = { workspace = true }
 serde_with = {workspace = true}
 sha2 = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
+strum = { workspace = true, features = ["derive"], optional = true }
 tokio-util = { workspace = true, features = ["rt"], optional = true }
 tracing = { workspace = true }
 url = { workspace = true }

@@ -35,10 +35,6 @@ pub use {
     feature_flags_core::FeatureFlags, feature_flags_core::FlagSnapshot,
     feature_flags_core::FlagValue,
 };
-pub use {
-    feature_flags_core::FeatureFlags, feature_flags_core::FlagSnapshot,
-    feature_flags_core::FlagValue,
-};
 
 /// A person who can own suggestions.
 pub async fn insert_user(pool: &PgPool, id: &str) {

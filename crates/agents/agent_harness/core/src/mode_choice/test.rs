@@ -2,7 +2,6 @@ use super::*;
 use ai_billing_core::{AdmissionFuture, DenyReason};
 use feature_flags_core::fake::FakeFeatureFlags;
 use feature_flags_core::{FlagSnapshot, FlagValue};
-use feature_flags_outbound::fake::FakeFeatureFlags;
 use jev_classifier_core::Probability;
 use serde_json::Value;
 use std::sync::Mutex;

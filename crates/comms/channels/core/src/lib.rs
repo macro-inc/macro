@@ -48,7 +48,7 @@ pub mod service;
 /// Domain orchestration for channel side effects.
 pub mod side_effects;
 mod thread_id;
-pub use crate::ThreadId;
+pub use thread_id::ThreadId;
 /// Ensure teammate direct messages from a join payload.
 pub mod teammate_dms;
 

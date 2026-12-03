@@ -5,10 +5,6 @@ use {
     feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
     feature_flags_core::fake::FakeFeatureFlags,
 };
-use {
-    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
-    feature_flags_outbound::fake::FakeFeatureFlags,
-};
 
 pub(crate) fn enabled_rollout() -> ComputerRollout {
     let mut flags = FakeFeatureFlags::default();

@@ -18,10 +18,6 @@ use {
     feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
     feature_flags_core::fake::FakeFeatureFlags,
 };
-use {
-    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
-    feature_flags_outbound::fake::FakeFeatureFlags,
-};
 
 use super::recognitions::{ReadAnswer, RecognitionAnswer};
 use super::solves::{Created, Polled, SolverError, TaskId};

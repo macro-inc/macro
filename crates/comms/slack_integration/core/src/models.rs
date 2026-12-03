@@ -39,7 +39,7 @@ macro_rules! uuid_id {
         #[doc = $doc]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
         #[serde(try_from = "Uuid", into = "Uuid")]
-        #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+        #[derive(utoipa::ToSchema)]
         pub struct $name(Uuid);
 
         impl TryFrom<Uuid> for $name {
@@ -98,7 +98,7 @@ macro_rules! string_id {
         #[doc = $doc]
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
         #[serde(try_from = "String", into = "String")]
-        #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+        #[derive(utoipa::ToSchema)]
         pub struct $name(String);
 
         impl $name {

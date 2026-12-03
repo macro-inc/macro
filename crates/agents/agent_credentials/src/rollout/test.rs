@@ -1,7 +1,6 @@
 use feature_flags_core::fake::FakeFeatureFlags;
 use macro_user_id::cowlike::CowLike;
 use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
-use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
 use super::*;
 

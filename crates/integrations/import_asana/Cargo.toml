@@ -20,4 +20,5 @@ import_tracker_core = {workspace = true, default-features = false}
 import_tracker_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+connectors_outbound = { workspace = true, features = ["test-fakes"] }
 tokio = { workspace = true, features = ["test-util"] }

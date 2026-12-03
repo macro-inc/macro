@@ -23,6 +23,7 @@ rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 specta = {workspace = true, features = ["derive", "serde_json"]}
+specta-typescript = { workspace = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

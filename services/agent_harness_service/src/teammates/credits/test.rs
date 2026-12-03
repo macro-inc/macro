@@ -12,10 +12,6 @@ use {
     feature_flags_core::fake::FakeFeatureFlags,
 };
 use {
-    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
-    feature_flags_outbound::fake::FakeFeatureFlags,
-};
-use {
     teammate_billing_core::credits::CreditPauseStore,
     teammate_billing_core::credits::NewCreditPause,
 };

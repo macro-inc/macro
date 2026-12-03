@@ -150,8 +150,8 @@ pub(super) async fn enqueue(
             message_id: None,
             automated: agent_attribution::context::by_program(),
         });
-        let payload = serde_json::json!({"kind":"organization","thread_id":thread_id,"actor":actor.as_ref(),"action":action,"agent_correlation_id":agent_correlation::context::current(),
-            "routine_id":agent_correlation::context::current_routine(),"labels_gained":labels_gained,"traceparent":email_core::trace_context::current()});
+        let payload = serde_json::json!({"kind":"organization","thread_id":thread_id,"actor":actor.as_ref(),"action":action,"agent_correlation_id":agent_attribution::context::current(),
+            "routine_id":agent_attribution::context::current_routine(),"labels_gained":labels_gained,"traceparent":email_core::trace_context::current()});
         sqlx::query!(
             r#"
             INSERT INTO email_projection_outbox (id,link_id,generation,payload) VALUES ($1,$2,$3,$4)

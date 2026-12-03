@@ -17,5 +17,6 @@ connectors_core = {workspace = true, default-features = false}
 connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
 
 [dev-dependencies]
+connectors_outbound = { workspace = true, features = ["test-fakes"] }
 tokio = { workspace = true, features = ["test-util"] }
 futures = { workspace = true }

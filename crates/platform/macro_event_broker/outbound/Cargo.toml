@@ -13,4 +13,5 @@ tokio = { workspace = true, features = ["rt"] }
 tokio-util = { workspace = true, features = ["rt"] }
 
 [dev-dependencies]
+serde = { workspace = true, features = ["derive"] }
 tokio = { workspace = true, features = ["macros"] }

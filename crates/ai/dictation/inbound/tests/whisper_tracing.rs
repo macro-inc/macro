@@ -1,7 +1,5 @@
 //! Exercise SDK logging with an isolated subscriber; unrelated parallel tests
 //! must not alter callsite registration while the capture is active.
-#![cfg(feature = "outbound")]
-
 use bytes::Bytes;
 use serde_json::json;
 use tracing::instrument::WithSubscriber;

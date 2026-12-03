@@ -9,10 +9,6 @@ use {
     feature_flags_core::fake::FakeFeatureFlags,
 };
 use {
-    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
-    feature_flags_outbound::fake::FakeFeatureFlags,
-};
-use {
     hosted_runtimes_core::rollout::ComputerRollout,
     hosted_runtimes_core::rollout::ENABLE_MACRO_COMPUTERS,
 };
