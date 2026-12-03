@@ -23,8 +23,12 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Granola sync, onboarding, agent app pins and the connector tools.
   `cognition/api.rs` mounts the `/connectors` routes (with the internal-only
   `DELETE /internal/connectors/user/{id}`, which authentication_service calls
-  to revoke a removed agent teammate's connections) and the public
-  callbacks (MCP OAuth, Connect consent, Pipedream webhook). Nothing here
+  to revoke a removed agent teammate's connections), their
+  `/teammates/{account}/connectors` twin for a teammate's owner
+  (`cognition/teammate_owners.rs`), and the public callbacks (MCP OAuth,
+  Connect consent, Pipedream webhook). `code_mode/teammate_apps.rs` serves a
+  teammate's own `/teammates/me/connected-apps…` through `agent_egress`'s
+  `AccountMcpExchange`. Nothing here
   reads the `macro-connect` flag or picks a source.
 - `src/api.rs`: the full agent-session HTTP API (durable metadata/log reads
   plus live in-memory transport operations), composed from each domain
@@ -383,7 +387,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the status pass skips it. The
   `ClaudeStatus` pass (every 60 s) refreshes every awake computer under the
   same lock (a sign-in nobody finished ends there once it is ten minutes old), and `sign_in_ahead.rs` refreshes on connect and then starts a
-  sign-in when setup is unfinished or the credential expired. Spans:
+  sign-in when setup is unfinished or the credential expired, never on an
+  agent teammate's computer (which runs on Macro's model access; `claude.rs`
+  refuses it too). Spans:
   `computer.harnessd.command`/`.refresh`/`.refresh_all`.
 - `src/computers/screen.rs` + `src/computers/screen/`: agent screens over
   VNC (domain in `crates/computer_screen`). `POST

@@ -79,6 +79,12 @@ that role's model and thinking level. The judge uses a separate model.
 `behavior/capabilities/chat/*`, `behavior/events/sources/chat.ts`,
 `behavior/events/handlers/chat.ts`, `behavior/index.ts`, `behavior/context/*`.
 
+## Testing
+
+`testing/` is the kit capability tests are written with (fake context, ports,
+scenarios); `TESTING.md` is the guide. Land refuses a new capability with no
+test beside it and records every check in `state/jobs/tests/<day>.jsonl`.
+
 ## An area
 
 An area is four things, each a muppet behavior fragment, wired together once
@@ -136,7 +142,7 @@ internals:
 
 - **Hooks.** `sources.hooks.preWake` adds to a wake's system prompt: an
   area exports a `Section` (who the agent is, the tasks it has handed
-  itself, people cards, secrets decided), and `behavior/index.ts` lists them
+  itself, the tasks running now, people cards, secrets decided), and `behavior/index.ts` lists them
   once in `sectionsInOrder` (`events/handlers/prompt.ts`), so they always
   come in that order; `postReply` and `failed` (one hook, told apart by `kind`) react
   after. A hook handler reads `wake.event.name` and parses

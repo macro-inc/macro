@@ -37,9 +37,8 @@ export default {
   mailAddress: 'Address',
   mailEmpty: 'No mail yet',
   mailEmptyDescription: 'Mail sent to {{address}} shows here.',
-  mailNoMailbox: 'No mailbox yet',
-  mailNoMailboxDescription:
-    '{{name}} gets an address the first time it uses mail.',
+  /** Rare and brief: a mailbox is set up when the teammate is added. */
+  mailSettingUp: 'Setting up {{name}}’s mailbox…',
   mailFailed: 'Mail couldn’t be loaded.',
   mailBack: 'Back to mail',
   mailFrom: 'From',
@@ -69,7 +68,6 @@ export default {
   costsPerDay: 'Per day',
   costsEmpty: 'No usage this month',
   costsFailed: 'Costs couldn’t be loaded.',
-  costsCounted: '{{amount}} counted against the AI allowance',
   costsNote: 'Actual AI model usage at API prices.',
 
   changePicture: 'Change {{name}}’s picture',

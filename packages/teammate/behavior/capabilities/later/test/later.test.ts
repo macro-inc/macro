@@ -23,6 +23,9 @@ import { claim, type Digest, maxAttempts } from '../../jobs/digest.ts';
 import { quietPrefix } from '../../jobs/names.ts';
 import { jobStore } from '../../jobs/store.ts';
 import type { JobTasks, Synced } from '../../jobs/tasks.ts';
+import { requestKey } from '../../steer/context.ts';
+import { notes } from '../../steer/notes.ts';
+import { runningWakes } from '../../steer/running.ts';
 import { laterContext } from '../context.ts';
 import {
   finishTask,
@@ -125,6 +128,7 @@ const area = (
   };
   const traced = spans();
   let ids = 0;
+  let noteIds = 0;
   /** What was done to Macro tasks, in order. */
   const taskCalls: string[] = [];
   let taskIds = 0;
@@ -172,6 +176,7 @@ const area = (
     pool: pool(options.pool ?? 1),
     holds: async () => options.held,
     seen: new Map<string, string>(),
+    status: { signal: () => undefined, jobEnded: () => undefined },
     tasks,
     taskCalls,
     taskPriorities,
@@ -192,6 +197,22 @@ const area = (
         : options.wake(text);
     },
     trace: traced.trace,
+    steer: {
+      running: runningWakes({
+        disk,
+        join,
+        directory: 'run/steer/running',
+        requestKey,
+      }),
+      notes: notes({
+        disk,
+        join,
+        directory: 'run/steer/notes',
+        orphaned: 'run/steer/orphaned',
+        clock,
+        id: () => `n${++noteIds}`,
+      }),
+    },
   };
 };
 
@@ -424,6 +445,41 @@ test('one job runs at a time, oldest first, and each run joins its hand-over tra
     context.spans.traceparent,
   ]);
   expect(runs[1]?.attributes['agent.job.queue_depth']).toBe(1);
+});
+
+test("a job's wake is known by its request while it runs, so a message for the job reaches it; one it finished without reading is answered", async () => {
+  const seen: unknown[] = [];
+  const context = area({
+    wake: async (text) => {
+      seen.push((await context.steer.running.expected(text))?.taskId);
+      // A message in the first job's thread arrives while it runs, and is never read.
+      if (seen.length === 1)
+        await context.steer.notes.add('j1', {
+          kind: 'message',
+          text: 'Ada: "use the work email"',
+        });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 'sign up for Slack',
+    label: 'sign up',
+    channelId: 'c1',
+    root: 'm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  // Each run found its own job: the first, then the one answering for it.
+  expect(seen).toEqual(['j1', 'j2']);
+  // Its wake is over: nothing is filed under its request any more.
+  expect(context.woken).toHaveLength(2);
+  expect(await context.steer.running.expected(context.woken[0] ?? '')).toBe(
+    undefined
+  );
+  // The unread message became a job of its own, answering in the thread.
+  const answer = await digestOf(context, 'j2');
+  expect(answer.label).toBe('answer messages for "sign up"');
+  expect(answer.asker).toEqual({ channelId: 'c1', root: 'm1' });
 });
 
 test('a run that ends without its final word has one said for it', async () => {

@@ -2,7 +2,7 @@ import { ThrownResultError } from '@core/util/result';
 import { match } from 'ts-pattern';
 import { purchaseRefusalOf } from '../computers/core/purchase-refusal';
 
-/** Refusals that are neither a decline nor a full host. */
+/** Refusals other than a full host. */
 export type AddRefusal =
   | 'invalid'
   | 'not_enabled'
@@ -14,7 +14,6 @@ export type AddRefusal =
 
 /** How a refused invite or purchase reads where it was asked for. */
 export type Refusal =
-  | { kind: 'declined' }
   | { kind: 'no_room' }
   | { kind: 'refused'; reason: AddRefusal };
 
@@ -27,7 +26,6 @@ export function addRefusal(error: unknown): Refusal {
   if (shared)
     return match(shared)
       .returnType<Refusal>()
-      .with('PAYMENT_DECLINED', () => ({ kind: 'declined' }))
       .with('NO_ROOM', () => ({ kind: 'no_room' }))
       .with('TEAM_ON_TRIAL', () => ({ kind: 'refused', reason: 'on_trial' }))
       .with('INVITE_IN_PROGRESS', () => ({

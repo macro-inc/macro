@@ -13,7 +13,7 @@ import {
 
 /**
  * What the teammate's AI models cost this month at API prices, in total and
- * per day so far, and how much of it counts against the AI allowance.
+ * per day so far.
  */
 export function CostsPane(props: { agent: TeamAgent }) {
   const month = currentCostMonth(new Date());
@@ -53,22 +53,12 @@ export function CostsPane(props: { agent: TeamAgent }) {
               Math.max(1, ...days().map((day) => day.modelCostCents));
             return (
               <div class="flex flex-col gap-4 px-4 pb-4">
-                <div class="flex flex-col gap-1">
-                  <p
-                    data-teammate-costs-total
-                    class="text-3xl font-semibold tabular-nums text-ink"
-                  >
-                    {money(current().totalCostCents)}
-                  </p>
-                  <p
-                    data-teammate-costs-counted
-                    class="text-xs tabular-nums text-ink-muted"
-                  >
-                    {t('teammateSidebar.costsCounted', {
-                      amount: money(current().countedCostCents),
-                    })}
-                  </p>
-                </div>
+                <p
+                  data-teammate-costs-total
+                  class="text-3xl font-semibold tabular-nums text-ink"
+                >
+                  {money(current().totalCostCents)}
+                </p>
                 <Show
                   when={current().totalCostCents > 0}
                   fallback={

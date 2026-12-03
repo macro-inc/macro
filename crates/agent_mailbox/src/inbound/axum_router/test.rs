@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use axum::body::Body;
-use axum::http::Request;
+use axum::http::{Request, header};
 use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
 use model_user::UserContext;
 use rootcause::Report;
@@ -16,11 +16,20 @@ use uuid::Uuid;
 const AGENT: &str = "macro|ada-1@agents.macro.invalid";
 const INTERNAL_KEY: &str = "internal-key";
 
+/// How the fake answers a send.
+#[derive(Clone, Copy, Default)]
+enum SendAnswer {
+    #[default]
+    Sent,
+    Queued,
+    QueueFull,
+}
+
 /// Records which use case was reached and answers with a canned result.
 #[derive(Default)]
 struct Recording {
     calls: Mutex<Vec<String>>,
-    send_limit: bool,
+    send_answer: SendAnswer,
 }
 
 impl Recording {
@@ -40,11 +49,11 @@ fn address() -> MailboxAddress {
     }
 }
 
-fn sent() -> SentMessage {
-    SentMessage {
+fn sent() -> SendOutcome {
+    SendOutcome::Sent(crate::domain::models::SentMessage {
         id: ProviderMessageId("sent-1".to_owned()),
-        thread_id: None,
-    }
+        thread_id: Some("thread-1".to_owned()),
+    })
 }
 
 impl AgentMailboxUseCases for Recording {
@@ -136,14 +145,51 @@ impl AgentMailboxUseCases for Recording {
         agent: &MacroUserIdStr<'_>,
         key: Uuid,
         _: OutgoingMessage,
-    ) -> Result<SentMessage, AgentMailboxError> {
+    ) -> Result<SendOutcome, AgentMailboxError> {
         self.record(format!("send {agent} {key}"));
-        if self.send_limit {
-            return Err(AgentMailboxError::SendLimit {
-                retry_at: Utc::now() + chrono::Duration::minutes(10),
-            });
+        match self.send_answer {
+            SendAnswer::Sent => Ok(sent()),
+            SendAnswer::Queued => Ok(SendOutcome::Queued(crate::domain::models::QueuedSend {
+                id: ProviderMessageId(format!("queued-{key}")),
+                send_at: "2026-12-02T11:00:00Z".parse().unwrap(),
+            })),
+            SendAnswer::QueueFull => Err(AgentMailboxError::QueueFull),
         }
-        Ok(sent())
+    }
+    async fn cancel_queued(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        queued: &ProviderMessageId,
+    ) -> Result<(), AgentMailboxError> {
+        self.record(format!("cancel {agent} {}", queued.0));
+        match queued.0.as_str() {
+            "queued-1" => Ok(()),
+            "queued-2" => Err(AgentMailboxError::SendInProgress),
+            _ => Err(AgentMailboxError::NotFound),
+        }
+    }
+    async fn send_caps(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<crate::domain::models::SendCaps, AgentMailboxError> {
+        use crate::domain::models::{CapUse, QueueUse, SendCaps};
+        self.record(format!("caps {agent}"));
+        Ok(SendCaps {
+            hour: CapUse {
+                used: 10,
+                limit: 10,
+                resets_at: Some("2026-12-02T11:00:00Z".parse().unwrap()),
+            },
+            day: CapUse {
+                used: 12,
+                limit: 40,
+                resets_at: Some("2026-12-03T09:00:00Z".parse().unwrap()),
+            },
+            queued: QueueUse {
+                count: 3,
+                limit: 100,
+            },
+        })
     }
     async fn reply(
         &self,
@@ -151,7 +197,7 @@ impl AgentMailboxUseCases for Recording {
         message: &ProviderMessageId,
         _: Uuid,
         _: ReplyMessage,
-    ) -> Result<SentMessage, AgentMailboxError> {
+    ) -> Result<SendOutcome, AgentMailboxError> {
         self.record(format!("reply {agent} {}", message.0));
         Ok(sent())
     }
@@ -262,10 +308,37 @@ async fn a_send_reaches_the_service_with_its_key() {
         .await
         .unwrap();
 
-    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(response).await,
+        serde_json::json!({ "status": "sent", "id": "sent-1", "threadId": "thread-1" })
+    );
     assert_eq!(
         service.calls(),
         vec![format!("send {AGENT} {}", Uuid::from_u128(5))]
+    );
+}
+
+#[tokio::test]
+async fn a_send_past_a_cap_answers_202_with_its_queued_id_and_send_time() {
+    let service = Arc::new(Recording {
+        send_answer: SendAnswer::Queued,
+        ..Recording::default()
+    });
+
+    let response = agent_router_for(service)
+        .oneshot(send_request("agent-key"))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    assert_eq!(
+        json_body(response).await,
+        serde_json::json!({
+            "status": "queued",
+            "id": format!("queued-{}", Uuid::from_u128(5)),
+            "sendAt": "2026-12-02T11:00:00Z",
+        })
     );
 }
 
@@ -288,9 +361,9 @@ async fn a_malformed_message_id_never_reaches_the_service() {
 }
 
 #[tokio::test]
-async fn a_full_send_cap_answers_429_with_retry_after() {
+async fn a_full_send_queue_answers_429_send_queue_full() {
     let service = Arc::new(Recording {
-        send_limit: true,
+        send_answer: SendAnswer::QueueFull,
         ..Recording::default()
     });
 
@@ -300,10 +373,87 @@ async fn a_full_send_cap_answers_429_with_retry_after() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-    assert!(response.headers().contains_key(header::RETRY_AFTER));
-    let body = json_body(response).await;
-    assert_eq!(body["code"], "send_limit");
-    assert!(body["retryAt"].is_string());
+    assert_eq!(
+        json_body(response).await,
+        serde_json::json!({
+            "code": "send_queue_full",
+            "message": "the send queue is full; cancel a queued send or wait for the queue to drain",
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_queued_send_is_cancelled_by_its_id_one_being_sent_conflicts_and_one_gone_is_not_found() {
+    let service = Arc::new(Recording::default());
+    let cancel = |id: &str| {
+        Request::delete(format!("/queued/{id}"))
+            .header(header::AUTHORIZATION, "Bearer agent-key")
+            .body(Body::empty())
+            .unwrap()
+    };
+
+    let cancelled = agent_router_for(service.clone())
+        .oneshot(cancel("queued-1"))
+        .await
+        .unwrap();
+    let sending = agent_router_for(service.clone())
+        .oneshot(cancel("queued-2"))
+        .await
+        .unwrap();
+    let gone = agent_router_for(service.clone())
+        .oneshot(cancel("sent-1"))
+        .await
+        .unwrap();
+    let malformed = agent_router_for(service.clone())
+        .oneshot(cancel("..%2Fother"))
+        .await
+        .unwrap();
+
+    assert_eq!(cancelled.status(), StatusCode::NO_CONTENT);
+    assert_eq!(sending.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        json_body(sending).await,
+        serde_json::json!({
+            "code": "send_in_progress",
+            "message": "the queued send is being sent now and can no longer be cancelled",
+        })
+    );
+    assert_eq!(gone.status(), StatusCode::NOT_FOUND);
+    assert_eq!(malformed.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        service.calls(),
+        vec![
+            format!("cancel {AGENT} queued-1"),
+            format!("cancel {AGENT} queued-2"),
+            format!("cancel {AGENT} sent-1"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_caps_route_answers_both_windows_and_the_queue() {
+    let service = Arc::new(Recording::default());
+
+    let response = agent_router_for(service.clone())
+        .oneshot(
+            Request::get("/caps")
+                .header(header::AUTHORIZATION, "Bearer agent-key")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(response).await,
+        serde_json::json!({
+            "hour": { "used": 10, "limit": 10, "resetsAt": "2026-12-02T11:00:00Z" },
+            "day": { "used": 12, "limit": 40, "resetsAt": "2026-12-03T09:00:00Z" },
+            "queued": { "count": 3, "limit": 100 },
+        })
+    );
+    assert_eq!(service.calls(), vec![format!("caps {AGENT}")]);
 }
 
 #[tokio::test]

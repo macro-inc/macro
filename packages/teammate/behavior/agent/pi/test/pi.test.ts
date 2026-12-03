@@ -101,6 +101,7 @@ const rig = async ({
   after = () => () => undefined,
   skills = [],
   job,
+  notes = async () => undefined,
 }: {
   readonly budgetUsd?: number;
   readonly maxTurns?: number;
@@ -112,6 +113,8 @@ const rig = async ({
   readonly skills?: readonly string[];
   /** Run every wake in this job's session instead of its own. */
   readonly job?: string;
+  /** The wake's notes (the steer area's), asked after each tool call. */
+  readonly notes?: (wakeId: string) => Promise<string | undefined>;
 } = {}) => {
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
@@ -137,7 +140,10 @@ const rig = async ({
     skills,
   });
   const sentHeaders: Record<string, string | null>[] = [];
+  const told: string[] = [];
   const finished: string[] = [];
+  // Each wake as it starts and ends, as the steer area is told.
+  const lifecycle: string[] = [];
   const agent = agentPi({
     roles: {
       brain: {
@@ -203,9 +209,31 @@ const rig = async ({
       },
     },
     trace,
+    notes,
+    running: {
+      started: async ({ event }, id) => {
+        lifecycle.push(`started ${event.name} ${id}`);
+      },
+      ended: async (id) => {
+        lifecycle.push(`ended ${id}`);
+      },
+    },
+    status: {
+      started: (id, event) => {
+        told.push(`started ${event.name} ${id}`);
+      },
+      tool: (id, tool, input) => {
+        told.push(`tool ${id} ${tool} ${JSON.stringify(input)}`);
+      },
+      ended: (id) => {
+        told.push(`ended ${id}`);
+      },
+    },
   });
   return {
     agent,
+    lifecycle,
+    told,
     faux,
     finished,
     recorded,
@@ -492,6 +520,32 @@ test('bash runs in the tool host, in the wake directory', async () => {
   });
 });
 
+test('the status line is told when a wake starts and ends, and each call the guards let through, by the name the model called it', async () => {
+  const { agent, faux, told } = await rig({
+    guards: [
+      {
+        name: 'no-reading',
+        check: ({ tool }) => (tool === 'read' ? 'no reading' : undefined),
+      },
+    ],
+  });
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('bash', { command: 'echo one' }), {
+      stopReason: 'toolUse',
+    }),
+    fauxAssistantMessage(fauxToolCall('read', { path: 'notes.txt' }), {
+      stopReason: 'toolUse',
+    }),
+    fauxAssistantMessage('done'),
+  ]);
+  await agent.wake(wake());
+  expect(told).toEqual([
+    `started conversations ${wakeId}`,
+    `tool ${wakeId} bash {"command":"echo one"}`,
+    `ended ${wakeId}`,
+  ]);
+});
+
 test("a secret a shell prints reaches the model masked, a file's content doesn't, and the wake's span counts them", async () => {
   const token = `${'xoxb-'}1234567890-0987654321-AbCdEfGhIjKlMnOpQrStUv`;
   writeFileSync(join(root, 'notes.txt'), token);
@@ -520,6 +574,66 @@ test("a secret a shell prints reaches the model masked, a file's content doesn't
     {
       'agent.tool_output_secrets_masked': 1,
     }
+  );
+});
+
+test('a wake is shown its notes with the result of its next tool call, once, and is on record while it runs', async () => {
+  let asked = 0;
+  const { agent, faux, lifecycle } = await rig({
+    notes: async (id) => {
+      asked += 1;
+      return asked === 1 ? `Note n1 (message, for ${id}): stop` : undefined;
+    },
+  });
+  const seen: string[] = [];
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('bash', { command: 'echo one' }), {
+      stopReason: 'toolUse',
+    }),
+    (context) => {
+      seen.push(text(toolResult(context.messages)));
+      return fauxAssistantMessage(
+        fauxToolCall('bash', { command: 'echo two' }),
+        { stopReason: 'toolUse' }
+      );
+    },
+    (context) => {
+      seen.push(text(toolResult(context.messages)));
+      return fauxAssistantMessage('done');
+    },
+  ]);
+  await agent.wake(wake());
+  expect(seen[0]).toContain('one');
+  expect(seen[0]).toContain(`Note n1 (message, for ${wakeId}): stop`);
+  expect(seen[1]).toContain('two');
+  expect(seen[1]).not.toContain('Note n1');
+  expect(lifecycle).toEqual([
+    `started conversations ${wakeId}`,
+    `ended ${wakeId}`,
+  ]);
+});
+
+test("notes that can't be read never fail the tool call, and the wake's span says so", async () => {
+  const { agent, faux, spans } = await rig({
+    notes: async () => {
+      throw new Error('disk gone');
+    },
+  });
+  const seen: string[] = [];
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('bash', { command: 'echo one' }), {
+      stopReason: 'toolUse',
+    }),
+    (context) => {
+      seen.push(text(toolResult(context.messages)));
+      return fauxAssistantMessage('done');
+    },
+  ]);
+  const woke = await agent.wake(wake());
+  expect(woke.kind).toBe('done');
+  expect(seen[0]).toContain('one');
+  expect(spans.find(({ name }) => name === 'agent.wake')?.fields).toMatchObject(
+    { 'agent.note.error': 'Error' }
   );
 });
 

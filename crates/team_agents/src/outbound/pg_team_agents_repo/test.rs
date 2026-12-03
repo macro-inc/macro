@@ -2,6 +2,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 use super::*;
 use crate::domain::models::{AgentName, PurchaseKey};
+use crate::domain::ports::TeamAgentManagers;
 
 const TEAM: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00aa);
 
@@ -456,4 +457,38 @@ async fn an_edit_of_another_teams_or_a_removed_agent_changes_nothing(pool: PgPoo
     .await
     .unwrap();
     assert_eq!(name.as_deref(), Some("Sam Rivera"));
+
+async fn an_agent_is_managed_by_its_inviter_only_while_they_are_on_its_team(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgTeamAgentsRepo::new(pool.clone());
+    repo.create_account(&sam()).await.unwrap();
+    let admin = MacroUserIdStr::parse_from_str("macro|admin@example.com")
+        .unwrap()
+        .into_owned();
+    sqlx::query!(
+        "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'owner')",
+        admin.as_ref(),
+        TEAM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(
+        repo.manager(&sam().user_id).await.unwrap(),
+        TeamAgentManager::ManagedBy(admin.clone())
+    );
+    assert_eq!(
+        repo.manager(&admin).await.unwrap(),
+        TeamAgentManager::NotATeammate
+    );
+
+    sqlx::query!("DELETE FROM team_user WHERE user_id = $1", admin.as_ref())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.manager(&sam().user_id).await.unwrap(),
+        TeamAgentManager::Unmanaged
+    );
 }

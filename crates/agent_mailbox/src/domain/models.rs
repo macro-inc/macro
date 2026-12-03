@@ -263,20 +263,198 @@ pub struct SentMessage {
     pub thread_id: Option<String>,
 }
 
-/// What counting a send against the daily cap decided.
+/// What counting a send against the caps decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SendReservation {
     /// Counted now, or already counted by an earlier attempt with this key
     /// within the last day.
     Proceed,
-    /// The daily cap is full until `retry_at`.
+    /// A cap is full until `retry_at`.
     LimitReached {
-        /// When the oldest counted send leaves the window.
+        /// The earliest time both the hourly and the daily cap fit a send.
         retry_at: DateTime<Utc>,
     },
     /// The key was counted more than a day ago: past the provider's replay
     /// window, so sending under it again could send twice.
     KeyExpired,
+}
+
+/// How many sends a mailbox makes in each window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SendLimits {
+    /// In any hour.
+    pub per_hour: u32,
+    /// In any 24 hours.
+    pub per_day: u32,
+}
+
+/// Where a send stands, on outbound mail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::Display, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wire", serde(rename_all = "snake_case"))]
+pub enum SendState {
+    /// Past a send cap; goes out at its `sendAt`.
+    Queued,
+    /// Claimed by the relay, which is sending it now; it can no longer be
+    /// cancelled.
+    Sending,
+    /// The provider accepted it.
+    Sent,
+    /// The provider refused it for good (a reply whose message is gone, say).
+    Failed,
+}
+
+/// Why a queued send failed for good, as stored: a code, never content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::Display, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum SendFailure {
+    /// The provider refused it as invalid.
+    Rejected,
+    /// The message a reply answers is gone.
+    NotFound,
+    /// Its key was counted over a day ago, past the provider's replay window.
+    KeyExpired,
+    /// The agent is no longer a seated teammate with teammates on.
+    NotAnAgent,
+}
+
+/// A send past a cap, accepted and queued.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
+pub struct QueuedSend {
+    /// The queued message's id (`queued-…`) until it goes out; cancel it by this.
+    pub id: ProviderMessageId,
+    /// When it is due to go out.
+    pub send_at: DateTime<Utc>,
+}
+
+/// What a send or reply came to: sent now, or queued past a cap.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wire", serde(tag = "status", rename_all = "snake_case"))]
+pub enum SendOutcome {
+    /// The provider accepted it.
+    Sent(SentMessage),
+    /// A cap is full; it goes out at `sendAt`.
+    Queued(QueuedSend),
+}
+
+/// A send already made under a key: what a retry with the key answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SendRecord {
+    /// Sent, or still queued.
+    Outcome(SendOutcome),
+    /// Failed for good.
+    Failed,
+}
+
+/// A send or reply to queue: its index entry (state `queued`, its `send_at`,
+/// id `queued-<send_key>`), the key it goes out under, and for a reply the
+/// message it answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QueueEntry {
+    /// The index entry.
+    pub message: IndexedMessage,
+    /// The provider idempotency key.
+    pub send_key: Uuid,
+    /// For a reply: the message it answers.
+    pub reply_to: Option<ProviderMessageId>,
+}
+
+impl QueueEntry {
+    /// The id of a queued send until it goes out.
+    #[must_use]
+    pub fn queued_id(send_key: Uuid) -> ProviderMessageId {
+        ProviderMessageId(format!("queued-{send_key}"))
+    }
+}
+
+/// What cancelling a queued send found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CancelQueued {
+    /// It was queued; it is deleted and never goes out.
+    Cancelled,
+    /// The relay is sending it now; it goes out.
+    InProgress,
+    /// Not a queued send of the agent's: sent, failed, or never there.
+    NotQueued,
+}
+
+/// What a queued send sends.
+#[derive(Clone, Debug)]
+pub enum QueuedMessage {
+    /// A new message.
+    New(OutgoingMessage),
+    /// A reply to `message`.
+    Reply {
+        /// The message it answers.
+        message: ProviderMessageId,
+        /// The reply.
+        reply: ReplyMessage,
+    },
+}
+
+/// A queued send the relay claimed, due now (or one whose earlier claim's
+/// lease ran out), marked `sending` until it is sent or put back.
+#[derive(Clone, Debug)]
+pub struct DueSend {
+    /// The agent whose mailbox sends it.
+    pub agent: MacroUserIdStr<'static>,
+    /// The provider's mailbox.
+    pub mailbox: ProviderMailboxId,
+    /// Its queued id.
+    pub id: ProviderMessageId,
+    /// The provider idempotency key it goes out under.
+    pub send_key: Uuid,
+    /// Failed attempts so far.
+    pub attempts: u32,
+    /// What it sends.
+    pub message: QueuedMessage,
+}
+
+/// One send cap's use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
+pub struct CapUse {
+    /// Sends counted in the window.
+    pub used: u32,
+    /// Most sends the window holds.
+    pub limit: u32,
+    /// When the oldest counted send leaves the window; none when none is counted.
+    pub resets_at: Option<DateTime<Utc>>,
+}
+
+/// The mailbox's queue of sends past the caps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
+pub struct QueueUse {
+    /// Sends queued now.
+    pub count: u32,
+    /// Most sends the queue holds.
+    pub limit: u32,
+}
+
+/// The mailbox's send caps and queue, as they stand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
+pub struct SendCaps {
+    /// Sends in the last hour.
+    pub hour: CapUse,
+    /// Sends in the last 24 hours.
+    pub day: CapUse,
+    /// Sends waiting for the caps.
+    pub queued: QueueUse,
 }
 
 /// Whether the provider behind this deployment is real.
@@ -300,12 +478,12 @@ pub enum AgentMailboxError {
     /// Mailboxes are only for agent accounts.
     #[error("only an agent teammate has a mailbox")]
     NotAnAgent,
-    /// A send cap is full.
-    #[error("send limit reached; try again after {retry_at}")]
-    SendLimit {
-        /// When a send fits again.
-        retry_at: DateTime<Utc>,
-    },
+    /// The queued send is being sent now and can no longer be cancelled.
+    #[error("the queued send is being sent now and can no longer be cancelled")]
+    SendInProgress,
+    /// The mailbox's queue of sends past the caps is full.
+    #[error("the send queue is full; cancel a queued send or wait for the queue to drain")]
+    QueueFull,
     /// The request is malformed.
     #[error("{0}")]
     Invalid(String),
@@ -398,6 +576,10 @@ pub struct IndexedMessage {
     pub at: DateTime<Utc>,
     /// The provider's prompt-injection verdict.
     pub injection_risk: InjectionRisk,
+    /// On outbound mail: queued, sent or failed. None on inbound mail.
+    pub send_state: Option<SendState>,
+    /// For a queued send: when it is due to go out.
+    pub send_at: Option<DateTime<Utc>>,
 }
 
 /// The longest preview, in characters.
@@ -433,6 +615,11 @@ impl IndexedMessage {
             text_body: body,
             at,
             injection_risk: message.injection_risk,
+            send_state: match message.direction {
+                MessageDirection::Inbound => None,
+                MessageDirection::Outbound => Some(SendState::Sent),
+            },
+            send_at: None,
         }
     }
 }

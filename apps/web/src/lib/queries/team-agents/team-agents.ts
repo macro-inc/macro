@@ -17,6 +17,7 @@ import { queryClient } from '../client';
 import { computerKeys } from '../computers/keys';
 import { invalidateHarnesses } from '../harnesses/harnesses';
 import { invalidateTeam } from '../team/teams';
+import { keepNewerActivity } from './activity-order';
 import { teamAgentKeys } from './keys';
 import { recordAgentTelemetryId } from './telemetry-id';
 
@@ -66,7 +67,15 @@ function teamAgentsQueryOptions(teamId: string, enabled: boolean) {
   return queryOptions({
     queryKey: teamAgentKeys.list(teamId).queryKey,
     enabled: enabled && !!teamId,
-    queryFn: () => throwOnErr(teamAgentsClient.list),
+    // A status line pushed while the read was in flight is newer than
+    // the one read: keep it (FE-49).
+    queryFn: async () =>
+      keepNewerActivity(
+        await throwOnErr(teamAgentsClient.list),
+        queryClient.getQueryData<TeamAgents>(
+          teamAgentKeys.list(teamId).queryKey
+        )
+      ),
     reconcile: 'userId',
     refetchInterval: (query) =>
       thrownResultErrorHasCode(query.state.error, 'UNAUTHORIZED')
