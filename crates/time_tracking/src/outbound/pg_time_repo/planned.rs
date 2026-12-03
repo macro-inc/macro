@@ -449,6 +449,16 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         after: DateTime<Utc>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Self::Err> {
         let mut tx = self.begin_timed(Plan::Custom).await?;
+        // A stop locks its timer, then deletes the timer's session; the
+        // delete below locks sessions, then clears their timers' links.
+        // Locking the task's timers first gives both the same order, so a
+        // stop committing meanwhile waits instead of deadlocking.
+        sqlx::query_scalar!(
+            "SELECT user_id FROM time_timer WHERE task_id = $1 FOR UPDATE",
+            task_id,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
         let owners = sqlx::query_scalar!(
             "DELETE FROM time_planned_session WHERE task_id = $1 AND starts_at > $2 RETURNING user_id",
             task_id,

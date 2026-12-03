@@ -648,3 +648,46 @@ async fn a_release_takes_everyones_sessions_not_started_on_that_task_only(
     assert_eq!(repo.release_sessions(TASK, at(20, 9, 30)).await?, vec![]);
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn a_release_waits_for_a_stop_replacing_one_of_its_sessions(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool.clone());
+    let session = planned(&repo, 1, AUTHOR, TASK, at(21, 9, 0), at(21, 10, 0)).await;
+    let later = planned(&repo, 2, EDITOR, TASK, at(22, 9, 0), at(22, 10, 0)).await;
+    let timer = timer_from(0x71, TASK, Some(&session));
+    repo.start_timer(&user(AUTHOR), &timer, None).await?;
+
+    // A stop's statements in its order, held open: the timer, then its session.
+    let mut stop = pool.begin().await?;
+    sqlx::query!(
+        "DELETE FROM time_timer WHERE user_id = $1 AND id = $2",
+        AUTHOR,
+        timer.id,
+    )
+    .execute(&mut *stop)
+    .await?;
+    let mut release = tokio::spawn({
+        let repo = repo.clone();
+        async move { repo.release_sessions(TASK, at(20, 12, 0)).await }
+    });
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(500), &mut release)
+            .await
+            .is_err(),
+        "the release waits for the stop"
+    );
+    sqlx::query!("DELETE FROM time_planned_session WHERE id = $1", session.id)
+        .execute(&mut *stop)
+        .await?;
+    stop.commit().await?;
+
+    let people = release.await??;
+    assert_eq!(people, vec![user(EDITOR)]);
+    assert_eq!(repo.session(later.id).await?, None);
+    Ok(())
+}

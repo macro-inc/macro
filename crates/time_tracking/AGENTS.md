@@ -145,7 +145,11 @@ for the web app through `crates/graphql_time_tracking`.
   (group `time-tracking-planned-sessions`, `InitialOffset::Latest`, so tasks
   closed before it existed keep their sessions) deletes the task's sessions
   that start after the change, everyone's, under the five-second statement
-  timeout, and hints each planner. Started sessions and logged time stay;
+  timeout, and hints each planner. It locks the task's timers first: a stop
+  locks its timer, then deletes its session, while the delete locks sessions,
+  then clears their timers' links, so without that lock the two deadlock
+  (`a_release_waits_for_a_stop_replacing_one_of_its_sessions`). Started
+  sessions and logged time stay;
   reopening the task restores nothing. A release that keeps failing stops
   the consumer, which DSS restarts from the last commit.
 
