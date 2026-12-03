@@ -65,8 +65,8 @@ export async function readLocalThreadDrafts(
 /**
  * Reads the thread's discardable server drafts that the working copies on
  * this device do not already cover. The fetch also warms the thread cache,
- * which the queued draft delete rebases its optimistic thread onto. A row
- * that exists only on this device has no server thread to read.
+ * which the queued deletes of these drafts rebase their optimistic thread
+ * onto. A row that exists only on this device has no server thread to read.
  */
 export async function readServerThreadDrafts(
   threadId: string,

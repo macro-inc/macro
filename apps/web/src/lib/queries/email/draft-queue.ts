@@ -443,6 +443,8 @@ function refreshAfterCommittedSave() {
  * the next tab finishes it if this one closes first.
  */
 export async function requestEmailDraftDiscard(draftId: string): Promise<void> {
+  // A blocked queue refuses the delete, which would leave the request behind.
+  if (graphqlDraftQueueBlocked()) return;
   const local = await readLocalDraft(draftId);
   if (local) await beginDraftAttempt(local, 'delete');
 }
@@ -453,6 +455,8 @@ export async function deleteEmailDraftQueued(input: {
   draftId: string;
   threadId: string;
   completingThread?: boolean;
+  /** A closed tab's discard keeps its request if it cannot be queued now. */
+  resuming?: boolean;
 }): Promise<QueuedDraftDelete> {
   getGraphqlSoupClient();
   assertEmailDraftQueueAvailable();
@@ -485,7 +489,7 @@ export async function deleteEmailDraftQueued(input: {
       threadDbId: cached.threadDbId,
     });
   } catch (error) {
-    await abandon();
+    if (!input.resuming) await abandon();
     throw error;
   }
   if (outcome.kind === 'failed') {
@@ -527,10 +531,21 @@ export async function finishInterruptedDraftDiscard(
   if (!threadId) return;
   await Telemetry.span('email.draft_discard.resume', async (span) => {
     span.setAttr('email.draft_id', draft.draftId);
+    // An edit since withdrew the request, or a tab that queued it owns it.
+    const current = await readLocalDraft(draft.draftId);
+    if (
+      !current ||
+      current.deleteAttemptId !== draft.deleteAttemptId ||
+      current.status === 'deleting'
+    ) {
+      span.setAttr('email.draft_discard.outcome', 'superseded');
+      return;
+    }
     const outcome = await deleteEmailDraftQueued({
       draftId: draft.draftId,
       threadId,
-      draftGeneration: draft.content.draft_generation,
+      draftGeneration: current.content.draft_generation,
+      resuming: true,
     });
     span.setAttr('email.draft_discard.outcome', outcome.kind);
   });

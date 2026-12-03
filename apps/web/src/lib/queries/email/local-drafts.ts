@@ -583,9 +583,14 @@ export async function beginDraftAttempt(
 
     // A discard waits beside the copy: the queue is a second store, so the
     // copy only becomes `deleting` once the queue admits the delete. One
-    // already requested for this revision keeps its attempt, so the next
-    // tab's replay and the tab that asked queue the same delete.
+    // already requested or admitted keeps its attempt, so the next tab's
+    // replay and the tab that asked queue the same delete: a new attempt
+    // would replace the admitted one in the queue, which then refuses it.
     if (operation === 'delete') {
+      if (current.status === 'deleting') {
+        id = current.latestAttemptId ?? id;
+        return current;
+      }
       id = current.deleteAttemptId ?? id;
       return { ...current, deleteAttemptId: id };
     }

@@ -715,6 +715,37 @@ describe('draft queue recovery', () => {
     ).toBe(false);
     expect((await runtime.readLocalDraft('local'))?.status).toBe('dirty');
   });
+  it('finishes on start-up a discard its tab closed before queuing', async () => {
+    const draft = await runtime.saveLocalDraft(input());
+    const requested = await runtime.beginDraftAttempt(draft, 'delete');
+    const finishing = vi.fn(async () => {});
+
+    await runtime.localDraftQueueLifecycle(host, finishing)
+      .prepareMutationQueue!();
+    expect(finishing).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ key: draft.key, deleteAttemptId: requested.id })
+    );
+
+    // Already in the queue: the queue finishes it.
+    finishing.mockClear();
+    queue.push({ ...discard(requested), optimisticData: {} });
+    await runtime.localDraftQueueLifecycle(host, finishing)
+      .prepareMutationQueue!();
+    expect(finishing).not.toHaveBeenCalled();
+  });
+  it('joins a discard the queue already admitted instead of replacing it', async () => {
+    const draft = await runtime.saveLocalDraft(input());
+    const first = await runtime.beginDraftAttempt(draft, 'delete');
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
+    expect(await lifecycle.beforeMutationAttempt!(discard(first))).toBe(true);
+
+    // Another tab's replay, or the tab that asked, discards it again.
+    const deleting = await runtime.readLocalDraft('local');
+    const again = await runtime.beginDraftAttempt(deleting!, 'delete');
+
+    expect(again.id).toBe(first.id);
+    expect(await lifecycle.beforeMutationAttempt!(discard(again))).toBe(true);
+  });
   it('returns a discard an older build never enqueued to its editor', async () => {
     const draft = await runtime.saveLocalDraft(input());
     const owner = await runtime.localDraftStore.activate('owner');
