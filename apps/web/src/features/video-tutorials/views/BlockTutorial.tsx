@@ -14,6 +14,10 @@ import {
   createTutorialState,
   type TutorialState,
 } from '../primitives/create-tutorial-state';
+import {
+  keyboardAfterDismiss,
+  TUTORIAL_ENTRY,
+} from '../primitives/tutorial-keyboard';
 
 /**
  * "Have questions about Macro CRM? Talk to us in your support channel." under
@@ -53,12 +57,42 @@ function Entry(props: {
       const tutorial = TUTORIALS[id];
       return tutorial && id !== state.shown() ? [tutorial] : [];
     });
+  // The dialog has no trigger, so closing it hands the keyboard back to the
+  // control that opened it, unless the support link took the person away.
+  let opener: HTMLElement | undefined;
+  let followedSupport = false;
+  const open = (event: MouseEvent) => {
+    opener =
+      event.currentTarget instanceof HTMLElement
+        ? event.currentTarget
+        : undefined;
+    followedSupport = false;
+    state.openVideo();
+  };
+  const returnKeyboard = (event: Event) => {
+    event.preventDefault();
+    if (!followedSupport && opener?.isConnected)
+      opener.focus({ preventScroll: true });
+  };
+  // A press with the keyboard on the entry would leave it on nothing once the
+  // entry goes, so it moves on first; a mouse press leaves it where it was.
+  const dismiss = (event: MouseEvent) => {
+    const root =
+      event.currentTarget instanceof Element
+        ? event.currentTarget.closest(TUTORIAL_ENTRY)
+        : null;
+    const next = root?.contains(document.activeElement)
+      ? keyboardAfterDismiss(root)
+      : undefined;
+    state.dismiss();
+    next?.focus({ preventScroll: true });
+  };
   const entry = () => ({
     title: props.tutorial.title,
     snippet: props.tutorial.snippet,
     length: props.tutorial.length,
-    onOpen: state.openVideo,
-    onDismiss: state.dismiss,
+    onOpen: open,
+    onDismiss: dismiss,
   });
   return (
     <Show when={!state.dismissed()}>
@@ -86,11 +120,13 @@ function Entry(props: {
         onPlayStarted={state.recordPlay}
         more={more()}
         onSelectTutorial={state.show}
+        onCloseAutoFocus={returnKeyboard}
         footer={(close) => (
           <SupportLip
             block={shown().block}
             onFollow={() => {
               state.recordSupportClick();
+              followedSupport = true;
               close();
             }}
           />
