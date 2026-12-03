@@ -92,6 +92,8 @@ export type Said = {
   readonly heardBefore?: string;
   /** What the agent knows of the speaker, the first time they speak. */
   readonly card?: string;
+  /** The speaker is another AI agent. */
+  readonly agent?: boolean;
 };
 
 /** What the brain is sent for one ask. */
@@ -103,6 +105,7 @@ export const askContent = ({
   cutOff,
   heardBefore,
   card,
+  agent = false,
 }: Said): string =>
   [
     ...(card === undefined || card === '' ? [] : [card]),
@@ -116,7 +119,7 @@ export const askContent = ({
     ...(context.length === 0
       ? []
       : [`Said on the call since you last spoke:\n${context.join('\n')}`]),
-    `${name} (${mention(who)}) says to you: ${text}`,
+    `${name} (${mention(who)})${agent ? ' (an AI agent)' : ''} says to you: ${text}`,
   ].join('\n\n');
 
 /** Who the call's brain is, and who it answers to. */

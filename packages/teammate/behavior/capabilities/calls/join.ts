@@ -26,6 +26,7 @@ import {
   refusal,
   refusalExits,
 } from './macro.ts';
+import { agentCallMs } from './peer.ts';
 import { type RetryOptions, retry, roomConnect, tokenRetry } from './retry.ts';
 import {
   agentVoice,
@@ -53,6 +54,8 @@ import {
   type Speaker,
 } from './types.ts';
 
+/** Said when a call with only agents on it reaches its cap. */
+export const agentCapLine = "We're out of time, so I'll hang up here. Bye.";
 /** What the agent says as it comes in, so people know it's there. */
 export const greeting = (name: string): string => `Hi, it's ${name}.`;
 /** On a call it chose to join: one line saying who it is, then its name only. */
@@ -125,6 +128,10 @@ export type CallSession = Speech & {
   readonly hear: (who: string, name: string, frame: Int16Array) => void;
   /** Someone left: their listener goes. */
   readonly gone: (who: string) => void;
+  /** Whether everyone else on the call is another AI agent. */
+  readonly agentsOnly: () => boolean;
+  /** The agent is leaving: another agent on the call hears it is done, and doesn't answer. */
+  readonly bye: () => void;
   readonly close: () => Promise<void>;
 };
 
@@ -136,6 +143,8 @@ export type SessionNeeds = {
   /** Milliseconds since the join started. */
   readonly now: () => number;
   readonly card: (who: string, alone: boolean) => Promise<string>;
+  /** Another agent on the call said it is done: leave without answering. */
+  readonly peerDone: () => void;
 };
 
 /** The people area, as much as a call uses: what the agent knows of whoever is speaking. Never throws. */
@@ -428,6 +437,7 @@ export const joinCall = async (
   const leaving = async (why: string): Promise<void> => {
     emit('call.leave', { why });
     clearInterval(aloneCheck);
+    clearTimeout(agentCap);
     stopLoopWatch();
     if (placed !== undefined) {
       await outbound
@@ -462,6 +472,19 @@ export const joinCall = async (
     });
     if (why !== undefined) void finish(why);
   }, aloneCheckMs);
+  // Two agents never talk forever: a call with only agents on it ends at the cap.
+  const agentCap = setTimeout(() => {
+    const speech = session;
+    if (speech === undefined || !speech.agentsOnly()) return;
+    emit('call.agent_cap', { ms: agentCallMs });
+    void (async () => {
+      speech.bye();
+      await speech
+        .say(agentCapLine, { allowInterruptions: false })
+        .catch(ignore);
+      await leaveAfterGoodbye('agent call time cap');
+    })();
+  }, agentCallMs);
 
   // Every limit on what sharing shows is the share part's; a call only hands it the room and the voice.
   const share = ports.makeShare?.({
@@ -478,13 +501,19 @@ export const joinCall = async (
     emit,
   });
 
-  const leaveAfterGoodbye = async () => {
+  const leaveAfterGoodbye = async (why = 'hang_up tool') => {
+    session?.bye();
     await hungUp.add(callId).catch(ignore);
     const until = monotonic() + goodbyeMostMs;
     await clock.sleep(goodbyeStartMs);
     while (monotonic() < until && session?.busy() === true)
       await clock.sleep(goodbyePollMs);
-    await finish('hang_up tool');
+    await finish(why);
+  };
+  /** The other agent said it's done: no answer, just out once anything in flight has played. */
+  const leaveAfterPeer = async () => {
+    emit('call.peer_done');
+    await leaveAfterGoodbye('the other agent hung up');
   };
 
   const brain = ports.brain({
@@ -588,6 +617,7 @@ export const joinCall = async (
   const abandon = async (stage: string, error: unknown): Promise<Outcome> => {
     finished = true;
     clearInterval(aloneCheck);
+    clearTimeout(agentCap);
     stopLoopWatch();
     await session?.close().catch(ignore);
     await room?.leave();
@@ -614,6 +644,7 @@ export const joinCall = async (
       emit,
       now: log.now,
       card: (who, alone) => ports.people.cards([who], 'call', { alone }),
+      peerDone: () => void leaveAfterPeer(),
     });
   } catch (error) {
     return abandon('voice', error);
@@ -648,6 +679,8 @@ export const joinCall = async (
   started = true;
   if (finished) return over.promise;
   if (placed !== undefined) open();
+  // Called by another agent: it opens with why it called, so no greeting over it.
+  else if (!uninvited && voice.agentsOnly()) emit('call.greeting_skipped');
   else
     void voice
       .say(uninvited ? uninvitedGreeting(ports.name) : greeting(ports.name))

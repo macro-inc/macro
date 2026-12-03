@@ -349,6 +349,11 @@ export type CrmContext = {
     { contact: CrmContact; companyId: string | null },
     CrmContact
   >;
+  /** Null removes the link. */
+  editContactLinkedin(): CrmMutation<
+    { contactId: string; url: string | null },
+    CrmContact
+  >;
   editCompanyDomain(): CrmMutation<{
     companyId: string;
     domain: string;
