@@ -14394,6 +14394,7 @@
       "crates/entity_access",
       "crates/entity_access_db_utils",
       "crates/entity_templates",
+      "crates/feature_flags",
       "crates/genai_telemetry",
       "crates/harness_id",
       "crates/harness_token",
