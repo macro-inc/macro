@@ -37,7 +37,7 @@ privacy source rereads settings and policy when the app's primary email link
 changes, so a mailbox linked in place (native OAuth) shows without a reload.
 Keep owner-scoped email privacy controls, excluded-thread lists, and email mentions
 available after CRM viewing access is revoked. The context always supplies the plain
-email mention; privacy settings and the thread header never require CRM record data.
+email mention; privacy settings and the thread menu never require CRM record data.
 Run the root CRM browser config for its immediate fixtures; the archive and privacy
 suites have separate configs and fixture servers in their own directories.
 

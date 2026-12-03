@@ -2,10 +2,7 @@ import {
   ChatWithAgentIcon,
   openChatWithAgent,
 } from '@app/features/chat/ChatWithAgentButton';
-import {
-  ThreadExclusionButton,
-  useThreadExclusionAction,
-} from '@app/features/crm/thread-exclusion-adapter';
+import { useThreadExclusionAction } from '@app/features/crm/thread-exclusion-adapter';
 import { downloadEmailMessageEml } from '@app/features/email-message/eml-download-adapter';
 import type { EmailThreadListNavigation } from '@app/features/email-thread/context/email-thread-context';
 import { useEmailThreadState } from '@app/features/email-thread/context/email-thread-state-context';
@@ -70,7 +67,6 @@ export type EmailThreadToolsOptions = {
 
 /** Read and done state for a thread header's toggles, with its reminder. */
 export type EmailThreadControlState = {
-  crmExclusion?: JSX.Element;
   reminder?: JSX.Element;
   isOwnThread: boolean;
   isDone: boolean;
@@ -403,17 +399,6 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
     permissions: () => getPermissions(emailCtx.thread()?.access_level),
     actions,
     controls: {
-      get crmExclusion() {
-        return (
-          <ThreadExclusionButton
-            visible={crmPrivacy.visible()}
-            excluded={crmPrivacy.excluded()}
-            label={crmPrivacy.label()}
-            disabledReason={crmPrivacy.disabledReason()}
-            onClick={crmPrivacy.toggle}
-          />
-        );
-      },
       get reminder() {
         const entity = emailEntity();
         return entity && isOwnThread() ? (

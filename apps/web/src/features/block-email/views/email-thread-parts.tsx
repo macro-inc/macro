@@ -43,7 +43,6 @@ export function emailThreadMenu(actions: EmailThreadMenuActions): BlockTool[] {
 function EmailThreadControls(props: EmailThreadControlState) {
   return (
     <>
-      {props.crmExclusion}
       {props.reminder}
       {/* Match the title menu's action glyph; retain accent ink for unread threads. */}
       <Show when={props.isOwnThread}>
