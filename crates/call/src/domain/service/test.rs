@@ -281,6 +281,14 @@ impl CallRtcClient for MockRtcClient {
     async fn announce_recording_stopped(&self, _room_name: &str) -> anyhow::Result<()> {
         unreachable!("announce_recording_stopped not exercised by these tests")
     }
+
+    async fn announce_recording_resumed(
+        &self,
+        _room_name: &str,
+        _consent_required: bool,
+    ) -> anyhow::Result<()> {
+        unreachable!("announce_recording_resumed not exercised by these tests")
+    }
 }
 
 fn configured_repository_clones() -> &'static Mutex<HashMap<usize, MockCallRepository>> {
@@ -588,8 +596,10 @@ fn mock_get_or_create_repo_with_recording(
     let mut repo = MockCallRepository::new();
     repo.expect_get_recording_settings()
         .returning(move |_| Box::pin(async move { Ok(owner_recording) }));
-    repo.expect_get_call_recording()
-        .returning(move |_| Box::pin(async move { Ok(Some(call_recording)) }));
+    repo.expect_get_call_recording().returning(move |_| {
+        let call_recording = call_recording.clone();
+        Box::pin(async move { Ok(Some(call_recording)) })
+    });
 
     match scenario {
         GetOrCreateScenario::CreatorWins => {
@@ -1738,6 +1748,7 @@ fn assert_recording_ready_event(event_broker: &RecordingEventBroker) {
 #[tokio::test]
 async fn archived_egress_ended_publishes_recording_ready_event() {
     let mut repo = MockCallRepository::new();
+    allow_no_recording_part(&mut repo);
     repo.expect_get_call_record_by_egress_id()
         .times(1)
         .returning(|egress_id| {
@@ -1774,6 +1785,7 @@ async fn archived_egress_ended_publishes_recording_ready_event() {
 #[tokio::test]
 async fn active_egress_ended_does_not_publish_recording_ready_event() {
     let mut repo = MockCallRepository::new();
+    allow_no_recording_part(&mut repo);
     repo.expect_get_call_record_by_egress_id()
         .times(1)
         .returning(|egress_id| {
@@ -1825,6 +1837,7 @@ async fn egress_ended_with_missing_fields_does_not_publish_recording_ready_event
 #[tokio::test]
 async fn unknown_egress_ended_does_not_publish_recording_ready_event() {
     let mut repo = MockCallRepository::new();
+    allow_no_recording_part(&mut repo);
     repo.expect_get_call_record_by_egress_id()
         .times(1)
         .returning(|_| Box::pin(async { Ok(None) }));
@@ -1849,6 +1862,7 @@ async fn unknown_egress_ended_does_not_publish_recording_ready_event() {
 #[tokio::test]
 async fn failed_recording_key_persistence_does_not_publish_recording_ready_event() {
     let mut repo = MockCallRepository::new();
+    allow_no_recording_part(&mut repo);
     repo.expect_get_call_record_by_egress_id()
         .times(1)
         .returning(|_| {
@@ -1911,6 +1925,7 @@ fn call_record_for_mutation() -> CallRecord {
         viewer_has_declined: false,
         recording_enabled: true,
         recording_stopped_at: None,
+        recording_parts: Vec::new(),
         participants: Vec::new(),
         guests: Vec::new(),
         transcript: Vec::new(),
@@ -3060,6 +3075,7 @@ fn summarized_call_record(custom_name: Option<&str>) -> CallRecord {
         viewer_has_declined: false,
         recording_enabled: true,
         recording_stopped_at: None,
+        recording_parts: Vec::new(),
         participants: Vec::new(),
         guests: Vec::new(),
         transcript: vec![CallRecordTranscriptSegment {
@@ -4787,4 +4803,11 @@ fn native_call_fallback_persists_only_users_with_unhandled_platforms() {
         &result.fully_delivered,
     );
     assert_eq!(fallback, HashSet::from([ios_fallback, android_fallback]));
+}
+
+/// Answer a finished recorder's lookup among the parts of stopped and resumed
+/// recordings: it is none of them.
+pub(super) fn allow_no_recording_part(repo: &mut MockCallRepository) {
+    repo.expect_set_recording_part_key()
+        .returning(|_, _| Box::pin(async { Ok(None) }));
 }
