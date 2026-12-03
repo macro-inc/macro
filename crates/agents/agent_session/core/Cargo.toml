@@ -5,20 +5,10 @@ edition = "2024"
 publish = false
 
 [features]
-default = ["inbound", "outbound"]
-admission = [
-  "dep:ai_admission",
-  "dep:ai_usage_core",
-  "dep:feature_flags_core",
-  "dep:jev_classifier_core",
-]
-ai_tools = ["inbound", "dep:schemars"]
-cli = ["outbound"]
-inbound = ["admission", "schema"]
-outbound = [
-  "admission",
-  "dep:ai_usage_core",
-]
+default = ["admission", "schema"]
+admission = ["dep:ai_admission", "dep:feature_flags_core", "dep:jev_classifier_core"]
+ai_tools = ["admission", "schema", "dep:schemars"]
+cli = ["admission"]
 schema = [
   "activity_core/schema",
   "dep:utoipa",
@@ -36,13 +26,13 @@ agent_fold_core = { workspace = true, default-features = false }
 agent_runtime_protocol_core = { workspace = true, default-features = true }
 agent_session_id = { workspace = true }
 ai_admission = { workspace = true, default-features = false, optional = true }
-ai_usage_core = { workspace = true, default-features = false, optional = true }
+ai_usage_core = {workspace = true, default-features = false}
 anyhow = { workspace = true }
 bot_id = { workspace = true }
 bots_core = { workspace = true }
 chrono = { workspace = true }
 dashmap = { workspace = true }
-entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+entity_access_core = { workspace = true, default-features = false  }
 feature_flags_core = { workspace = true, optional = true }
 futures = { workspace = true }
 genai_telemetry = { workspace = true }
@@ -54,7 +44,7 @@ macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 mention_utils = { workspace = true }
-messages_core = { workspace = true, default-features = false, features = ["ports", "schema"] }
+messages_core = { workspace = true, default-features = false, features = ["schema"] }
 mockall = { workspace = true, optional = true }
 model_owner = { workspace = true }
 permissions_types = { workspace = true }
@@ -76,7 +66,7 @@ uuid = { workspace = true }
 agent-client-protocol = { workspace = true }
 agent_fold_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
-entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+entity_access_core = { workspace = true, default-features = false  }
 harness_id = { workspace = true, features = ["test-utils"] }
 non_empty = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }

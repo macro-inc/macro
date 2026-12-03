@@ -5,9 +5,6 @@ publish = false
 version = "0.1.0"
 
 [features]
-ports = ["whatsapp_linked_core/ports"]
-outbound = ["ports", "whatsapp_linked_core/outbound"]
-inbound = ["external_chat_core/inbound", "external_chat_core/ports", "external_chat_core/schema", "external_chat_inbound/inbound", "external_chat_inbound/ports", "ports", "schema", "whatsapp_linked_core/inbound"]
 schema = ["external_chat_core/schema", "whatsapp_linked_core/schema"]
 
 [dependencies]
@@ -18,9 +15,9 @@ serde_json = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
-whatsapp_linked_core = { workspace = true, default-features = false, features = ["inbound", "ports", "schema"] }
-external_chat_core = {workspace = true, features = ["inbound", "ports", "schema"], default-features = false}
-external_chat_inbound = {workspace = true, features = ["inbound", "ports"], default-features = false}
+whatsapp_linked_core = { workspace = true, default-features = false, features = ["schema"] }
+external_chat_core = {workspace = true, features = ["schema"], default-features = false}
+external_chat_inbound = {workspace = true,  default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 

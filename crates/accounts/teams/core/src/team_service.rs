@@ -3,7 +3,6 @@
 mod admission;
 mod builder_types;
 mod invite_link;
-#[cfg(feature = "ports")]
 pub mod invite_reminders;
 mod subscription_terms;
 
@@ -34,11 +33,8 @@ use roles_and_permissions_core::{
 };
 use team_id::TeamId;
 
-#[cfg(feature = "ports")]
 use entity_kind::EntityType;
-#[cfg(feature = "ports")]
 use model_notifications::{InviteToTeamMetadata, InviteePlan};
-#[cfg(feature = "ports")]
 use notification_core::{models::SendNotificationRequestBuilder, service::NotificationIngress};
 
 use crate::{
@@ -78,7 +74,6 @@ const MAX_TEAM_INVITES_PER_DAY: usize = 50;
 
 /// How long after an invite's last email it may be sent again: the invite
 /// email's own rate-limit window, so a resend is never dropped by it.
-#[cfg(feature = "ports")]
 pub fn invite_resend_interval() -> std::time::Duration {
     use notification_core::models::NotificationExtEmail;
     InviteToTeamMetadata::rate_limit_config().window

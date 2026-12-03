@@ -5,16 +5,10 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["databases_types/schema", "ports"]
-backfill_binary = ["postgres"]
-inbound = ["ports"]
-entity_mutation = ["dep:entity_mutation_core", "ports"]
-gateway = ["outbound"]
-outbound = ["ports"]
-ports = ["dep:entity_access_core", "dep:tracing"]
-view_rows = ["ports"]
-postgres = ["outbound"]
-test-utils = ["ports"]
+ai_tools = ["databases_types/schema"]
+entity_mutation = ["dep:entity_mutation_core"]
+view_rows = []
+test-utils = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -23,7 +17,7 @@ bot_id = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 database_sql_engine = { workspace = true }
 databases_types = { workspace = true }
-entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+entity_access_core = {workspace = true, default-features = false}
 entity_kind = { workspace = true }
 entity_mutation_core = { workspace = true, optional = true }
 macro_event_broker_core = { workspace = true, default-features = false }
@@ -38,7 +32,7 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
-tracing = { workspace = true, optional = true }
+tracing = {workspace = true}
 url = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }

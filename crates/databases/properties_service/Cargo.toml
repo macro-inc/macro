@@ -21,9 +21,9 @@ serde_json = { workspace = true }
 utoipa = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 properties_inbound = { workspace = true, default-features = true }
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
+entity_access_core = {workspace = true,  default-features = true}
 macro_authorization_core = {workspace = true, default-features = false}
-macro_authorization_outbound = {workspace = true, features = ["axum", "outbound"], default-features = true}
+macro_authorization_outbound = {workspace = true,  default-features = true}
 notification_core = {workspace = true, default-features = false}
 properties_core = {workspace = true, features = ["ai_tools"], default-features = true}
 properties_outbound = {workspace = true, default-features = true}

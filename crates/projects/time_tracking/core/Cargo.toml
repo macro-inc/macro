@@ -5,10 +5,8 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["dep:utoipa"]
-outbound = []
 test-utils = []
-toolset = ["inbound", "dep:schemars"]
+toolset = ["dep:schemars"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -17,7 +15,7 @@ async-trait = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 chrono-tz = { workspace = true }
 csv = { workspace = true }
-entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+entity_access_core = { workspace = true, default-features = false  }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
@@ -26,7 +24,7 @@ schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true, features = ["serde", "v7"] }
 
 [dev-dependencies]

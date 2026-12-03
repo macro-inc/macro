@@ -65,7 +65,7 @@ pub struct SpreadsheetWriterResult {
 
 /// A completed edit by instructions.
 #[derive(Debug, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpreadsheetAiEdited {
     /// Revision after the edit.

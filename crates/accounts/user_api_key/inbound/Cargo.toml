@@ -5,9 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["user_api_key_core/ports", "user_api_key_core/inbound"]
-outbound = ["user_api_key_core/ports", "user_api_key_core/outbound"]
-postgres = ["outbound", "user_api_key_core/postgres"]
+postgres = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -16,7 +14,7 @@ model_error_response = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-user_api_key_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
+user_api_key_core = { workspace = true, default-features = false  }
 utoipa = { workspace = true }
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}

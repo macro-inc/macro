@@ -72,7 +72,7 @@ impl From<StatusMessage> for String {
 
 /// The platform status. Only the non-operational statuses carry a message.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum SystemStatus {
     /// Everything works; no banner is shown.
@@ -80,13 +80,13 @@ pub enum SystemStatus {
     /// Some features are slow or failing.
     Degraded {
         /// What users should know.
-        #[cfg_attr(feature = "inbound", schema(value_type = String))]
+        #[schema(value_type = String)]
         message: StatusMessage,
     },
     /// Macro is largely unavailable.
     MajorOutage {
         /// What users should know.
-        #[cfg_attr(feature = "inbound", schema(value_type = String))]
+        #[schema(value_type = String)]
         message: StatusMessage,
     },
 }
@@ -103,7 +103,7 @@ impl SystemStatus {
 
 /// One status a staff member set. The newest is the current status.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusUpdate {
     /// UUIDv7, so ids sort by creation.
@@ -112,7 +112,7 @@ pub struct StatusUpdate {
     #[serde(flatten)]
     pub status: SystemStatus,
     /// The staff member who set it.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub user_id: MacroUserIdStr<'static>,
     /// When it was set.
     pub created_at: DateTime<Utc>,
@@ -120,7 +120,7 @@ pub struct StatusUpdate {
 
 /// The status every user sees, without who set it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CurrentSystemStatus {
     /// The status and its message.

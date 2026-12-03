@@ -42,8 +42,8 @@ pub const DIRECT_MESSAGES_KEPT_FOR: Duration = Duration::from_secs(60);
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::AsRefStr,
 )]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "inbound", schema(as = TeamAgentActivityKind))]
+#[derive(utoipa::ToSchema)]
+#[schema(as = TeamAgentActivityKind)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum ActivityKind {
@@ -114,11 +114,11 @@ impl From<ActivityLine> for String {
 
 /// The agent's last status line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "inbound", schema(as = TeamAgentActivity))]
+#[derive(utoipa::ToSchema)]
+#[schema(as = TeamAgentActivity)]
 pub struct Activity {
     /// What the agent is doing, in at most eight words.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub line: ActivityLine,
     /// Whether a wake is running.
     pub kind: ActivityKind,

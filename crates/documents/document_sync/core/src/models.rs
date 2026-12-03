@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[expect(
     missing_docs,
     reason = "Preserve the existing generated OpenAPI descriptions during the crate split."
@@ -11,7 +11,7 @@ pub struct BulkWakeupRequest {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[expect(
     missing_docs,
     reason = "Preserve the existing generated OpenAPI descriptions during the crate split."

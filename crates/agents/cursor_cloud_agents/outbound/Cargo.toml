@@ -30,7 +30,7 @@ tracing = { workspace = true }
 url = { workspace = true }
 urlencoding = { workspace = true }
 zeroize = { workspace = true }
-agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true, optional = true}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true, optional = true}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-std", "io-util", "sync", "time", "test-util"] }

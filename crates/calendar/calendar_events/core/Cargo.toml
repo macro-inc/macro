@@ -12,7 +12,6 @@ ai_tools = ["dep:schemars", "dep:specta"]
 dispatch = ["dep:tokio"]
 dispatch-sqs = ["dispatch"]
 gateway-refresh = ["postgres"]
-inbound = ["schema"]
 postgres = ["dep:tokio"]
 schema = ["dep:utoipa"]
 

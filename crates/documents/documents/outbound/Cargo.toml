@@ -5,85 +5,33 @@ publish = false
 version = "0.1.0"
 
 [features]
-purge = [
-  "ports",
-  "outbound",
-  "dep:macro_db_client",
-  "dep:macro_sha_count_client",
-  "dep:sqs_client",
-  "dep:comms_db_client",
-  "documents_core/purge",
-]
-ai_tools = [
-  "dep:base64",
-  "dep:async-trait",
-  "dep:macro_tower_layers",
-  "dep:macro_db_client",
-  "dep:pptx_engine",
-  "document_create_adapters",
-  "outbound",
-  "ports",
-  "documents_core/ai_tools",
-]
-attachment = [
-  "dep:lexical_client",
-  "dep:reqwest",
-  "ports",
-  "documents_core/attachment",
-]
-axum = ["dep:base64", "dep:entity_registry_core", "dep:entity_registry_inbound", "dep:lexical_client", "entity_registry_core/axum", "entity_registry_inbound/axum", "schema", "documents_core/axum"]
-backfill_binary = [
-  "markdown_init",
-  "outbound",
-  "ports",
-  "documents_core/backfill_binary",
-]
-default = [
-  "ai_tools",
-  "axum",
-  "inbound",
-  "outbound",
-  "ports",
-  "service",
-  "documents_core/default",
-]
-document_create = ["dep:base64", "ports", "documents_core/document_create"]
-document_create_adapters = [
-  "dep:comms_db_client",
-  "dep:reqwest",
-  "dep:sqlx",
-  "document_create",
-  "markdown_init",
-  "documents_core/document_create_adapters",
-]
-inbound = [
-  "axum",
-  "document_create_adapters",
-  "ports",
-  "documents_core/inbound",
-]
-markdown_init = ["dep:lexical_client"]
-outbound = ["activity_core/outbound", "activity_outbound/outbound", "dep:aws-sdk-s3", "dep:base64", "dep:entity_access_db_utils", "dep:entity_registry_core", "dep:entity_registry_inbound", "dep:entity_registry_db_utils", "dep:hex", "dep:redis", "dep:share_permission_db_utils", "dep:sqlx", "ports", "documents_core/outbound"]
-ports = ["dep:tokio", "dep:tokio-retry", "documents_core/ports"]
+purge = ["dep:macro_db_client", "dep:macro_sha_count_client", "dep:sqs_client", "dep:comms_db_client"]
+ai_tools = ["dep:async-trait", "dep:macro_tower_layers", "dep:macro_db_client", "dep:pptx_engine", "document_create_adapters", "documents_core/ai_tools"]
+attachment = ["dep:reqwest"]
+backfill_binary = ["markdown_init"]
+default = ["ai_tools", "schema", "document_create_adapters", "service", "documents_core/default"]
+document_create = ["documents_core/document_create"]
+document_create_adapters = ["dep:comms_db_client", "dep:reqwest", "document_create", "markdown_init", "documents_core/document_create_adapters"]
+markdown_init = []
 schema = ["macro_user_id/schema", "pptx_engine?/openapi", "documents_core/schema"]
-service = ["ports", "documents_core/service"]
+service = ["documents_core/service"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
-aws-sdk-s3 = { workspace = true, optional = true }
-base64 = { workspace = true, optional = true }
+aws-sdk-s3 = {workspace = true}
+base64 = {workspace = true}
 chrono = { workspace = true }
 comms_db_client = { workspace = true, optional = true }
 document_sub_type = { workspace = true, default-features = true }
-documents_core = { workspace = true, default-features = false }
-entity_access_db_utils = { workspace = true, optional = true }
+documents_core = {workspace = true, default-features = false, features = ["document_create_adapters", "schema"]}
+entity_access_db_utils = {workspace = true}
 entity_kind = { workspace = true }
-entity_registry_db_utils = { workspace = true, optional = true }
+entity_registry_db_utils = {workspace = true}
 futures = { workspace = true }
-hex = { workspace = true, optional = true }
-lexical_client = { workspace = true, optional = true }
+hex = {workspace = true}
+lexical_client = {workspace = true}
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_db_client = { workspace = true, default-features = true, optional = true }
 macro_sha_count_client = { workspace = true, optional = true }
@@ -94,27 +42,27 @@ macro_uuid = { workspace = true }
 model_owner = { workspace = true }
 permissions_types = { workspace = true }
 pptx_engine = { workspace = true, default-features = true, optional = true, features = ["embedded-fonts", "schema"] }
-redis = { workspace = true, optional = true, features = ["aio", "tokio-rustls-comp"] }
+redis = {workspace = true, features = ["aio", "tokio-rustls-comp"]}
 reqwest = { workspace = true, optional = true }
 rootcause = { workspace = true }
 s3_key = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-share_permission_db_utils = { workspace = true, optional = true }
+share_permission_db_utils = {workspace = true}
 shared_types = { workspace = true, default-features = true }
-sqlx = { workspace = true, optional = true }
+sqlx = {workspace = true}
 sqs_client = { workspace = true, default-features = true, optional = true }
 sync_service_client = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, optional = true }
-tokio-retry = { workspace = true, optional = true }
+tokio = {workspace = true}
+tokio-retry = {workspace = true}
 tracing = { workspace = true }
 uuid = { workspace = true }
 activity_core = {workspace = true, default-features = false}
 activity_outbound = {workspace = true, default-features = false}
 agent_attribution = {workspace = true}
-entity_registry_core = {workspace = true, default-features = false, optional = true}
-entity_registry_inbound = {workspace = true, default-features = false, optional = true}
+entity_registry_core = {workspace = true, default-features = false}
+entity_registry_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 axum = { workspace = true }

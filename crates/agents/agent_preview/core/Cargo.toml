@@ -12,7 +12,7 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_session_id = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }
-entity_access_core = { workspace = true, features = ["ports", "inbound"] }
+entity_access_core = { workspace = true  }
 macro_user_id = { workspace = true }
 rand = { workspace = true }
 russh = { workspace = true }

@@ -21,8 +21,8 @@ ai_usage_core = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 bot_id = { workspace = true }
-bots_core = { workspace = true, features = ["ports"] }
-channels_core = { workspace = true, default-features = true, features = ["ports"] }
+bots_core = { workspace = true  }
+channels_core = { workspace = true, default-features = true  }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 codex_cloud_agents_core = { workspace = true }
@@ -37,7 +37,7 @@ harness_id = { workspace = true }
 jev_classifier_core = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-messages_core = { workspace = true, default-features = true, features = ["broker", "ports"] }
+messages_core = { workspace = true, default-features = true, features = ["broker"] }
 model_notifications = { workspace = true }
 model_owner = { workspace = true }
 notification_core = { workspace = true, default-features = true }
@@ -58,7 +58,7 @@ utoipa = { workspace = true }
 [dev-dependencies]
 bots_core = { workspace = true, features = ["test-utils"] }
 entity_access_core = { workspace = true }
-agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema", "test-utils"]}
+agent_session_core = {workspace = true, features = ["admission", "schema", "test-utils"]}
 axum = { workspace = true, features = ["ws"] }
 tokio = { workspace = true, features = ["net", "test-util"] }
 tokio-tungstenite = { workspace = true }

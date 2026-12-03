@@ -5,23 +5,14 @@ publish = false
 version = "0.1.0"
 
 [features]
-axum = []
-default = [
-  "axum",
-  "inbound",
-  "outbound",
-  "gtm_invite_core/ports",
-  "gtm_invite_core/default",
-]
-inbound = ["axum", "gtm_invite_core/ports", "gtm_invite_core/inbound"]
-outbound = ["gtm_invite_core/ports", "gtm_invite_core/outbound"]
+default = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
 axum = { workspace = true }
 chrono = { workspace = true }
-gtm_invite_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
+gtm_invite_core = { workspace = true, default-features = false  }
 ip_extractor = { workspace = true }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }

@@ -5,14 +5,13 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["inbound", "harnesses_core/default"]
-inbound = ["harnesses_core/schema", "harnesses_core/inbound"]
+default = ["harnesses_core/default"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
 harness_id = { workspace = true, features = ["schema", "sqlx"] }
-harnesses_core = { workspace = true, default-features = false, features = ["inbound", "schema"] }
+harnesses_core = { workspace = true, default-features = false, features = ["schema"] }
 model_error_response = { workspace = true }
 pairing_id = { workspace = true, features = ["schema", "sqlx"] }
 serde = { workspace = true }
@@ -26,7 +25,7 @@ macro_authorization_inbound = {workspace = true, default-features = false}
 bot_id = { workspace = true, features = ["schema"] }
 chrono = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
-harnesses_core = { workspace = true, features = ["test-utils"] }
+harnesses_core = {workspace = true, features = ["schema", "test-utils"]}
 rootcause = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tower = { workspace = true }

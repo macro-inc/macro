@@ -1,20 +1,16 @@
-#[cfg(feature = "ports")]
 use super::resolve::*;
 use super::*;
 use crate::slack::{mrkdwn::MrkdwnConverter, users::UserDirectory};
-#[cfg(feature = "ports")]
 use crate::{
     models::*,
     ports::{PortResult, ReferenceLookup},
 };
 use std::collections::BTreeMap;
-#[cfg(feature = "ports")]
 use std::{
     collections::{HashMap, HashSet},
     sync::Mutex,
 };
 
-#[cfg(feature = "ports")]
 #[derive(Default)]
 struct Lookup {
     channels: HashMap<ConversationId, ChannelMapping>,
@@ -24,7 +20,6 @@ struct Lookup {
     calls: Mutex<Vec<usize>>,
 }
 
-#[cfg(feature = "ports")]
 impl ReferenceLookup for Lookup {
     async fn channels(
         &self,
@@ -77,7 +72,6 @@ impl ReferenceLookup for Lookup {
     }
 }
 
-#[cfg(feature = "ports")]
 fn context() -> ReferenceContext {
     ReferenceContext {
         team: Uuid::now_v7().try_into().unwrap(),
@@ -96,7 +90,6 @@ fn context() -> ReferenceContext {
     }
 }
 
-#[cfg(feature = "ports")]
 #[tokio::test]
 async fn source_proof_precedes_all_identity_lookups() {
     let lookup = Lookup::default();
@@ -149,7 +142,6 @@ async fn source_proof_precedes_all_identity_lookups() {
     assert!(records[0].body.contains("<m-link>"));
 }
 
-#[cfg(feature = "ports")]
 #[tokio::test]
 async fn canonical_ids_exact_micros_and_disclosure_access_control_outcomes() {
     let channel = Uuid::now_v7();
@@ -279,7 +271,6 @@ async fn canonical_ids_exact_micros_and_disclosure_access_control_outcomes() {
     );
 }
 
-#[cfg(feature = "ports")]
 #[tokio::test]
 async fn reference_reads_are_deduplicated_chunked_and_byte_bounded() {
     let lookup = Lookup::default();

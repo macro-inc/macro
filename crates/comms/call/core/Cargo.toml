@@ -5,50 +5,30 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["dep:async-trait", "ports"]
-default = [
-  "ai_tools",
-  "inbound",
-  "outbound",
-  "ports",
-]
-inbound = [
-  "dep:utoipa",
-  "item_filters/schema",
-  "ports",
-]
-outbound = ["ports"]
-ports = [
-  "dep:entity_access_core",
-  "dep:tokio",
-  "dep:async-trait",
-  "dep:messages_core",
-  "dep:futures",
-]
 
-test-utils = ["dep:mockall", "ports"]
+test-utils = ["dep:mockall"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 activity_core = { workspace = true, default-features = false }
 anyhow = { workspace = true }
-async-trait = { workspace = true, optional = true }
+async-trait = {workspace = true}
 bot_id = { workspace = true }
 chrono = { workspace = true }
-connection_core = { workspace = true, default-features = false, features = ["ports"] }
-entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+connection_core = { workspace = true, default-features = false  }
+entity_access_core = {workspace = true, default-features = false}
 entity_kind = { workspace = true }
 entity_mutation_core = { workspace = true }
 filter_ast = { workspace = true }
-futures = { workspace = true, optional = true }
+futures = {workspace = true}
 invite_email = { workspace = true }
-item_filters = { workspace = true, default-features = true }
+item_filters = {workspace = true, default-features = true, features = ["schema"]}
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 mockall = { workspace = true, optional = true }
-messages_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+messages_core = {workspace = true, default-features = false}
 notification_core = { workspace = true, default-features = false }
 pagination_types = { workspace = true }
 permissions_types = { workspace = true }
@@ -59,9 +39,9 @@ soup_types = { workspace = true }
 strum = { workspace = true }
 subtle = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros"], optional = true }
+tokio = {workspace = true, features = ["macros"]}
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true }
 
 [dev-dependencies]

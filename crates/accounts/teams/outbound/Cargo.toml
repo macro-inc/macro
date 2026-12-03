@@ -5,19 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_billing = ["dep:ai_billing_core", "dep:ai_billing_outbound", "outbound", "teams_core/ai_billing"]
-ai_tools = ["entity_access_core/ports", "teams_core/ports", "teams_core/ai_tools"]
-axum = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "teams_core/axum"]
-default = [
-  "ai_tools",
-  "axum",
-  "inbound",
-  "outbound",
-  "teams_core/ports",
-  "teams_core/default",
-]
-inbound = ["axum", "teams_core/ports", "teams_core/inbound"]
-outbound = ["model_user/sqlx", "teams_core/ports", "teams_core/outbound"]
+ai_billing = ["dep:ai_billing_core", "dep:ai_billing_outbound"]
 
 [dependencies]
 stripe_sdk_types = { workspace = true }
@@ -42,7 +30,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 sqs_client = { workspace = true, features = ["email"] }
 strum = { workspace = true }
-teams_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+teams_core = { workspace = true, default-features = false  }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
@@ -57,7 +45,7 @@ macro_db_migrator = { workspace = true }
 tokio = { workspace = true }
 url = { workspace = true }
 wiremock = { workspace = true }
-entity_registry_core = {workspace = true, features = ["postgres"], default-features = false}
+entity_registry_core = {workspace = true,  default-features = false}
 entity_registry_outbound = {workspace = true, features = ["postgres"], default-features = false}
-roles_and_permissions_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
-roles_and_permissions_outbound = {workspace = true, features = ["outbound"], default-features = false}
+roles_and_permissions_core = {workspace = true,  default-features = false}
+roles_and_permissions_outbound = {workspace = true,  default-features = false}

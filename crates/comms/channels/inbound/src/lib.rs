@@ -8,10 +8,9 @@
 #[cfg(feature = "attachment")]
 pub mod attachment;
 /// Axum handler and router for channel messages.
-#[cfg(feature = "axum")]
 pub mod axum_router;
 /// Axum handler and router for legacy channel list routes.
-#[cfg(all(feature = "axum", feature = "list"))]
+#[cfg(feature = "list")]
 pub mod list_router;
 /// Kafka consumer that ensures teammate DMs after `team.member_joined`.
 #[cfg(feature = "kafka_consumer")]

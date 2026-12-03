@@ -5,21 +5,10 @@ publish = false
 version = "0.1.0"
 
 [features]
-axum = ["github_core/schema"]
-default = [
-  "axum",
-  "inbound",
-  "link",
-  "outbound",
-  "github_core/ports",
-  "sync",
-  "github_core/default",
-]
-inbound = ["axum", "github_core/ports"]
-installation_claims = ["github_core/ports", "github_core/installation_claims"]
-link = ["github_core/ports", "github_core/link"]
-outbound = ["dep:reqwest", "github_core/ports"]
-sync = ["dep:reqwest", "github_core/ports", "github_core/sync"]
+default = ["link", "sync", "github_core/default"]
+installation_claims = ["github_core/installation_claims"]
+link = ["github_core/link"]
+sync = ["github_core/sync"]
 
 [dependencies]
 upstream_error = { workspace = true, default-features = false, features = ["axum"] }
@@ -27,16 +16,16 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 app_service_url = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
-github_core = { workspace = true, default-features = false, features = ["ports", "schema"] }
+github_core = { workspace = true, default-features = false, features = ["schema"] }
 model_error_response = { workspace = true }
-reqwest = { workspace = true, optional = true }
+reqwest = {workspace = true}
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
-entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 

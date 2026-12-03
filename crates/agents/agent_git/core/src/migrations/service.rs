@@ -59,7 +59,7 @@ impl<Records: MigrationRecords, Store: MigrationStore> BrainMigrations
         Ok(rows)
     }
 
-    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(name = "agent_git.migration.index", skip_all, fields(repo_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), changed, invalid, removed), err))]
+    #[tracing::instrument(name = "agent_git.migration.index", skip_all, fields(repo_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), changed, invalid, removed), err)]
     async fn index(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
@@ -105,14 +105,11 @@ impl<Records: MigrationRecords, Store: MigrationStore> BrainMigrations
                 // The agent's file, not ours to fix: left out until a push mends it.
                 Err(error) => {
                     outcome.invalid += 1;
-                    #[cfg(any(feature = "inbound", feature = "outbound"))]
                     tracing::warn!(
                         migration = file.number.get(),
                         error = %error,
                         "a brain migration record doesn't parse; left out of the index"
                     );
-                    #[cfg(not(any(feature = "inbound", feature = "outbound")))]
-                    let _ = error;
                 }
             }
         }
@@ -130,7 +127,6 @@ impl<Records: MigrationRecords, Store: MigrationStore> BrainMigrations
                 .await
                 .map_err(internal)?;
         }
-        #[cfg(any(feature = "inbound", feature = "outbound"))]
         {
             let span = tracing::Span::current();
             span.record("changed", outcome.changed);

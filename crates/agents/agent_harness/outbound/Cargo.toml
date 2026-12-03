@@ -47,21 +47,21 @@ calendar_events_core = {workspace = true, default-features = false}
 codex_connection_core = {workspace = true, default-features = false}
 connectors_core = {workspace = true, default-features = false}
 connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
-github_core = {workspace = true, features = ["ports", "sync"], default-features = false}
-github_pull_requests_core = {workspace = true, features = ["ports"], default-features = false}
-messages_core = {workspace = true, features = ["broker", "ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = true}
+github_core = {workspace = true, features = ["sync"], default-features = false}
+github_pull_requests_core = {workspace = true,  default-features = false}
+messages_core = {workspace = true, features = ["broker"], default-features = false}
 notification_core = {workspace = true, default-features = false}
 agent_fold_core = {workspace = true, default-features = false}
 agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
-agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
-agent_session_outbound = {workspace = true, features = ["inbound", "outbound", "schema"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
+agent_session_outbound = {workspace = true, features = ["schema"], default-features = true}
 codex_cloud_agents_core = {workspace = true, default-features = false}
 codex_cloud_agents_inbound = {workspace = true, default-features = false}
 cursor_cloud_agents_core = {workspace = true, features = ["postgres"], default-features = true}
 cursor_cloud_agents_inbound = {workspace = true, features = ["postgres"], default-features = true}
 cursor_cloud_agents_outbound = {workspace = true, features = ["postgres"], default-features = true}
-documents_core = {workspace = true, features = ["ports"], default-features = false}
+documents_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 entity_registry_db_utils = { workspace = true }
@@ -76,6 +76,6 @@ model_owner = { workspace = true }
 uuid = { workspace = true }
 wiremock = { workspace = true }
 entity_registry_core = {workspace = true, default-features = false}
-bots_core = {workspace = true, features = ["outbound", "ports", "test-utils"], default-features = false}
-bots_outbound = {workspace = true, features = ["outbound", "test-utils"], default-features = false}
+bots_core = {workspace = true, features = ["test-utils"], default-features = false}
+bots_outbound = {workspace = true, features = ["test-utils"], default-features = false}
 channels_core = {workspace = true, default-features = false}

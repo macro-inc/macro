@@ -25,8 +25,8 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 ai_usage_core = {workspace = true, default-features = false}
 calendar_events_core = {workspace = true, default-features = false}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
-messages_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+messages_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 chrono = { workspace = true }

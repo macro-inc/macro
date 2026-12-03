@@ -32,4 +32,4 @@ tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}

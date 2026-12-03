@@ -26,8 +26,8 @@ workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 zeroize = { workspace = true }
 feature_flags_outbound = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
-team_agents_core = {workspace = true, features = ["inbound"], default-features = false}
-team_agents_inbound = {workspace = true, features = ["inbound"], default-features = false}
+team_agents_core = {workspace = true,  default-features = false}
+team_agents_inbound = {workspace = true,  default-features = false}
 agent_mailbox_core = {workspace = true, default-features = false}
 agent_mailbox_outbound = {workspace = true, default-features = false}
 

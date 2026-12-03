@@ -5,37 +5,21 @@ publish = false
 version = "0.1.0"
 
 [features]
-ports = [
-  "dep:async-trait",
-  "dep:entity_access_core",
-  "dep:macro_user_id",
-  "dep:media_shape",
-  "dep:rootcause",
-  "dep:sha2",
-  "entity_access_core/ports",
-]
-outbound = ["dep:entity_access_core", "entity_access_core/ports", "ports"]
-inbound = [
-  "dep:entity_access_core",
-  "entity_access_core/inbound",
-  "ports",
-  "schema",
-]
 schema = ["dep:utoipa"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-async-trait = { workspace = true, optional = true }
+async-trait = {workspace = true}
 chrono = { workspace = true }
-entity_access_core = { workspace = true, default-features = false, optional = true }
+entity_access_core = {workspace = true, default-features = false}
 entity_kind = { workspace = true }
-macro_user_id = { workspace = true, optional = true }
-media_shape = { workspace = true, optional = true }
+macro_user_id = {workspace = true}
+media_shape = {workspace = true}
 permissions_types = { workspace = true }
-rootcause = { workspace = true, optional = true }
+rootcause = {workspace = true}
 serde = { workspace = true }
 serde_json = { workspace = true }
-sha2 = { workspace = true, optional = true }
+sha2 = {workspace = true}
 strum = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

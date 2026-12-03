@@ -386,7 +386,7 @@ pub struct CrmAddressStatus {
 /// `member` is deliberately not representable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum CrmPermissionRole {
     /// Team admins and owners.
     Admin,
@@ -480,7 +480,7 @@ pub struct CrmTeamSettingsPatch {
 
 /// Why a domain exclusion would hide an affected mailbox's entire history.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, thiserror::Error)]
-#[cfg_attr(feature = "ports", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MailboxDomainConflict {
     /// A company mailbox already excludes colleagues on its own domain.
@@ -547,7 +547,6 @@ pub enum CrmError {
     #[error("wait before starting another email contribution preview")]
     EmailPreviewRateLimited,
     /// Complete live rule discovery exceeded an authoring/read resource limit.
-    #[cfg(feature = "ports")]
     #[error(transparent)]
     EmailRuleLimitExceeded(#[from] super::email_rule_discovery::EmailRuleLimitExceeded),
     /// A count page reached its bounded statement/work budget.

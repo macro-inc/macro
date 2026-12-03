@@ -1,5 +1,4 @@
 //! Pipeline policy and access boundaries, exercised through real domain services.
-#![cfg(feature = "outbound")]
 
 #[path = "pipelines/commercial.rs"]
 mod commercial;
@@ -822,7 +821,6 @@ async fn migration_rollback_preserves_records_and_grants(pool: PgPool) {
     );
 }
 
-#[cfg(feature = "inbound")]
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn http_creation_listing_schema_and_records_use_pipeline_access(pool: PgPool) {
     use axum::{

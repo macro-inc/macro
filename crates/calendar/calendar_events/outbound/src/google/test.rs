@@ -1607,7 +1607,6 @@ fn conference_data_survives_the_raw_payload_round_trip() {
     );
 }
 
-#[cfg(feature = "inbound")]
 #[tokio::test]
 async fn keyed_create_recovers_lost_response_and_duplicate_conflict_without_second_insert() {
     use axum::{

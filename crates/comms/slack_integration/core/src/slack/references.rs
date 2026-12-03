@@ -11,7 +11,6 @@ use uuid::Uuid;
 use crate::models::{ConversationId, SlackTimestamp};
 
 /// Read-only, source-proven and authorized canonical resolution.
-#[cfg(feature = "ports")]
 pub mod resolve;
 
 #[cfg(test)]

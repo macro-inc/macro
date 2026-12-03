@@ -5,12 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-toolset = [
-  "time_tracking_core/inbound",
-  "dep:ai_toolset",
-  "dep:schemars",
-  "time_tracking_core/toolset",
-]
+toolset = ["dep:ai_toolset", "dep:schemars", "time_tracking_core/toolset"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -22,11 +17,11 @@ model_error_response = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_with = { workspace = true }
-time_tracking_core = { workspace = true, default-features = false, features = ["inbound"] }
+time_tracking_core = { workspace = true, default-features = false  }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 

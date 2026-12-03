@@ -15,34 +15,25 @@ pub mod models;
 #[cfg(feature = "view_rows")]
 pub mod view_rows;
 
-#[cfg(feature = "ports")]
 pub mod storage;
 
 #[cfg(feature = "entity_mutation")]
 pub mod entity_mutation;
 
-#[cfg(feature = "ports")]
 pub mod ports;
 
-#[cfg(feature = "ports")]
 pub mod receipt;
 
-#[cfg(feature = "ports")]
 pub mod service;
 
-#[cfg(feature = "ports")]
 pub mod sharing;
 
-#[cfg(feature = "ports")]
 pub mod transfer;
 
-#[cfg(feature = "ports")]
 pub mod duplicate;
 
 /// Retry-safe first database provisioning.
-#[cfg(feature = "ports")]
 pub mod starter;
 
 /// Atomic provisioning for an entity that owns a database.
-#[cfg(feature = "ports")]
 pub mod provisioning;

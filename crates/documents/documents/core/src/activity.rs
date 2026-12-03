@@ -179,7 +179,6 @@ fn editor_key(editor: &DocumentSyncEditor) -> (&str, Option<&str>, Option<Uuid>)
 
 /// Classify document activity and debounce Sync edits in the Activity consumer.
 /// Search consumes the same source event independently and never waits on this work.
-#[cfg(feature = "ports")]
 pub async fn ingest_with_editing_sessions(
     event: &DocumentTopicEvent,
     event_id: Uuid,

@@ -7,21 +7,16 @@ pub mod agent_hops;
 #[cfg(feature = "annotations")]
 pub mod annotations;
 /// Common application boundary used by HTTP, agents, and channel adapters.
-#[cfg(feature = "ports")]
 pub mod api;
 /// Contextual notifications and permission-aware realtime delivery.
-#[cfg(feature = "ports")]
 pub mod delivery;
 /// A parent's live discussions with all of their replies.
-#[cfg(feature = "ports")]
 pub mod discussions;
 /// Independent delivery of committed facts.
-#[cfg(feature = "ports")]
 pub mod effects;
 /// Transport-independent committed message facts.
 pub mod events;
 /// Bounded historical writes, isolated from live message effects.
-#[cfg(feature = "ports")]
 pub mod historical;
 /// Parent-independent mention identities.
 pub mod mentions;
@@ -30,8 +25,6 @@ pub mod models;
 /// Notification audience and semantic policy.
 pub mod notification;
 /// Repository and delivery boundaries.
-#[cfg(feature = "ports")]
 pub mod ports;
 /// Message authorization and use-case orchestration.
-#[cfg(feature = "ports")]
 pub mod service;

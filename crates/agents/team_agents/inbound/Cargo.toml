@@ -5,7 +5,6 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["hosted_runtimes_core/schema", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "team_agents_core/inbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -14,16 +13,16 @@ chrono = { workspace = true }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }
 serde = { workspace = true }
-team_agents_core = { workspace = true, default-features = false, features = ["inbound"] }
+team_agents_core = { workspace = true, default-features = false  }
 tracing = { workspace = true }
 utoipa = { workspace = true, features = ["chrono", "uuid"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize = { workspace = true }
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
-entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
-hosted_runtimes_core = {workspace = true, features = ["ports", "schema"], default-features = false}
+hosted_runtimes_core = {workspace = true, features = ["schema"], default-features = false}
 
 [dev-dependencies]
 axum = { workspace = true }

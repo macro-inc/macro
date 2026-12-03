@@ -5,13 +5,12 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["databases_inbound/inbound", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "database_webhooks_core/inbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
-database_webhooks_core = { workspace = true, default-features = false, features = ["inbound"] }
+database_webhooks_core = { workspace = true, default-features = false  }
 databases_types = { workspace = true }
 model_error_response = { workspace = true }
 serde = { workspace = true }
@@ -20,11 +19,11 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
-entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
-databases_inbound = {workspace = true, features = ["inbound"], default-features = false}
+databases_inbound = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true }

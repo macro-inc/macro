@@ -5,24 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-scheduling = ["outbound"]
-ai_tools = ["ports"]
-entity_mutation = ["dep:entity_mutation_core", "ports"]
-inbound = ["ports"]
-gateway = ["dep:serde_json", "outbound"]
-outbound = ["ports"]
-ports = [
-  "dep:schemars",
-  "forms_types/schema",
-  "databases_types/schema",
-  "databases_core/ports",
-  "dep:entity_access_core",
-  "dep:tracing",
-  "dep:loro",
-  "dep:serde_json",
-]
-static_files = ["outbound"]
-postgres = ["dep:serde_json", "outbound"]
+entity_mutation = ["dep:entity_mutation_core"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -30,24 +13,24 @@ activity_core = { workspace = true, default-features = false }
 bot_id = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 databases_core = { workspace = true, default-features = false }
-databases_types = { workspace = true }
-entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+databases_types = {workspace = true, features = ["schema"]}
+entity_access_core = {workspace = true, default-features = false}
 entity_kind = { workspace = true }
 entity_mutation_core = { workspace = true, optional = true }
-forms_types = { workspace = true }
-loro = { workspace = true, optional = true }
+forms_types = {workspace = true, features = ["schema"]}
+loro = {workspace = true}
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 nom = { workspace = true }
 permissions_types = { workspace = true }
 rootcause = { workspace = true }
-schemars = { workspace = true, optional = true }
+schemars = {workspace = true}
 serde = { workspace = true }
-serde_json = { workspace = true, optional = true }
+serde_json = {workspace = true}
 strum = { workspace = true }
 thiserror = { workspace = true }
-tracing = { workspace = true, optional = true }
+tracing = {workspace = true}
 uuid = { workspace = true }
 
 [dev-dependencies]

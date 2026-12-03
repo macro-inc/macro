@@ -5,9 +5,8 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = []
 # `SoupTopicConsumer`, the Kafka consumer of recipient-targeted patches.
-consumer = ["dep:kafka_util", "dep:rdkafka", "macro_event_broker_outbound/outbound"]
+consumer = ["dep:kafka_util", "dep:rdkafka"]
 
 [dependencies]
 kafka_util = { workspace = true, optional = true }
@@ -19,7 +18,7 @@ soup_realtime_core = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"] }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
 macro_event_broker_outbound = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}

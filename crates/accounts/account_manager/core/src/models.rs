@@ -18,7 +18,7 @@ pub const CARD_TAG: &str = "m-account-manager-request";
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
 )]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
 pub enum AccountManagerRole {
@@ -32,7 +32,7 @@ pub enum AccountManagerRole {
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
 )]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
 pub enum AccountManagerGrantStatus {
@@ -52,16 +52,16 @@ pub enum AccountManagerGrantStatus {
 
 /// A request for manager access and what became of it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountManagerGrant {
     /// Grant id.
     pub id: Uuid,
     /// The account being managed.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub managed_user_id: MacroUserIdStr<'static>,
     /// The agent account doing the managing.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub manager_user_id: MacroUserIdStr<'static>,
     /// The side that asked.
     pub requested_by: AccountManagerRole,
@@ -118,7 +118,7 @@ impl AccountManagerGrant {
 
 /// A response to a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum AccountManagerDecision {
     /// Grant access.

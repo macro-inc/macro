@@ -48,8 +48,8 @@ url = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 channels_core = {workspace = true, default-features = false}
-email_core = {workspace = true, features = ["mailbox", "outbound", "ports"], default-features = false}
-email_outbound = {workspace = true, features = ["mailbox", "outbound", "ports"], default-features = false}
+email_core = {workspace = true, features = ["mailbox"], default-features = false}
+email_outbound = {workspace = true, features = ["mailbox"], default-features = false}
 entity_access_core = {workspace = true, default-features = false}
 properties_outbound = {workspace = true, default-features = false}
 roles_and_permissions_core = {workspace = true, default-features = false}

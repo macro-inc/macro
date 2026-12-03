@@ -5,10 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["inbound", "ports"]
-explain_binary = ["ports"]
-inbound = ["ports"]
-ports = ["dep:tokio"]
+explain_binary = []
 schema = ["dep:utoipa"]
 
 [dependencies]
@@ -23,7 +20,7 @@ permissions_types = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, optional = true }
+tokio = {workspace = true}
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }

@@ -16,10 +16,8 @@ impl InboxConnectionFacts {
 }
 
 /// Admission checks use verified inbox access, including provider, for reconnects.
-#[cfg(feature = "ports")]
 pub struct InboxConnectionService<R>(pub R);
 
-#[cfg(feature = "ports")]
 impl<R: super::ports::EmailUserRepo> InboxConnectionService<R> {
     pub async fn permits_connection(
         &self,

@@ -25,7 +25,7 @@ cached = { workspace = true }
 clap = { workspace = true, optional = true }
 datastore_env_vars = { workspace = true, optional = true }
 futures = { workspace = true }
-entity_access_core = { workspace = true, features = ["ports"], default-features = false }
+entity_access_core = { workspace = true,  default-features = false }
 macro_entrypoint = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }

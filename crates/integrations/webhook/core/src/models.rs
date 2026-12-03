@@ -24,14 +24,12 @@ pub const STREAM_HEARTBEAT_HEADER: &str = "x-macro-stream-heartbeat";
 pub const STREAM_HEARTBEAT_EVENT: &str = "heartbeat";
 
 /// Version of the webhook event queue message contract emitted by this crate.
-#[cfg(feature = "ports")]
 pub const WEBHOOK_EVENT_QUEUE_MESSAGE_VERSION: u8 = 1;
 
 /// Event data normalized from a broker envelope for webhook matching and delivery.
 ///
 /// `broker_envelope` retains the complete payload received from the broker and is
 /// the only value sent as the webhook HTTP request body.
-#[cfg(feature = "ports")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NormalizedWebhookEvent {
@@ -57,7 +55,6 @@ pub struct NormalizedWebhookEvent {
 ///
 /// Endpoint URLs, custom headers, and signing secrets are deliberately absent;
 /// workers must resolve the webhook's current configuration before delivery.
-#[cfg(feature = "ports")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WebhookEventQueueMessage {
@@ -69,7 +66,6 @@ pub struct WebhookEventQueueMessage {
     pub event: NormalizedWebhookEvent,
 }
 
-#[cfg(feature = "ports")]
 impl WebhookEventQueueMessage {
     /// Create a queue message using the current contract version.
     pub fn new(webhook_id: WebhookId, event: NormalizedWebhookEvent) -> Self {
@@ -419,7 +415,6 @@ pub struct PatchWebhookRequest {
 }
 
 /// Outcome of persisting a new webhook.
-#[cfg(feature = "ports")]
 #[derive(Debug, Clone)]
 pub enum CreateWebhookOutcome {
     /// The webhook was created.

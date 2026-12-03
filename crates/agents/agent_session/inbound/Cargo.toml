@@ -5,29 +5,21 @@ edition = "2024"
 publish = false
 
 [features]
-default = ["inbound", "outbound", "agent_session_core/default"]
-ai_tools = [
-  "inbound",
-  "dep:ai_toolset",
-  "dep:async-trait",
-  "dep:schemars",
-  "agent_session_core/ai_tools",
-]
-cli = ["outbound", "agent_session_core/cli"]
-inbound = ["agent_session_core/admission", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "schema", "agent_session_core/inbound"]
-outbound = ["agent_session_core/admission", "bots_core/outbound", "bots_core/ports", "macro_user_id/sqlx", "agent_session_core/outbound"]
+default = ["schema", "agent_session_core/default"]
+ai_tools = ["schema", "dep:ai_toolset", "dep:async-trait", "dep:schemars", "agent_session_core/ai_tools"]
+cli = ["agent_session_core/cli"]
 schema = ["activity_core/schema", "agent_runtime_protocol_core/utoipa", "macro_user_id/schema", "trigger_context/schema", "agent_session_core/schema"]
 test-utils = ["agent_fold_core/test-utils", "agent_session_core/test-utils"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_session_core = { workspace = true, default-features = false, features = ["admission", "inbound", "schema"] }
+agent_session_core = { workspace = true, default-features = false, features = ["admission", "schema"] }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
 axum = { workspace = true }
 chrono = { workspace = true }
-macro_user_id = { workspace = true, features = ["schema"] }
+macro_user_id = {workspace = true, features = ["schema", "sqlx"]}
 macro_uuid = { workspace = true }
 model_owner = { workspace = true }
 nom = { workspace = true }
@@ -45,18 +37,18 @@ activity_core = {workspace = true, features = ["schema"], default-features = fal
 ai_billing_core = {workspace = true, default-features = false}
 ai_billing_inbound = {workspace = true, default-features = false}
 bots_core = {workspace = true, default-features = false}
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
-entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
 entity_registry_core = {workspace = true, default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
-messages_core = {workspace = true, features = ["ports", "schema"], default-features = false}
+messages_core = {workspace = true, features = ["schema"], default-features = false}
 agent_fold_core = {workspace = true, default-features = false}
 agent_fold_inbound = {workspace = true, default-features = false}
 agent_runtime_protocol_core = {workspace = true, features = ["transport", "utoipa"], default-features = true}
 
 [dev-dependencies]
-agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+agent_session_core = {workspace = true, default-features = false, features = ["admission", "schema", "test-utils"]}
 agent_session_outbound = { workspace = true, default-features = false }
 axum = { workspace = true, features = ["ws"] }
 bot_id = { workspace = true, features = ["test-utils"] }

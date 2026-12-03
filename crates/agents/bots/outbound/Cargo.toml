@@ -5,31 +5,15 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["bots_core/ports", "bots_core/ai_tools"]
-default = [
-  "inbound",
-  "outbound",
-  "bots_core/ports",
-  "bots_core/default",
-]
-inbound = ["dep:serde_json", "bots_core/ports", "bots_core/inbound"]
-outbound = ["bots_core/ports", "bots_core/outbound"]
-realtime = [
-  "dep:connection_gateway_client",
-  "dep:entity_kind",
-  "dep:serde_json",
-  "inbound",
-  "outbound",
-  "bots_core/realtime",
-]
-test-utils = ["bots_core/ports", "bots_core/test-utils"]
+realtime = ["dep:connection_gateway_client", "dep:entity_kind"]
+test-utils = ["bots_core/test-utils"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
 bearer_token = { workspace = true }
 bot_id = { workspace = true, features = ["schema"] }
-bots_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+bots_core = { workspace = true, default-features = false  }
 chrono = { workspace = true }
 connection_gateway_client = { workspace = true, optional = true }
 entity_kind = { workspace = true, optional = true }
@@ -38,7 +22,7 @@ macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 model_owner = { workspace = true }
 rootcause = { workspace = true }
-serde_json = { workspace = true, optional = true }
+serde_json = {workspace = true}
 sqlx = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
@@ -50,5 +34,5 @@ macro_db_migrator = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}

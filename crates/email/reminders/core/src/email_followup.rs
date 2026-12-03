@@ -18,7 +18,7 @@ pub mod service;
 
 /// When an email follow-up should return the conversation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EmailReminderCondition {
     /// Cancel when a new inbound reply arrives after the captured baseline.
@@ -30,7 +30,7 @@ pub enum EmailReminderCondition {
 
 /// Durable progress of an email operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FollowupState {
     /// Intent saved; archive needs to finish.
@@ -67,7 +67,7 @@ impl FollowupState {
 
 /// Public status shown on email and in the Reminders editor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EmailFollowup {
     /// Identity of the snooze and its delivery records.
@@ -112,7 +112,7 @@ pub struct FollowupRecord {
 
 /// Lookup response, including an email with no follow-up yet.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct EmailFollowupResponse {
     /// Most recent specialized follow-up, if any.
     pub followup: Option<EmailFollowup>,
@@ -120,7 +120,7 @@ pub struct EmailFollowupResponse {
 
 /// Idempotent email command. Reusing an operation ID with different data fails.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(
     tag = "type",
     rename_all = "snake_case",

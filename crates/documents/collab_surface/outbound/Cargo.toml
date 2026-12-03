@@ -5,19 +5,12 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["collab_surface_core/ports", "collab_surface_core/inbound"]
-outbound = ["collab_surface_core/ports", "collab_surface_core/outbound"]
-postgres = [
-  "dep:macro_db_client",
-  "dep:sqlx",
-  "outbound",
-  "collab_surface_core/postgres",
-]
+postgres = ["dep:macro_db_client", "dep:sqlx"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 chrono = { workspace = true, features = ["serde"] }
-collab_surface_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+collab_surface_core = { workspace = true, default-features = false  }
 entity_kind = { workspace = true }
 lexical_client = { workspace = true }
 macro_db_client = { workspace = true, default-features = true, optional = true }

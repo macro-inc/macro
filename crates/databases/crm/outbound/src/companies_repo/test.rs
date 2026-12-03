@@ -8,10 +8,8 @@ pub(crate) mod helpers;
 
 mod activity_property_edges;
 mod blocked_domains;
-#[cfg(feature = "inbound")]
 mod company_aliases;
 mod company_domains;
-#[cfg(feature = "inbound")]
 mod contact_aliases;
 mod contact_emails;
 mod contact_filing;
@@ -36,14 +34,13 @@ mod list_company_contacts_page;
 mod list_contacts_for_company;
 mod list_contacts_for_soup;
 mod mailbox_removal;
-#[cfg(all(feature = "axum", feature = "search", feature = "ai_tools"))]
+#[cfg(all(feature = "search", feature = "ai_tools"))]
 mod member_access;
 mod personal_emails;
 mod populate_contact;
 mod population_lifecycle;
 mod population_locks;
 mod population_scans;
-#[cfg(feature = "inbound")]
 mod previews;
 #[cfg(feature = "merge")]
 mod record_merge;

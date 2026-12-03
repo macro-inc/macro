@@ -22,7 +22,7 @@ document_storage_service_url = { workspace = true }
 connection_gateway_url = { workspace = true }
 auth_service_url = { workspace = true }
 app_service_url = { workspace = true }
-email_api_client_core = { workspace = true, features = ["ports"] }
+email_api_client_core = { workspace = true  }
 email_api_client_outbound = { workspace = true, features = ["outbound-outlook", "microsoft-gate"] }
 anyhow = { workspace = true }
 authentication_service_client = { workspace = true }
@@ -64,18 +64,18 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 agent_correlation_inbound = {workspace = true, default-features = false}
 agent_correlation_outbound = {workspace = true, default-features = false}
-calendar_events_core = {workspace = true, features = ["gateway-refresh", "inbound", "postgres", "schema"], default-features = false}
-calendar_events_inbound = {workspace = true, features = ["gateway-refresh", "google", "inbound", "postgres", "schema"], default-features = false}
-calendar_events_outbound = {workspace = true, features = ["gateway-refresh", "google", "inbound", "postgres"], default-features = false}
-calendar_scheduling_core = {workspace = true, features = ["inbound", "schema"], default-features = false}
-calendar_scheduling_inbound = {workspace = true, features = ["inbound", "postgres", "schema"], default-features = false}
-calendar_scheduling_outbound = {workspace = true, features = ["calendar", "inbound", "postgres"], default-features = false}
+calendar_events_core = {workspace = true, features = ["gateway-refresh", "schema", "postgres"], default-features = false}
+calendar_events_inbound = {workspace = true, features = ["gateway-refresh", "schema", "postgres"], default-features = false}
+calendar_events_outbound = {workspace = true, features = ["gateway-refresh", "google", "postgres"], default-features = false}
+calendar_scheduling_core = {workspace = true, features = ["schema"], default-features = false}
+calendar_scheduling_inbound = {workspace = true, features = ["schema", "postgres"], default-features = false}
+calendar_scheduling_outbound = {workspace = true, features = ["calendar", "postgres"], default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
-macro_authorization_outbound = {workspace = true, features = ["axum", "outbound", "postgres"], default-features = true}
+macro_authorization_outbound = {workspace = true, features = ["postgres"], default-features = true}
 macro_event_broker_core = {workspace = true, default-features = false}
-macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
-teams_outbound = {workspace = true, features = ["outbound"], default-features = false}
+macro_event_broker_outbound = {workspace = true,  default-features = true}
+teams_outbound = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

@@ -5,7 +5,6 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = []
 outbound-gmail = [
   "dep:base64",
   "dep:encoding_rs",
@@ -24,7 +23,7 @@ redis = { workspace = true, features = ["tokio-rustls-comp"], optional = true }
 sha2 = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 chrono = { workspace = true }
-email_api_client_core = { workspace = true, features = ["ports"] }
+email_api_client_core = { workspace = true  }
 email_utils = { workspace = true }
 encoding_rs = { workspace = true, optional = true }
 gmail_client = { workspace = true, optional = true }

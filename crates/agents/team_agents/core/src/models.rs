@@ -40,7 +40,7 @@ pub const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
 
 /// Where an agent teammate is, from its computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TeamAgentStatus {
     /// Its computer is being bought, created or booted.
@@ -63,7 +63,7 @@ pub enum TeamAgentStatus {
 
 /// A generated portrait's colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum PortraitColour {
     /// Blue.
@@ -82,7 +82,7 @@ pub enum PortraitColour {
 
 /// A generated portrait's background.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum PortraitBackground {
     /// Waves.
@@ -96,7 +96,7 @@ pub enum PortraitBackground {
 /// The look an agent's generated portrait was drawn from. The client draws
 /// the picture; this lets its editor reopen on the same look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentPortrait {
     /// Its colour.
@@ -108,11 +108,11 @@ pub struct AgentPortrait {
 /// An agent teammate: an AI member of a team with its own Macro account and
 /// its own Macro computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgent {
     /// The agent's Macro user id (`macro|<email>`).
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub user_id: MacroUserIdStr<'static>,
     /// Team the agent belongs to.
     pub team_id: Uuid,
@@ -123,10 +123,10 @@ pub struct TeamAgent {
     /// How the agent behaves and talks.
     pub personality: String,
     /// Admin who invited the agent.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub created_by: Option<MacroUserIdStr<'static>>,
     /// The agent's Macro computer, once bought.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<Uuid>))]
+    #[schema(value_type = Option<Uuid>)]
     pub computer_id: Option<ComputerId>,
     /// Where the agent is.
     pub status: TeamAgentStatus,
@@ -141,7 +141,7 @@ pub struct TeamAgent {
 
 /// A team's agents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgents {
     /// The agents, oldest first.
@@ -150,7 +150,7 @@ pub struct TeamAgents {
 
 /// Input for inviting an agent teammate and buying its computer.
 #[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateTeamAgent {
     /// One key per Invite dialog, reused when the invite is retried, so a
@@ -174,14 +174,14 @@ pub struct CreateTeamAgent {
     /// The call voice picked in the invite; `None` keeps the starter
     /// agent's default.
     #[serde(default)]
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub voice: Option<VoiceModel>,
 }
 
 /// A team admin's edit of an existing agent: any of its name, picture and
 /// job description, at least one.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateTeamAgent {
     /// New display name, checked as at invite.
@@ -190,13 +190,13 @@ pub struct UpdateTeamAgent {
     /// New profile picture URL (a static file the caller uploaded); `null`
     /// removes the picture, leaving it out keeps it.
     #[serde(default, deserialize_with = "present")]
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>, required = false))]
+    #[schema(value_type = Option<String>, required = false)]
     pub avatar_url: Option<Option<String>>,
     /// The look the new picture was drawn from. Only with `avatarUrl`, which
     /// replaces the stored look with this one; leaving it out or `null`
     /// stores none (an uploaded picture has no look).
     #[serde(default, deserialize_with = "present")]
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<AgentPortrait>, required = false))]
+    #[schema(value_type = Option<AgentPortrait>, required = false)]
     pub portrait: Option<Option<AgentPortrait>>,
     /// What the agent is now responsible for; may be empty.
     #[serde(default)]

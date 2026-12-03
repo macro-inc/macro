@@ -12,7 +12,7 @@ postgres = ["dep:recursion", "dep:serde_json", "dep:sqlx", "dep:thiserror"]
 anyhow = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 filter_ast = { workspace = true }
-frecency_core = { workspace = true, features = ["ports"] }
+frecency_core = { workspace = true  }
 item_filters = { workspace = true, default-features = true }
 macro_user_id = { workspace = true }
 mockall = { workspace = true, optional = true }

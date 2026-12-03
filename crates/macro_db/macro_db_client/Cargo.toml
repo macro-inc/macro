@@ -43,5 +43,5 @@ system_properties_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 message_id = { workspace = true }
-messages_core = {workspace = true, features = ["annotations", "outbound", "ports"], default-features = false}
-messages_outbound = {workspace = true, features = ["annotations", "outbound", "ports"], default-features = false}
+messages_core = {workspace = true, features = ["annotations"], default-features = false}
+messages_outbound = {workspace = true, features = ["annotations"], default-features = false}

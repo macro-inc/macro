@@ -5,35 +5,28 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = [
-  "inbound",
-  "outbound",
-  "hosted_runtimes_core/ports",
-  "hosted_runtimes_core/default",
-]
-inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "hosted_runtimes_core/schema", "hosted_runtimes_core/ports", "hosted_runtimes_core/inbound"]
-outbound = ["hosted_runtimes_core/ports", "hosted_runtimes_core/outbound"]
-image-upgrade-cli = ["outbound", "hosted_runtimes_core/image-upgrade-cli"]
-runtime-update-cli = ["outbound", "hosted_runtimes_core/runtime-update-cli"]
-release-channel-cli = ["outbound", "hosted_runtimes_core/release-channel-cli"]
+default = ["hosted_runtimes_core/default"]
+image-upgrade-cli = ["hosted_runtimes_core/image-upgrade-cli"]
+runtime-update-cli = ["hosted_runtimes_core/runtime-update-cli"]
+release-channel-cli = ["hosted_runtimes_core/release-channel-cli"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
-hosted_runtimes_core = { workspace = true, default-features = false, features = ["inbound", "ports", "schema"] }
+hosted_runtimes_core = { workspace = true, default-features = false, features = ["schema"] }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
-entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
-hosted_runtimes_core = { workspace = true, default-features = false, features = ["test-utils"] }
+hosted_runtimes_core = {workspace = true, default-features = false, features = ["schema", "test-utils"]}
 chrono = { workspace = true, features = ["serde"] }
 model_user = { workspace = true }
 rootcause = { workspace = true }

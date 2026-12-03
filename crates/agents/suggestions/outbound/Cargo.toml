@@ -19,9 +19,9 @@ suggestions_core = { workspace = true, default-features = false }
 suggestions_db_utils = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-email_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
-email_outbound = {workspace = true, features = ["outbound", "ports"], default-features = false}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+email_core = {workspace = true,  default-features = false}
+email_outbound = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 entity_access_outbound = { workspace = true, default-features = true }

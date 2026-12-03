@@ -486,10 +486,8 @@ fn batched_editors_are_distinct_and_keep_agent_attribution() {
     assert_eq!(event.ingest(id), Ingest::Insert(rows));
 }
 
-#[cfg(feature = "ports")]
 struct Decisions(Vec<bool>);
 
-#[cfg(feature = "ports")]
 impl crate::ports::EditingActivityStore for Decisions {
     async fn refresh_editing_sessions(
         &self,
@@ -503,7 +501,6 @@ impl crate::ports::EditingActivityStore for Decisions {
     }
 }
 
-#[cfg(feature = "ports")]
 #[tokio::test]
 async fn debounce_preserves_ordinals_and_ignores_empty_batches() {
     let event = editor_event(&[
@@ -526,12 +523,10 @@ async fn debounce_preserves_ordinals_and_ignores_empty_batches() {
     );
 }
 
-#[cfg(feature = "ports")]
 struct UnavailableStore {
     stalled: bool,
 }
 
-#[cfg(feature = "ports")]
 impl crate::ports::EditingActivityStore for UnavailableStore {
     async fn refresh_editing_sessions(
         &self,
@@ -546,7 +541,6 @@ impl crate::ports::EditingActivityStore for UnavailableStore {
     }
 }
 
-#[cfg(feature = "ports")]
 #[tokio::test]
 async fn unavailable_debounce_is_best_effort_and_does_not_stall_other_activity() {
     let event = editor_event(&[("macro|alice@example.com", None)]);

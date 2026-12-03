@@ -5,49 +5,35 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["inbound", "outbound", "ports"]
-inbound = [
-  "schema",
-  "bot_id/schema",
-  "computer_id/schema",
-  "computer_types/schema",
-  "pairing_id/schema",
-  "ports",
-]
-outbound = [
-  "dep:macro_env",
-  "ports",
-  "tokio/time",
-]
-ports = []
+default = ["schema"]
 # Fakes and service fixtures the adapters' tests share.
 test-utils = []
-image-upgrade-cli = ["outbound", "tokio/macros"]
-runtime-update-cli = ["outbound", "tokio/macros"]
-release-channel-cli = ["outbound", "tokio/macros"]
+image-upgrade-cli = ["tokio/macros"]
+runtime-update-cli = ["tokio/macros"]
+release-channel-cli = ["tokio/macros"]
 schema = ["dep:utoipa"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-bot_id = { workspace = true }
+bot_id = {workspace = true, features = ["schema"]}
 chrono = { workspace = true, features = ["serde"] }
-computer_id = { workspace = true }
-computer_types = { workspace = true }
+computer_id = {workspace = true, features = ["schema"]}
+computer_types = {workspace = true, features = ["schema"]}
 feature_flags_core = { workspace = true }
 futures = { workspace = true }
 harness_id = { workspace = true }
-macro_env = { workspace = true, optional = true }
+macro_env = {workspace = true}
 macro_user_id = { workspace = true }
 nom = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace", "metrics"] }
-pairing_id = { workspace = true }
+pairing_id = {workspace = true, features = ["schema"]}
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 semver = { workspace = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
+tokio = {workspace = true, features = ["io-util", "rt", "sync", "time"]}
 tokio-retry = { workspace = true }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
@@ -59,7 +45,7 @@ zeroize = { workspace = true }
 [dev-dependencies]
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
 proptest = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = {workspace = true, features = ["macros", "rt-multi-thread", "time"]}
 tracing-subscriber = { workspace = true }
 feature_flags_core = {workspace = true, default-features = false}
 feature_flags_outbound = {workspace = true, default-features = false}

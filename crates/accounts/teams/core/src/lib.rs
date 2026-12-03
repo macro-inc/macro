@@ -11,11 +11,9 @@ pub mod contacts_enqueuer;
 pub mod crm_enqueuer;
 pub mod crm_member_access;
 pub mod customer_repo;
-#[cfg(feature = "ports")]
 pub mod domain_notice;
 pub mod events;
 pub mod invite_rewards;
-#[cfg(feature = "ports")]
 pub mod join_announcement;
 pub mod model;
 pub mod open_seat_release;
@@ -25,7 +23,6 @@ pub mod team_analytics;
 pub mod team_channels;
 pub mod team_crm_settings_repo;
 pub mod team_repo;
-#[cfg(feature = "ports")]
 pub mod team_service;
 
 #[cfg(test)]
@@ -33,5 +30,5 @@ extern crate self as teams_core;
 #[cfg(test)]
 pub(crate) mod sdk_domain;
 
-#[cfg(all(test, feature = "ports"))]
+#[cfg(test)]
 pub(crate) mod sdk_service;

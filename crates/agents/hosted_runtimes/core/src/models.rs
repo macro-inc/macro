@@ -377,7 +377,7 @@ pub struct PurchaseRequest {
 
 /// The computer on sale: its resources and whether it can be bought now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ComputerOffer {
     /// Virtual CPU count.
@@ -424,7 +424,7 @@ pub struct RosterStatus {
 
 /// The coarse status the team sees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ComputerStatusKind {
     /// Initial setup is in progress.
@@ -455,7 +455,7 @@ pub enum ComputerStatusKind {
 
 /// Steps a new computer goes through, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SetupStep {
     /// Creating the guest.
@@ -470,7 +470,7 @@ pub enum SetupStep {
 
 /// Setup progress, for invite and purchase flows to show.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SetupProgress {
     /// Current setup stage.
@@ -497,14 +497,14 @@ impl SetupProgress {
 
 /// A computer as its team sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ComputerStatus {
     /// Stable resource identity.
-    #[cfg_attr(feature = "inbound", schema(value_type = Uuid))]
+    #[schema(value_type = Uuid)]
     pub id: ComputerId,
     /// Display name.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub name: String,
     /// Virtual CPU count.
     pub vcpus: i64,
@@ -527,7 +527,7 @@ pub struct ComputerStatus {
     /// Whether validated state requests power on; false for quarantined records.
     pub powered_on: bool,
     /// Harness claimed by this guest.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<Uuid>))]
+    #[schema(value_type = Option<Uuid>)]
     pub harness_id: Option<HarnessId>,
     /// Time the computer was reserved.
     pub created_at: DateTime<Utc>,
@@ -538,7 +538,7 @@ pub struct ComputerStatus {
     pub setup_completed_at: Option<DateTime<Utc>>,
     /// Bot id of the coding agent the computer came with; null until macrod
     /// first connects. It can name an agent the team since deleted.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<Uuid>))]
+    #[schema(value_type = Option<Uuid>)]
     pub default_agent_id: Option<BotId>,
     /// Agents bound to the computer's live harness, teammates' private ones
     /// included: the ones releasing it deletes.

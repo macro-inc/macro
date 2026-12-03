@@ -32,10 +32,10 @@ ai_usage_core = {workspace = true, default-features = false}
 cognition_core = {workspace = true, default-features = false}
 memory_core = {workspace = true, default-features = false}
 memory_outbound = {workspace = true, default-features = false}
-skills_core = {workspace = true, features = ["ai_tools"], default-features = true}
+skills_core = {workspace = true,  default-features = true}
 agent_code_mode_core = {workspace = true, default-features = false}
 agent_code_mode_inbound = {workspace = true, default-features = false}
-agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
 
 [dev-dependencies]
 agent_inmem_core = { workspace = true, features = ["test-utils"] }

@@ -14,7 +14,6 @@
 /// Event-to-activity mappings for this domain.
 pub mod activity;
 /// The adapters the document routes and tools go through.
-#[cfg(feature = "ports")]
 pub mod adapters;
 /// Edits of markdown documents by instructions, for HTTP callers.
 #[cfg(feature = "ai_tools")]
@@ -33,7 +32,6 @@ pub mod docx_export;
 #[cfg(feature = "service")]
 pub mod entity_mutation;
 pub mod events;
-#[cfg(feature = "ports")]
 pub mod markdown_backfill;
 /// Revision-checked reads and writes of a markdown document's body.
 #[cfg(feature = "ai_tools")]
@@ -45,17 +43,14 @@ pub mod create;
 #[cfg(feature = "document_create")]
 pub mod starter;
 
-#[cfg(feature = "ports")]
 pub mod upload_finalize;
 
 /// Legacy Office (.doc/.ppt/.xls) upgrades to OpenXML.
-#[cfg(feature = "ports")]
 pub mod legacy_office_upgrade;
 
 pub mod models;
 /// Notion page bodies a document can be created from.
 pub mod notion_markdown;
-#[cfg(feature = "axum")]
 pub mod permission_token;
 pub mod response;
 /// A skill's one-line routing description.
@@ -88,19 +83,15 @@ pub mod photoshop;
 #[cfg(feature = "ai_tools")]
 pub mod illustrator;
 
-#[cfg(feature = "ports")]
 pub mod ports;
 
 /// Trashing email attachments whose mail is gone.
-#[cfg(feature = "ports")]
 pub mod released_attachments;
 
 #[cfg(feature = "service")]
 pub mod service;
 
-#[cfg(feature = "ports")]
 pub mod purge;
 
 /// Current Markdown and extracted text, authorized by document view capability.
-#[cfg(feature = "ports")]
 pub mod text;

@@ -4,40 +4,25 @@ name = "teams_core"
 publish = false
 version = "0.1.0"
 
-[features]
-ai_billing = ["outbound"]
-ai_tools = ["entity_access_core/ports", "ports"]
-axum = ["dep:utoipa", "entity_access_core/ports"]
-default = [
-  "ai_tools",
-  "axum",
-  "inbound",
-  "outbound",
-  "ports",
-]
-inbound = ["axum", "ports"]
-outbound = ["ports"]
-ports = ["dep:entity_kind", "dep:model_notifications", "dep:notification_core"]
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
 bot_id = { workspace = true }
 chrono = { workspace = true }
 entity_access_core = { workspace = true, default-features = false }
-entity_kind = { workspace = true, optional = true }
+entity_kind = {workspace = true}
 generic_email_domains = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-model_notifications = { workspace = true, optional = true }
+model_notifications = {workspace = true}
 model_owner = { workspace = true }
 model_user = { workspace = true }
 non_empty = { workspace = true }
-notification_core = { workspace = true, default-features = false, optional = true }
+notification_core = {workspace = true, default-features = false}
 permissions_types = { workspace = true }
-roles_and_permissions_core = { workspace = true, default-features = false, features = ["ports"] }
+roles_and_permissions_core = { workspace = true, default-features = false  }
 rootcause = { workspace = true }
 serde = { workspace = true }
 shared_entity_registry = { workspace = true }
@@ -45,7 +30,7 @@ strum = { workspace = true }
 team_id = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true }
 
 stripe_provider = { workspace = true }

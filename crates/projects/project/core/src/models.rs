@@ -7,7 +7,6 @@ use std::fmt;
 use std::str::FromStr;
 
 use chrono::{DateTime, Utc};
-#[cfg(feature = "ports")]
 use entity_access_core::models::AccessError;
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::access_level::AccessLevel;
@@ -246,7 +245,6 @@ impl From<rootcause::Report> for InitiativeError {
     }
 }
 
-#[cfg(feature = "ports")]
 impl From<AccessError> for InitiativeError {
     fn from(error: AccessError) -> Self {
         match error {

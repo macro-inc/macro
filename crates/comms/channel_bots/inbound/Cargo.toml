@@ -11,6 +11,6 @@ channel_bots_core = { workspace = true, default-features = false }
 tokio = { workspace = true, features = ["rt", "sync"] }
 tracing = { workspace = true }
 ai_billing_core = {workspace = true, default-features = false}
-messages_core = {workspace = true, features = ["ports"], default-features = false}
+messages_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]

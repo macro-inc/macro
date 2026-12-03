@@ -10,7 +10,7 @@ async-trait = { workspace = true }
 calendar_events_core = { workspace = true, default-features = false }
 contacts_core = { workspace = true }
 email_db_client = { workspace = true }
-entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+entity_access_core = { workspace = true, default-features = false  }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 item_filters = { workspace = true, default-features = true }
@@ -28,8 +28,8 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 channels_core = {workspace = true, default-features = false}
 channels_outbound = {workspace = true, default-features = false}
-favorites_core = {workspace = true, features = ["outbound", "ports", "postgres"], default-features = false}
-favorites_outbound = {workspace = true, features = ["outbound", "postgres"], default-features = false}
+favorites_core = {workspace = true,  default-features = false}
+favorites_outbound = {workspace = true, features = ["postgres"], default-features = false}
 feature_flags_core = {workspace = true, default-features = false}
 properties_outbound = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}

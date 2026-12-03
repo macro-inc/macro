@@ -4,9 +4,6 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-[features]
-local_auth = []
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
@@ -31,24 +28,24 @@ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 agent_attribution = {workspace = true}
 ai_billing_core = {workspace = true, default-features = false}
 ai_billing_inbound = {workspace = true, default-features = false}
-bots_core = {workspace = true, features = ["inbound", "outbound", "ports"], default-features = true}
-call_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+bots_core = {workspace = true,  default-features = true}
+call_core = {workspace = true,  default-features = false}
 channels_core = {workspace = true, default-features = false}
-email_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
-entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
-entity_registry_core = {workspace = true, features = ["axum"], default-features = false}
-entity_registry_inbound = {workspace = true, features = ["axum"], default-features = false}
-github_core = {workspace = true, features = ["installation_claims", "ports"], default-features = false}
+email_core = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
+entity_registry_core = {workspace = true,  default-features = false}
+entity_registry_inbound = {workspace = true,  default-features = false}
+github_core = {workspace = true, features = ["installation_claims"], default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
-macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
-messages_outbound = {workspace = true, features = ["broker", "outbound", "ports"], default-features = false}
+macro_event_broker_outbound = {workspace = true,  default-features = true}
+messages_outbound = {workspace = true, features = ["broker"], default-features = false}
 properties_core = {workspace = true, default-features = false}
 suggestions_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, features = ["admission"], default-features = false}
-documents_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+documents_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }

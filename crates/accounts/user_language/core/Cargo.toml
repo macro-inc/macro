@@ -5,10 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["ports"]
-outbound = ["ports"]
-ports = ["dep:tracing"]
-postgres = ["model_user/sqlx", "outbound"]
+postgres = ["model_user/sqlx"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -16,7 +13,7 @@ macro_user_id = { workspace = true }
 model_user = { workspace = true }
 rootcause = { workspace = true }
 thiserror = { workspace = true }
-tracing = { workspace = true, optional = true }
+tracing = {workspace = true}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

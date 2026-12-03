@@ -7,7 +7,5 @@
 //! depend on this crate, so a storage edit does not rebuild them.
 
 pub mod models;
-#[cfg(feature = "ports")]
 pub mod ports;
-#[cfg(feature = "ports")]
 pub mod services;

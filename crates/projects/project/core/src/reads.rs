@@ -1,7 +1,6 @@
 //! Project collection and task read contracts.
 
 use chrono::{DateTime, Utc};
-#[cfg(feature = "ports")]
 use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use permissions_types::share_permission::access_level::AccessLevel;
 use serde::{Deserialize, Serialize};
@@ -106,7 +105,6 @@ pub struct InitiativePageRow {
 ///
 /// Progress is summarized from the retained task receipts, so detail and
 /// counts share one task-access walk.
-#[cfg(feature = "ports")]
 #[derive(Debug, Clone)]
 pub struct InitiativeRead {
     receipt: EntityAccessReceipt<ViewAccessLevel>,
@@ -114,7 +112,6 @@ pub struct InitiativeRead {
     task_receipts: Vec<EntityAccessReceipt<ViewAccessLevel>>,
 }
 
-#[cfg(feature = "ports")]
 impl InitiativeRead {
     /// Pair a project receipt with its detail and the viewer's task receipts.
     /// The detail's `task_ids` are replaced by the receipts' entity ids.

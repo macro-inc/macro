@@ -4,12 +4,6 @@ name = "gtm_invite_core"
 publish = false
 version = "0.1.0"
 
-[features]
-default = ["inbound", "outbound", "ports"]
-inbound = ["ports"]
-outbound = ["ports"]
-ports = []
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }

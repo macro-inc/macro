@@ -25,8 +25,8 @@ utoipa = { workspace = true }
 uuid = { workspace = true }
 cognition_core = {workspace = true, default-features = false}
 connectors_inbound = {workspace = true, default-features = false}
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
-entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}
@@ -34,7 +34,7 @@ agent_session_core = {workspace = true, default-features = false}
 [dev-dependencies]
 tokio = {workspace = true, features = ["macros", "rt-multi-thread", "test-util"]}
 code_execution_outbound = {workspace = true}
-jev_classifier_core = {workspace = true, features = ["outbound"]}
+jev_classifier_core = {workspace = true }
 jev_classifier_outbound = {workspace = true}
 rootcause = {workspace = true, features = ["compat-anyhow1"]}
 system_skills = {workspace = true}

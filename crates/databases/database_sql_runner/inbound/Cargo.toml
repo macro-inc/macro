@@ -5,7 +5,6 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:utoipa", "database_sql_engine/openapi", "database_sql_runner_core/inbound"]
 ai_tools = [
   "dep:ai_toolset",
   "dep:anyhow",
@@ -19,25 +18,25 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
-axum = { workspace = true, optional = true }
+axum = {workspace = true}
 bot_id = { workspace = true }
 contacts_core = { workspace = true }
-database_sql_engine = { workspace = true, features = ["schema"] }
+database_sql_engine = {workspace = true, features = ["openapi", "schema"]}
 database_sql_runner_core = { workspace = true, default-features = false }
 databases_types = { workspace = true }
 macro_user_id = { workspace = true }
-model_error_response = { workspace = true, optional = true }
+model_error_response = {workspace = true}
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
-macro_authorization_core = {workspace = true, default-features = false, optional = true}
-macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
-soup_core = {workspace = true, features = ["ports"], default-features = false}
-databases_core = {workspace = true, features = ["ports", "view_rows"], default-features = false}
+utoipa = {workspace = true}
+entity_access_core = {workspace = true,  default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+soup_core = {workspace = true,  default-features = false}
+databases_core = {workspace = true, features = ["view_rows"], default-features = false}
 
 [dev-dependencies]
 axum = { workspace = true }

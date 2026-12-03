@@ -27,7 +27,7 @@ sqlx = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 notification_core = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
 

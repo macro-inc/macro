@@ -1,4 +1,3 @@
-#[cfg(feature = "axum")]
 mod http;
 
 use super::helpers::*;

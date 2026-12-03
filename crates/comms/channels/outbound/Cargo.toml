@@ -12,10 +12,10 @@ attachment = ["channels_core/attachment"]
 thread_id = { workspace = true }
 async-trait = { workspace = true }
 channel_types = { workspace = true, features = ["sqlx"] }
-channels_core = { workspace = true, features = ["list", "ports"], default-features = false }
+channels_core = { workspace = true, features = ["list"], default-features = false }
 connection_gateway_client = { workspace = true }
 contacts_core = { workspace = true }
-entity_access_core = { workspace = true, features = ["ports"] }
+entity_access_core = { workspace = true  }
 entity_access_db_utils = { workspace = true }
 filter_ast = { workspace = true }
 indexmap = { workspace = true }
@@ -47,7 +47,7 @@ notification_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }
-frecency_core = { workspace = true, features = ["ports"] }
+frecency_core = { workspace = true  }
 macro_db_migrator = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }

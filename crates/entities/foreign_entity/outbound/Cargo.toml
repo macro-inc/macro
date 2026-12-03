@@ -5,21 +5,14 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = [
-  "outbound",
-  "foreign_entity_core/ports",
-  "service",
-  "foreign_entity_core/default",
-]
-inbound = ["foreign_entity_core/ports", "service", "foreign_entity_core/inbound"]
-outbound = ["foreign_entity_core/ports", "foreign_entity_core/outbound"]
-service = ["foreign_entity_core/ports", "foreign_entity_core/service"]
+default = ["service", "foreign_entity_core/default"]
+service = ["foreign_entity_core/service"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 chrono = { workspace = true }
 filter_ast = { workspace = true }
-foreign_entity_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+foreign_entity_core = {workspace = true, default-features = false, features = ["service"]}
 item_filters = { workspace = true, default-features = true }
 pagination_types = { workspace = true }
 serde_json = { workspace = true }

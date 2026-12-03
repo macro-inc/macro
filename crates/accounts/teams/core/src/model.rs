@@ -33,7 +33,7 @@ pub use invite_link::{
     serde::Serialize,
     serde::Deserialize,
 )]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TeamPlan {
     /// Idea team plan
@@ -116,7 +116,7 @@ pub(crate) fn team_slug_from_name(team_name: &str) -> String {
     serde::Serialize,
     serde::Deserialize,
 )]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 /// Ordered from least to most access top -> bottom
 pub enum TeamRole {
@@ -144,7 +144,7 @@ impl std::fmt::Display for TeamRole {
 #[derive(
     Eq, PartialEq, PartialOrd, Ord, Debug, Clone, Copy, Hash, serde::Serialize, serde::Deserialize,
 )]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SeatPlan {
     /// The $40/seat/month plan (shown as Pro), billed monthly only.
@@ -401,7 +401,7 @@ pub struct SubscriptionTerms {
 
 /// Request body for `PATCH /team/members/{member_user_id}/plan`.
 #[derive(Debug, Clone, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct PatchTeamMemberPlanRequest {
     /// The plan to bill the member's seat at from now on.
     pub plan: SeatPlan,
@@ -409,12 +409,12 @@ pub struct PatchTeamMemberPlanRequest {
 
 /// The team member struct
 #[derive(Debug, Clone, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct TeamMember<'a> {
     /// The id of the team
     pub team_id: uuid::Uuid,
     /// The user id of the team member
-    #[cfg_attr(feature = "axum", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub user_id: MacroUserIdStr<'a>,
     /// The role of the team member
     pub role: TeamRole,
@@ -437,7 +437,7 @@ impl TeamMember<'_> {
 
 /// A team with its members
 #[derive(Debug, Clone, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct TeamWithMembers {
     /// The team
     pub team: Team,
@@ -462,14 +462,14 @@ pub struct TeamMembers {
 
 /// Request body for `PATCH /team/crm`.
 #[derive(Debug, Clone, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct PatchTeamCrmSettingsRequest {
     /// Legacy compatibility flag. True is a no-op; false is rejected.
     pub enabled: bool,
     /// Retained for compatibility and ignored. Email backfill requires
     /// each member's explicit consent through CRM email privacy settings.
     #[serde(default = "default_crm_backfill")]
-    #[cfg_attr(feature = "axum", schema(default = true))]
+    #[schema(default = true)]
     pub backfill: bool,
 }
 
@@ -480,7 +480,7 @@ fn default_crm_backfill() -> bool {
 /// Compatibility response for `PATCH /team/crm`. Record access follows member
 /// permissions; this endpoint does not enroll mailboxes or backfill emails.
 #[derive(Debug, Clone, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct PatchTeamCrmSettingsResponse {
     /// Always true: CRM records are available to team members.
     pub enabled: bool,
@@ -494,7 +494,7 @@ pub struct PatchTeamCrmSettingsResponse {
 
 /// Detailed information about a team invite
 #[derive(Debug, Clone, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct TeamInviteDetails {
     /// The invite id
     pub id: uuid::Uuid,
@@ -525,7 +525,7 @@ where
 
 /// Request to update a team
 #[derive(Debug, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct PatchTeamRequest {
     /// The new name for the team
     pub name: Option<String>,
@@ -547,7 +547,7 @@ pub struct PatchTeamRequest {
 
 /// Request to update the team plan
 #[derive(Debug, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct PatchTeamPlanRequest {
     /// The new team plan
     pub team_plan: TeamPlan,
@@ -555,10 +555,10 @@ pub struct PatchTeamPlanRequest {
 
 /// An administrator's change to one member's CRM access.
 #[derive(Debug, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct PatchTeamMemberCrmAccess {
     /// The current member to update.
-    #[cfg_attr(feature = "axum", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub user_id: MacroUserIdStr<'static>,
     /// Whether the member may use CRM records and team-shared pipelines.
     pub enabled: bool,
@@ -566,10 +566,10 @@ pub struct PatchTeamMemberCrmAccess {
 
 /// Request to update a team user's role
 #[derive(Debug, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct PatchTeamUserRole {
     /// The team user you are updating
-    #[cfg_attr(feature = "axum", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub team_user_id: MacroUserIdStr<'static>,
     /// The new role of the team user
     pub role: TeamRole,
@@ -577,7 +577,7 @@ pub struct PatchTeamUserRole {
 
 /// Team checkout session metadata
 #[derive(Debug, Default, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct TeamCheckoutSessionMetadata {
     /// Google Analytics client ID for conversion tracking
     pub ga_client_id: Option<String>,
@@ -589,7 +589,7 @@ pub struct TeamCheckoutSessionMetadata {
 
 /// Team checkout session request
 #[derive(Debug, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct TeamCheckoutSessionRequest {
     /// The URL to redirect to on successful checkout
     pub success_url: String,
@@ -612,7 +612,7 @@ pub use generic_email_domains::{GENERIC_EMAIL_DOMAINS, is_generic_email_domain};
 
 /// The Team struct
 #[derive(Debug, Clone, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct Team {
     /// The team identifier.
     pub id: uuid::Uuid,
@@ -620,7 +620,7 @@ pub struct Team {
     pub name: String,
     /// The team slug.
     pub slug: String,
-    #[cfg_attr(feature = "axum", schema(value_type = String))]
+    #[schema(value_type = String)]
     /// The team owner.
     pub owner_id: MacroUserIdStr<'static>,
     /// CRM record availability, always true for teams. This compatibility
@@ -836,7 +836,7 @@ pub struct AcceptedTeamInvite<'a> {
 mod test;
 /// A seat's future plan in the subscription's currently attached schedule.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduledSeatPlan {
     /// Plan that takes effect at renewal.

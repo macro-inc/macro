@@ -28,9 +28,9 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 ai_chat_core = {workspace = true, default-features = false}
-crm_outbound = {workspace = true, features = ["trash_purge"], default-features = false}
+crm_outbound = {workspace = true,  default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
-macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
+macro_event_broker_outbound = {workspace = true,  default-features = true}
 folder_core = {workspace = true, default-features = false}
 documents_core = {workspace = true, default-features = false}
 

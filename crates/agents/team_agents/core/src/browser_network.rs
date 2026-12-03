@@ -157,7 +157,6 @@ impl<'de> Deserialize<'de> for ProxyCountry {
     }
 }
 
-#[cfg(feature = "inbound")]
 impl utoipa::ToSchema for ProxyCountry {
     fn name() -> std::borrow::Cow<'static, str> {
         std::borrow::Cow::Borrowed("ProxyCountry")
@@ -165,7 +164,6 @@ impl utoipa::ToSchema for ProxyCountry {
 }
 
 /// The alpha-2 codes of [`ProxyCountry::ALL`], so clients get the closed set.
-#[cfg(feature = "inbound")]
 impl utoipa::PartialSchema for ProxyCountry {
     fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
         let schema = utoipa::openapi::schema::ObjectBuilder::new()
@@ -183,7 +181,7 @@ impl utoipa::PartialSchema for ProxyCountry {
 /// The country an agent's browser should exit in, as a team admin sets it:
 /// a preference the pool meets when it has a free proxy there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserCountry {
     /// Where the exit IP should be.
@@ -194,7 +192,7 @@ pub struct BrowserCountry {
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::EnumString, strum::Display,
 )]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[strum(serialize_all = "lowercase")]
 pub enum ProxyScheme {
@@ -208,22 +206,22 @@ pub enum ProxyScheme {
 
 /// Where a leased proxy is and how to sign in to it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProxyUpstream {
     /// How the forwarder talks to the proxy.
     pub scheme: ProxyScheme,
     /// The proxy's host.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub host: Host,
     /// The proxy's port.
-    #[cfg_attr(feature = "inbound", schema(value_type = u16))]
+    #[schema(value_type = u16)]
     pub port: NonZeroU16,
     /// The username.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub username: ProxySecret,
     /// The password.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub password: ProxySecret,
 }
 
@@ -326,7 +324,7 @@ impl<'de> Deserialize<'de> for ProxySecret {
 
 /// Why an agent's browser runs directly from its computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "snake_case")]
 pub enum DirectReason {
@@ -337,7 +335,7 @@ pub enum DirectReason {
 
 /// What an agent's computer starts its browser with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(tag = "mode", rename_all = "camelCase")]
 pub enum AgentBrowserNetwork {
     /// Through the forwarder to the proxy the agent leases.
@@ -345,7 +343,7 @@ pub enum AgentBrowserNetwork {
     Residential {
         /// The leased proxy, which the computer names when it renews or
         /// reports it failing.
-        #[cfg_attr(feature = "inbound", schema(value_type = String))]
+        #[schema(value_type = String)]
         proxy_id: Uuid,
         /// The lease's generation, which the computer names with the proxy:
         /// a new lease or a new sign-in changes it.
@@ -353,7 +351,7 @@ pub enum AgentBrowserNetwork {
         /// Where the exit is: the proxy's country.
         country: ProxyCountry,
         /// The browser's IANA time zone, the country's.
-        #[cfg_attr(feature = "inbound", schema(value_type = String))]
+        #[schema(value_type = String)]
         time_zone: Tz,
         /// The browser's locale, the country's.
         locale: String,
@@ -377,7 +375,7 @@ pub enum AgentBrowserNetwork {
 
 /// What a computer's lease renewal found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "snake_case")]
 pub enum LeaseRenewal {
@@ -395,11 +393,11 @@ pub enum LeaseRenewal {
 /// The computer's renewal: the proxy and generation it runs on, or none
 /// while direct.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RenewLease {
     /// The proxy the browser runs on, or none.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub proxy_id: Option<Uuid>,
     /// The lease generation the browser runs on, or none.
     pub generation: Option<i64>,
@@ -412,16 +410,16 @@ pub struct RenewLease {
 
 /// A fallback to direct, as the computer reports it while it lasts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FallbackReport {
     /// Why.
     pub reason: FallbackReason,
     /// Its id, made by the computer when it fell back: recorded once.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub id: Uuid,
     /// The proxy it fell back from, if it held one.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub proxy_id: Option<Uuid>,
     /// That lease's generation.
     pub generation: Option<i64>,
@@ -429,7 +427,7 @@ pub struct FallbackReport {
 
 /// The renewal's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LeaseRenewed {
     /// What the renewal found.
@@ -442,11 +440,11 @@ pub struct LeaseRenewed {
 
 /// The computer's report that its proxy stopped working.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProxyFailed {
     /// The proxy the browser ran on.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub proxy_id: Uuid,
     /// The lease generation it ran on; a report for an older one is
     /// ignored.
@@ -454,7 +452,7 @@ pub struct ProxyFailed {
     /// How it failed; the browser runs directly meanwhile.
     pub reason: FailureReason,
     /// The id of the fallback it applied for it: recorded once.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub fallback_id: Uuid,
 }
 
@@ -462,7 +460,7 @@ pub struct ProxyFailed {
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
 )]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "snake_case")]
 pub enum FailureReason {
@@ -486,7 +484,7 @@ impl From<FailureReason> for FallbackReason {
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
 )]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "snake_case")]
 pub enum FallbackReason {

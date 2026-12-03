@@ -24,5 +24,5 @@ cursor_cloud_agents_core = { workspace = true, default-features = false, feature
 futures = { workspace = true }
 insta = { version = "1.48.0", features = ["glob", "json"] }
 tokio = { workspace = true, features = ["io-std", "io-util", "sync", "time", "test-util"] }
-agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
 agent_fold_core = {workspace = true, features = ["test-utils"], default-features = false}

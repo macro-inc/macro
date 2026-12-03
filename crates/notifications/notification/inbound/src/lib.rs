@@ -5,7 +5,6 @@
 
 #[cfg(feature = "ai_tool")]
 pub mod ai_tool;
-#[cfg(feature = "axum")]
 pub mod http;
 /// Worker for processing notification requests from the ingress queue.
 pub mod ingress_worker;

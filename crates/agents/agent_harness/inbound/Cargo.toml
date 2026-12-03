@@ -17,15 +17,15 @@ tokio = { workspace = true, features = ["macros", "process", "rt-multi-thread", 
 tracing = { workspace = true }
 utoipa = { workspace = true }
 agent_egress_core = {workspace = true, default-features = false}
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
-entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = true}
+entity_access_core = {workspace = true,  default-features = true}
+entity_access_inbound = {workspace = true,  default-features = true}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 agent_fold_core = {workspace = true, default-features = false}
 agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
 agent_runtime_protocol_outbound = {workspace = true, default-features = true}
-agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
-agent_session_inbound = {workspace = true, features = ["inbound", "outbound", "schema"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
+agent_session_inbound = {workspace = true, features = ["schema"], default-features = true}
 
 [dev-dependencies]
 async-trait = {workspace = true}
@@ -43,11 +43,11 @@ agent_trigger_core = {workspace = true, default-features = false}
 ai_billing_core = {workspace = true, default-features = false}
 channels_core = {workspace = true, default-features = false}
 jev_classifier_core = {workspace = true, default-features = false}
-messages_core = {workspace = true, features = ["ports", "test-utils"], default-features = false}
+messages_core = {workspace = true, features = ["test-utils"], default-features = false}
 agent_fold_core = {workspace = true, features = ["test-utils"]}
 agent_harness_outbound = {workspace = true}
 agent_runtime_protocol_core = {workspace = true}
-agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema", "test-utils"]}
+agent_session_core = {workspace = true, features = ["admission", "schema", "test-utils"]}
 anyhow = {workspace = true}
 bots_core = {workspace = true}
 bots_outbound = {workspace = true}
@@ -58,7 +58,7 @@ harnesses_core = {workspace = true}
 macro_db_migrator = {workspace = true}
 macro_event_broker_core = {workspace = true}
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
-agent_session_outbound = {workspace = true, features = ["inbound", "outbound", "schema", "test-utils"], default-features = true}
+agent_session_outbound = {workspace = true, features = ["schema", "test-utils"], default-features = true}
 [[test]]
 name = "conversation_journal"
 path = "tests/conversation_journal/main.rs"

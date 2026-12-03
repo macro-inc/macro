@@ -3,7 +3,6 @@
 //!
 //! HTTP adapters for SQL over the authenticated viewer's databases.
 
-#[cfg(feature = "inbound")]
 pub mod axum_router;
 
 #[cfg(feature = "ai_tools")]

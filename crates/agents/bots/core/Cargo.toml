@@ -5,51 +5,31 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["dep:entity_access_core", "entity_access_core/ports", "ports"]
-default = ["inbound", "outbound", "ports"]
-inbound = [
-  "dep:channels_core",
-  "dep:entity_access_core",
-  "entity_access_core/inbound",
-  "entity_access_core/ports",
-  "dep:utoipa",
-  "messages_core/schema",
-  "ports",
-]
-outbound = ["dep:rootcause", "ports"]
-realtime = ["inbound", "outbound"]
-ports = [
-  "dep:channels_core",
-  "dep:entity_access_core",
-  "entity_access_core/ports",
-  "dep:rootcause",
-  "messages_core/ports",
-]
-test-utils = ["dep:mockall", "ports"]
+test-utils = ["dep:mockall"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
 bearer_token = { workspace = true }
 bot_id = { workspace = true, features = ["schema"] }
-channels_core = { workspace = true, default-features = true, optional = true, features = ["ports"] }
+channels_core = {workspace = true, default-features = true}
 chrono = { workspace = true }
-entity_access_core = { workspace = true, optional = true }
+entity_access_core = {workspace = true}
 harness_id = { workspace = true, features = ["schema"] }
 harnesses_core = { workspace = true }
 hex = { workspace = true }
 macro_event_broker_core = { workspace = true }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
-messages_core = { workspace = true, default-features = true }
+messages_core = {workspace = true, default-features = true, features = ["schema"]}
 mockall = { workspace = true, optional = true }
 rand = { workspace = true }
-rootcause = { workspace = true, optional = true }
+rootcause = {workspace = true}
 serde = { workspace = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true }
 
 [dev-dependencies]

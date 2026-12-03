@@ -5,30 +5,23 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["outbound", "ports", "service"]
-inbound = [
-  "dep:utoipa",
-  "ports",
-  "service",
-]
-outbound = ["ports"]
-ports = ["dep:entity_access_core", "dep:item_filters", "dep:pagination_types"]
-service = ["ports"]
+default = ["service"]
+service = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
 chrono = { workspace = true }
-entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
-item_filters = { workspace = true, default-features = false, optional = true }
+entity_access_core = {workspace = true, default-features = false}
+item_filters = {workspace = true, default-features = false}
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-pagination_types = { workspace = true, optional = true }
+pagination_types = {workspace = true}
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true }
 
 [dev-dependencies]

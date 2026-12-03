@@ -5,27 +5,26 @@ edition = "2024"
 publish = false
 
 [features]
-axum = ["dep:axum", "dep:entity_registry_core", "dep:entity_registry_inbound", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:utoipa"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 ai_toolset = { workspace = true }
 async-trait = { workspace = true }
-axum = { workspace = true, optional = true }
+axum = {workspace = true}
 bot_id = { workspace = true }
 image_generation_core = { workspace = true, default-features = false }
 model_owner = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true }
 ai_billing_core = {workspace = true, default-features = false}
 ai_billing_inbound = {workspace = true, default-features = false}
-entity_registry_core = {workspace = true, features = ["axum"], default-features = false, optional = true}
-entity_registry_inbound = {workspace = true, features = ["axum"], default-features = false, optional = true}
-macro_authorization_core = {workspace = true, default-features = false, optional = true}
-macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+entity_registry_core = {workspace = true, default-features = false}
+entity_registry_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 anyhow = { workspace = true }

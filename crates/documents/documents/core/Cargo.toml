@@ -5,55 +5,12 @@ publish = false
 version = "0.1.0"
 
 [features]
-purge = ["ports", "outbound"]
-ai_tools = [
-  "axum",
-  "dep:ai_billing_core",
-  "dep:base64",
-  "dep:illustrator_engine",
-  "dep:ai_usage_core",
-  "dep:docx_engine",
-  "dep:fig_engine",
-  "dep:async-trait",
-  "dep:loro",
-  "dep:messages_core",
-  "dep:pptx_engine",
-  "dep:psd_engine",
-  "dep:schemars",
-  "dep:sha2",
-  "document_create_adapters",
-  "messages_core/json-schema",
-  "outbound",
-  "ports",
-]
-attachment = ["ports"]
-axum = [
-  "dep:base64",
-  "dep:jsonwebtoken",
-  "dep:utoipa",
-  "schema",
-]
-backfill_binary = ["outbound", "ports"]
-default = [
-  "ai_tools",
-  "axum",
-  "inbound",
-  "outbound",
-  "ports",
-  "service",
-]
-document_create = ["dep:base64", "dep:sha2", "ports"]
+ai_tools = ["schema", "dep:ai_billing_core", "dep:illustrator_engine", "dep:ai_usage_core", "dep:docx_engine", "dep:fig_engine", "dep:async-trait", "dep:loro", "dep:messages_core", "dep:pptx_engine", "dep:psd_engine", "dep:schemars", "dep:sha2", "document_create_adapters", "messages_core/json-schema"]
+default = ["ai_tools", "schema", "document_create_adapters", "service"]
+document_create = ["dep:sha2"]
 document_create_adapters = ["document_create"]
-inbound = ["axum", "document_create_adapters", "ports"]
-outbound = ["activity_core/outbound", "dep:base64", "ports"]
-ports = ["dep:shared_entity_registry", "dep:tokio", "dep:tokio-retry", "entity_access_core/ports"]
-schema = ["dep:utoipa", "macro_user_id/schema", "pptx_engine?/openapi"]
-service = [
-  "dep:entity_access_management_core",
-  "dep:foreign_entity_core",
-  "dep:github_pull_requests_core",
-  "ports",
-]
+schema = ["macro_user_id/schema", "pptx_engine?/openapi"]
+service = ["dep:entity_access_management_core", "dep:foreign_entity_core", "dep:github_pull_requests_core"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -63,31 +20,31 @@ ai_billing_core = { workspace = true, default-features = false, optional = true 
 ai_usage_core = { workspace = true, default-features = false, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
-base64 = { workspace = true, optional = true }
+base64 = {workspace = true}
 bot_id = { workspace = true }
 chrono = { workspace = true }
 cloudfront_sign = { workspace = true }
-connection_core = { workspace = true, default-features = false, features = ["ports"] }
+connection_core = { workspace = true, default-features = false  }
 document_id = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 docx_engine = { workspace = true, optional = true }
 entity_access_core = { workspace = true, default-features = false }
-entity_access_management_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+entity_access_management_core = { workspace = true, default-features = false,  optional = true }
 entity_kind = { workspace = true }
 entity_mutation_core = { workspace = true }
 fig_engine = { workspace = true, default-features = true, optional = true }
-foreign_entity_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+foreign_entity_core = { workspace = true, default-features = false,  optional = true }
 futures = { workspace = true }
 github_pull_requests_core = { workspace = true, default-features = false, optional = true }
 illustrator_engine = { workspace = true, optional = true }
-jsonwebtoken = { workspace = true, optional = true }
+jsonwebtoken = {workspace = true}
 loro = { workspace = true, optional = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_sync_service_jwt = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-messages_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+messages_core = { workspace = true, default-features = false, optional = true  }
 model_owner = { workspace = true }
 permissions_types = { workspace = true }
 pptx_engine = { workspace = true, default-features = true, optional = true, features = ["embedded-fonts", "schema"] }
@@ -99,21 +56,21 @@ schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true, optional = true }
-shared_entity_registry = { workspace = true, optional = true }
+shared_entity_registry = {workspace = true}
 shared_types = { workspace = true, default-features = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, optional = true }
-tokio-retry = { workspace = true, optional = true }
+tokio = {workspace = true}
+tokio-retry = {workspace = true}
 tracing = { workspace = true }
 unicode-segmentation = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true }
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }
 channel_sender = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = true }
-messages_core = { workspace = true, default-features = false, features = ["ports", "test-utils"] }
+messages_core = { workspace = true, default-features = false, features = ["test-utils"] }
 mockall = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }

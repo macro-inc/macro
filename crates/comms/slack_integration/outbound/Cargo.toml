@@ -5,28 +5,13 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "slack_integration_core/ports", "slack_integration_core/inbound"]
-outbound = ["slack_integration_core/ports", "slack_integration_core/outbound"]
-gateway = ["dep:connection_gateway_client", "outbound", "slack_integration_core/gateway"]
-ledger = ["dep:import_core", "dep:import_outbound", "outbound", "slack_integration_core/ledger"]
-postgres = ["dep:sqlx", "ledger", "slack_integration_core/postgres"]
-s3 = [
-  "dep:aws-sdk-s3",
-  "dep:base64",
-  "dep:macro_aws_config",
-  "dep:s3_key",
-  "dep:tokio",
-  "outbound",
-  "slack_integration_core/s3",
-]
-sqs = [
-  "dep:aws-sdk-sqs",
-  "dep:macro_queues",
-  "outbound",
-  "slack_integration_core/sqs",
-]
-search = ["dep:reqwest", "outbound", "slack_integration_core/search"]
-worker = ["dep:tokio", "slack_integration_core/ports", "slack_integration_core/worker"]
+gateway = ["dep:connection_gateway_client"]
+ledger = ["dep:import_core", "dep:import_outbound"]
+postgres = ["dep:sqlx", "ledger"]
+s3 = ["dep:aws-sdk-s3", "dep:base64", "dep:macro_aws_config", "dep:s3_key", "dep:tokio"]
+sqs = ["dep:aws-sdk-sqs", "dep:macro_queues"]
+search = ["dep:reqwest"]
+worker = ["dep:tokio"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -45,7 +30,7 @@ s3_key = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
-slack_integration_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+slack_integration_core = { workspace = true, default-features = false  }
 sqlx = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["io-util"] }
 uuid = { workspace = true }

@@ -21,7 +21,7 @@ use crate::workflows::{runners, steps, vars};
 pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("crates/**"),
     xtask_paths::repo_glob!("services/**"),
-    xtask_paths::repo_glob!("tooling/xtask/**"),
+    xtask_paths::repo_glob!("tooling/**"),
     xtask_paths::repo_glob!("apps/web/**"),
     xtask_paths::repo_glob!("packages/**"),
     xtask_paths::repo_glob!("rules/**"),

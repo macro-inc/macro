@@ -89,14 +89,12 @@ fn tests_continue_to_exclude_sync_service() {
     );
 }
 
-/// --all-features hides soup helpers that only the service or the Postgres
-/// repository call; most dependents build soup without `outbound`.
+/// Check that the Soup core compiles with its optional behavior disabled.
 #[test]
-fn clippy_lints_soup_without_outbound_whenever_soup_is_linted() {
+fn clippy_lints_soup_core_with_default_features_disabled() {
     let script = include_str!("../scripts/cargo_clippy.sh");
-    assert!(script.contains("cargo clippy -p soup --no-default-features\n"));
-    assert!(script.contains("cargo clippy -p soup --no-default-features --features ports"));
-    let calls = script.matches("\n  clippy_soup_without_outbound\n").count();
+    assert!(script.contains("cargo clippy -p soup_core --no-default-features\n"));
+    let calls = script.matches("\n  clippy_soup_core\n").count();
     assert_eq!(
         calls, 2,
         "both the full run and a targeted soup run lint it: {script}"

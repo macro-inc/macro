@@ -5,32 +5,10 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["dep:schemars", "ports"]
-attachment = ["ports"]
-list = [
-  "dep:soup_types",
-  "dep:entity_kind",
-  "dep:rootcause",
-  "ports",
-  "dep:frecency_core",
-  "frecency_core/ports",
-]
-entity_mutation = [
-  "dep:entity_access_core",
-  "dep:entity_mutation_core",
-  "dep:entity_kind",
-  "dep:rootcause",
-  "entity_access_core/ports",
-  "ports",
-]
-ports = [
-  "dep:async-trait",
-  "dep:entity_access_core",
-  "dep:rootcause",
-  "dep:tokio",
-  "entity_access_core/ports",
-  "messages_core/ports",
-]
+ai_tools = ["dep:schemars"]
+attachment = []
+list = ["dep:soup_types", "dep:entity_kind", "dep:frecency_core"]
+entity_mutation = ["dep:entity_mutation_core", "dep:entity_kind"]
 schema = [
   "channel_sender/schema",
   "channel_types/schema",
@@ -45,13 +23,13 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 activity_core = { workspace = true, default-features = false }
 agent_attribution = { workspace = true }
 anyhow = { workspace = true }
-async-trait = { workspace = true, optional = true }
+async-trait = {workspace = true}
 bot_id = { workspace = true }
 channel_id = { workspace = true }
 channel_sender = { workspace = true }
 channel_types = { workspace = true }
 chrono = { workspace = true }
-entity_access_core = { workspace = true, optional = true }
+entity_access_core = {workspace = true}
 entity_kind = { workspace = true, optional = true }
 entity_mutation_core = { workspace = true, optional = true }
 frecency_core = { workspace = true, optional = true }
@@ -62,13 +40,13 @@ macro_user_id = { workspace = true }
 messages_core = { workspace = true, default-features = false, features = ["broker"] }
 model_file_type = { workspace = true }
 pagination_types = { workspace = true }
-rootcause = { workspace = true, optional = true }
+rootcause = {workspace = true}
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 soup_types = { workspace = true, optional = true }
 thiserror = { workspace = true }
 thread_id = { workspace = true }
-tokio = { workspace = true, features = ["macros", "sync", "time"], optional = true }
+tokio = {workspace = true, features = ["macros", "sync", "time"]}
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }

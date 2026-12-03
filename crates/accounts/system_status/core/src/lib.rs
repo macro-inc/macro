@@ -17,13 +17,11 @@
 
 pub mod models;
 
-#[cfg(feature = "ports")]
 pub mod ports;
 
-#[cfg(feature = "ports")]
 pub mod service;
 
 /// In-memory port implementations for tests in this family.
-#[cfg(all(feature = "ports", any(test, feature = "test-utils")))]
+#[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]
 pub mod fakes;

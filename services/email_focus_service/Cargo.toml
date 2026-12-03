@@ -44,21 +44,21 @@ workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 agent_harness_service_url = { workspace = true }
 connection_gateway_url = { workspace = true }
 typesafe_api_url = { workspace = true }
-activity_core = {workspace = true, features = ["outbound"], default-features = false}
-activity_outbound = {workspace = true, features = ["outbound"], default-features = false}
+activity_core = {workspace = true,  default-features = false}
+activity_outbound = {workspace = true,  default-features = false}
 ai_usage_core = {workspace = true, default-features = false}
 ai_usage_outbound = {workspace = true, default-features = false}
 calendar_events_core = {workspace = true, features = ["postgres"], default-features = false}
 calendar_events_outbound = {workspace = true, features = ["postgres"], default-features = false}
-email_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
-email_outbound = {workspace = true, features = ["outbound", "ports"], default-features = false}
+email_core = {workspace = true,  default-features = false}
+email_outbound = {workspace = true,  default-features = false}
 feature_flags_core = {workspace = true, default-features = false}
 feature_flags_outbound = {workspace = true, default-features = false}
-jev_classifier_core = {workspace = true, features = ["outbound"], default-features = false}
+jev_classifier_core = {workspace = true,  default-features = false}
 jev_classifier_outbound = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
-macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
+macro_event_broker_outbound = {workspace = true,  default-features = true}
 memory_core = {workspace = true, default-features = false}
 memory_outbound = {workspace = true, default-features = false}
 universal_input_core = {workspace = true, default-features = false}

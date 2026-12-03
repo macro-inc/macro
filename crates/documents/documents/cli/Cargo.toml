@@ -7,8 +7,8 @@ publish = false
 [dependencies]
 anyhow = {workspace = true}
 clap = {workspace = true, features = ["derive"]}
-documents_core = {workspace = true, features = ["ai_tools", "axum", "backfill_binary", "document_create", "document_create_adapters", "inbound", "outbound", "ports", "schema", "service"]}
-documents_outbound = {workspace = true, features = ["ai_tools", "axum", "backfill_binary", "document_create", "document_create_adapters", "inbound", "markdown_init", "outbound", "ports", "schema", "service"]}
+documents_core = {workspace = true, features = ["ai_tools", "schema", "document_create", "document_create_adapters", "service"]}
+documents_outbound = {workspace = true, features = ["ai_tools", "schema", "backfill_binary", "document_create", "document_create_adapters", "markdown_init", "service"]}
 lexical_client = {workspace = true}
 lexical_service_url = {workspace = true}
 macro_aws_config = {workspace = true, features = ["s3"]}
@@ -24,7 +24,7 @@ tracing = {workspace = true}
 [dev-dependencies]
 kafka_util = {workspace = true}
 macro_event_broker_core = {workspace = true}
-macro_event_broker_outbound = {workspace = true, features = ["outbound"]}
+macro_event_broker_outbound = {workspace = true }
 rdkafka = {workspace = true, features = ["cmake-build", "libz-static", "ssl-vendored", "tokio"]}
 serde_json = {workspace = true}
 tracing-subscriber = {workspace = true, features = ["env-filter", "json"]}

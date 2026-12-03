@@ -5,32 +5,21 @@ publish = false
 version = "0.1.0"
 
 [features]
-scheduling = ["outbound", "forms_core/scheduling"]
-ai_tools = [
-  "dep:ai_toolset",
-  "dep:async-trait",
-  "dep:anyhow",
-  "ports",
-  "forms_core/ai_tools",
-]
-entity_mutation = ["ports", "forms_core/entity_mutation"]
-inbound = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:utoipa", "databases_core/ports", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "ports", "forms_core/inbound"]
-gateway = ["dep:anyhow", "outbound", "forms_core/gateway"]
-outbound = ["ports", "forms_core/outbound"]
-ports = ["forms_types/schema", "databases_types/schema", "databases_core/ports", "forms_core/ports"]
-static_files = ["dep:anyhow", "outbound", "forms_core/static_files"]
-postgres = ["outbound", "forms_core/postgres"]
+ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:anyhow"]
+entity_mutation = ["forms_core/entity_mutation"]
+gateway = ["dep:anyhow"]
+static_files = ["dep:anyhow"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
-axum = { workspace = true, optional = true }
+axum = {workspace = true}
 bot_id = { workspace = true }
 databases_types = { workspace = true, features = ["schema"] }
 entity_kind = { workspace = true }
-forms_core = { workspace = true, default-features = false, features = ["ports"] }
+forms_core = { workspace = true, default-features = false  }
 forms_types = { workspace = true, features = ["schema"] }
 macro_user_id = { workspace = true }
 permissions_types = { workspace = true }
@@ -38,12 +27,12 @@ schemars = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+utoipa = {workspace = true}
+entity_access_core = {workspace = true,  default-features = false}
 entity_access_inbound = {workspace = true, default-features = false}
-macro_authorization_core = {workspace = true, default-features = false, optional = true}
-macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
-databases_core = {workspace = true, features = ["ports"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+databases_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }

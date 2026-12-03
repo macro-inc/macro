@@ -5,8 +5,6 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["ports"]
-ports = ["dep:entity_access_core", "dep:tracing"]
 schema = ["dep:utoipa", "macro_user_id/schema"]
 toolset = ["dep:schemars"]
 
@@ -14,7 +12,7 @@ toolset = ["dep:schemars"]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 activity_core = { workspace = true, default-features = false }
 chrono = { workspace = true, features = ["serde"] }
-entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+entity_access_core = {workspace = true, default-features = false}
 entity_kind = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
@@ -26,7 +24,7 @@ schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-tracing = { workspace = true, optional = true }
+tracing = {workspace = true}
 unicode-segmentation = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true, features = ["serde", "v7"] }

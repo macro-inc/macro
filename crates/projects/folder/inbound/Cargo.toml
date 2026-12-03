@@ -5,10 +5,8 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars", "folder_core/ports"]
-axum = ["dep:agent_attribution", "dep:axum", "dep:entity_registry_core", "dep:entity_registry_inbound", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:utoipa", "entity_registry_core/axum", "entity_registry_inbound/axum"]
-default = ["inbound", "service", "folder_core/default"]
-inbound = ["axum", "folder_core/ports"]
+ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars"]
+default = ["service", "folder_core/default"]
 service = ["folder_core/service"]
 
 [dependencies]
@@ -16,13 +14,13 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
-axum = { workspace = true, optional = true }
+axum = {workspace = true}
 bot_id = { workspace = true }
 bulk_upload_types = { workspace = true }
 chrono = { workspace = true }
 entity_kind = { workspace = true }
 entity_mutation_core = { workspace = true }
-folder_core = { workspace = true, default-features = false, features = ["ports"] }
+folder_core = { workspace = true, default-features = false  }
 macro_user_id = { workspace = true }
 model_owner = { workspace = true }
 permissions_types = { workspace = true }
@@ -32,15 +30,15 @@ serde = { workspace = true }
 shared_types = { workspace = true, default-features = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true }
-agent_attribution = {workspace = true, optional = true}
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
-entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = true}
-entity_registry_core = {workspace = true, default-features = false, optional = true}
-entity_registry_inbound = {workspace = true, default-features = false, optional = true}
-macro_authorization_core = {workspace = true, default-features = false, optional = true}
-macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+agent_attribution = {workspace = true}
+entity_access_core = {workspace = true,  default-features = true}
+entity_access_inbound = {workspace = true,  default-features = true}
+entity_registry_core = {workspace = true, default-features = false}
+entity_registry_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }

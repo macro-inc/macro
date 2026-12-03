@@ -42,6 +42,6 @@ url = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono", "uuid"] }
 utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
-unfurl_core = {workspace = true, features = ["axum", "inbound", "outbound", "ports"], default-features = false}
-unfurl_inbound = {workspace = true, features = ["axum", "inbound", "outbound"], default-features = false}
-unfurl_outbound = {workspace = true, features = ["axum", "inbound", "outbound"], default-features = false}
+unfurl_core = {workspace = true,  default-features = false}
+unfurl_inbound = {workspace = true,  default-features = false}
+unfurl_outbound = {workspace = true,  default-features = false}

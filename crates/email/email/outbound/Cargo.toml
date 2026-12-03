@@ -5,46 +5,21 @@ publish = false
 version = "0.1.0"
 
 [features]
-calendar_invitations = ["dep:calendar_events_core", "email_core/calendar_invitations"]
-mailbox = ["ports", "dep:email_api_client_core", "dep:email_types", "dep:calendar_events_core", "email_core/mailbox"]
-all = [
-  "ai_tools",
-  "gmail_token",
-  "http_client",
-  "inbound",
-  "outbound",
-  "ports",
-  "s3",
-  "sqs",
-  "email_core/all",
-]
-attachment = ["ports", "email_core/attachment"]
-ai_tools = ["ports", "email_core/ai_tools"]
-axum = ["pagination_types/axum", "email_core/axum"]
+calendar_invitations = ["email_core/calendar_invitations"]
+mailbox = ["dep:email_api_client_core", "dep:email_types", "email_core/mailbox"]
+all = ["ai_tools", "gmail_token", "http_client", "s3", "sqs", "email_core/all"]
+attachment = ["email_core/attachment"]
+ai_tools = ["email_core/ai_tools"]
 gmail_senders = [
   "gmail_token",
   "dep:gmail_client",
   "dep:email_types",
   "email_core/gmail_senders",
 ]
-gmail_token = [
-  "dep:authentication_service_client",
-  "dep:google_token",
-  "dep:redis",
-  "ports",
-  "email_core/gmail_token",
-]
-http_client = ["dep:reqwest", "ports", "email_core/http_client"]
-inbound = ["ports", "email_core/inbound"]
-outbound = ["dep:calendar_events_core", "dep:entity_access_db_utils", "dep:sqlx", "ports", "email_core/outbound"]
-sqs = [
-  "dep:email_types",
-  "dep:sqs_client",
-  "ports",
-  "email_core/sqs",
-]
-ports = ["crm_core/ports", "email_core/ports"]
-s3 = ["dep:aws-sdk-s3", "ports", "email_core/s3"]
+gmail_token = ["dep:authentication_service_client", "dep:google_token", "dep:redis"]
+http_client = ["dep:reqwest"]
+sqs = ["dep:email_types", "dep:sqs_client", "email_core/sqs"]
+s3 = ["dep:aws-sdk-s3"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -54,12 +29,12 @@ aws-sdk-s3 = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }
 doppleganger = { workspace = true, features = ["chrono", "uuid"] }
 either = { workspace = true }
-email_api_client_core = { workspace = true, optional = true, features = ["ports"] }
-email_core = { workspace = true, default-features = false, features = ["ports"] }
+email_api_client_core = { workspace = true, optional = true  }
+email_core = { workspace = true, default-features = false  }
 email_db_client = { workspace = true }
 email_types = { workspace = true, optional = true }
 email_utils = { workspace = true }
-entity_access_db_utils = { workspace = true, optional = true }
+entity_access_db_utils = {workspace = true}
 entity_kind = { workspace = true }
 filter_ast = { workspace = true }
 gmail_client = { workspace = true, optional = true }
@@ -67,7 +42,7 @@ google_token = { workspace = true, optional = true }
 item_filters = { workspace = true, default-features = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-pagination_types = { workspace = true }
+pagination_types = {workspace = true, features = ["axum"]}
 recursion = { workspace = true }
 redis = { workspace = true, features = ["tokio-rustls-comp"], optional = true }
 reqwest = { workspace = true, optional = true }
@@ -75,7 +50,7 @@ rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 rustls = { workspace = true }
-sqlx = { workspace = true, optional = true }
+sqlx = {workspace = true}
 sqs_client = { workspace = true, features = ["email"], optional = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
@@ -83,21 +58,21 @@ tokio = { workspace = true, features = ["macros", "time"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 agent_attribution = {workspace = true}
-calendar_events_core = {workspace = true, default-features = false, optional = true}
-crm_core = {workspace = true, features = ["ports"], default-features = false}
+calendar_events_core = {workspace = true, default-features = false}
+crm_core = {workspace = true,  default-features = false}
 crm_outbound = {workspace = true, default-features = false}
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
+entity_access_core = {workspace = true,  default-features = true}
 
 [dev-dependencies]
 email_core = { workspace = true, default-features = false, features = ["test-utils"] }
 async-trait = { workspace = true }
 base64 = { workspace = true }
-email_api_client_core = { workspace = true, features = ["ports"] }
+email_api_client_core = { workspace = true  }
 email_api_client_outbound = { workspace = true, features = ["outbound-outlook"] }
 email_db_client = { workspace = true }
 email_types = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
-frecency_core = {workspace = true, features = ["ports"]}
+frecency_core = {workspace = true }
 futures = { workspace = true }
 macro_db_migrator = { workspace = true }
 microsoft_graph_url = { workspace = true }
@@ -111,6 +86,6 @@ tokio = { workspace = true, features = ["test-util", "net", "io-util"] }
 tokio-rustls = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
-entity_access_management_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_management_core = {workspace = true,  default-features = false}
 frecency_outbound = {workspace = true, features = ["postgres"]}
 macro_event_broker_core = {workspace = true, default-features = false}

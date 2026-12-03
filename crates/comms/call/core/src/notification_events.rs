@@ -11,7 +11,7 @@ use uuid::Uuid;
 /// Identifiers and actors for a public call notification. Optional fields are
 /// absent when they do not apply to the event.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct CallNotificationMetadata {
     /// Call identifier.
     pub call_id: Uuid,
@@ -35,7 +35,7 @@ pub struct CallNotificationMetadata {
     pub invited_by: Option<String>,
     /// Intended recipient of a private event. Removed before delivery.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "inbound", schema(ignore))]
+    #[schema(ignore)]
     pub recipient_user_id: Option<String>,
 }
 
@@ -57,7 +57,7 @@ impl CallNotificationMetadata {
 
 /// Public call events. Private variants carry a recipient on the broker only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum CallNotificationEvent {
     /// A call started.

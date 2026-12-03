@@ -18,6 +18,6 @@ sqlx = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
-channels_core = {workspace = true, features = ["ports"], default-features = false}
-teams_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
-teams_outbound = {workspace = true, features = ["outbound"], default-features = false}
+channels_core = {workspace = true,  default-features = false}
+teams_core = {workspace = true,  default-features = false}
+teams_outbound = {workspace = true,  default-features = false}

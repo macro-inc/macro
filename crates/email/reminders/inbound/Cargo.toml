@@ -5,36 +5,28 @@ publish = false
 version = "0.1.0"
 
 [features]
-dispatch = [
-  "dep:tokio",
-  "dep:tokio-util",
-  "reminders_core/ports",
-  "reminders_core/dispatch",
-]
-dispatch-sqs = ["dispatch", "outbound", "reminders_core/dispatch-sqs"]
-inbound = ["dep:axum", "dep:axum-extra", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:utoipa", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "reminders_core/ports", "reminders_core/inbound"]
-notify = ["outbound", "reminders_core/notify"]
-outbound = ["reminders_core/ports", "reminders_core/outbound"]
-postgres = ["dep:tokio", "outbound", "reminders_core/postgres"]
+dispatch = ["dep:tokio", "dep:tokio-util"]
+dispatch-sqs = ["dispatch"]
+postgres = ["dep:tokio"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-axum = { workspace = true, optional = true }
-axum-extra = { workspace = true, optional = true, features = ["query"] }
-model_error_response = { workspace = true, optional = true }
-reminders_core = { workspace = true, default-features = false, features = ["ports"] }
+axum = {workspace = true}
+axum-extra = {workspace = true, features = ["query"]}
+model_error_response = {workspace = true}
+reminders_core = { workspace = true, default-features = false  }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, optional = true, features = ["macros", "time"] }
 tokio-util = { workspace = true, optional = true }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true }
-email_core = {workspace = true, features = ["ports"], default-features = false}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+email_core = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 entity_access_inbound = {workspace = true, default-features = false}
-macro_authorization_core = {workspace = true, default-features = false, optional = true}
-macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 chrono = { workspace = true, features = ["serde"] }

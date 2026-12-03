@@ -91,7 +91,6 @@ pub struct EnsureDms {
 
 impl EnsureDms {
     // Only the service consumes a batch, and that lives behind `ports`.
-    #[cfg(feature = "ports")]
     /// The batch as one request per DM to ensure.
     pub fn into_requests(self) -> Vec<EnsureDm> {
         self.requests

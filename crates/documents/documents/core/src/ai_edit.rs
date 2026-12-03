@@ -18,7 +18,7 @@ mod test;
 
 /// A completed edit by instructions.
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentAiEdited {
     /// The document's version after the edit, as sync-service encodes it.

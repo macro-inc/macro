@@ -18,7 +18,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-attention_feed_core = {workspace = true, features = ["inbound"], default-features = false}
-attention_feed_inbound = {workspace = true, features = ["inbound"], default-features = false}
+attention_feed_core = {workspace = true,  default-features = false}
+attention_feed_inbound = {workspace = true,  default-features = false}
 notification_inbox_core = {workspace = true, default-features = false}
-soup_core = {workspace = true, features = ["ports"], default-features = false}
+soup_core = {workspace = true,  default-features = false}

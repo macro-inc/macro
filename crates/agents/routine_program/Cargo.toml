@@ -17,4 +17,4 @@ bots_core = {workspace = true, default-features = false}
 
 [features]
 # OpenAPI schemas for the task formats, for the scheduler's spec.
-schema = ["dep:utoipa", "bots_core/inbound", "bots_core/ports"]
+schema = ["dep:utoipa"]

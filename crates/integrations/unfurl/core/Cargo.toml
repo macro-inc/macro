@@ -4,27 +4,15 @@ name = "unfurl_core"
 publish = false
 version = "0.1.0"
 
-[features]
-all = [
-  "axum",
-  "inbound",
-  "outbound",
-  "ports",
-]
-axum = ["inbound", "dep:utoipa"]
-inbound = ["ports"]
-outbound = ["dep:tokio", "ports"]
-ports = []
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, optional = true }
+tokio = {workspace = true}
 tracing = { workspace = true }
 url = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 
 [dev-dependencies]
 mockall = { workspace = true }

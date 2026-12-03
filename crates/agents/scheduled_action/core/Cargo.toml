@@ -10,7 +10,7 @@ test-utils = ["dep:opentelemetry_sdk", "dep:tracing-subscriber"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity_core = { workspace = true, features = ["outbound"] }
+activity_core = { workspace = true  }
 agent_runtime_protocol_core = { workspace = true }
 agent_session_core = { workspace = true, features = ["admission"] }
 ai_billing_core = { workspace = true }
@@ -18,16 +18,16 @@ ai_usage_core = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 bot_id = { workspace = true }
-bots_core = { workspace = true, default-features = true, features = ["outbound"] }
-call_core = { workspace = true, features = ["outbound"] }
+bots_core = { workspace = true, default-features = true  }
+call_core = { workspace = true  }
 channels_core = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 cron = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
-documents_core = { workspace = true, features = ["outbound", "ports"] }
-email_core = { workspace = true, features = ["outbound"] }
-entity_access_core = { workspace = true, features = ["inbound", "ports"] }
+documents_core = { workspace = true  }
+email_core = { workspace = true  }
+entity_access_core = { workspace = true  }
 entity_kind = { workspace = true }
 shared_entity_registry = { workspace = true }
 feature_flags_core = { workspace = true }
@@ -36,11 +36,11 @@ genai_telemetry = { workspace = true }
 github_core = { workspace = true, features = ["installation_claims"] }
 glob = { workspace = true }
 http = { workspace = true }
-jev_classifier_core = { workspace = true, features = ["outbound"] }
+jev_classifier_core = { workspace = true  }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-messages_core = { workspace = true, features = ["broker", "outbound"] }
+messages_core = { workspace = true, features = ["broker"] }
 model_owner = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, optional = true, features = ["trace", "testing"] }
@@ -70,4 +70,4 @@ opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
 tracing-subscriber = { workspace = true }
 feature_flags_core = {workspace = true, default-features = false}
 feature_flags_outbound = {workspace = true, default-features = false}
-messages_outbound = {workspace = true, features = ["broker", "outbound", "ports"], default-features = false}
+messages_outbound = {workspace = true, features = ["broker"], default-features = false}

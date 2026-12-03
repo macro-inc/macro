@@ -5,26 +5,25 @@ edition = "2024"
 publish = false
 
 [features]
-axum = ["dep:axum", "dep:axum-extra", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:rate_limit_core", "dep:rate_limit_inbound", "dep:rootcause"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 ai_toolset = { workspace = true }
 async-trait = { workspace = true }
-axum = { workspace = true, optional = true }
-axum-extra = { workspace = true, optional = true }
+axum = {workspace = true}
+axum-extra = {workspace = true}
 macro_uuid = { workspace = true }
-rootcause = { workspace = true, optional = true }
+rootcause = {workspace = true}
 serde = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 web_search_core = { workspace = true, default-features = false }
 ai_billing_core = {workspace = true, default-features = false}
 ai_billing_inbound = {workspace = true, default-features = false}
-macro_authorization_core = {workspace = true, default-features = false, optional = true}
-macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
-rate_limit_core = {workspace = true, default-features = false, optional = true}
-rate_limit_inbound = {workspace = true, default-features = false, optional = true}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+rate_limit_core = {workspace = true, default-features = false}
+rate_limit_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 macro_user_id = { workspace = true }

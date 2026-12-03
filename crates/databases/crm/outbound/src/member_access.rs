@@ -26,7 +26,6 @@ pub(super) async fn member_has_crm_access(
 
 /// The user's current team and whether they may use its CRM, in one read;
 /// `None` when they are in no team.
-#[cfg(feature = "outbound")]
 #[tracing::instrument(name = "crm.current_member_access", skip_all, err)]
 pub(super) async fn current_member_access(
     pool: &PgPool,

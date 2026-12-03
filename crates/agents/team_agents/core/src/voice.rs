@@ -14,21 +14,21 @@ use super::service::ensure_enabled;
 
 /// The voice an agent speaks with on calls.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentVoice {
     /// The Aura-2 model, `aura-2-<name>-<language>`.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub model: VoiceModel,
 }
 
 /// One voice of the provider's catalog.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Voice {
     /// The model to save as the agent's voice.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub model: VoiceModel,
     /// The provider's name for the voice.
     pub name: String,

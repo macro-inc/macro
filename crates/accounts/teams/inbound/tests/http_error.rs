@@ -1,4 +1,3 @@
-#![cfg(feature = "axum")]
 
 use entity_access_core::models::AccessError;
 use std::error::Error;

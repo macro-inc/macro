@@ -78,7 +78,7 @@ impl PixelUrlPrefix {
 
 /// Open state of one tracked, sent message.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct MessageReadReceipt {
     /// The tracked message.
     pub message_id: Uuid,

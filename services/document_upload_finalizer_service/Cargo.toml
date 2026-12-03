@@ -32,10 +32,10 @@ urlencoding = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 lexical_service_url = { workspace = true }
 sync_service_url = { workspace = true }
-bots_outbound = {workspace = true, features = ["outbound"], default-features = false}
+bots_outbound = {workspace = true,  default-features = false}
 entity_registry_core = {workspace = true, default-features = false}
-documents_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
-documents_outbound = {workspace = true, features = ["markdown_init", "outbound", "ports"], default-features = false}
+documents_core = {workspace = true,  default-features = false}
+documents_outbound = {workspace = true, features = ["markdown_init"], default-features = false}
 
 [[bin]]
 name = "document_upload_finalizer_local_worker"

@@ -5,16 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-all = [
-  "axum",
-  "inbound",
-  "outbound",
-  "unfurl_core/ports",
-  "unfurl_core/all",
-]
-axum = ["inbound", "unfurl_core/axum"]
-inbound = ["unfurl_core/ports", "unfurl_core/inbound"]
-outbound = ["unfurl_core/ports", "unfurl_core/outbound"]
+all = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -25,7 +16,7 @@ scraper = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
-unfurl_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+unfurl_core = { workspace = true, default-features = false  }
 url = { workspace = true }
 
 [dev-dependencies]

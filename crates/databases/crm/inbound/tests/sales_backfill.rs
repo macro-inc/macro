@@ -1,5 +1,4 @@
 //! Migration coverage with real source properties, database constraints and access.
-#![cfg(feature = "outbound")]
 
 use {databases_core::storage::DatabaseStorageService, databases_outbound::gateway_event_publisher::NoOpTableEventPublisher, databases_outbound::wiring::build_service};
 use databases_types::{DatabaseId, TableId};

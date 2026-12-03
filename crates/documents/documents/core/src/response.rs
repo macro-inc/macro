@@ -12,7 +12,7 @@ use super::models::TeamTaskMetadata;
 
 /// Full document metadata plus content lifecycle metadata.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "ai_tools", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentMetadataWithContent {
@@ -53,7 +53,7 @@ impl DocumentMetadataWithContent {
 
 /// Create/copy response metadata plus content lifecycle metadata.
 #[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentResponseMetadataWithContent {
     /// Legacy create/copy response metadata.
@@ -92,7 +92,7 @@ impl DocumentResponseMetadataWithContent {
 
 /// Document response with content lifecycle metadata.
 #[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentResponse {
     /// The document metadata.
@@ -104,7 +104,7 @@ pub struct DocumentResponse {
 
 /// Create document response data with content lifecycle metadata.
 #[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateDocumentResponseData {
     /// Document metadata and upload URL.
@@ -141,7 +141,7 @@ pub type CreateDocumentResponse = TypedSuccessResponse<CreateDocumentResponseDat
 
 /// Get document response data with content lifecycle metadata.
 #[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GetDocumentResponseData {
     /// The metadata of the document.
@@ -157,7 +157,7 @@ pub type GetDocumentResponse = TypedSuccessResponse<GetDocumentResponseData>;
 
 /// Location response with content lifecycle metadata.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -168,7 +168,7 @@ pub enum LocationResponseV3 {
     PresignedUrl {
         /// Presigned URL.
         #[serde(rename = "presignedUrl")]
-        #[cfg_attr(feature = "axum", schema(rename = "presignedUrl"))]
+        #[schema(rename = "presignedUrl")]
         presigned_url: String,
         /// Basic document metadata.
         metadata: DocumentBasic,
@@ -179,7 +179,7 @@ pub enum LocationResponseV3 {
     PresignedUrls {
         /// Presigned URLs.
         #[serde(rename = "presignedUrls")]
-        #[cfg_attr(feature = "axum", schema(rename = "presignedUrls"))]
+        #[schema(rename = "presignedUrls")]
         presigned_urls: Vec<PresignedUrl>,
         /// Basic document metadata.
         metadata: DocumentBasic,

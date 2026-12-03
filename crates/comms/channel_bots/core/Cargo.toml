@@ -14,10 +14,10 @@ bot_id = { workspace = true }
 channel_sender = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
-entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+entity_access_core = { workspace = true, default-features = false  }
 futures = { workspace = true }
 macro_user_id = { workspace = true }
-messages_core = { workspace = true, default-features = false, features = ["ports"] }
+messages_core = { workspace = true, default-features = false  }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }

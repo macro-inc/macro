@@ -6,7 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-jev_classifier_core = { workspace = true, default-features = false, features = ["outbound"] }
+jev_classifier_core = { workspace = true, default-features = false  }
 macro_env_var = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }

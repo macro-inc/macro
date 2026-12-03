@@ -115,7 +115,6 @@ pub trait InitiativeEventPublisher: Send + Sync + 'static {
 }
 
 /// Convert a verified receipt into direct or delegated attribution.
-#[cfg(feature = "ports")]
 pub fn receipt_attribution<T: entity_access_core::models::RequiredPermission>(
     receipt: &entity_access_core::models::EntityAccessReceipt<T>,
 ) -> Option<InitiativeEventActor> {

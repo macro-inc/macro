@@ -5,8 +5,6 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = []
-default = ["ai_tools"]
 # The service test fakes, for the adapters' tests.
 test-utils = []
 
@@ -16,7 +14,7 @@ anyhow = { workspace = true }
 chrono = { workspace = true }
 cognition_core = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
-entity_access_core = { workspace = true, features = ["ports"] }
+entity_access_core = { workspace = true  }
 futures = { workspace = true }
 macro_user_id = { workspace = true }
 system_skills = { workspace = true }

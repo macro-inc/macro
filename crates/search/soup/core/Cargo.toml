@@ -5,77 +5,53 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = [
-  "email_core/ai_tools",
-  "email_core/inbound",
-  "email_core/outbound",
-  "soup_types/schema",
-  "outbound",
-  "ports",
-]
-all = [
-  "ai_tools",
-  "axum",
-  "inbound",
-  "outbound",
-  "ports",
-]
-axum = [
-  "dep:utoipa",
-  "email_core/axum",
-  "email_core/inbound",
-  "item_filters/schema",
-  "pagination_types/axum",
-  "soup_types/schema",
-]
-inbound = ["email_core/inbound", "entity_access_core/inbound", "entity_access_core/ports", "ports"]
-outbound = ["crm_core/outbound", "crm_core/ports", "ports"]
-ports = ["crm_core/ports", "dep:tokio", "frecency_core/ports"]
+ai_tools = ["email_core/ai_tools", "soup_types/schema"]
+all = ["ai_tools"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
-call_core = { workspace = true, features = ["ports"] }
-channels_core = { workspace = true, features = ["list", "ports"] }
+call_core = { workspace = true  }
+channels_core = { workspace = true, features = ["list"] }
 chrono = { workspace = true }
 cowlike = { workspace = true }
 crm_core = { workspace = true }
 either = { workspace = true }
-email_core = { workspace = true, features = ["ports"] }
+email_core = { workspace = true  }
 entity_access_core = { workspace = true }
 entity_kind = { workspace = true }
-favorites_core = { workspace = true, features = ["ports"] }
+favorites_core = { workspace = true  }
 filter_ast = { workspace = true }
-foreign_entity_core = { workspace = true, features = ["ports"] }
+foreign_entity_core = { workspace = true  }
 frecency_core = { workspace = true }
-github_pull_requests_core = { workspace = true, features = ["ports"] }
+github_pull_requests_core = { workspace = true  }
 grouping_types = { workspace = true }
 indexmap = { workspace = true }
-item_filters = { workspace = true, default-features = true }
+item_filters = {workspace = true, default-features = true, features = ["schema"]}
 macro_user_id = { workspace = true }
 non_empty = { workspace = true }
-pagination_types = { workspace = true }
+pagination_types = {workspace = true, features = ["axum"]}
 properties_types = { workspace = true }
 recursion = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-soup_types = { workspace = true }
+soup_types = {workspace = true, features = ["schema"]}
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros"], optional = true }
+tokio = {workspace = true, features = ["macros"]}
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true }
 
 [dev-dependencies]
 cool_asserts = "2"
 document_sub_type = { workspace = true, default-features = true }
 filter_ast = { workspace = true }
-item_filters = { workspace = true, default-features = true, features = ["mock"] }
+item_filters = {workspace = true, default-features = true, features = ["mock", "schema"]}
 mockall = { workspace = true }
 model_owner = { workspace = true }
 ordered-float = { workspace = true }
 rootcause = { workspace = true }
 tokio = { workspace = true }
-frecency_core = {workspace = true, features = ["mock", "ports"]}
+frecency_core = {workspace = true, features = ["mock"]}
 frecency_outbound = {workspace = true, features = ["mock"]}

@@ -1,16 +1,13 @@
-#[cfg(feature = "ports")]
 pub(crate) mod contact_listing;
 pub mod grouping;
 /// Numeric property and timestamp sort positions.
 pub mod sort;
 pub use sort::{DynamicSort, DynamicSortValue};
 
-#[cfg(feature = "ports")]
 mod channel_directory;
-#[cfg(feature = "ports")]
 pub(crate) mod exclusions;
 
-#[cfg(all(test, feature = "ports"))]
+#[cfg(test)]
 mod test;
 
 use crm_core::auth::CrmTeamReceipt;
@@ -38,7 +35,6 @@ use thiserror::Error;
 use uuid::Uuid;
 
 // Only the service's sub-request builders below use these.
-#[cfg(feature = "ports")]
 use {
     call_core::models::GetCallRecordsRequest,
     channels_core::models::{GetChannelsRequest, GetThreadReplyRowsRequest},
@@ -88,7 +84,6 @@ pub enum SoupType {
 }
 
 /// the parameters required for a [SimpleSortMethod]
-#[cfg(feature = "ports")]
 #[derive(Debug, Clone)]
 pub struct SimpleSortRequest<'a> {
     /// the limit of the number of items to return
@@ -102,7 +97,6 @@ pub struct SimpleSortRequest<'a> {
 pub use grouping::query::GroupedSortRequest;
 
 /// The cursor query of a [SimpleSortRequest].
-#[cfg(feature = "ports")]
 #[derive(Debug, Clone)]
 pub enum SimpleSortQuery {
     /// we dont have anything to filter out
@@ -117,7 +111,6 @@ pub enum SimpleSortQuery {
     Property(Query<Uuid, DynamicSort, EntityFilterAst>),
 }
 
-#[cfg(feature = "ports")]
 impl SimpleSortQuery {
     pub(crate) fn from_entity_cursor(
         cursor: Query<Uuid, SimpleSortMethod, Option<EntityFilterAst>>,
@@ -151,7 +144,6 @@ impl SimpleSortQuery {
     }
 }
 
-#[cfg(any(feature = "outbound", all(test, feature = "ports")))]
 impl SimpleSortQuery {
     /// The timestamp this query sorts on.
     pub fn sort_method(&self) -> &SimpleSortMethod {
@@ -454,7 +446,6 @@ impl<T: IntoSoupFilterAst> IntoSoupReqAst for SoupRequest<T> {
     }
 }
 
-#[cfg(feature = "ports")]
 impl<T> SoupRequest<T> {
     /// returns a reference to the filters to pass to the paginator
     /// this is used to prevent passing back the full ast on each server request
@@ -466,7 +457,6 @@ impl<T> SoupRequest<T> {
 /// The largest page a channel directory read may ask for.
 pub const CHANNEL_DIRECTORY_PAGE_LIMIT: u16 = 100;
 
-#[cfg(feature = "ports")]
 impl SoupRequest<EntityFilterAst> {
     /// Whether this is a channel directory page: an initial page or a
     /// continuation of a timestamp-sorted Soup, newest first, at most
@@ -502,7 +492,6 @@ impl SoupRequest<EntityFilterAst> {
     }
 }
 
-#[cfg(feature = "ports")]
 impl SoupRequest<Option<EntityFilterAst>> {
     /// take the parts of the [SoupRequest] that are only relevant to email
     /// and move them into a [GetEmailsRequest] if it is possible to create one.
@@ -1186,7 +1175,6 @@ pub struct AttentionSoupPage {
 /// (status, time bounds, attendee, organizer) live in the calendar leg's
 /// query builder, which the candidate query cannot reach. Rejecting up front
 /// beats silently returning a feed with those events unfiltered.
-#[cfg(feature = "ports")]
 pub fn calendar_filter_supported_by_notified(tree: Option<&Expr<CalendarEventLiteral>>) -> bool {
     tree.is_none_or(|expr| {
         expr.collapse_frames(|frame| match frame {
@@ -1203,7 +1191,6 @@ pub fn calendar_filter_supported_by_notified(tree: Option<&Expr<CalendarEventLit
 /// ANDs a properties filter into the email filter tree as thread-level
 /// [EmailLiteral::Property] conditions, so the email query returns exactly
 /// the threads that satisfy it.
-#[cfg(feature = "ports")]
 fn with_properties_filter(
     tree: Option<Arc<Expr<EmailLiteral>>>,
     properties_filter: Option<&Expr<PropertiesLiteral>>,
@@ -1218,7 +1205,6 @@ fn with_properties_filter(
     }))
 }
 
-#[cfg(feature = "ports")]
 fn map_properties_to_email(expr: &Expr<PropertiesLiteral>) -> Expr<EmailLiteral> {
     match expr {
         Expr::And(a, b) => Expr::and(map_properties_to_email(a), map_properties_to_email(b)),
@@ -1231,7 +1217,6 @@ fn map_properties_to_email(expr: &Expr<PropertiesLiteral>) -> Expr<EmailLiteral>
 /// ANDs a properties filter (mapped to [CallLiteral::Property] conditions) into
 /// the call filter tree, so the call query returns exactly the calls that also
 /// satisfy the tag filter.
-#[cfg(feature = "ports")]
 fn with_call_properties_filter(
     tree: Option<Arc<Expr<CallLiteral>>>,
     properties_filter: Option<&Expr<PropertiesLiteral>>,
@@ -1246,7 +1231,6 @@ fn with_call_properties_filter(
     }))
 }
 
-#[cfg(feature = "ports")]
 fn map_properties_to_call(expr: &Expr<PropertiesLiteral>) -> Expr<CallLiteral> {
     match expr {
         Expr::And(a, b) => Expr::and(map_properties_to_call(a), map_properties_to_call(b)),
@@ -1297,7 +1281,6 @@ pub struct GetCrmCompaniesRequest {
 
 /// Outcome of walking a `CrmCompanyLiteral` AST: the ids and the
 /// optional `hidden` and `search` constraints pulled out of the tree.
-#[cfg(feature = "ports")]
 #[derive(Debug, Default)]
 pub(crate) struct CrmCompanyFilterExtract {
     pub ids: Vec<Uuid>,
@@ -1305,7 +1288,6 @@ pub(crate) struct CrmCompanyFilterExtract {
     pub search: Option<String>,
 }
 
-#[cfg(feature = "ports")]
 fn crm_timestamp_sort(sort: SimpleSortMethod) -> CrmCompanyListSort {
     match sort {
         SimpleSortMethod::CreatedAt => CrmCompanyListSort::CreatedAt,
@@ -1315,7 +1297,6 @@ fn crm_timestamp_sort(sort: SimpleSortMethod) -> CrmCompanyListSort {
     }
 }
 
-#[cfg(feature = "ports")]
 fn crm_name_sort(direction: SoupSortDirection) -> CrmCompanyListSort {
     CrmCompanyListSort::Name {
         ascending: direction == SoupSortDirection::Asc,
@@ -1331,7 +1312,6 @@ fn crm_name_sort(direction: SoupSortDirection) -> CrmCompanyListSort {
 ///   - two different `Search(_)` texts appear (the listing takes one),
 ///   - an `Or(_, _)` branch mixes ids and a hidden or search literal (would
 ///     change set semantics in ways the simple extractor can't represent).
-#[cfg(feature = "ports")]
 fn extract_crm_company_filter(
     expr: &Expr<CrmCompanyLiteral>,
     out: &mut CrmCompanyFilterExtract,
@@ -1369,7 +1349,6 @@ fn extract_crm_company_filter(
 /// Helper for [`extract_crm_company_filter`]: an `Or` branch must be a
 /// pure id sub-tree (nested `Or` of `Id` literals) — any `Hidden`, `And`,
 /// or `Not` inside fails closed.
-#[cfg(feature = "ports")]
 fn or_is_ids_only(expr: &Expr<CrmCompanyLiteral>, out: &mut CrmCompanyFilterExtract) -> bool {
     match expr {
         Expr::Literal(CrmCompanyLiteral::Id(id)) => {
@@ -1527,7 +1506,7 @@ pub enum SoupErr {
 
 /// Property fields that can be flattened into property-bearing Soup items.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct SoupPropertiesField {
     /// Properties attached to the entity.
     pub properties: Vec<SoupProperty>,

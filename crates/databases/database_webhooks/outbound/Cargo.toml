@@ -5,22 +5,21 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["databases_core/inbound", "databases_core/ports", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "database_webhooks_core/inbound"]
-postgres = ["databases_core/outbound", "databases_core/ports", "databases_outbound/outbound", "database_webhooks_core/postgres"]
+postgres = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 chrono = { workspace = true, features = ["serde"] }
-database_webhooks_core = { workspace = true, default-features = false, features = ["postgres"] }
+database_webhooks_core = { workspace = true, default-features = false  }
 databases_types = { workspace = true }
 rootcause = { workspace = true }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 entity_access_inbound = {workspace = true, default-features = false}
-databases_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
-databases_outbound = {workspace = true, features = ["outbound"], default-features = false}
+databases_core = {workspace = true,  default-features = false}
+databases_outbound = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 entity_access_outbound = { workspace = true, default-features = true }

@@ -5,9 +5,8 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["ports", "service"]
-ports = []
-service = ["dep:entity_access_management_core", "dep:shared_entity_registry", "ports"]
+default = ["service"]
+service = ["dep:entity_access_management_core", "dep:shared_entity_registry"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -16,7 +15,7 @@ anyhow = { workspace = true }
 bulk_upload_types = { workspace = true }
 chrono = { workspace = true }
 entity_access_core = { workspace = true, default-features = false }
-entity_access_management_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+entity_access_management_core = { workspace = true, default-features = false,  optional = true }
 entity_kind = { workspace = true }
 entity_mutation_core = { workspace = true }
 futures = { workspace = true }

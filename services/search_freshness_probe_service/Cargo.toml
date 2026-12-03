@@ -41,7 +41,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 channels_core = {workspace = true, default-features = false}
-messages_core = {workspace = true, features = ["ports"], default-features = false}
+messages_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 chrono = { workspace = true }

@@ -79,12 +79,12 @@ utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 doppler-config = { workspace = true }
-activity_core = {workspace = true, features = ["outbound"], default-features = false}
-activity_outbound = {workspace = true, features = ["outbound"], default-features = false}
+activity_core = {workspace = true,  default-features = false}
+activity_outbound = {workspace = true,  default-features = false}
 agent_correlation_inbound = {workspace = true, default-features = false}
 agent_correlation_outbound = {workspace = true, default-features = false}
 entity_access_core = {workspace = true, default-features = false}
-frecency_core = {workspace = true, features = ["ports"]}
+frecency_core = {workspace = true }
 frecency_inbound = {workspace = true}
 frecency_outbound = {workspace = true, features = ["postgres"]}
 last_online_tracker_core = {workspace = true, default-features = false}
@@ -92,7 +92,7 @@ last_online_tracker_inbound = {workspace = true, default-features = false}
 last_online_tracker_outbound = {workspace = true, default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
-macro_authorization_outbound = {workspace = true, features = ["axum", "outbound", "postgres"], default-features = true}
+macro_authorization_outbound = {workspace = true, features = ["postgres"], default-features = true}
 stream_core = {workspace = true, default-features = false}
 stream_outbound = {workspace = true, default-features = false}
 

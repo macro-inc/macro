@@ -1,6 +1,5 @@
 //! Pipeline workflows as an agent drives them: records and fields by name,
 //! through the real pipeline, CRM and access services.
-#![cfg(feature = "outbound")]
 
 use {crm_core::auth::CrmTeamReceipt, crm_core::model::CrmError, crm_core::pipeline_workflows::*, crm_core::pipelines::PipelineError, crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineService, crm_core::pipelines::PipelineServiceImpl, crm_core::pipelines::PipelineSharing, crm_core::service::CrmServiceImpl, crm_core::stages::*};
 use {crm_outbound::companies_repo::CompaniesRepositoryImpl, crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver, crm_outbound::pipelines::PgPipelineRepo};
@@ -1092,7 +1091,6 @@ async fn a_tracked_pipeline_still_requires_a_record(pool: PgPool) {
     ));
 }
 
-#[cfg(feature = "inbound")]
 #[path = "pipeline_workflows/http.rs"]
 mod http;
 

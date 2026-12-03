@@ -4,7 +4,6 @@
 #![deny(missing_docs)]
 
 /// HTTP handlers, router, DTOs, and swagger definitions.
-#[cfg(feature = "axum")]
 pub mod http;
 /// Kafka consumer fanning out `user.picture_changed` to contacts.
 #[cfg(feature = "picture-fanout")]

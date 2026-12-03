@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["skills_core/ai_tools", "skills_core/default"]
+default = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -23,6 +23,6 @@ soup_types = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 email_core = {workspace = true, default-features = false}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
-soup_core = {workspace = true, features = ["ports"], default-features = false}
-documents_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+soup_core = {workspace = true,  default-features = false}
+documents_core = {workspace = true,  default-features = false}

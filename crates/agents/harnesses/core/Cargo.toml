@@ -5,8 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["inbound"]
-inbound = ["schema"]
+default = ["schema"]
 schema = ["dep:utoipa", "harnessd_protocol/schema", "macro_user_id/schema"]
 test-utils = ["dep:mockall"]
 

@@ -25,7 +25,7 @@ pub const PREVIEW_CHARS: usize = 160;
 
 /// The agent's mailbox, made when the agent is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgentMailbox {
     /// Its email address; `null` while it is being made.
@@ -38,7 +38,7 @@ pub struct TeamAgentMailbox {
 
 /// Where making the agent's mailbox stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(
     tag = "state",
     rename_all = "snake_case",
@@ -62,7 +62,7 @@ pub enum TeamAgentMailboxSetup {
 
 /// Why making an agent's mailbox failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TeamAgentMailboxFailure {
     /// The mail provider account has no mailbox left.
@@ -81,7 +81,7 @@ pub enum TeamAgentMailboxFailure {
 
 /// Whether a message came in or went out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TeamAgentMailDirection {
     /// Received by the agent.
@@ -92,7 +92,7 @@ pub enum TeamAgentMailDirection {
 
 /// One message of the agent's mailbox. Its content is untrusted mail.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgentMail {
     /// The provider's id.
@@ -118,7 +118,7 @@ pub struct TeamAgentMail {
 /// A message in a list: [`TeamAgentMail`] with a short preview in place of
 /// the body.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgentMailSummary {
     /// The provider's id.
@@ -143,7 +143,7 @@ pub struct TeamAgentMailSummary {
 
 /// A page of the agent's messages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgentMailPage {
     /// Newest first.
@@ -251,7 +251,7 @@ pub struct DailyModelCost {
 
 /// The currency of every amount.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CostCurrency {
     /// US dollars.
@@ -260,7 +260,7 @@ pub enum CostCurrency {
 
 /// One UTC day of an agent's costs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgentCostDay {
     /// The UTC day.
@@ -271,7 +271,7 @@ pub struct TeamAgentCostDay {
 
 /// What an agent cost in one month.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgentCosts {
     /// `YYYY-MM`, UTC.

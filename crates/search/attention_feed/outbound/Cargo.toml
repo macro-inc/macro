@@ -5,7 +5,6 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "attention_feed_core/inbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -23,11 +22,11 @@ tokio = { workspace = true, features = ["sync", "time", "macros", "rt"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 activity_core = {workspace = true, features = ["realtime"], default-features = false}
-email_core = {workspace = true, features = ["ports"], default-features = false}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+email_core = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 entity_access_inbound = {workspace = true, default-features = false}
 notification_core = {workspace = true, default-features = false}
-soup_core = {workspace = true, features = ["ports"], default-features = false}
+soup_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 attention_feed_core = { workspace = true, default-features = false, features = ["test-utils"] }

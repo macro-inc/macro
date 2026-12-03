@@ -39,9 +39,9 @@ uuid = { workspace = true }
 agent_attribution = {workspace = true}
 connectors_core = {workspace = true, default-features = false}
 connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
-github_core = {workspace = true, features = ["ports", "sync"], default-features = false}
+github_core = {workspace = true, features = ["sync"], default-features = false}
 agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
-agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
 
 [dev-dependencies]
 axum = { workspace = true }

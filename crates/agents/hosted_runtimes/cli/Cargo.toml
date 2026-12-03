@@ -18,8 +18,8 @@ path = "src/bin/release_channel.rs"
 [dependencies]
 chrono = {workspace = true, features = ["serde"]}
 clap = {workspace = true, features = ["derive"]}
-hosted_runtimes_core = {workspace = true, features = ["image-upgrade-cli", "inbound", "outbound", "ports", "release-channel-cli", "runtime-update-cli", "schema"]}
-hosted_runtimes_outbound = {workspace = true, features = ["image-upgrade-cli", "inbound", "outbound", "release-channel-cli", "runtime-update-cli"]}
+hosted_runtimes_core = {workspace = true, features = ["image-upgrade-cli", "schema", "release-channel-cli", "runtime-update-cli"]}
+hosted_runtimes_outbound = {workspace = true, features = ["image-upgrade-cli", "release-channel-cli", "runtime-update-cli"]}
 rootcause = {workspace = true, features = ["compat-anyhow1"]}
 semver = {workspace = true, features = ["serde"]}
 serde = {workspace = true, features = ["derive"]}

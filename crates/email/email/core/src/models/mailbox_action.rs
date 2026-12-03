@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 /// Desired organization state. Categories never stand in for folders or flags.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum MailboxAction {
     /// Mark correspondence read or unread.
@@ -24,7 +24,7 @@ pub enum MailboxAction {
 
 /// Durable outcome of an accepted organization action.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct MailboxOperation {
     pub id: Uuid,
     pub action: MailboxAction,
@@ -33,7 +33,7 @@ pub struct MailboxOperation {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MailboxOperationState {
     Pending,

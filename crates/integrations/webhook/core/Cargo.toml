@@ -5,20 +5,9 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["ports"]
-ports = ["dep:serde_json", "dep:url"]
-ingestion = [
-  "dep:agent_session_core", "dep:agent_trigger_core", "dep:channels_core",
-  "dep:call_core", "dep:documents_core", "dep:entity_access_core", "dep:futures",
-  "dep:user_events", "dep:password_events", "dep:agent_mail_events", "dep:uuid", "ports",
-]
+ingestion = ["dep:agent_session_core", "dep:agent_trigger_core", "dep:channels_core", "dep:call_core", "dep:documents_core", "dep:entity_access_core", "dep:futures", "dep:user_events", "dep:password_events", "dep:agent_mail_events", "dep:uuid"]
 stream = ["dep:opentelemetry", "dep:tokio", "dep:tracing-opentelemetry", "ingestion"]
-schema = [
-  "dep:channels_core", "dep:documents_core", "dep:utoipa",
-  "agent_session_core/schema", "call_core/inbound", "channels_core/schema",
-  "documents_core/schema", "messages_core/schema", "user_events/schema",
-  "password_events/schema", "agent_mail_events/schema", "ports",
-]
+schema = ["dep:channels_core", "dep:documents_core", "dep:utoipa", "agent_session_core/schema", "channels_core/schema", "documents_core/schema", "messages_core/schema", "user_events/schema", "password_events/schema", "agent_mail_events/schema"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -30,7 +19,7 @@ call_core = { workspace = true, default-features = false, optional = true }
 channels_core = { workspace = true, default-features = false, optional = true }
 chrono = { workspace = true }
 documents_core = { workspace = true, default-features = false, optional = true }
-entity_access_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+entity_access_core = { workspace = true, default-features = false,  optional = true }
 futures = { workspace = true, optional = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
@@ -40,13 +29,13 @@ opentelemetry = { workspace = true, features = ["trace"], optional = true }
 password_events = { workspace = true, optional = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true, optional = true }
+serde_json = {workspace = true}
 strum = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["sync"], optional = true }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true, optional = true }
-url = { workspace = true, optional = true }
+url = {workspace = true}
 user_events = { workspace = true, optional = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }

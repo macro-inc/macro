@@ -38,24 +38,24 @@ tracing = { workspace = true }
 urlencoding = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-activity_core = {workspace = true, features = ["outbound"], default-features = false}
-activity_outbound = {workspace = true, features = ["outbound"], default-features = false}
-crm_core = {workspace = true, features = ["ai_tools", "axum", "call_link", "inbound", "lookup", "outbound", "ports"], default-features = true}
-crm_outbound = {workspace = true, features = ["ai_tools", "axum", "call_link", "inbound", "lookup", "outbound", "ports"], default-features = true}
-email_core = {workspace = true, features = ["ai_tools", "inbound", "outbound", "ports", "sqs"], default-features = false}
-email_inbound = {workspace = true, features = ["ai_tools", "inbound", "outbound", "ports", "sqs"], default-features = false}
-email_outbound = {workspace = true, features = ["ai_tools", "inbound", "outbound", "ports", "sqs"], default-features = false}
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
-entity_access_management_core = {workspace = true, features = ["ports"], default-features = true}
-entity_access_management_outbound = {workspace = true, features = ["outbound"], default-features = true}
-frecency_core = {workspace = true, features = ["ports"]}
+activity_core = {workspace = true,  default-features = false}
+activity_outbound = {workspace = true,  default-features = false}
+crm_core = {workspace = true, features = ["call_link"], default-features = true}
+crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup"], default-features = true}
+email_core = {workspace = true, features = ["ai_tools", "sqs"], default-features = false}
+email_inbound = {workspace = true, features = ["ai_tools", "sqs"], default-features = false}
+email_outbound = {workspace = true, features = ["ai_tools", "sqs"], default-features = false}
+entity_access_core = {workspace = true,  default-features = true}
+entity_access_management_core = {workspace = true,  default-features = true}
+entity_access_management_outbound = {workspace = true,  default-features = true}
+frecency_core = {workspace = true }
 frecency_outbound = {workspace = true, features = ["postgres"]}
-calendar_events_core = {workspace = true, features = ["inbound", "postgres", "schema"], default-features = false}
-calendar_events_inbound = {workspace = true, features = ["inbound", "postgres", "schema"], default-features = false}
-calendar_events_outbound = {workspace = true, features = ["inbound", "postgres"], default-features = false}
+calendar_events_core = {workspace = true, features = ["schema", "postgres"], default-features = false}
+calendar_events_inbound = {workspace = true, features = ["schema", "postgres"], default-features = false}
+calendar_events_outbound = {workspace = true, features = ["postgres"], default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
-macro_authorization_outbound = {workspace = true, features = ["axum", "outbound"], default-features = true}
+macro_authorization_outbound = {workspace = true,  default-features = true}
 
 [dev-dependencies]
 chrono = { workspace = true }

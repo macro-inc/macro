@@ -5,14 +5,13 @@ edition = "2024"
 publish = false
 
 [features]
-client = ["dep:reqwest", "calendar_scheduling_core/client"]
+client = ["dep:reqwest"]
 postgres = ["dep:sqlx"]
-inbound = ["calendar_scheduling_core/schema", "calendar_scheduling_core/inbound"]
 calendar = ["dep:calendar_events_core", "dep:stripe_sdk_types", "dep:teams_core", "dep:macro_user_id", "dep:reqwest"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-calendar_scheduling_core = { workspace = true, default-features = false }
+calendar_scheduling_core = {workspace = true, default-features = false, features = ["schema"]}
 chrono = { workspace = true }
 macro_user_id = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
@@ -23,7 +22,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 calendar_events_core = {workspace = true, default-features = false, optional = true}
 stripe_sdk_types = {workspace = true, optional = true}
-teams_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
+teams_core = {workspace = true,  default-features = false, optional = true}
 
 [dev-dependencies]
 calendar_event_id = { workspace = true }

@@ -13,7 +13,6 @@ ai_tools = [
   "calendar_scheduling_core/ai_tools",
 ]
 postgres = []
-inbound = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:agent_attribution", "dep:tokio", "schema", "calendar_scheduling_core/inbound"]
 schema = ["dep:utoipa", "calendar_scheduling_core/schema"]
 
 [dependencies]
@@ -21,20 +20,20 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
-axum = { workspace = true, optional = true }
-calendar_scheduling_core = { workspace = true, default-features = false }
+axum = {workspace = true}
+calendar_scheduling_core = {workspace = true, default-features = false, features = ["schema"]}
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true, optional = true, features = ["rt"] }
+tokio = {workspace = true, features = ["rt"]}
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
-agent_attribution = {workspace = true, optional = true}
-macro_authorization_core = {workspace = true, default-features = false, optional = true}
-macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+agent_attribution = {workspace = true}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 calendar_scheduling_outbound = {workspace = true, default-features = false, features = ["postgres"]}

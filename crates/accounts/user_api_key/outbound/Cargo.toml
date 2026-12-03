@@ -5,9 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["user_api_key_core/ports", "user_api_key_core/inbound"]
-outbound = ["user_api_key_core/ports", "user_api_key_core/outbound"]
-postgres = ["dep:sqlx", "outbound", "user_api_key_core/postgres"]
+postgres = ["dep:sqlx"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -16,7 +14,7 @@ macro_user_id = { workspace = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-user_api_key_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+user_api_key_core = { workspace = true, default-features = false  }
 uuid = { workspace = true, features = ["serde", "v7"] }
 
 [dev-dependencies]

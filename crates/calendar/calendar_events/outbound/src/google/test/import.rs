@@ -52,7 +52,6 @@ fn import_body_lists_only_the_calendar_as_a_guest_and_marks_the_snapshot() {
     assert!(body.get("conferenceData").is_none());
 }
 
-#[cfg(feature = "inbound")]
 #[tokio::test]
 async fn import_writes_only_when_the_calendar_does_not_hold_the_meeting() {
     use axum::{
@@ -204,7 +203,6 @@ async fn import_writes_only_when_the_calendar_does_not_hold_the_meeting() {
     task.abort();
 }
 
-#[cfg(feature = "inbound")]
 #[tokio::test]
 async fn import_reports_a_refusal_apart_from_a_failure_worth_retrying() {
     use axum::{

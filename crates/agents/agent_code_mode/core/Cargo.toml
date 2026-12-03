@@ -20,7 +20,7 @@ cognition_core = { workspace = true }
 connectors_core = { workspace = true }
 dynamic_ui = { workspace = true }
 email_validator = { workspace = true }
-entity_access_core = { workspace = true, features = ["ports", "inbound"] }
+entity_access_core = { workspace = true  }
 futures = { workspace = true }
 genai_telemetry = { workspace = true }
 import_core = { workspace = true }
@@ -48,4 +48,4 @@ specta-typescript = {workspace = true}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
-agent_session_core = {workspace = true, features = ["admission", "outbound", "test-utils"], default-features = false}
+agent_session_core = {workspace = true, features = ["admission", "test-utils"], default-features = false}

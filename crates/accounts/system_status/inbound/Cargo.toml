@@ -5,17 +5,15 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["system_status_core/ports", "system_status_core/inbound"]
-outbound = ["system_status_core/ports", "system_status_core/outbound"]
-postgres = ["outbound", "system_status_core/postgres"]
-connection_gateway = ["outbound", "system_status_core/connection_gateway"]
+postgres = []
+connection_gateway = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
 model_error_response = { workspace = true }
 serde = { workspace = true }
-system_status_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
+system_status_core = { workspace = true, default-features = false  }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }

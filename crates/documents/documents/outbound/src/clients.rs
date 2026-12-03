@@ -24,11 +24,9 @@ impl Deref for SyncServiceDocuments {
 }
 
 /// A lexical-service handle implementing document-owned content ports.
-#[cfg(any(feature = "markdown_init", feature = "axum"))]
 #[derive(Clone)]
 pub struct LexicalDocuments(Arc<lexical_client::LexicalClient>);
 
-#[cfg(any(feature = "markdown_init", feature = "axum"))]
 impl LexicalDocuments {
     /// Wrap an existing handle, preserving its client and configuration.
     pub fn new(client: impl Into<Arc<lexical_client::LexicalClient>>) -> Self {
@@ -36,7 +34,6 @@ impl LexicalDocuments {
     }
 }
 
-#[cfg(any(feature = "markdown_init", feature = "axum"))]
 impl Deref for LexicalDocuments {
     type Target = lexical_client::LexicalClient;
 

@@ -3,38 +3,33 @@
 //!
 //! Inbound adapters for the github domain.
 
-#[cfg(all(feature = "axum", feature = "sync"))]
+#[cfg(feature = "sync")]
 pub mod github_sync_router;
-#[cfg(all(feature = "axum", feature = "sync"))]
+#[cfg(feature = "sync")]
 pub mod pull_request_index_router;
 
-#[cfg(feature = "axum")]
 /// Maps a domain failure to the GitHub HTTP contract without coupling core to Axum.
 #[derive(Debug)]
 pub struct GithubApiError(pub github_core::models::GithubError);
 
-#[cfg(feature = "axum")]
 impl From<github_core::models::GithubError> for GithubApiError {
     fn from(error: github_core::models::GithubError) -> Self {
         Self(error)
     }
 }
 
-#[cfg(feature = "axum")]
 impl std::fmt::Display for GithubApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(&self.0, f)
     }
 }
 
-#[cfg(feature = "axum")]
 impl std::error::Error for GithubApiError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         Some(&self.0)
     }
 }
 
-#[cfg(feature = "axum")]
 impl axum::response::IntoResponse for GithubApiError {
     fn into_response(self) -> axum::response::Response {
         use axum::{http::StatusCode, response::IntoResponse};
@@ -104,13 +99,12 @@ impl axum::response::IntoResponse for GithubApiError {
     }
 }
 
-#[cfg(all(test, feature = "axum"))]
+#[cfg(test)]
 mod test;
 
 /// The status a declined merge is reported with. GitHub's own 405 for "not
 /// mergeable" is misleading on our route (the method is fine), so it becomes
 /// a 409: the pull request's state conflicts with the request.
-#[cfg(feature = "axum")]
 pub fn merge_rejection_status(
     rejection: github_core::models::GithubMergeRejection,
 ) -> axum::http::StatusCode {
@@ -127,7 +121,6 @@ pub fn merge_rejection_status(
 }
 
 /// The status a declined pull request change is reported with.
-#[cfg(feature = "axum")]
 pub fn update_rejection_status(
     rejection: github_core::models::GithubPullRequestUpdateRejection,
 ) -> axum::http::StatusCode {

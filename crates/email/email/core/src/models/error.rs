@@ -19,7 +19,6 @@ pub enum EmailErr {
     #[error("Invalid send snapshot: {0}")]
     InvalidSendSnapshot(String),
     /// Live selected-rule expansion could not be completed within its budget.
-    #[cfg(feature = "ports")]
     #[error(transparent)]
     EmailRuleLimitExceeded(#[from] crm_core::email_rule_discovery::EmailRuleLimitExceeded),
     /// A repository/infrastructure error.

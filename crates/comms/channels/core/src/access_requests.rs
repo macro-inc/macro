@@ -143,10 +143,8 @@ pub enum ChannelAccessRequestErr {
     Repo(anyhow::Error),
 }
 
-#[cfg(feature = "ports")]
 pub use ports::*;
 
-#[cfg(feature = "ports")]
 mod ports {
     use super::*;
     use crate::models::ChannelInfo;

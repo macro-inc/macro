@@ -5,17 +5,12 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = [
-  "agent_git_core/client",
-  "agent_git_core/inbound",
-  "agent_git_core/outbound",
-  "agent_git_core/default",
-]
+default = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_credentials = { workspace = true }
-agent_git_core = { workspace = true, default-features = false, features = ["inbound"] }
+agent_git_core = { workspace = true, default-features = false  }
 axum = { workspace = true }
 axum-extra = { workspace = true, features = ["typed-header"] }
 chrono = { workspace = true }

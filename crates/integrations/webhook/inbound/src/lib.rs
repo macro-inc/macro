@@ -3,7 +3,6 @@
 //!
 //! Inbound adapters: HTTP handlers, the Kafka event consumer, and queue worker.
 
-#[cfg(feature = "inbound")]
 pub mod axum_router;
 
 #[cfg(feature = "consumer")]

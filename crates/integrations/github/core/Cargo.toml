@@ -5,22 +5,11 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["link", "ports", "sync"]
-installation_claims = ["ports"]
-link = ["dep:entity_access_core", "github_pull_requests_core/ports", "ports"]
-ports = []
+default = ["link", "sync"]
+installation_claims = []
+link = ["dep:entity_access_core"]
 schema = ["github_pull_requests_core/schema"]
-sync = [
-  "dep:documents_core",
-  "dep:entity_access_core",
-  "dep:foreign_entity_core",
-  "dep:entity_kind",
-  "dep:github_pr_notification_types",
-  "dep:tokio",
-  "dep:notification_core",
-  "github_pull_requests_core/ports",
-  "ports",
-]
+sync = ["dep:documents_core", "dep:entity_access_core", "dep:foreign_entity_core", "dep:entity_kind", "dep:github_pr_notification_types", "dep:tokio", "dep:notification_core"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -28,10 +17,10 @@ anyhow = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true }
 cowlike = { workspace = true }
-documents_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
-entity_access_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+documents_core = { workspace = true, default-features = false,  optional = true }
+entity_access_core = { workspace = true, default-features = false,  optional = true }
 entity_kind = { workspace = true, optional = true }
-foreign_entity_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+foreign_entity_core = { workspace = true, default-features = false,  optional = true }
 github_pr_notification_types = { workspace = true, optional = true }
 github_pull_requests_core = { workspace = true, default-features = false }
 hex = { workspace = true }
@@ -58,7 +47,7 @@ tokio = { workspace = true, features = ["rt", "sync", "time"], optional = true }
 
 [dev-dependencies]
 document_sub_type = { workspace = true, default-features = true }
-foreign_entity_core = { workspace = true, default-features = false, features = ["ports"] }
+foreign_entity_core = { workspace = true, default-features = false  }
 github_pull_requests_core = { workspace = true, default-features = false, features = ["service"] }
 mockall = { workspace = true }
 model_owner = { workspace = true }

@@ -11,7 +11,7 @@ email_types = { workspace = true }
 reqwest = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-email_inbound = {workspace = true, features = ["axum", "inbound", "ports"], default-features = false}
+email_inbound = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 serde_json = { workspace = true }

@@ -31,31 +31,31 @@ connection_gateway_url = { workspace = true }
 document_storage_service_url = { workspace = true }
 lexical_service_url = { workspace = true }
 static_file_service_url = { workspace = true }
-ai_billing_core = {workspace = true, features = ["pg-admission"], default-features = false}
+ai_billing_core = {workspace = true,  default-features = false}
 ai_billing_outbound = {workspace = true, features = ["pg-admission"], default-features = false}
-project_core = {workspace = true, features = ["ports"], default-features = false}
+project_core = {workspace = true,  default-features = false}
 project_outbound = {workspace = true, features = ["messages", "postgres"], default-features = false}
-crm_outbound = {workspace = true, features = ["lookup", "ports"], default-features = false}
-call_outbound = {workspace = true, features = ["outbound"], default-features = false}
+crm_outbound = {workspace = true, features = ["lookup"], default-features = false}
+call_outbound = {workspace = true,  default-features = false}
 agent_correlation_outbound = {workspace = true, default-features = false}
-agent_trigger_core = {workspace = true, features = ["admission", "outbound"], default-features = false}
-agent_trigger_outbound = {workspace = true, features = ["outbound"], default-features = false}
-jev_classifier_core = {workspace = true, features = ["outbound"], default-features = false}
+agent_trigger_core = {workspace = true, features = ["admission"], default-features = false}
+agent_trigger_outbound = {workspace = true,  default-features = false}
+jev_classifier_core = {workspace = true,  default-features = false}
 jev_classifier_outbound = {workspace = true, default-features = false}
 ai_usage_core = {workspace = true, default-features = false}
 ai_usage_outbound = {workspace = true, default-features = false}
-bots_outbound = {workspace = true, features = ["outbound"], default-features = false}
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
+bots_outbound = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true,  default-features = true}
 entity_registry_core = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
-macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
-messages_core = {workspace = true, features = ["broker", "delivery", "outbound", "ports"], default-features = false}
-messages_outbound = {workspace = true, features = ["broker", "delivery", "outbound", "ports"], default-features = false}
+macro_event_broker_outbound = {workspace = true,  default-features = true}
+messages_core = {workspace = true, features = ["broker"], default-features = false}
+messages_outbound = {workspace = true, features = ["broker", "delivery"], default-features = false}
 properties_core = {workspace = true, default-features = false}
 properties_outbound = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
 system_properties_outbound = {workspace = true, default-features = false}
 static_file_outbound = {workspace = true, default-features = false}
-teams_outbound = {workspace = true, features = ["ai_billing", "outbound"], default-features = false}
-agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
-agent_session_outbound = {workspace = true, features = ["inbound", "outbound", "schema"], default-features = true}
+teams_outbound = {workspace = true, features = ["ai_billing"], default-features = false}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
+agent_session_outbound = {workspace = true, features = ["schema"], default-features = true}

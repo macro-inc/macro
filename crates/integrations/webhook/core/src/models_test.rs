@@ -1,9 +1,7 @@
-#[cfg(feature = "ports")]
 use super::models::{
     NormalizedWebhookEvent, WEBHOOK_EVENT_QUEUE_MESSAGE_VERSION, WebhookEventQueueMessage,
 };
 use super::models::{WebhookFilter, WebhookFilters, WebhookScope};
-#[cfg(feature = "ports")]
 use chrono::{DateTime, Utc};
 use serde_json::json;
 
@@ -91,7 +89,6 @@ fn rejects_non_string_array_entries() {
     }
 }
 
-#[cfg(feature = "ports")]
 #[test]
 fn queue_message_json_round_trip_retains_normalized_event() {
     let broker_envelope = json!({
@@ -144,7 +141,6 @@ fn queue_message_json_round_trip_retains_normalized_event() {
     assert!(round_trip.has_supported_version());
 }
 
-#[cfg(feature = "ports")]
 #[test]
 fn queue_message_rejects_delivery_configuration() {
     let result = serde_json::from_value::<WebhookEventQueueMessage>(json!({

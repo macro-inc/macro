@@ -5,8 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["inbound", "harnesses_core/default"]
-inbound = ["schema", "harnesses_core/inbound"]
+default = ["schema", "harnesses_core/default"]
 schema = ["macro_user_id/schema", "harnesses_core/schema"]
 
 [dependencies]
@@ -19,7 +18,7 @@ computer_id = { workspace = true, features = ["schema", "sqlx"] }
 entity_access_db_utils = { workspace = true }
 harness_id = { workspace = true, features = ["schema", "sqlx"] }
 harnessd_protocol = { workspace = true, features = ["sqlx"] }
-harnesses_core = { workspace = true, default-features = false }
+harnesses_core = {workspace = true, default-features = false, features = ["schema"]}
 macro_user_id = { workspace = true }
 pairing_id = { workspace = true, features = ["schema", "sqlx"] }
 permissions_types = { workspace = true }

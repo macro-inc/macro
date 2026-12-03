@@ -5,37 +5,24 @@ publish = false
 version = "0.1.0"
 
 [features]
-scheduling = ["dep:calendar_scheduling_core", "outbound", "forms_core/scheduling"]
-ai_tools = ["dep:anyhow", "ports", "forms_core/ai_tools"]
-entity_mutation = ["ports", "forms_core/entity_mutation"]
-inbound = ["databases_core/ports", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "ports", "forms_core/inbound"]
-gateway = [
-  "dep:anyhow",
-  "dep:connection_gateway_client",
-  "outbound",
-  "forms_core/gateway",
-]
-outbound = ["ports", "forms_core/outbound"]
-ports = ["forms_types/schema", "databases_types/schema", "databases_core/ports", "forms_core/ports"]
-static_files = [
-  "dep:anyhow",
-  "dep:static_file_service_client",
-  "outbound",
-  "forms_core/static_files",
-]
-postgres = ["activity_core/outbound", "activity_outbound/outbound", "dep:entity_access_db_utils", "dep:sqlx", "outbound", "forms_core/postgres"]
+scheduling = ["dep:calendar_scheduling_core"]
+ai_tools = ["dep:anyhow"]
+entity_mutation = ["forms_core/entity_mutation"]
+gateway = ["dep:anyhow", "dep:connection_gateway_client"]
+static_files = ["dep:anyhow", "dep:static_file_service_client"]
+postgres = ["dep:entity_access_db_utils", "dep:sqlx"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true, optional = true }
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
-collab_surface_core = { workspace = true, default-features = false, features = ["ports"] }
+collab_surface_core = { workspace = true, default-features = false  }
 connection_gateway_client = { workspace = true, optional = true }
 databases_types = { workspace = true, features = ["schema"] }
 entity_access_db_utils = { workspace = true, optional = true }
 entity_kind = { workspace = true }
-forms_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+forms_core = { workspace = true, default-features = false  }
 forms_types = { workspace = true, features = ["schema"] }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
@@ -52,10 +39,10 @@ uuid = { workspace = true }
 activity_core = {workspace = true, default-features = false}
 activity_outbound = {workspace = true, default-features = false}
 calendar_scheduling_core = {workspace = true, default-features = false, optional = true}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 entity_access_inbound = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
-databases_core = {workspace = true, features = ["ports"], default-features = false}
+databases_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

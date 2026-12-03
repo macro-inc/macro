@@ -18,8 +18,6 @@ ai_tools = [
 dispatch = ["dep:tokio", "dep:tokio-util", "calendar_events_core/dispatch"]
 dispatch-sqs = ["dispatch", "calendar_events_core/dispatch-sqs"]
 gateway-refresh = ["dep:tokio-util", "postgres", "calendar_events_core/gateway-refresh"]
-google = ["dep:urlencoding"]
-inbound = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:pagination_types", "dep:urlencoding", "schema", "calendar_events_core/inbound"]
 postgres = ["dep:tokio", "calendar_events_core/postgres"]
 schema = ["dep:utoipa", "calendar_events_core/schema"]
 
@@ -28,13 +26,13 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
-axum = { workspace = true, optional = true }
+axum = {workspace = true}
 calendar_event_id = { workspace = true }
-calendar_events_core = { workspace = true, default-features = false }
+calendar_events_core = {workspace = true, default-features = false, features = ["schema"]}
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 email_validator = { workspace = true, optional = true }
-pagination_types = { workspace = true, optional = true }
+pagination_types = {workspace = true}
 rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
@@ -43,11 +41,11 @@ specta = { workspace = true, optional = true, features = ["chrono", "uuid"] }
 tokio = { workspace = true, optional = true }
 tokio-util = { workspace = true, optional = true }
 tracing = { workspace = true }
-urlencoding = { workspace = true, optional = true }
+urlencoding = {workspace = true}
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
-macro_authorization_core = {workspace = true, default-features = false, optional = true}
-macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 http-body-util = { workspace = true }

@@ -5,40 +5,20 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = [
-  "inbound",
-  "outbound",
-  "hosted_runtimes_core/ports",
-  "hosted_runtimes_core/default",
-]
-inbound = [
-  "hosted_runtimes_core/schema",
-  "bot_id/schema",
-  "computer_id/schema",
-  "hosted_runtimes_core/ports",
-  "hosted_runtimes_core/inbound",
-]
-outbound = [
-  "hosted_runtimes_core/ports",
-  "tokio/fs",
-  "tokio/net",
-  "tokio/process",
-  "tokio/time",
-  "hosted_runtimes_core/outbound",
-]
-image-upgrade-cli = ["outbound", "tokio/macros", "hosted_runtimes_core/image-upgrade-cli"]
-runtime-update-cli = ["outbound", "tokio/macros", "hosted_runtimes_core/runtime-update-cli"]
-release-channel-cli = ["outbound", "tokio/macros", "hosted_runtimes_core/release-channel-cli"]
+default = ["hosted_runtimes_core/default"]
+image-upgrade-cli = ["tokio/macros", "hosted_runtimes_core/image-upgrade-cli"]
+runtime-update-cli = ["tokio/macros", "hosted_runtimes_core/runtime-update-cli"]
+release-channel-cli = ["tokio/macros", "hosted_runtimes_core/release-channel-cli"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 aws-sdk-s3 = { workspace = true }
-bot_id = { workspace = true }
+bot_id = {workspace = true, features = ["schema"]}
 chrono = { workspace = true, features = ["serde"] }
-computer_id = { workspace = true }
+computer_id = {workspace = true, features = ["schema"]}
 firecracker_host_api = { workspace = true, features = ["client"] }
 harness_id = { workspace = true }
-hosted_runtimes_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+hosted_runtimes_core = {workspace = true, default-features = false, features = ["schema"]}
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_env = { workspace = true }
 macro_user_id = { workspace = true }
@@ -49,7 +29,7 @@ semver = { workspace = true }
 sqlx = { workspace = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["io-util", "rt", "sync", "fs", "net", "process", "time"] }
+tokio = {workspace = true, features = ["fs", "io-util", "net", "process", "rt", "sync", "time"]}
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 url = { workspace = true, features = ["serde"] }
@@ -59,14 +39,14 @@ harnesses_core = {workspace = true, default-features = false}
 harnesses_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
-hosted_runtimes_core = { workspace = true, default-features = false, features = ["test-utils"] }
+hosted_runtimes_core = {workspace = true, default-features = false, features = ["schema", "test-utils"]}
 firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
 futures = { workspace = true }
 macro_db_migrator = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
 rootcause = { workspace = true }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = {workspace = true, features = ["fs", "macros", "net", "process", "rt-multi-thread", "time"]}
 tokio-tungstenite = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }

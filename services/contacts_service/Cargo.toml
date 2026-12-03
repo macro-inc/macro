@@ -54,12 +54,12 @@ connection_gateway_url = { workspace = true }
 agent_correlation_inbound = {workspace = true, default-features = false}
 agent_correlation_outbound = {workspace = true, default-features = false}
 contacts_core = {workspace = true}
-contacts_inbound = {workspace = true, features = ["axum", "worker"], default-features = false}
+contacts_inbound = {workspace = true, features = ["worker"], default-features = false}
 contacts_outbound = {workspace = true}
 feature_flags_outbound = {workspace = true, default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
-macro_authorization_outbound = {workspace = true, features = ["axum", "outbound", "postgres"], default-features = true}
+macro_authorization_outbound = {workspace = true, features = ["postgres"], default-features = true}
 rate_limit_core = {workspace = true, default-features = false}
 rate_limit_outbound = {workspace = true, default-features = false}
 

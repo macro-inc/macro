@@ -18,15 +18,12 @@ pub mod models;
 pub mod soup;
 
 /// Unified entity-mutation capability impls.
-#[cfg(feature = "ports")]
 pub mod entity_mutation;
 
 /// Port traits for calls.
-#[cfg(feature = "ports")]
 pub mod ports;
 
 /// Service orchestration for calls.
-#[cfg(feature = "ports")]
 pub mod service;
 
 /// Persistent meeting invitations and guest models.
@@ -36,5 +33,4 @@ pub mod meetings;
 pub mod records;
 
 /// Authorized ingestion and owner-scoped reads of imported calls.
-#[cfg(feature = "ports")]
 pub mod imports;

@@ -10,8 +10,8 @@ agent_changes_core = { workspace = true, default-features = false, features = ["
 agent_session_core = { workspace = true, default-features = false }
 axum = { workspace = true }
 chrono = { workspace = true }
-entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
-entity_access_inbound = { workspace = true, default-features = false, features = ["inbound"] }
+entity_access_core = { workspace = true, default-features = false  }
+entity_access_inbound = { workspace = true, default-features = false  }
 git_patch = { workspace = true, features = ["schema"] }
 serde = { workspace = true }
 tracing = { workspace = true }

@@ -263,7 +263,6 @@ fn a_point_orphan_at_the_left_edge_is_missing_coverage_but_outside_is_not() {
     }
 }
 
-#[cfg(feature = "inbound")]
 #[tokio::test]
 async fn list_queries_admit_left_edge_points_and_incremental_tokens_keep_their_query_contract() {
     use axum::{

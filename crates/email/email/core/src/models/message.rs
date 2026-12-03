@@ -6,7 +6,7 @@ use super::label::MessageLabel;
 
 /// The user-visible delivery state of an unsent scheduled message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "ai_schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ScheduledSendStatus {

@@ -11,8 +11,8 @@ use super::{JoinTeamDirectlyError, TeamError, TeamMember};
 /// replaces it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "axum", schema(value_type = String))]
+#[derive(utoipa::ToSchema)]
+#[schema(value_type = String)]
 pub struct TeamInviteLinkToken(uuid::Uuid);
 
 /// Redacted, so a token in a logged struct or error never reaches telemetry.
@@ -43,7 +43,7 @@ impl TeamInviteLinkToken {
 
 /// The team an invite link joins, shown before the user accepts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct TeamInviteLinkTeam {
     /// Id of the team the link joins.
     pub team_id: uuid::Uuid,

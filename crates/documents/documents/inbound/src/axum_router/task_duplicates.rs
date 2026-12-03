@@ -26,7 +26,7 @@ use documents_core::ports::DocumentService;
 
 /// Response for duplicate task lookup.
 #[derive(Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskDuplicatesResponse {
     /// Active duplicate matches for the requested task.
@@ -35,7 +35,7 @@ pub struct TaskDuplicatesResponse {
 
 /// Request body for dismissing duplicate matches.
 #[derive(Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DismissTaskDuplicatesRequest {
     /// Match ids to dismiss.
@@ -44,7 +44,7 @@ pub struct DismissTaskDuplicatesRequest {
 
 /// Request body for searching tasks similar to an unsaved draft.
 #[derive(Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskSimilaritySearchRequest {
     /// Draft task title.
@@ -59,7 +59,7 @@ pub struct TaskSimilaritySearchRequest {
 
 /// Response for searching tasks similar to an unsaved draft.
 #[derive(Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskSimilaritySearchResponse {
     /// Existing tasks similar to the draft.

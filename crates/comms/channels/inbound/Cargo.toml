@@ -21,9 +21,8 @@ attachment = [
   "dep:non_empty",
 ]
 # The channel-message HTTP routes.
-axum = ["channels_core/schema", "dep:axum", "dep:entity_access_inbound", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:utoipa", "pagination_types/axum"]
 # The Kafka consumer that ensures teammate DMs after `team.member_joined`.
-kafka_consumer = ["dep:kafka_util", "dep:rdkafka", "dep:tokio-retry", "macro_event_broker_outbound/outbound"]
+kafka_consumer = ["dep:kafka_util", "dep:rdkafka", "dep:tokio-retry"]
 # The legacy channel list routes (with `axum`).
 list = ["channels_core/list", "dep:frecency_core"]
 
@@ -31,27 +30,27 @@ list = ["channels_core/list", "dep:frecency_core"]
 ai_toolset = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
 attachment = { workspace = true, optional = true }
-axum = { workspace = true, optional = true }
+axum = {workspace = true}
 channel_id = { workspace = true }
-channels_core = { workspace = true, features = ["ports"], default-features = false }
-entity_access_core = { workspace = true, features = ["ports"] }
-entity_access_inbound = { workspace = true, features = ["inbound"], optional = true }
+channels_core = {workspace = true, features = ["schema"], default-features = false}
+entity_access_core = { workspace = true  }
+entity_access_inbound = {workspace = true}
 frecency_core = { workspace = true, optional = true }
 futures = { workspace = true, optional = true }
 kafka_util = { workspace = true, optional = true }
 entity_kind = { workspace = true, optional = true }
-model_error_response = { workspace = true, optional = true }
+model_error_response = {workspace = true}
 non_empty = { workspace = true, optional = true }
 rdkafka = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 tokio-retry = { workspace = true, optional = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 anyhow = { workspace = true }
 bot_id = { workspace = true }
 chrono = { workspace = true }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
-pagination_types = { workspace = true }
+pagination_types = {workspace = true, features = ["axum"]}
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -60,12 +59,12 @@ tokio = { workspace = true, features = ["macros", "sync", "time"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-macro_authorization_core = {workspace = true, default-features = false, optional = true}
-macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 agent_attribution = {workspace = true}
 macro_event_broker_core = {workspace = true, default-features = false}
 macro_event_broker_outbound = {workspace = true, default-features = false}
-messages_core = {workspace = true, features = ["broker", "ports"], default-features = false}
+messages_core = {workspace = true, features = ["broker"], default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }

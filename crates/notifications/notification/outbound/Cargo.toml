@@ -7,7 +7,7 @@ version = "0.1.0"
 [features]
 default = ["kafka"]
 # The Kafka publishers and consumer.
-kafka = ["dep:kafka_util", "dep:rdkafka", "macro_event_broker_outbound/outbound"]
+kafka = ["dep:kafka_util", "dep:rdkafka"]
 redis-tests = []
 
 [dependencies]

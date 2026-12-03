@@ -13,7 +13,6 @@
 
 pub mod models;
 
-#[cfg(feature = "ports")]
 pub mod ports;
 
 #[cfg(any(feature = "sync", feature = "link"))]

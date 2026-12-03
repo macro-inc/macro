@@ -10,7 +10,7 @@ default = ["postgres"]
 toolset = []
 messages = ["dep:messages_core"]
 resources = ["dep:properties_core", "dep:properties_outbound", "dep:system_properties_core", "dep:system_properties_outbound"]
-postgres = ["activity_core/outbound", "activity_outbound/outbound", "dep:sqlx", "dep:entity_access_db_utils", "dep:share_permission_db_utils"]
+postgres = ["dep:sqlx", "dep:entity_access_db_utils", "dep:share_permission_db_utils"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -19,7 +19,7 @@ entity_access_db_utils = { workspace = true, optional = true }
 entity_kind = { workspace = true }
 macro_user_id = { workspace = true }
 permissions_types = { workspace = true }
-project_core = { workspace = true, default-features = false, features = ["ports"] }
+project_core = { workspace = true, default-features = false  }
 properties_types = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
@@ -29,9 +29,9 @@ tracing = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
 activity_core = {workspace = true, default-features = false}
 activity_outbound = {workspace = true, default-features = false}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
-messages_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
+messages_core = {workspace = true,  default-features = false, optional = true}
 properties_core = {workspace = true, default-features = false, optional = true}
 properties_outbound = {workspace = true, default-features = false, optional = true}
 system_properties_core = {workspace = true, default-features = false, optional = true}

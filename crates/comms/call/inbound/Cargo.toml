@@ -5,51 +5,38 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = [
-  "dep:ai_toolset",
-  "dep:schemars",
-  "call_core/ports",
-  "call_core/ai_tools",
-]
-default = [
-  "ai_tools",
-  "inbound",
-  "outbound",
-  "call_core/ports",
-  "call_core/default",
-]
-inbound = ["dep:agent_attribution", "dep:axum", "dep:ip_extractor", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:rate_limit_core", "dep:rate_limit_inbound", "dep:utoipa", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "item_filters/schema", "call_core/ports", "call_core/inbound"]
-outbound = ["call_core/ports", "call_core/outbound"]
+ai_tools = ["dep:ai_toolset", "dep:schemars"]
+default = ["ai_tools"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
-axum = { workspace = true, optional = true }
-call_core = { workspace = true, default-features = false, features = ["ports"] }
+axum = {workspace = true}
+call_core = { workspace = true, default-features = false  }
 chrono = { workspace = true }
 entity_mutation_core = { workspace = true }
-ip_extractor = { workspace = true, optional = true }
-item_filters = { workspace = true, default-features = true }
-model_error_response = { workspace = true, optional = true }
+ip_extractor = {workspace = true}
+item_filters = {workspace = true, default-features = true, features = ["schema"]}
+model_error_response = {workspace = true}
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true }
-agent_attribution = {workspace = true, optional = true}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+agent_attribution = {workspace = true}
+entity_access_core = {workspace = true,  default-features = false}
 entity_access_inbound = {workspace = true, default-features = false}
-macro_authorization_core = {workspace = true, default-features = false, optional = true}
-macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
-rate_limit_core = {workspace = true, default-features = false, optional = true}
-rate_limit_inbound = {workspace = true, default-features = false, optional = true}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+rate_limit_core = {workspace = true, default-features = false}
+rate_limit_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
-call_core = { workspace = true, default-features = false, features = ["ports", "test-utils"] }
+call_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true }
 macro_user_id = { workspace = true }
 model_user = { workspace = true }

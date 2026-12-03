@@ -21,7 +21,7 @@ sqs_client = { workspace = true, default-features = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
-email_core = {workspace = true, features = ["ports"], default-features = false}
+email_core = {workspace = true,  default-features = false}
 
 [package.metadata.cargo-machete]
 ignored = []

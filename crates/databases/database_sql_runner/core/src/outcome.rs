@@ -15,7 +15,7 @@ use crate::service::SqlError;
 
 /// The answer to one statement.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SqlOutcome {
     /// Owning database of each visible table referenced by this outcome.
@@ -40,7 +40,7 @@ pub struct SqlOutcome {
 
 /// The statement that ran: a read, or the table (and for a type change, the
 /// column) it wrote.
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ai_tools", derive(schemars::JsonSchema))]
 #[serde(
@@ -100,7 +100,7 @@ pub enum SqlStatement {
 }
 
 /// A `SELECT`'s rows, as the engine's typed cells.
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "ai_tools", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -118,7 +118,7 @@ pub struct ResultSet {
 }
 
 /// One result column, with what its cells mean.
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "ai_tools", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]

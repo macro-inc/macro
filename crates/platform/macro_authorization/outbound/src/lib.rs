@@ -4,10 +4,8 @@
 //! Outbound authorization adapters.
 
 /// JWT validation backed by the shared `macro_auth` implementation.
-#[cfg(feature = "outbound")]
 pub mod macro_auth;
 /// JWT validation adapter for internal-only services.
-#[cfg(feature = "outbound")]
 pub mod noop;
 /// PostgreSQL facts for bot authorization.
 #[cfg(feature = "postgres")]
@@ -20,10 +18,8 @@ pub mod pg_harness_authorization;
 pub mod pg_user_api_key_authorization;
 
 /// JWT validator backed by the shared `macro_auth` implementation.
-#[cfg(feature = "outbound")]
 pub use macro_auth::MacroAuthJwtValidator;
 /// JWT validator for services that only support internal authorization.
-#[cfg(feature = "outbound")]
 pub use noop::NoopMacroAuthJwtValidator;
 /// PostgreSQL bot authorization repository and concrete authorizer.
 #[cfg(feature = "postgres")]

@@ -5,18 +5,10 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = [
-  "outbound",
-  "ports",
-  "service",
-  "github_pull_requests_core/default",
-]
-inbound = ["schema", "service"]
-outbound = ["ports"]
-ports = ["foreign_entity_core/ports", "github_pull_requests_core/ports"]
-s3 = ["dep:aws-sdk-s3", "outbound"]
+default = ["service", "github_pull_requests_core/default"]
+s3 = ["dep:aws-sdk-s3"]
 schema = ["git_patch/schema", "github_pull_requests_core/schema"]
-service = ["ports", "github_pull_requests_core/service"]
+service = ["github_pull_requests_core/service"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -25,7 +17,7 @@ aws-sdk-s3 = { workspace = true, optional = true }
 chrono = { workspace = true }
 filter_ast = { workspace = true }
 git_patch = { workspace = true }
-github_pull_requests_core = { workspace = true, default-features = false, features = ["ports"] }
+github_pull_requests_core = { workspace = true, default-features = false  }
 item_filters = { workspace = true, default-features = true }
 macro_user_id = { workspace = true }
 pagination_types = { workspace = true }
@@ -34,7 +26,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
-foreign_entity_core = {workspace = true, features = ["ports"], default-features = false}
+foreign_entity_core = {workspace = true,  default-features = false}
 foreign_entity_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]

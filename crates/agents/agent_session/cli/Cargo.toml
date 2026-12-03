@@ -5,11 +5,11 @@ version = "0.1.0"
 publish = false
 
 [dependencies]
-agent_session_core = {workspace = true, features = ["admission", "cli", "inbound", "outbound", "schema"]}
-agent_session_outbound = {workspace = true, features = ["cli", "inbound", "outbound", "schema"]}
+agent_session_core = {workspace = true, features = ["admission", "cli", "schema"]}
+agent_session_outbound = {workspace = true, features = ["cli", "schema"]}
 anyhow = {workspace = true}
-bots_core = {workspace = true, features = ["outbound", "ports"]}
-bots_outbound = {workspace = true, features = ["outbound"]}
+bots_core = {workspace = true }
+bots_outbound = {workspace = true }
 clap = {workspace = true, features = ["derive"]}
 entity_registry_core = {workspace = true}
 entity_registry_db_utils = {workspace = true}

@@ -5,38 +5,27 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["dep:schemars", "ports"]
-annotations = ["dep:shared_types", "ports"]
-broker = ["dep:macro_event_broker_core", "dep:macro_event_topics", "ports"]
-delivery = ["outbound"]
-inbound = ["ports", "schema"]
+ai_tools = ["dep:schemars"]
+annotations = ["dep:shared_types"]
+broker = ["dep:macro_event_broker_core", "dep:macro_event_topics"]
 json-schema = ["dep:schemars", "message_parent/json-schema"]
-outbound = ["ports"]
-ports = [
-  "dep:async-trait",
-  "dep:entity_access_core",
-  "dep:futures",
-  "dep:model_file_type",
-  "dep:rootcause",
-  "entity_access_core/ports",
-]
 schema = [
   "channel_sender/schema",
   "dep:utoipa",
   "activity_core/schema",
   "message_parent/schema",
 ]
-test-utils = ["dep:mockall", "ports"]
+test-utils = ["dep:mockall"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 activity_core = { workspace = true, default-features = false }
-async-trait = { workspace = true, optional = true }
+async-trait = {workspace = true}
 bot_id = { workspace = true }
 channel_sender = { workspace = true }
 chrono = { workspace = true }
-entity_access_core = { workspace = true, default-features = false, optional = true }
-futures = { workspace = true, optional = true }
+entity_access_core = {workspace = true, default-features = false}
+futures = {workspace = true}
 macro_event_broker_core = { workspace = true, default-features = false, optional = true }
 macro_event_topics = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
@@ -44,9 +33,9 @@ mention_utils = { workspace = true }
 message_id = { workspace = true }
 message_parent = { workspace = true }
 mockall = { workspace = true, optional = true }
-model_file_type = { workspace = true, optional = true }
+model_file_type = {workspace = true}
 pagination_types = { workspace = true }
-rootcause = { workspace = true, optional = true }
+rootcause = {workspace = true}
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

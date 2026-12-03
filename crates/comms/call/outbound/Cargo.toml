@@ -5,16 +5,8 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["call_core/ports", "call_core/ai_tools"]
-default = [
-  "ai_tools",
-  "inbound",
-  "outbound",
-  "call_core/ports",
-  "call_core/default",
-]
-inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "item_filters/schema", "call_core/ports", "call_core/inbound"]
-outbound = ["call_core/ports", "call_core/outbound"]
+ai_tools = []
+default = ["ai_tools"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -23,14 +15,14 @@ anyhow = { workspace = true }
 async-trait = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 bot_id = { workspace = true }
-call_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+call_core = { workspace = true, default-features = false  }
 chrono = { workspace = true }
 cloudfront_sign = { workspace = true }
 entity_access_db_utils = { workspace = true }
 entity_kind = { workspace = true }
 filter_ast = { workspace = true }
 futures = { workspace = true }
-item_filters = { workspace = true, default-features = true }
+item_filters = {workspace = true, default-features = true, features = ["schema"]}
 livekit-api = { workspace = true }
 livekit-protocol = { workspace = true }
 macro_aws_config = { workspace = true, features = ["s3"] }
@@ -48,14 +40,14 @@ urlencoding = { workspace = true }
 uuid = { workspace = true }
 ai_usage_core = {workspace = true, default-features = false}
 channels_core = {workspace = true, default-features = false}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 entity_access_inbound = {workspace = true, default-features = false}
 feature_flags_core = {workspace = true, default-features = false}
-messages_core = {workspace = true, features = ["ports"], default-features = false}
+messages_core = {workspace = true,  default-features = false}
 notification_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
-call_core = { workspace = true, default-features = false, features = ["ports", "test-utils"] }
+call_core = { workspace = true, default-features = false, features = ["test-utils"] }
 base64 = { workspace = true }
 channels_outbound = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }

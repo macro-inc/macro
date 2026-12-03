@@ -26,7 +26,6 @@ impl<Broker> BrokerMessagePublisher<Broker> {
     }
 }
 
-#[cfg(feature = "ports")]
 impl<Broker: macro_event_broker_core::MacroEventBroker> messages_core::ports::MessageEventPublisher
     for BrokerMessagePublisher<Broker>
 {
@@ -48,7 +47,6 @@ impl<Broker: macro_event_broker_core::MacroEventBroker> messages_core::ports::Me
 }
 
 /// The topic facts a committed change produces, in publication order.
-#[cfg(feature = "ports")]
 pub fn topic_events(event: &messages_core::ports::MessageEvent) -> Vec<MessageMacroEvent> {
     use messages_core::{events::MessageEventAttachment, ports::MessageChange};
     let Ok(actor) = channel_sender::ChannelSender::try_from(event.actor.clone()) else {

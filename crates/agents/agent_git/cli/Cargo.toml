@@ -8,8 +8,8 @@ name = "brain-migrations"
 path = "src/bin/brain_migrations.rs"
 
 [dependencies]
-agent_git_core = {workspace = true, features = ["client", "inbound", "outbound"]}
-agent_git_outbound = {workspace = true, features = ["client", "inbound"]}
+agent_git_core = {workspace = true }
+agent_git_outbound = {workspace = true, features = ["client"]}
 agent_git_service_url = {workspace = true}
 clap = {workspace = true, features = ["derive"]}
 macro_user_id = {workspace = true}
@@ -26,14 +26,14 @@ feature_flags_core = {workspace = true}
 flate2 = {workspace = true}
 macro_authorization_core = {workspace = true}
 macro_authorization_inbound = {workspace = true}
-macro_authorization_outbound = {workspace = true, features = ["axum", "outbound", "postgres"]}
+macro_authorization_outbound = {workspace = true, features = ["postgres"]}
 macro_db_migrator = {workspace = true}
 opentelemetry = {workspace = true, features = ["trace"]}
 opentelemetry_sdk = {workspace = true, features = ["testing", "trace"]}
 reqwest = {workspace = true, features = ["form", "hickory-dns", "json", "rustls"]}
 sha2 = {workspace = true}
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
-teams_outbound = {workspace = true, features = ["outbound"]}
+teams_outbound = {workspace = true }
 tempfile = {workspace = true}
 tokio-util = {workspace = true, features = ["io", "rt"]}
 tracing = {workspace = true}

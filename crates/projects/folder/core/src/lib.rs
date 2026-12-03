@@ -13,7 +13,6 @@ pub mod events;
 pub mod models;
 pub mod response;
 
-#[cfg(feature = "ports")]
 pub mod ports;
 
 #[cfg(feature = "service")]

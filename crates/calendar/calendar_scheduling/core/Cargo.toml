@@ -7,9 +7,7 @@ publish = false
 [features]
 # Exposes the in-memory port doubles to the family's tests.
 test-utils = ["dep:tokio"]
-client = []
 ai_tools = ["dep:schemars"]
-inbound = ["schema"]
 schema = ["dep:utoipa"]
 
 [dependencies]

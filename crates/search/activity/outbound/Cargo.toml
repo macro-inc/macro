@@ -5,30 +5,23 @@ publish = false
 version = "0.1.0"
 
 [features]
-axum = ["activity_core/reads", "activity_core/schema", "activity_core/axum"]
 json_schema = ["activity_core/reads", "activity_core/json_schema"]
-consumer = ["dep:kafka_util", "dep:tokio-util", "dep:rdkafka", "dep:rootcause", "macro_event_broker_outbound/outbound", "activity_core/consumer"]
-default = [
-  "consumer",
-  "outbound",
-  "realtime",
-  "activity_core/default",
-]
-outbound = ["dep:sqlx", "dep:entity_access_core", "activity_core/outbound"]
+consumer = ["dep:kafka_util", "dep:tokio-util", "dep:rdkafka", "dep:rootcause", "activity_core/consumer"]
+default = ["consumer", "realtime", "activity_core/default"]
 realtime = ["dep:rootcause", "activity_core/realtime"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity_core = { workspace = true, default-features = false }
+activity_core = {workspace = true, default-features = false, features = ["reads", "schema"]}
 chrono = { workspace = true }
-entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+entity_access_core = {workspace = true, default-features = false}
 entity_kind = { workspace = true }
 kafka_util = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 rdkafka = { workspace = true, optional = true }
 rootcause = { workspace = true, optional = true }
 serde_json = { workspace = true }
-sqlx = { workspace = true, features = ["json"], optional = true }
+sqlx = {workspace = true, features = ["json"]}
 tokio-util = { workspace = true, features = ["rt"], optional = true }
 tracing = { workspace = true }
 uuid = { workspace = true }

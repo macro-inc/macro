@@ -25,15 +25,15 @@ email_core = {workspace = true, default-features = false}
 github_pull_requests_core = {workspace = true, default-features = false}
 project_core = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
-macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = false}
-messages_core = {workspace = true, features = ["broker", "ports"], default-features = false}
-messages_outbound = {workspace = true, features = ["broker", "ports"], default-features = false}
-folder_core = {workspace = true, features = ["ports", "service"], default-features = false}
+macro_event_broker_outbound = {workspace = true,  default-features = false}
+messages_core = {workspace = true, features = ["broker"], default-features = false}
+messages_outbound = {workspace = true, features = ["broker"], default-features = false}
+folder_core = {workspace = true, features = ["service"], default-features = false}
 properties_core = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
 time_tracking_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}
-documents_core = {workspace = true, features = ["ports", "service"], default-features = false}
+documents_core = {workspace = true, features = ["service"], default-features = false}
 
 [dev-dependencies]
 chrono = { workspace = true }
@@ -41,4 +41,4 @@ serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }
 uuid = { workspace = true }
 soup_realtime_outbound = { workspace = true }
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}

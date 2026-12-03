@@ -17,7 +17,7 @@ chrono = { workspace = true, features = ["serde"] }
 entity_kind = { workspace = true }
 model_error_response = { workspace = true }
 permissions_types = { workspace = true }
-project_core = { workspace = true, default-features = false, features = ["ports", "schema"] }
+project_core = { workspace = true, default-features = false, features = ["schema"] }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 tracing = { workspace = true }
@@ -25,8 +25,8 @@ utoipa = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
 activity_core = {workspace = true, default-features = false}
 agent_attribution = {workspace = true}
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
-entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 

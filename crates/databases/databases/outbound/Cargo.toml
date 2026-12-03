@@ -5,24 +5,12 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = [
-  "dep:anyhow",
-  "databases_types/schema",
-  "databases_core/ports",
-  "databases_core/ai_tools",
-]
-backfill_binary = ["postgres", "databases_core/backfill_binary"]
-inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "databases_core/ports", "databases_core/inbound"]
-entity_mutation = ["databases_core/ports", "databases_core/entity_mutation"]
-gateway = [
-  "dep:anyhow",
-  "dep:connection_gateway_client",
-  "outbound",
-  "databases_core/gateway",
-]
-outbound = ["databases_core/ports", "databases_core/outbound"]
-view_rows = ["databases_core/ports", "databases_core/view_rows"]
-postgres = ["activity_core/outbound", "activity_outbound/outbound", "dep:anyhow", "dep:entity_access_db_utils", "dep:pg_conflict_retry", "dep:properties_core", "dep:properties_outbound", "dep:share_permission_db_utils", "dep:sqlx", "outbound", "databases_core/postgres"]
+ai_tools = ["dep:anyhow", "databases_types/schema", "databases_core/ai_tools"]
+backfill_binary = ["postgres"]
+entity_mutation = ["databases_core/entity_mutation"]
+gateway = ["dep:anyhow", "dep:connection_gateway_client"]
+view_rows = ["databases_core/view_rows"]
+postgres = ["dep:anyhow", "dep:entity_access_db_utils", "dep:pg_conflict_retry", "dep:properties_core", "dep:properties_outbound", "dep:share_permission_db_utils", "dep:sqlx"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -30,7 +18,7 @@ anyhow = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }
 connection_gateway_client = { workspace = true, optional = true }
 database_sql_engine = { workspace = true }
-databases_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+databases_core = { workspace = true, default-features = false  }
 databases_types = { workspace = true }
 entity_access_db_utils = { workspace = true, optional = true }
 entity_kind = { workspace = true }
@@ -50,7 +38,7 @@ utoipa = { workspace = true }
 uuid = { workspace = true }
 activity_core = {workspace = true, default-features = false}
 activity_outbound = {workspace = true, default-features = false}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 entity_access_inbound = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
 properties_core = {workspace = true, default-features = false, optional = true}

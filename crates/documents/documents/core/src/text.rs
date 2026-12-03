@@ -20,10 +20,10 @@ pub trait LiveMarkdownReader: Send + Sync {
 /// Text representation when the document supports one. Other file formats
 /// retain their existing download/export behavior.
 #[derive(serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct DocumentTextContent {
     /// Current Markdown, or extracted PDF/Word text. Null means use file export.
-    #[cfg_attr(feature = "axum", schema(required))]
+    #[schema(required)]
     pub text: Option<String>,
 }
 

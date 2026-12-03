@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [features]
 admission = ["dep:ai_billing_core", "dep:ai_usage_core"]
-outbound = ["admission", "channels_core/ports"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -18,17 +17,17 @@ ai_usage_core = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 bot_id = { workspace = true }
-bots_core = { workspace = true, features = ["ports"] }
+bots_core = { workspace = true  }
 channel_sender = { workspace = true }
-channels_core = { workspace = true, default-features = true, features = ["ports"] }
+channels_core = { workspace = true, default-features = true  }
 chrono = { workspace = true }
-entity_access_core = { workspace = true, features = ["ports"] }
+entity_access_core = { workspace = true  }
 macro_event_broker_core = { workspace = true }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-messages_core = { workspace = true, default-features = true, features = ["broker", "ports"] }
-project_core = { workspace = true, features = ["ports"] }
+messages_core = { workspace = true, default-features = true, features = ["broker"] }
+project_core = { workspace = true  }
 properties_core = { workspace = true }
 properties_types = { workspace = true }
 rootcause = { workspace = true }

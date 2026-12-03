@@ -5,43 +5,13 @@ publish = false
 version = "0.1.0"
 
 [features]
-mailbox = ["ports", "email_core/mailbox"]
-all = [
-  "ai_tools",
-  "gmail_token",
-  "http_client",
-  "inbound",
-  "outbound",
-  "ports",
-  "s3",
-  "sqs",
-  "email_core/all",
-]
-attachment = [
-  "dep:attachment",
-  "dep:non_empty",
-  "ports",
-  "email_core/attachment",
-]
+mailbox = ["email_core/mailbox"]
+all = ["ai_tools", "sqs", "email_core/all"]
+attachment = ["dep:attachment", "dep:non_empty", "email_core/attachment"]
 ai_schema = ["dep:schemars", "email_core/ai_schema"]
-ai_tools = [
-  "dep:ai_toolset",
-  "dep:async-trait",
-  "dep:email_validator",
-  "dep:schemars",
-  "dep:specta",
-  "ports",
-  "email_core/ai_tools",
-]
-axum = ["dep:axum", "dep:axum-extra", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:utoipa", "pagination_types/axum", "email_core/axum"]
-gmail_senders = ["gmail_token", "email_core/gmail_senders"]
-gmail_token = ["ports", "email_core/gmail_token"]
-http_client = ["ports", "email_core/http_client"]
-inbound = ["ports", "email_core/inbound"]
-outbound = ["ports", "email_core/outbound"]
-sqs = ["ports", "email_core/sqs"]
-ports = ["frecency_core/ports", "email_core/ports"]
-s3 = ["ports", "email_core/s3"]
+ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:email_validator", "dep:schemars", "dep:specta", "email_core/ai_tools"]
+gmail_senders = ["email_core/gmail_senders"]
+sqs = ["email_core/sqs"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -49,38 +19,38 @@ ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
 attachment = { workspace = true, optional = true }
-axum = { workspace = true, optional = true }
-axum-extra = { workspace = true, optional = true }
+axum = {workspace = true}
+axum-extra = {workspace = true}
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 doppleganger = { workspace = true, features = ["chrono", "uuid"] }
-email_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
+email_core = { workspace = true, default-features = false  }
 email_thread_id = { workspace = true }
 email_validator = { workspace = true, optional = true }
 entity_kind = { workspace = true }
-frecency_core = { workspace = true, features = ["ports"] }
+frecency_core = { workspace = true  }
 futures = { workspace = true }
 lexical_client = { workspace = true }
 macro_user_id = { workspace = true }
-model_error_response = { workspace = true, optional = true }
+model_error_response = {workspace = true}
 non_empty = { workspace = true, optional = true }
-pagination_types = { workspace = true }
+pagination_types = {workspace = true, features = ["axum"]}
 schemars = { workspace = true, optional = true, features = ["uuid1"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 specta = { workspace = true, optional = true, features = ["uuid"] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = {workspace = true}
 uuid = { workspace = true }
 agent_attribution = {workspace = true}
-entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
-entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = true}
-macro_authorization_core = {workspace = true, default-features = false, optional = true}
-macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+entity_access_core = {workspace = true,  default-features = true}
+entity_access_inbound = {workspace = true,  default-features = true}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
-crm_core = {workspace = true, features = ["ai_tools", "axum", "call_link", "inbound", "lookup", "outbound", "ports"], default-features = true}
+crm_core = {workspace = true, features = ["call_link"], default-features = true}

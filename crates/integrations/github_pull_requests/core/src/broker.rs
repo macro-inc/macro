@@ -45,7 +45,6 @@ impl MacroEvent for GithubPullRequestMacroEvent {
 }
 /// Publishes PR facts through the shared event broker.
 pub struct BrokerGithubPullRequestPublisher<B>(pub B);
-#[cfg(feature = "ports")]
 impl<B: macro_event_broker_core::MacroEventBroker> crate::ports::GithubPullRequestEventPublisher
     for BrokerGithubPullRequestPublisher<B>
 {

@@ -42,10 +42,10 @@ whatsmeow = { workspace = true }
 whatsmeow_signal = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 service_url = { workspace = true }
-whatsapp_linked_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
-whatsapp_linked_outbound = {workspace = true, features = ["outbound", "ports"], default-features = false}
-external_chat_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
-external_chat_outbound = {workspace = true, features = ["outbound"], default-features = false}
+whatsapp_linked_core = {workspace = true,  default-features = false}
+whatsapp_linked_outbound = {workspace = true,  default-features = false}
+external_chat_core = {workspace = true,  default-features = false}
+external_chat_outbound = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

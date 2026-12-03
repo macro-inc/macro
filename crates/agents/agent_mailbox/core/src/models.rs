@@ -14,7 +14,7 @@ pub struct ProviderMailboxId(pub String);
 /// The provider's id for one message, as an agent or the provider names it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(transparent))]
 pub struct ProviderMessageId(pub String);
 
@@ -164,7 +164,7 @@ pub struct CreateMailbox {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::Display, strum::AsRefStr)]
 #[strum(serialize_all = "snake_case")]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "snake_case"))]
 pub enum MessageDirection {
     /// Received by the mailbox.
@@ -177,7 +177,7 @@ pub enum MessageDirection {
 /// nothing in it authorizes anything.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct MailMessage {
     /// The provider's id.
@@ -222,7 +222,7 @@ pub struct MessagePage {
 /// One page of messages.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct MessageList {
     /// Newest first.
@@ -254,7 +254,7 @@ pub struct ReplyMessage {
 /// A message the provider accepted for delivery.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct SentMessage {
     /// The provider's id for it.
@@ -292,7 +292,7 @@ pub struct SendLimits {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::Display, strum::AsRefStr)]
 #[strum(serialize_all = "snake_case")]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "snake_case"))]
 pub enum SendState {
     /// Past a send cap; goes out at its `sendAt`.
@@ -323,7 +323,7 @@ pub enum SendFailure {
 /// A send past a cap, accepted and queued.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct QueuedSend {
     /// The queued message's id (`queued-…`) until it goes out; cancel it by this.
@@ -335,7 +335,7 @@ pub struct QueuedSend {
 /// What a send or reply came to: sent now, or queued past a cap.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(tag = "status", rename_all = "snake_case"))]
 pub enum SendOutcome {
     /// The provider accepted it.
@@ -420,7 +420,7 @@ pub struct DueSend {
 /// One send cap's use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct CapUse {
     /// Sends counted in the window.
@@ -434,7 +434,7 @@ pub struct CapUse {
 /// The mailbox's queue of sends past the caps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct QueueUse {
     /// Sends queued now.
@@ -446,7 +446,7 @@ pub struct QueueUse {
 /// The mailbox's send caps and queue, as they stand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct SendCaps {
     /// Sends in the last hour.
@@ -460,7 +460,7 @@ pub struct SendCaps {
 /// Whether the provider behind this deployment is real.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "snake_case"))]
 pub enum VendorMode {
     /// The provider's production API.
@@ -557,7 +557,7 @@ pub struct ReceivedMail {
 /// single message its body. Its content is untrusted mail.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct IndexedMessage {
     /// The provider's id.
@@ -633,7 +633,7 @@ impl IndexedMessage {
 /// Where a page of the mailbox index starts: after this message, newest first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct IndexCursor {
     /// The last listed message's time.
@@ -645,7 +645,7 @@ pub struct IndexCursor {
 /// A page of the mailbox index, newest first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct IndexPage {
     /// The messages, without bodies.
@@ -693,7 +693,7 @@ pub enum WalkRound {
 /// catch up after its event stream was down.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct WakeArrival {
     /// The `mail.received` event's id; also the cursor for the next page.
@@ -709,7 +709,7 @@ pub struct WakeArrival {
 /// A page of [`WakeArrival`]s, oldest first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct WakeArrivals {
     /// Oldest first.
@@ -738,7 +738,7 @@ pub enum Arrival {
     Clone, Copy, Debug, PartialEq, Eq, strum::AsRefStr, strum::IntoStaticStr, strum::EnumString,
 )]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "snake_case"))]
 #[strum(serialize_all = "snake_case")]
 pub enum ProvisionFailure {
@@ -770,7 +770,7 @@ pub struct ProvisionAttempt {
 /// Where an agent teammate's mailbox stands, as its team admins see it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[derive(strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
 #[cfg_attr(

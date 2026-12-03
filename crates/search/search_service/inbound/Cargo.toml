@@ -38,12 +38,12 @@ utoipa = {workspace = true, features = ["axum_extras", "chrono", "repr", "uuid"]
 uuid = { workspace = true }
 calendar_events_core = {workspace = true, default-features = false}
 channels_core = {workspace = true, default-features = false}
-crm_core = {workspace = true, features = ["ports", "search"], default-features = false}
-crm_outbound = {workspace = true, features = ["ports", "search"], default-features = false}
+crm_core = {workspace = true, features = ["search"], default-features = false}
+crm_outbound = {workspace = true, features = ["search"], default-features = false}
 entity_access_core = {workspace = true, default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
-macro_authorization_outbound = {workspace = true, features = ["axum", "outbound"], default-features = true}
+macro_authorization_outbound = {workspace = true,  default-features = true}
 properties_outbound = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}

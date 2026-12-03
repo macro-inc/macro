@@ -18,8 +18,8 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 tokio = { workspace = true }
 uuid = { workspace = true }
 database_sql_runner_core = {workspace = true, default-features = false}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
-databases_core = {workspace = true, features = ["ports", "view_rows"], default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+databases_core = {workspace = true, features = ["view_rows"], default-features = false}
 
 [dev-dependencies]
 rootcause = { workspace = true }

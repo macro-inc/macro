@@ -386,7 +386,6 @@ fn rejected_ids_report_their_validation_error() {
     );
 }
 
-#[cfg(feature = "inbound")]
 #[test]
 fn id_schemas_are_documented_strings() {
     use utoipa::{PartialSchema, ToSchema};

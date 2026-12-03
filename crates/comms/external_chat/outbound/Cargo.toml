@@ -5,8 +5,6 @@ publish = false
 version = "0.1.0"
 
 [features]
-outbound = ["external_chat_core/ports", "external_chat_core/outbound"]
-inbound = ["external_chat_core/ports", "external_chat_core/schema", "external_chat_core/inbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -14,7 +12,7 @@ async-trait = { workspace = true }
 chrono = { workspace = true }
 entity_access_db_utils = { workspace = true }
 entity_kind = { workspace = true }
-external_chat_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+external_chat_core = {workspace = true, default-features = false, features = ["schema"]}
 macro_user_id = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 permissions_types = { workspace = true }

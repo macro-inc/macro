@@ -1,4 +1,3 @@
-#![cfg(feature = "inbound")]
 
 use super::*;
 use axum::{

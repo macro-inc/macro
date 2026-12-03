@@ -1,6 +1,5 @@
 //! CRM access is independent of permission to contribute a mailbox.
 
-#[cfg(any(test, feature = "outbound"))]
 /// Pure mailbox-domain exclusion policy over repository-supplied facts.
 pub mod mailbox_domains;
 

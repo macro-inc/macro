@@ -9,4 +9,4 @@ anyhow = { workspace = true }
 lexical_client = { workspace = true }
 rootcause = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-messages_core = {workspace = true, features = ["ports"], default-features = false}
+messages_core = {workspace = true,  default-features = false}

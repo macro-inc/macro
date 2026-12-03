@@ -10,7 +10,7 @@ pub const MAX_PREVIEW_IDS: usize = 100;
 /// title, without its contacts.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct CrmCompanyPreview {
     /// The requested company id.
     pub id: Uuid,
@@ -29,7 +29,7 @@ pub struct CrmCompanyPreview {
 /// What a contact chip shows.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct CrmContactPreview {
     /// The requested contact id.
     pub id: Uuid,
@@ -48,7 +48,7 @@ pub struct CrmContactPreview {
 /// The previews of the requested records the viewer may open; a record the
 /// viewer may not open, or that does not exist, is left out.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct CrmPreviews {
     /// Company previews, in no particular order.
     pub companies: Vec<CrmCompanyPreview>,

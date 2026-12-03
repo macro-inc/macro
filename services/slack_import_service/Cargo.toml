@@ -29,11 +29,11 @@ channels_core = {workspace = true, default-features = false}
 entity_access_core = {workspace = true, default-features = false}
 import_core = {workspace = true, default-features = false}
 import_outbound = {workspace = true, default-features = false}
-messages_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
-messages_outbound = {workspace = true, features = ["outbound", "ports"], default-features = false}
-slack_integration_core = {workspace = true, features = ["ledger", "outbound", "ports", "postgres", "s3", "search", "sqs", "worker"], default-features = false}
-slack_integration_inbound = {workspace = true, features = ["ledger", "outbound", "postgres", "s3", "search", "sqs", "worker"], default-features = false}
-slack_integration_outbound = {workspace = true, features = ["ledger", "outbound", "postgres", "s3", "search", "sqs", "worker"], default-features = false}
+messages_core = {workspace = true,  default-features = false}
+messages_outbound = {workspace = true,  default-features = false}
+slack_integration_core = {workspace = true,  default-features = false}
+slack_integration_inbound = {workspace = true, features = ["postgres", "s3", "worker"], default-features = false}
+slack_integration_outbound = {workspace = true, features = ["ledger", "postgres", "s3", "search", "sqs", "worker"], default-features = false}
 
 [dev-dependencies]
 aws-sdk-s3 = { workspace = true }

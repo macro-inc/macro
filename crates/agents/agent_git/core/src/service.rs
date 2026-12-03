@@ -151,7 +151,7 @@ where
     Creators: AgentCreators + 'static,
     Flags: FeatureFlags + 'static,
 {
-    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(name = "agent_git.create_repo", skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id), err))]
+    #[tracing::instrument(name = "agent_git.create_repo", skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id), err)]
     async fn create_repo(
         &self,
         agent_user_id: MacroUserIdStr<'static>,
@@ -223,7 +223,7 @@ where
         })
     }
 
-    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id), err))]
+    #[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id), err)]
     async fn ensure_repo(
         &self,
         agent_user_id: MacroUserIdStr<'static>,
@@ -295,7 +295,7 @@ where
             .map_err(internal)
     }
 
-    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id), err))]
+    #[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id), err)]
     async fn voice(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
@@ -314,7 +314,7 @@ where
         serde_json::from_slice(&contents).map_err(|_| AgentGitError::NoVoice)
     }
 
-    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id, voice = %voice.model), err))]
+    #[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id, voice = %voice.model), err)]
     async fn set_voice(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
@@ -344,7 +344,7 @@ where
             .map_err(internal)
     }
 
-    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(name = "agent_git.profile.set", skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id, rename = change.name.is_some(), job_description = change.job_description.is_some()), err))]
+    #[tracing::instrument(name = "agent_git.profile.set", skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id, rename = change.name.is_some(), job_description = change.job_description.is_some()), err)]
     async fn set_profile(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
@@ -402,7 +402,7 @@ where
         Ok(())
     }
 
-    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(name = "agent_git.clone_token.mint", skip_all, fields(repo_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), minted_by = %agent_credentials::telemetry_id(minted_by.as_ref())), err))]
+    #[tracing::instrument(name = "agent_git.clone_token.mint", skip_all, fields(repo_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), minted_by = %agent_credentials::telemetry_id(minted_by.as_ref())), err)]
     async fn mint_clone_token(
         &self,
         minted_by: &MacroUserIdStr<'_>,
@@ -648,7 +648,7 @@ where
         Ok(response)
     }
 
-    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(name = "agent_git.index_jobs", skip_all, fields(repo_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), changed, invalid, removed), err))]
+    #[tracing::instrument(name = "agent_git.index_jobs", skip_all, fields(repo_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), changed, invalid, removed), err)]
     async fn index_jobs(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
@@ -716,7 +716,6 @@ where
                 .await
                 .map_err(internal)?;
         }
-        #[cfg(any(feature = "inbound", feature = "outbound"))]
         {
             let span = tracing::Span::current();
             span.record("changed", outcome.changed);

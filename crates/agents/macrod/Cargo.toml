@@ -66,7 +66,7 @@ uuid = { workspace = true }
 webbrowser = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 zeroize = { workspace = true, features = ["serde"] }
-messages_core = {workspace = true, features = ["broker", "ports"], default-features = false}
+messages_core = {workspace = true, features = ["broker"], default-features = false}
 agent_trigger_core = {workspace = true, default-features = false}
 harnesses_core = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
@@ -74,8 +74,8 @@ webhook_core = {workspace = true, default-features = false}
 agent_fold_core = {workspace = true, default-features = false}
 agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
 agent_runtime_protocol_outbound = {workspace = true, default-features = true}
-agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
-agent_session_inbound = {workspace = true, features = ["inbound", "outbound", "schema"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
+agent_session_inbound = {workspace = true, features = ["schema"], default-features = true}
 hosted_runtimes_core = {workspace = true, default-features = false}
 
 [target.'cfg(unix)'.dependencies]

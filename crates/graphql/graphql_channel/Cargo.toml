@@ -12,8 +12,8 @@ graphql_common = { workspace = true }
 macro_user_id = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-channels_core = {workspace = true, features = ["ports"], default-features = false}
-entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+channels_core = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }

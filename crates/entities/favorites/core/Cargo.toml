@@ -4,24 +4,17 @@ name = "favorites_core"
 publish = false
 version = "0.1.0"
 
-[features]
-ai_tools = ["ports"]
-inbound = ["dep:utoipa", "ports"]
-outbound = ["ports"]
-ports = ["dep:entity_access_core", "dep:tracing"]
-postgres = ["outbound"]
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
-entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+entity_access_core = {workspace = true, default-features = false}
 entity_kind = { workspace = true }
 macro_user_id = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
-tracing = { workspace = true, optional = true }
-utoipa = { workspace = true, optional = true }
+tracing = {workspace = true}
+utoipa = {workspace = true}
 
 [dev-dependencies]
 cowlike = { workspace = true }

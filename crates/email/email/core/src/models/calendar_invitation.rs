@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 /// Original scheduling method, including methods unsupported for actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "ai_schema", derive(schemars::JsonSchema))]
 pub enum InvitationMethod {
     /// Initial invitation or scheduling update.
@@ -25,7 +25,7 @@ pub enum InvitationMethod {
 /// Preserve date-only and unresolved times without manufacturing UTC instants.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "ai_schema", derive(schemars::JsonSchema))]
 pub enum InvitationDateTime {
     /// Calendar date. DTEND remains exclusive.
@@ -51,7 +51,7 @@ pub enum InvitationDateTime {
 
 /// Scheduling participant; saved responses are historical, not current RSVP.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "ai_schema", derive(schemars::JsonSchema))]
 pub struct InvitationParticipant {
     /// Participant calendar address.
@@ -64,7 +64,7 @@ pub struct InvitationParticipant {
 
 /// Display snapshot of one meaningful VEVENT, owned by the email domain.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "ai_schema", derive(schemars::JsonSchema))]
 pub struct CalendarInvitation {
     /// Content-derived component identity, stable across repeated extraction.
