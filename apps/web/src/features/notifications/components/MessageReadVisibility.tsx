@@ -13,20 +13,30 @@ import { createMessageReadVisibility } from '../primitives/create-message-read-v
 const MessageReadVisibilityContext =
   createContext<ReturnType<typeof createMessageReadVisibility>>();
 
-/** Thread lists supply their floating chrome insets; standalone threads use the window. */
+/**
+ * Thread lists supply their floating chrome insets; standalone threads use the
+ * window. A surface that shows messages before the reader opened them (a card
+ * of the Notifications feed) passes `held`: while it is true no message under
+ * it counts as seen, and the threads and lists inside share that hold, a list
+ * with its own scroll root too.
+ */
 export function MessageReadVisibilityProvider(
   props: ParentProps<{
     root?: Accessor<Element | null | undefined>;
     insets?: Accessor<{ start: number; end: number }>;
+    held?: Accessor<boolean>;
   }>
 ) {
   const inherited = useContext(MessageReadVisibilityContext);
+  // A list with its own scroll root inside a held surface stays held.
+  const held = () => (inherited?.held() ?? false) || (props.held?.() ?? false);
   const visibility =
-    !props.root && inherited
+    !props.root && !props.held && inherited
       ? inherited
       : createMessageReadVisibility({
           root: props.root ?? (() => null),
           insets: props.insets ?? (() => ({ start: 0, end: 0 })),
+          held,
         });
   return (
     <MessageReadVisibilityContext.Provider value={visibility}>

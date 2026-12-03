@@ -7,6 +7,45 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <title>Notifications view fixture</title>
+    <script>
+      // The feed's cards embed the app's own components, which read through
+      // the service clients. Before any module loads, the page answers the
+      // reads the fixture seeded (`__fixtureResponses`, by path suffix, a
+      // body or a function of the URL, which may return a promise) and
+      // records every write it is asked for (`__fixtureWrites`); nothing
+      // else is answered, and the tests block the network.
+      window.__fixtureResponses = {};
+      window.__fixtureWrites = [];
+      const realFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const request =
+          typeof input === 'string' || input instanceof URL ? undefined : input;
+        const url = new URL(request ? request.url : input, location.href);
+        const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
+        if (method !== 'GET') {
+          const body = typeof init?.body === 'string' ? init.body : '';
+          window.__fixtureWrites.push(`${method} ${url.pathname} ${body}`);
+        }
+        if (method === 'GET') {
+          for (const [suffix, body] of Object.entries(
+            window.__fixtureResponses
+          )) {
+            if (url.pathname.endsWith(suffix)) {
+              // A function may answer later, as a slow server does.
+              const answer = typeof body === 'function' ? body(url) : body;
+              return Promise.resolve(answer).then(
+                (resolved) =>
+                  new Response(JSON.stringify(resolved), {
+                    status: 200,
+                    headers: { 'content-type': 'application/json' },
+                  })
+              );
+            }
+          }
+        }
+        return realFetch(input, init);
+      };
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -102,6 +102,31 @@ export default {
   settingsItem: 'Notification settings…',
   displayOptions: 'Display options',
   condensed: 'Condensed',
+  layout: 'Layout',
+  layoutList: 'List',
+  layoutFeed: 'Feed',
+
+  // The desktop feed of cards
+  feedLabel: 'Notification details',
+  feedKindCount: {
+    one: '{{kind}} · {{count}} notification',
+    other: '{{kind}} · {{count}} notifications',
+  },
+  feedEarlier: {
+    one: '{{count}} earlier notification',
+    other: '{{count}} earlier notifications',
+  },
+  feedReply: 'Reply',
+  feedExpand: 'Expand',
+  feedCollapse: 'Collapse',
+  feedShowMore: 'Show more',
+  feedShowLess: 'Show less',
+  feedMessageLoading: 'Loading message',
+  feedDocumentLoading: 'Loading document',
+  feedDocumentFailed: 'This document couldn’t be loaded.',
+  feedRetry: 'Try again',
+  feedReplyTo: 'Reply to {{name}}',
+  moreActions: 'More actions',
 
   // Date dividers, in Home's sections
   dateLastFewMinutes: 'Last few minutes',

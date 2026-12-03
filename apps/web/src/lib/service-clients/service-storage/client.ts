@@ -100,6 +100,7 @@ import type { CrmStagesResponse } from './generated/schemas/crmStagesResponse';
 import type { CrmTeamSettingsResponse } from './generated/schemas/crmTeamSettingsResponse';
 import type { DeleteEntityMentionResponse } from './generated/schemas/deleteEntityMentionResponse';
 import type { DeleteUnthreadedAnchorResponse } from './generated/schemas/deleteUnthreadedAnchorResponse';
+import type { DocumentMarkdown } from './generated/schemas/documentMarkdown';
 import type { DocumentMetadata } from './generated/schemas/documentMetadata';
 import type { DocumentPreview } from './generated/schemas/documentPreview';
 import type { DocumentResponseMetadataWithContent } from './generated/schemas/documentResponseMetadataWithContent';
@@ -1737,6 +1738,16 @@ export const storageServiceClient = {
   /**
    * Gets the team-share state of a document (resolved against the owner's team).
    */
+  /**
+   * A markdown document's or task's body, as Markdown in the format the editor
+   * stores. Reading it marks nothing read and records no open.
+   */
+  async getDocumentMarkdown(args: { documentId: string }) {
+    return await dssFetch<DocumentMarkdown>(
+      `/documents/${args.documentId}/markdown`
+    );
+  },
+
   /** When to use a skill; `description` is absent for older skills. */
   async getSkillDescription(args: { documentId: string }) {
     return await dssFetch<SkillDescriptionBody>(

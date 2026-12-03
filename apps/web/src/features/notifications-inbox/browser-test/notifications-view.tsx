@@ -3,6 +3,7 @@
 // paths, with no network.
 import '@app/index.css';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
@@ -17,9 +18,12 @@ import {
 } from '@components/app/split-layout/context';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
 import { createListReturns } from '@components/app/split-layout/list-return';
+import { initializeLexical } from '@core/component/LexicalMarkdown/init';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
+import { QuickAccessProvider } from '@core/context/quickAccess/QuickAccessProvider';
+import { TeamContextProvider } from '@core/context/team';
 import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
@@ -41,9 +45,11 @@ import { queryClient } from '@queries/client';
 import { MutationUndoProvider, useMutationUndoContext } from '@queries/undo';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { type Accessor, createSignal, Show } from 'solid-js';
+import { DragDropProvider } from '@thisbeyond/solid-dnd';
+import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroLightTheme } from '../../theme/themes/macro-light';
+import type { NotificationsFeedHost } from '../context/notifications-feed-host';
 import type {
   InboxDoneResult,
   InboxFeedSource,
@@ -87,15 +93,31 @@ queryClient.setQueryData(authKeys.userInfo.queryKey, {
 });
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
-document.documentElement.dataset.themeLight = 'true';
-for (const [token, value] of Object.entries(macroLightTheme.colorTokens)) {
-  document.documentElement.style.setProperty(`--color-${token}`, value);
+// `?dark`: the app's dark theme, applied as the app applies a theme.
+if (new URLSearchParams(location.search).has('dark')) {
+  applyTheme('Macro Dark');
+} else {
+  document.documentElement.dataset.themeLight = 'true';
+  for (const [token, value] of Object.entries(macroLightTheme.colorTokens)) {
+    document.documentElement.style.setProperty(`--color-${token}`, value);
+  }
 }
 
 const PEOPLE = ['Ana', 'Leo', 'Mara', 'Noor', 'Sam', 'Theo', 'Uma', 'Vic'];
 /** `?reaction`'s reactor from outside the team, who isn't the teammate. */
 const OUTSIDER = 'Quinn';
 const idOf = (name: string) => `macro|${name.toLowerCase()}@example.test`;
+
+// `?feed`: `enable-notifications-feed` is on and the reader chose the feed
+// layout, so the feed of cards is the whole desktop view, and the inbox ends
+// with other kinds of row. `?feed=list`: the rollout is on, the list chosen.
+const FEED = new URLSearchParams(location.search).has('feed');
+const FEED_LAYOUT =
+  FEED && new URLSearchParams(location.search).get('feed') !== 'list';
+// What the feed's cards embed (the channel thread, the email thread view, the
+// comment thread) and the data under them load only for that page.
+const feedFixture = FEED ? await import('./feed-fixture') : undefined;
+feedFixture?.seedPeople(PEOPLE);
 
 // Every row lands in one date section, so a done takes no divider with it.
 const NOW = Date.now();
@@ -115,6 +137,8 @@ const message = (id: string, sender: string, at: number, text: string) =>
     notification_metadata: {
       tag: 'channel_message_send',
       content: {
+        // A feed card shows the message itself, which it finds by this id.
+        ...(FEED && { messageId: id }),
         senderDisplayName: sender,
         channelType: 'directMessage',
         channelName: sender,
@@ -130,6 +154,14 @@ const dmRow = (
   texts: readonly string[]
 ): NotificationInboxRow => {
   queryClient.setQueryData(channelKeys.picture(id).queryKey, null);
+  texts.forEach((text, index) => {
+    feedFixture?.seedChannelMessage(id, {
+      id: `${id}-${index + 1}`,
+      sender,
+      at: at - index,
+      text,
+    });
+  });
   return {
     id,
     type: 'channel_messages',
@@ -207,6 +239,256 @@ const projectCommentRow = (at: number): NotificationInboxRow => ({
   },
 });
 
+const channelMessage = (
+  id: string,
+  channel: string,
+  sender: string,
+  at: number,
+  text: string,
+  thread?: { rootId: string }
+) =>
+  ({
+    id,
+    entity_type: 'channel',
+    entity_id: channel,
+    sender_id: idOf(sender),
+    created_at: new Date(at).toISOString(),
+    notification_metadata: {
+      tag: thread ? 'channel_message_reply' : 'channel_message_send',
+      content: {
+        messageId: id,
+        threadId: thread?.rootId,
+        senderDisplayName: sender,
+        channelType: 'public',
+        channelName: channel,
+        messageContent: text,
+      },
+    },
+  }) as unknown as UnifiedNotification;
+
+/** A public channel's messages, or the replies in one of its threads. */
+const channelRow = (
+  id: string,
+  channel: string,
+  at: number,
+  messages: readonly (readonly [sender: string, text: string])[],
+  thread?: { rootId: string }
+): NotificationInboxRow => {
+  queryClient.setQueryData(channelKeys.picture(channel).queryKey, null);
+  const [newest] = messages;
+  return {
+    id,
+    type: thread ? 'channel_thread' : 'channel_messages',
+    alsoListedAs: [],
+    revision: 'rev',
+    latestAt: at,
+    threadId: thread?.rootId,
+    actor: { kind: 'user', id: idOf(newest?.[0] ?? 'Ana') },
+    actions: [],
+    unseen: true,
+    count: messages.length,
+    content: {
+      entity: {
+        type: 'channel',
+        id: channel,
+        name: channel,
+        channelType: 'public',
+      } as never,
+      notifications: messages.map(([sender, text], index) =>
+        channelMessage(
+          `${id}-${index + 1}`,
+          channel,
+          sender,
+          at - index,
+          text,
+          thread
+        )
+      ),
+    },
+  };
+};
+
+/** A request to view a document, which its row answers with Approve and Deny. */
+const accessRequestRow = (at: number): NotificationInboxRow => ({
+  id: 'access-request',
+  type: 'access_requested',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: at,
+  actor: { kind: 'user', id: idOf('Theo') },
+  actions: [
+    { kind: 'approve', targetId: 'request-1' },
+    { kind: 'deny', targetId: 'request-1' },
+  ],
+  unseen: false,
+  count: 1,
+  content: {
+    // A team has no inline preview, so its card is all there is to show.
+    entity: { type: 'team', id: 'team-1', name: 'Launch plan' } as never,
+    notifications: [
+      {
+        id: 'access-request-1',
+        entity_type: 'document',
+        entity_id: 'launch-plan',
+        sender_id: idOf('Theo'),
+        created_at: new Date(at).toISOString(),
+        notification_metadata: {
+          tag: 'entity_access_requested',
+          content: {
+            requestId: 'request-1',
+            revision: 1,
+            accessLevel: 'view',
+            entityName: 'Launch plan',
+          },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
+
+const MINUTE = 60_000;
+
+/**
+ * The rows only the feed's page ends with: a channel's messages (one with a
+ * reaction and a thread), a thread's replies, an email, a comment on a
+ * document, a request the row answers, a task, a pull request and an agent
+ * session.
+ */
+const feedRows = (at: number): NotificationInboxRow[] => {
+  if (!feedFixture) return [];
+
+  // Newest first, as a row lists its notifications.
+  const launch = channelRow('channel-launch', 'launch', at, [
+    ['Leo', 'This is the plan, yes. I wrote the steps in the launch doc.'],
+    ['Mara', 'The vault covers billing too, so we can ship both this week.'],
+  ]);
+  feedFixture.seedChannelMessage('launch', {
+    id: 'channel-launch-1',
+    sender: 'Leo',
+    at,
+    text: 'This is the plan, yes. I wrote the steps in the launch doc.',
+  });
+  feedFixture.seedChannelMessage(
+    'launch',
+    {
+      id: 'channel-launch-2',
+      sender: 'Mara',
+      at: at - 30 * MINUTE,
+      text: 'The vault covers billing too, so we can ship both this week.',
+      reactions: [{ emoji: '👍', users: [idOf('Leo'), idOf('Noor')] }],
+    },
+    [
+      {
+        id: 'channel-launch-2-reply-1',
+        sender: 'Noor',
+        at: at - 25 * MINUTE,
+        text: 'Does that include the invoice export?',
+      },
+      {
+        id: 'channel-launch-2-reply-2',
+        sender: 'Mara',
+        at: at - 20 * MINUTE,
+        text: 'Yes, exports sit behind the same vault key.',
+      },
+    ]
+  );
+
+  const support = channelRow(
+    'thread-support',
+    'support',
+    at - 1_000,
+    [['Noor', 'Can I keep the same workspace if we move to the team plan?']],
+    { rootId: 'support-root-message' }
+  );
+  // More replies than a folded thread shows (three senders' worth), the
+  // newest being the one the row is about.
+  const earlier = [
+    ['Uma', 'Does the team plan keep our documents where they are?'],
+    ['Sam', 'Yes, nothing moves.'],
+    ['Theo', 'And the price per seat?'],
+    ['Sam', 'Same as on the pricing page.'],
+    ['Vic', 'Can we change plans mid-month?'],
+    ['Sam', 'You can, and the difference is prorated.'],
+  ] as const;
+  feedFixture.seedChannelMessage(
+    'support',
+    {
+      id: 'support-root-message',
+      sender: 'Sam',
+      at: at - 90 * MINUTE,
+      text: 'Questions about the team plan go in this thread.',
+    },
+    [
+      ...earlier.map(([sender, text], index) => ({
+        id: `thread-support-earlier-${index + 1}`,
+        sender,
+        at: at - (80 - index * 10) * MINUTE,
+        text,
+      })),
+      {
+        id: 'thread-support-1',
+        sender: 'Noor',
+        at: at - 1_000,
+        text: 'Can I keep the same workspace if we move to the team plan?',
+      },
+    ]
+  );
+
+  // A thread the reader never opened: nothing of it is cached, and its
+  // message carries two of its five replies, as the server sends it.
+  const design = channelRow(
+    'thread-design',
+    'design',
+    at - 1_500,
+    [['Uma', 'Agreed, the darker one reads better.']],
+    { rootId: 'design-root-message' }
+  );
+  feedFixture.seedChannelMessage(
+    'design',
+    {
+      id: 'design-root-message',
+      sender: 'Theo',
+      at: at - 60 * MINUTE,
+      text: 'Which header color do we ship?',
+    },
+    [
+      ...(
+        [
+          ['Sam', 'The lighter one.'],
+          ['Vic', 'The darker one has more contrast.'],
+          ['Sam', 'Fair, it does.'],
+          ['Theo', 'Darker it is, then?'],
+        ] as const
+      ).map(([sender, text], index) => ({
+        id: `thread-design-earlier-${index + 1}`,
+        sender,
+        at: at - (50 - index * 10) * MINUTE,
+        text,
+      })),
+      {
+        id: 'thread-design-1',
+        sender: 'Uma',
+        at: at - 1_500,
+        text: 'Agreed, the darker one reads better.',
+      },
+    ],
+    // Its replies come a moment after the message, as from a busy server.
+    { cached: false, preview: 2, repliesDelayMs: 400 }
+  );
+
+  return [
+    launch,
+    support,
+    design,
+    feedFixture.emailRow(at - 2_000),
+    feedFixture.commentRow(at - 3_000),
+    accessRequestRow(at - 4_000),
+    feedFixture.taskRow(at - 5_000),
+    feedFixture.pullRequestRow(at - 6_000),
+    feedFixture.agentSessionRow(at - 7_000),
+  ];
+};
+
 // A stack first, then one row per person.
 const ROWS: NotificationInboxRow[] = [
   dmRow(
@@ -231,6 +513,7 @@ const ROWS: NotificationInboxRow[] = [
       ]
     : []),
   ...(PROJECT ? [projectCommentRow(NOW - (PEOPLE.length + 2) * 1_000)] : []),
+  ...feedRows(NOW - (PEOPLE.length + 3) * 1_000),
 ];
 
 const reaction = (
@@ -309,6 +592,9 @@ window.__reactFromOutsider = () =>
 function createFixtureFeed(scope: Accessor<InboxScope>): InboxFeedSource {
   // Hidden row and notification ids.
   const [hidden, setHidden] = createSignal<readonly string[]>([]);
+  // On the feed's page a row marked seen reads as seen, as the real feed
+  // shows it at once.
+  const [seenRows, setSeenRows] = createSignal<readonly string[]>([]);
   const hide = (ids: readonly string[]): InboxDoneResult => {
     setHidden((current) => [...current, ...ids]);
     return {
@@ -330,6 +616,8 @@ function createFixtureFeed(scope: Accessor<InboxScope>): InboxFeedSource {
             (!scope().unreadOnly || row.unseen)
         ),
         hidden()
+      ).map((row) =>
+        seenRows().includes(row.id) ? { ...row, unseen: false } : row
       ),
     isLoading: () => false,
     error: () => undefined,
@@ -354,8 +642,13 @@ function createFixtureFeed(scope: Accessor<InboxScope>): InboxFeedSource {
       ).map((row) => row.id);
       return { count: ids.length, complete: true, ...hide(ids) };
     },
-    markSeen: async (rows) => {
+    markSeen: async (rows, options) => {
       for (const row of rows) window.__inboxSeen.push(row.id);
+      // Asked to keep the row unread (an email without Mark as read when
+      // opened), it is sent as seen and still shows unread, as in the app.
+      if (FEED && options?.showSeen !== false) {
+        setSeenRows((seen) => [...seen, ...rows.map((row) => row.id)]);
+      }
     },
   };
 }
@@ -375,6 +668,10 @@ const inboxContext: NotificationsInboxContext = {
     write: (value) => localStorage.setItem('inbox-fixture-filters', value),
   },
   displayStorage: { read: () => null, write: () => {} },
+  layoutStorage: {
+    read: () => (FEED_LAYOUT ? 'feed' : null),
+    write: () => {},
+  },
 };
 
 const NOTIFICATIONS_PANE = 'notifications-pane' as PaneId;
@@ -495,6 +792,10 @@ function Fixture() {
       getVisibleSplitCount: () => 1,
     } as unknown as SplitManager,
   };
+  // The feed's host as the app builds it, over the fixture's data. Nothing
+  // here is sent; `stayLocal` blocks the network.
+  const feed: NotificationsFeedHost | undefined =
+    feedFixture?.createFixtureFeedHost();
   return (
     <div
       ref={(element) => attachGlobalDOMScope(element)}
@@ -506,6 +807,7 @@ function Fixture() {
             <NotificationsInboxProvider value={inboxContext}>
               <SplitRouter.Scope pane={NOTIFICATIONS_PANE}>
                 <NotificationsView
+                  feed={feed}
                   onOpen={(row) => window.__inboxOpened.push(row.id)}
                   onOpenSettings={() => {}}
                   shownRow={{
@@ -535,6 +837,20 @@ function Fixture() {
   );
 }
 
+// The feed's cards mount the app's editor, which offers mentions from Quick
+// Access, and its messages take dropped items and read the team; the other
+// pages mount none of them.
+if (FEED) initializeLexical();
+const FeedProviders = (props: { children: JSX.Element }) => (
+  <Show when={FEED} fallback={props.children}>
+    <TeamContextProvider>
+      <QuickAccessProvider>
+        <DragDropProvider>{props.children}</DragDropProvider>
+      </QuickAccessProvider>
+    </TeamContextProvider>
+  </Show>
+);
+
 render(
   () => (
     <QueryClientProvider client={queryClient}>
@@ -544,9 +860,12 @@ render(
           <GlobalAppStateProvider
             // Condensed rows are Home's, which read who the viewer muted.
             notificationSource={
-              { mutedEntities: () => [] } as unknown as NotificationSource
+              feedFixture?.FIXTURE_NOTIFICATION_SOURCE ??
+              ({ mutedEntities: () => [] } as unknown as NotificationSource)
             }
-            blockOrchestrator={ORCHESTRATOR}
+            blockOrchestrator={
+              feedFixture?.FIXTURE_ORCHESTRATOR ?? ORCHESTRATOR
+            }
           >
             <EntityProvider>
               <UserContextProvider>
@@ -554,16 +873,18 @@ render(
                   directory={staticChannelDirectory(() => [])}
                 >
                   <EmailLinksContextProvider>
-                    <MobileSettingsProvider>
-                      <MutationUndoProvider>
-                        {/* The split header's menu links to the split. */}
-                        <SplitRouterProvider router={ROUTER}>
-                          <MemoryRouter>
-                            <Route path="*" component={Fixture} />
-                          </MemoryRouter>
-                        </SplitRouterProvider>
-                      </MutationUndoProvider>
-                    </MobileSettingsProvider>
+                    <FeedProviders>
+                      <MobileSettingsProvider>
+                        <MutationUndoProvider>
+                          {/* The split header's menu links to the split. */}
+                          <SplitRouterProvider router={ROUTER}>
+                            <MemoryRouter>
+                              <Route path="*" component={Fixture} />
+                            </MemoryRouter>
+                          </SplitRouterProvider>
+                        </MutationUndoProvider>
+                      </MobileSettingsProvider>
+                    </FeedProviders>
                   </EmailLinksContextProvider>
                 </ChannelDirectoryProvider>
               </UserContextProvider>

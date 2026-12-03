@@ -3,9 +3,12 @@ import {
   useRefreshTrackedEntitiesOnFocus,
   useReopenTrackedEntitiesOnReconnect,
 } from '@service-connection/client';
+import { UntrackedEntitiesProvider } from '@service-connection/untracked';
 import type { MessageParent } from '@service-storage/messages';
-import { createRoot, createSignal } from 'solid-js';
+import { createComponent, createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { messageKeys } from '../keys';
+import { refreshMessageThread } from '../subscription';
 import { useMessageThreadQuery } from '../thread-replies';
 
 const mocks = await vi.hoisted(async () => {
@@ -314,4 +317,40 @@ it('moves the drawer subscription with its source and reopens all remaining owne
       { type: 'document', id: 'next-document' },
     ],
   });
+});
+
+it('shows a parent’s messages untracked for a host that holds tracking, and reads them again when asked', () => {
+  mount(() =>
+    createComponent(UntrackedEntitiesProvider, {
+      value: () => true,
+      get children() {
+        useMessageThreadQuery(
+          () => parent,
+          () => 'root'
+        );
+        return undefined;
+      },
+    })
+  );
+
+  // No presence, no heartbeat and no refresh: the reader hasn't opened it.
+  expect(mocks.send).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(40_000);
+  expect(mocks.send).not.toHaveBeenCalled();
+  expect(mocks.invalidate).not.toHaveBeenCalled();
+
+  // The host learned of news: the thread reads again, without restarting a
+  // read already on its way. The parent's other threads and its timeline,
+  // which only a tracked view shows, are left alone.
+  refreshMessageThread(parent, 'root');
+  expect(mocks.invalidate.mock.calls).toEqual([
+    [
+      { queryKey: messageKeys.messagesByIds(parent, ['root']).queryKey },
+      { cancelRefetch: false },
+    ],
+    [
+      { queryKey: messageKeys.threadReplies(parent, 'root').queryKey },
+      { cancelRefetch: false },
+    ],
+  ]);
 });
