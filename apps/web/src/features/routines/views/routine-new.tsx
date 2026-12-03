@@ -150,6 +150,7 @@ export function RoutineNewView(props: {
                 <TemplateReview
                   authorName={props.nameOf(draft().template?.author ?? '')}
                   total={state().total}
+                  asked={state().asked}
                   missing={state().missing}
                   pending={pending()}
                   onCreate={createRoutine}

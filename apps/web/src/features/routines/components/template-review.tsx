@@ -16,6 +16,8 @@ export function TemplateReview(props: {
   authorName: string;
   /** Every value the template sets. */
   total: number;
+  /** Values it couldn't fill in, which the viewer fills in. */
+  asked: number;
   missing: readonly MissingValue[];
   pending: boolean;
   onCreate(): void;
@@ -23,15 +25,23 @@ export function TemplateReview(props: {
 }) {
   const heading = () =>
     t('routineTemplates.fromTemplateHeading', { name: props.authorName });
-  const summary = () =>
-    props.missing.length
-      ? t('routineTemplates.attentionSummary', {
-          count: props.missing.length,
-          inferred: t('routineTemplates.valuesInferred', {
-            count: Math.max(0, props.total - props.missing.length),
-          }),
-        })
-      : t('routineTemplates.allInferred', { count: props.total });
+  const inferred = () =>
+    t('routineTemplates.valuesInferred', {
+      count: Math.max(0, props.total - props.asked),
+    });
+  const summary = () => {
+    if (props.missing.length)
+      return t('routineTemplates.attentionSummary', {
+        count: props.missing.length,
+        inferred: inferred(),
+      });
+    if (props.asked)
+      return t('routineTemplates.filledSummary', {
+        count: props.asked,
+        inferred: inferred(),
+      });
+    return t('routineTemplates.allInferred', { count: props.total });
+  };
   return (
     <section aria-label={heading()}>
       <RoutineSurface>

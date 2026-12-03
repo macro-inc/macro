@@ -103,6 +103,9 @@ for (const device of DEVICES) {
       await expect(page.getByRole('region', { name: /^Fill in/ })).toHaveCount(
         0
       );
+      await expect(review(page).getByRole('status')).toHaveText(
+        '10 template values inferred from your workspace, 5 filled in by you'
+      );
       await page.getByRole('button', { name: 'Create routine' }).last().click();
       await expect(page.getByText('From a template')).toBeVisible();
       const posted = await page.evaluate(() =>

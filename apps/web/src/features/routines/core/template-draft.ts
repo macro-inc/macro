@@ -414,6 +414,10 @@ export function templateReview(draft: ScheduleDraft, now: Date) {
   ).length;
   return {
     total: knobs + others,
+    // Values the template couldn't fill in, filled in by the viewer or not.
+    asked: template.references.filter(
+      (reference) => reference.state === 'needs_pick'
+    ).length,
     missing,
     triggers: fields(['trigger_scope', 'trigger_property', 'once']),
     knobs: fields(['knob']),

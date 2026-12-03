@@ -11,6 +11,11 @@ export default {
     one: '{{inferred}}, {{count}} requires your attention',
     other: '{{inferred}}, {{count}} require your attention',
   },
+  // {{inferred}} is valuesInferred; {{count}} values the person filled in.
+  filledSummary: {
+    one: '{{inferred}}, {{count}} filled in by you',
+    other: '{{inferred}}, {{count}} filled in by you',
+  },
   allInferred: {
     one: 'Its {{count}} template value was inferred from your workspace',
     other: 'All {{count}} template values inferred from your workspace',
