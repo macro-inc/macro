@@ -59,6 +59,38 @@ export function isOutsidePerson(
 }
 
 /**
+ * The picked people outside the viewer's team whom no list names, with the
+ * names the picker showed: someone found by their whole address keeps that
+ * name, checked under "Outside your team", once the search clears.
+ */
+export function pickedOutsiders(
+  picked: readonly { id: string; name: string }[],
+  rosters: Pick<AssigneeRosters, 'team' | 'named' | 'viewerId'>
+): IUser[] {
+  return picked
+    .filter(
+      ({ id }) =>
+        isOutsidePerson(id, rosters.team, rosters.viewerId) &&
+        !rosters.named.some((user) => user.id === id)
+    )
+    .map(({ id, name }) => ({ ...userFromId(id), name }));
+}
+
+/** Whether two lists name the same people, in the same order. */
+export function sameNames(
+  left: readonly IUser[],
+  right: readonly IUser[]
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every(
+      (user, index) =>
+        user.id === right[index]?.id && user.name === right[index]?.name
+    )
+  );
+}
+
+/**
  * Which listed rows the picker heads "Outside your team": people not on the
  * viewer's team, once a team is known. Without a team there is nothing to be
  * outside of.

@@ -4,6 +4,7 @@ import {
   assigneeOptions,
   assigneeSections,
   outsideTeamTest,
+  pickedOutsiders,
 } from './assignee-options';
 
 const viewer = 'macro|viewer@example.com';
@@ -55,6 +56,35 @@ describe('assigneeOptions', () => {
       contractor,
       freelancer,
       agent,
+    ]);
+  });
+
+  it('lists an outsider just picked by their address under the name the picker showed', () => {
+    const named = [user(contractor, 'Casey Contractor')];
+    const picked = pickedOutsiders(
+      [
+        { id: freelancer, name: 'Free Lancer' },
+        { id: teammate, name: 'Someone else' },
+        { id: agent, name: 'Another agent' },
+        { id: contractor, name: 'Old name' },
+      ],
+      { team, named, viewerId: viewer }
+    );
+    const options = assigneeOptions({
+      team,
+      agents,
+      outsideIds: [contractor],
+      named: [...named, ...picked],
+      retainedIds: [freelancer],
+      viewerId: viewer,
+    });
+
+    expect(options.map((option) => [option.id, option.name])).toEqual([
+      [viewer, 'Viewer'],
+      [teammate, 'Teammate'],
+      [contractor, 'Casey Contractor'],
+      [freelancer, 'Free Lancer'],
+      [agent, 'Codex'],
     ]);
   });
 

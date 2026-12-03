@@ -28,7 +28,11 @@ import { useProperty } from '../../core/context';
 import { useAgentAssignees } from '../../queries/agent-assignees';
 import type { EntityProperty, PropertyApiValues } from '../../types';
 import { isEntityProperty } from '../../utils';
-import { assigneeOptions } from '../selectors/assignee-options';
+import {
+  assigneeOptions,
+  pickedOutsiders,
+  sameNames,
+} from '../selectors/assignee-options';
 import { useQuickAccessEntities } from '../selectors/entityUtils';
 import {
   outsideTeamEntity,
@@ -143,7 +147,9 @@ function createEntityEditorDraft() {
   const [selectedRefs, setSelectedRefs] =
     createSignal<EntityReference[]>(initialRefs);
   const [dirty, setDirty] = createSignal(false);
-  const pickedNames = new Map<string, string>();
+  const [picked, setPicked] = createSignal<
+    readonly { id: string; name: string }[]
+  >([]);
 
   const refsEqual = (a: EntityReference[], b: EntityReference[]) => {
     if (a.length !== b.length) return false;
@@ -164,7 +170,11 @@ function createEntityEditorDraft() {
         refs: refs.length > 0 ? refs : null,
       };
       try {
-        await ctx.onSave?.(property, apiValues, pickedNames);
+        await ctx.onSave?.(
+          property,
+          apiValues,
+          new Map(picked().map(({ id, name }) => [id, name]))
+        );
       } catch {
         // mutation onError owns toast
       }
@@ -175,11 +185,18 @@ function createEntityEditorDraft() {
   return {
     property,
     selectedRefs,
+    /** The names the picker showed for the people and items picked. */
+    picked,
     select: (
       refs: EntityReference[],
-      picked: readonly { id: string; name: string }[] = []
+      named: readonly { id: string; name: string }[] = []
     ) => {
-      for (const { id, name } of picked) pickedNames.set(id, name);
+      if (named.length > 0) {
+        setPicked((previous) => [
+          ...previous.filter(({ id }) => !named.some((n) => n.id === id)),
+          ...named,
+        ]);
+      }
       setSelectedRefs(refs);
       setDirty(true);
     },
@@ -221,13 +238,28 @@ function EntityEditorSelector(
   });
   const viewerId = useUserId();
   const { items: people } = useQuickAccessEntities(() => 'USER');
+  const named = () => [
+    ...people().map((item) => item.data),
+    ...outside.named(),
+  ];
+  // A pick that names no new outsider leaves the rows in place.
+  const picked = createMemo(
+    () =>
+      pickedOutsiders(props.draft.picked(), {
+        team: team.users(),
+        named: named(),
+        viewerId: viewerId(),
+      }),
+    [],
+    { equals: sameNames }
+  );
   const users = createMemo(() => {
     if (!isAssignees) return team.users();
     return assigneeOptions({
       team: team.users(),
       agents: agents(),
       outsideIds: outside.ids(),
-      named: [...people().map((item) => item.data), ...outside.named()],
+      named: [...named(), ...picked()],
       retainedIds: propertiesContext?.retainedAssigneeIds() ?? [],
       viewerId: viewerId(),
     });

@@ -1015,6 +1015,44 @@ describe('people outside your team', () => {
     }
   );
 
+  it.each([EntityEditor, EntitySheetEditor])(
+    'lists someone just assigned by address under the heading, checked, to untick there, past a full page of teammates',
+    async (Editor) => {
+      const freelancerId = 'macro|freelancer@example.com';
+      accounts.set(freelancerId, 'Free Lancer');
+      team.members = [
+        ...TEAM,
+        ...Array.from(
+          { length: 60 },
+          (_, index) => `macro|person${index}@example.com`
+        ),
+      ];
+      const onSave = setup(
+        { entityType: 'TASK', blockId: 'task-id' },
+        property,
+        Editor
+      );
+      const input = screen.getByRole('textbox');
+      fireEvent.input(input, { target: { value: 'freelancer@example.com' } });
+      await screen.findByText('Free Lancer');
+      fireEvent.keyDown(input, { key: 'Enter' });
+
+      await screen.findByText('Teammate');
+      expect(headedRow()?.textContent).toContain('Free Lancer');
+      const checkbox = () =>
+        screen
+          .getByText('Free Lancer')
+          .closest('[data-entity-index]')
+          ?.querySelector('input');
+      expect(checkbox()).toHaveProperty('checked', true);
+
+      fireEvent.click(screen.getByText('Free Lancer'));
+      expect(checkbox()).toHaveProperty('checked', false);
+      dismiss(Editor);
+      expect(onSave).not.toHaveBeenCalled();
+    }
+  );
+
   it('remembers no teammate or agent it assigned', async () => {
     const onSave = setup({ entityType: 'TASK', blockId: 'task-id' });
     fireEvent.click(screen.getByText('Teammate'));

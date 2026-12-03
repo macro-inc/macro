@@ -29,6 +29,8 @@ import { useMaybePropertiesContext } from '../context/PropertiesContext';
 import {
   assigneeOptions,
   assigneeSections,
+  pickedOutsiders,
+  sameNames,
 } from '../editors/selectors/assignee-options';
 import {
   type CombinedEntity,
@@ -187,6 +189,21 @@ export function EntityPropertyEditor(props: {
     team,
   });
   const viewerId = useUserId();
+  const [pickedPeople, setPickedPeople] = createSignal<
+    readonly { id: string; name: string }[]
+  >([]);
+  const named = () => [...people(), ...outside.named()];
+  // A pick that names no new outsider leaves the rows in place.
+  const picked = createMemo(
+    () =>
+      pickedOutsiders(pickedPeople(), {
+        team: team.users(),
+        named: named(),
+        viewerId: viewerId(),
+      }),
+    [],
+    { equals: sameNames }
+  );
   const users = createMemo(() => {
     if (!isCompanyOwner() && !isAssignees()) return undefined;
     if (!isAssignees()) return [...team.users(), ...agents()];
@@ -194,7 +211,7 @@ export function EntityPropertyEditor(props: {
       team: team.users(),
       agents: agents(),
       outsideIds: outside.ids(),
-      named: [...people(), ...outside.named()],
+      named: [...named(), ...picked()],
       retainedIds: propertiesContext?.retainedAssigneeIds() ?? [],
       viewerId: viewerId(),
     });
@@ -319,7 +336,15 @@ export function EntityPropertyEditor(props: {
     );
     if (!selectedIds.includes(entity.id)) {
       nextRefs.push({ entity_id: entity.id, entity_type: entityType });
-      if (isAssignees()) outside.remember([entity.id]);
+      if (isAssignees()) {
+        outside.remember([entity.id]);
+        if (entity.kind === 'user') {
+          setPickedPeople((previous) => [
+            ...previous.filter(({ id }) => id !== entity.id),
+            { id: entity.id, name: entity.data.name },
+          ]);
+        }
+      }
     }
 
     setLocalSelectedRefs(nextRefs);
