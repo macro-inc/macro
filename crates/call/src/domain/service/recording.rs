@@ -8,8 +8,9 @@ use anyhow::Context;
 
 use crate::domain::models::{
     CallRecordingResumed, CallRecordingSettings, CallRecordingState, CallRecordingStopped,
-    ResumedCallRecording,
+    RecordingPartStarted, ResumedCallRecording,
 };
+use tracing::Instrument;
 
 impl<
     R: CallRepository + Clone,
@@ -263,8 +264,10 @@ impl<
     /// transcription agent started: when the owner asks people to agree
     /// before they are recorded, a participant who never agreed unpublishes
     /// on the announcement, while the recorder and agent take seconds to
-    /// join. Resuming again answers with the same resume, announces it again,
-    /// and starts only what didn't start.
+    /// join. A resume that fails once the part opened puts the call back to
+    /// stopped and tells everyone so, and the owner may resume again.
+    /// Resuming a call that records already answers with the same resume,
+    /// announces it again, and starts only what didn't start.
     #[tracing::instrument(
         name = "call.resume_recording",
         err,
@@ -322,10 +325,44 @@ impl<
         };
         span.record("recording.part", part.part_index);
 
-        // Tell the room before anything captures it: guests and Macro
-        // participants alike learn it from the room's metadata. Without that,
-        // someone who never agreed would not know to unpublish, so nothing
-        // starts; a retry announces again and starts it.
+        // Whatever fails after the part opened, the call goes back to
+        // stopped, so nobody is told it records while nothing does, and the
+        // owner is offered Resume again.
+        let started = self
+            .start_resumed_part(call, settings, &part, newly_resumed, span)
+            .await;
+        if let Err(error) = started {
+            self.roll_back_resume(call).await;
+            return Err(error);
+        }
+
+        span.record(
+            "outcome",
+            if newly_resumed {
+                "resumed"
+            } else {
+                "already_recording"
+            },
+        );
+        Ok(CallRecordingResumed {
+            call_id,
+            resumed_at: part.started_at,
+        })
+    }
+
+    /// Tell the room the recording resumed, then start the part's recorder
+    /// and transcription agent. Tell the room before anything captures it:
+    /// guests and Macro participants alike learn it from the room's metadata,
+    /// and someone who never agreed must know to unpublish first.
+    async fn start_resumed_part(
+        &self,
+        call: &Call,
+        settings: CallRecordingSettings,
+        part: &RecordingPartStarted,
+        newly_resumed: bool,
+        span: &tracing::Span,
+    ) -> Result<(), CallError> {
+        let call_id = call.id;
         let consent_required = settings.asks_consent();
         let announced = self
             .rtc_client
@@ -336,6 +373,12 @@ impl<
             })
             .is_ok();
         span.record("recording.announced", announced);
+        if !announced {
+            span.record("outcome", "not_announced");
+            return Err(CallError::Internal(anyhow::anyhow!(
+                "failed to tell the call's room its recording resumed"
+            )));
+        }
         self.send_call_participant_event(
             &call_id,
             RECORDING_RESUMED_EVENT,
@@ -347,12 +390,6 @@ impl<
             }),
         )
         .await;
-        if !announced {
-            span.record("outcome", "not_announced");
-            return Err(CallError::Internal(anyhow::anyhow!(
-                "failed to tell the call's room its recording resumed"
-            )));
-        }
 
         // A part with a recorder started its media on an earlier ask.
         let media_started = part.egress_id.is_some();
@@ -401,19 +438,30 @@ impl<
         transcription
             .context("failed to start the call's transcription")
             .map_err(CallError::Internal)?;
+        Ok(())
+    }
 
-        span.record(
-            "outcome",
-            if newly_resumed {
-                "resumed"
-            } else {
-                "already_recording"
-            },
+    /// Put a call whose resume failed back to stopped with the stop's own
+    /// steps: the part just opened closes, whatever of its media started is
+    /// stopped, and the room and everyone in it are told. Its own span, so
+    /// the resume's fields keep what the resume did. A rollback that fails
+    /// is logged; the resume's error is what the owner hears.
+    async fn roll_back_resume(&self, call: &Call) {
+        let span = tracing::info_span!(
+            "call.resume_recording.roll_back",
+            call.id = %call.id,
+            outcome = tracing::field::Empty,
+            recording.egress = tracing::field::Empty,
+            recording.transcription = tracing::field::Empty,
+            recording.announced = tracing::field::Empty,
         );
-        Ok(CallRecordingResumed {
-            call_id,
-            resumed_at: part.started_at,
-        })
+        self.stop_held(call, false, &span)
+            .instrument(span.clone())
+            .await
+            .inspect_err(|error| {
+                tracing::error!(error=?error, "failed to put a call whose resume failed back to stopped")
+            })
+            .ok();
     }
 }
 
@@ -479,39 +527,60 @@ pub(super) async fn start_recording_and_transcription<R: CallRepository, C: Call
     if !recording.recording_enabled {
         return;
     }
-    let transcription = async {
-        let dispatched = rtc
-            .dispatch_transcription_agent(&call.room_name)
-            .await
-            .inspect_err(
-                |error| tracing::error!(error=?error, "failed to dispatch transcription agent"),
-            )
-            .is_ok();
-        // The owner may have stopped the recording while the agent was being
-        // dispatched; that stop found no agent to remove, so remove it here.
-        if dispatched && stopped_since_start(repo, call).await {
-            rtc.stop_transcription(&call.room_name)
-                .await
-                .inspect_err(|error| {
-                    tracing::error!(error=?error, "failed to stop a late transcription agent")
-                })
-                .ok();
-        }
-    };
+    let transcription = dispatch_first_transcription_agent(repo, rtc, call);
     let recorder = meetings::start_meeting_recording(repo, rtc, call.id, &call.room_name, config);
     tokio::join!(transcription, recorder);
 }
 
-/// Whether the call's owner stopped its recording, or the call ended, while
-/// its media was starting. A failed read counts as stopped: a needless removal
-/// costs a transcript, a missed one records someone who said no.
-async fn stopped_since_start<R: CallRepository>(repo: &R, call: &Call) -> bool {
+/// Dispatch the agent that transcribes a call from its start, holding the
+/// call's recording like a stop or resume so neither runs meanwhile: a stop
+/// would find no agent yet to remove, and a resume would dispatch a second
+/// one. While another change holds it, or once the owner has stopped the
+/// recording, that change decides the agent and none is dispatched here. A
+/// failed read counts as stopped: a missed transcript costs less than
+/// recording someone who said no, or transcribing everything twice.
+async fn dispatch_first_transcription_agent<R: CallRepository, C: CallRtcClient>(
+    repo: &R,
+    rtc: &C,
+    call: &Call,
+) {
+    let claimed = repo
+        .claim_recording_change(&call.id)
+        .await
+        .inspect_err(|error| {
+            tracing::error!(error=?error, "failed to hold the call's recording for its first agent")
+        })
+        .ok()
+        .flatten();
+    let Some(until) = claimed else {
+        return;
+    };
+
+    if never_stopped(repo, call).await {
+        rtc.dispatch_transcription_agent(&call.room_name)
+            .await
+            .inspect_err(
+                |error| tracing::error!(error=?error, "failed to dispatch transcription agent"),
+            )
+            .ok();
+    }
+
+    repo.release_recording_change(&call.id, until)
+        .await
+        .inspect_err(
+            |error| tracing::warn!(error=?error, "failed to release the call's recording change"),
+        )
+        .ok();
+}
+
+/// Whether the call records and its owner never stopped it.
+async fn never_stopped<R: CallRepository>(repo: &R, call: &Call) -> bool {
     match repo.get_call_recording(&call.id).await {
-        Ok(Some(recording)) => !recording.is_recording(),
-        Ok(None) => true,
+        Ok(Some(recording)) => recording.is_recording() && recording.periods.is_empty(),
+        Ok(None) => false,
         Err(error) => {
             tracing::error!(error=?error, "failed to read whether the call's recording stopped");
-            true
+            false
         }
     }
 }
