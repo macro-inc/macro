@@ -721,11 +721,11 @@ where
     ) -> async_graphql::Result<O::Thread> {
         let user_id = require_authenticated_user(ctx)?;
         let thread_id = parse_id(input.thread_id, "threadId")?;
-        let service = ctx.data::<Arc<S>>()?;
+        let service = Arc::clone(ctx.data::<Arc<S>>()?);
+        let writer = user_id.clone();
 
-        service
-            .mark_email_thread_seen(user_id.clone(), thread_id)
-            .await
+        run_on_own_task(async move { service.mark_email_thread_seen(writer, thread_id).await })
+            .await?
             .map_err(|error| {
                 tracing::error!(
                     error = ?error,
@@ -748,11 +748,11 @@ where
     ) -> async_graphql::Result<O::Thread> {
         let user_id = require_authenticated_user(ctx)?;
         let thread_id = parse_id(input.thread_id, "threadId")?;
-        let service = ctx.data::<Arc<S>>()?;
+        let service = Arc::clone(ctx.data::<Arc<S>>()?);
+        let writer = user_id.clone();
 
-        service
-            .mark_email_thread_unread(user_id.clone(), thread_id)
-            .await
+        run_on_own_task(async move { service.mark_email_thread_unread(writer, thread_id).await })
+            .await?
             .map_err(|error| {
                 tracing::error!(
                     error = ?error,
@@ -782,10 +782,13 @@ where
             EmailThreadStateField::Trashed => MailboxAction::Trashed(input.value),
             EmailThreadStateField::Junk => MailboxAction::Junk(input.value),
         };
-        ctx.data::<Arc<S>>()?
-            .set_email_thread_state(user.clone(), thread, action)
-            .await
-            .map_err(|e| mutation_error(&e))?;
+        let service = Arc::clone(ctx.data::<Arc<S>>()?);
+        let writer = user.clone();
+        run_on_own_task(
+            async move { service.set_email_thread_state(writer, thread, action).await },
+        )
+        .await?
+        .map_err(|e| mutation_error(&e))?;
         reload_thread::<O>(ctx, user, thread).await
     }
 
@@ -850,10 +853,16 @@ where
     ) -> async_graphql::Result<O::Thread> {
         let user_id = require_authenticated_user(ctx)?;
         let thread_id = parse_id(input.thread_id, "threadId")?;
-        ctx.data::<Arc<S>>()?
-            .set_email_thread_archived(user_id.clone(), thread_id, input.archived)
-            .await
-            .map_err(|error| {
+        let service = Arc::clone(ctx.data::<Arc<S>>()?);
+        let writer = user_id.clone();
+        let archived = input.archived;
+        run_on_own_task(async move {
+            service
+                .set_email_thread_archived(writer, thread_id, archived)
+                .await
+        })
+        .await?
+        .map_err(|error| {
                 tracing::error!(error = ?error, %user_id, %thread_id, "failed to set email thread archive state");
                 mutation_error(&error)
             })?;
@@ -875,14 +884,19 @@ where
             .into_iter()
             .map(|id| parse_id(id, "threadIds"))
             .collect::<async_graphql::Result<Vec<_>>>()?;
-        let result = ctx
-            .data::<Arc<S>>()?
-            .set_email_threads_archived(user_id.clone(), thread_ids, input.archived)
-            .await
-            .map_err(|error| {
-                tracing::error!(error = ?error, %user_id, "failed to set email threads archive state");
-                mutation_error(&error)
-            })?;
+        let service = Arc::clone(ctx.data::<Arc<S>>()?);
+        let writer = user_id.clone();
+        let archived = input.archived;
+        let result = run_on_own_task(async move {
+            service
+                .set_email_threads_archived(writer, thread_ids, archived)
+                .await
+        })
+        .await?
+        .map_err(|error| {
+            tracing::error!(error = ?error, %user_id, "failed to set email threads archive state");
+            mutation_error(&error)
+        })?;
         if !result.failed_thread_ids.is_empty() {
             tracing::warn!(failed_thread_ids = ?result.failed_thread_ids, "some email threads kept their archive state");
         }
@@ -918,22 +932,27 @@ where
         let user_id = require_authenticated_user(ctx)?;
         let thread_id = parse_id(input.thread_id, "threadId")?;
         let label_id = parse_id(input.label_id, "labelId")?;
-        let service = ctx.data::<Arc<S>>()?;
+        let service = Arc::clone(ctx.data::<Arc<S>>()?);
+        let writer = user_id.clone();
+        let value = input.value;
 
-        service
-            .update_email_thread_label(user_id.clone(), thread_id, label_id, input.value)
-            .await
-            .map_err(|error| {
-                tracing::error!(
-                    error = ?error,
-                    user_id = %user_id,
-                    %thread_id,
-                    %label_id,
-                    value = input.value,
-                    "failed to update email thread label"
-                );
-                mutation_error(&error)
-            })?;
+        run_on_own_task(async move {
+            service
+                .update_email_thread_label(writer, thread_id, label_id, value)
+                .await
+        })
+        .await?
+        .map_err(|error| {
+            tracing::error!(
+                error = ?error,
+                user_id = %user_id,
+                %thread_id,
+                %label_id,
+                value = input.value,
+                "failed to update email thread label"
+            );
+            mutation_error(&error)
+        })?;
 
         reload_thread::<O>(ctx, user_id, thread_id).await
     }
