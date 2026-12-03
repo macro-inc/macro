@@ -97,7 +97,7 @@ impl CompaniesRepositoryImpl {
         Ok(Some(LockedActor { admin: actor.admin }))
     }
 
-    async fn replayed_removal(
+    async fn removal_by_key(
         conn: &mut PgConnection,
         scope: &RemovalScope,
         command: &RemovalCommand,
@@ -145,7 +145,7 @@ impl CompaniesRepositoryImpl {
         scope: &RemovalScope,
         command: &RemovalCommand,
     ) -> Result<RemovalCommitted, RemovalError> {
-        Self::replayed_removal(conn, scope, command)
+        Self::removal_by_key(conn, scope, command)
             .await?
             .ok_or(RemovalError::PreviewStale)
     }
@@ -572,7 +572,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(db)?;
-        if let Some(replayed) = Self::replayed_removal(&mut tx, scope, command).await? {
+        if let Some(replayed) = Self::removal_by_key(&mut tx, scope, command).await? {
             return Ok(replayed);
         }
         let own = mailbox.user_id.eq_ignore_ascii_case(&scope.actor);
@@ -664,6 +664,31 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             purge_after: Some(purge_after),
             replayed: false,
         })
+    }
+
+    #[tracing::instrument(skip_all, fields(team_id = %scope.team_id), err)]
+    async fn replayed_removal(
+        &self,
+        scope: &RemovalScope,
+        command: &RemovalCommand,
+    ) -> Result<Option<RemovalCommitted>, RemovalError> {
+        let mut conn = self.pool.acquire().await.map_err(db)?;
+        let Some(owner) = sqlx::query_scalar!(
+            r#"SELECT mailbox_user_id FROM crm_record_removals
+               WHERE team_id = $1 AND request_key = $2"#,
+            scope.team_id,
+            command.request_key,
+        )
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(db)?
+        else {
+            return Ok(None);
+        };
+        if !scope.admin && !owner.eq_ignore_ascii_case(&scope.actor) {
+            return Ok(None);
+        }
+        Self::removal_by_key(&mut conn, scope, command).await
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team_id), err)]

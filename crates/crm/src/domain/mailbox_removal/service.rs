@@ -54,6 +54,14 @@ pub trait MailboxRemovalRepository: CrmMemberAccess + Send + Sync + 'static {
         command: &RemovalCommand,
     ) -> impl Future<Output = Result<RemovalCommitted, RemovalError>> + Send;
 
+    /// The removal the command's request key already made, when the caller
+    /// may see it: an admin or owner, or the mailbox's owner.
+    fn replayed_removal(
+        &self,
+        scope: &RemovalScope,
+        command: &RemovalCommand,
+    ) -> impl Future<Output = Result<Option<RemovalCommitted>, RemovalError>> + Send;
+
     /// The team's removals still in the Trash, newest first, optionally only
     /// those `removed_by` made.
     fn removals(
@@ -178,13 +186,25 @@ impl<R: MailboxRemovalRepository> MailboxRemovalService<R> {
         scope: &RemovalScope,
         link_id: Uuid,
     ) -> Result<SharedMailbox, RemovalError> {
-        let mailbox = self
+        self.listed_mailbox(scope, link_id)
+            .await?
+            .ok_or(RemovalError::MailboxUnavailable)
+    }
+
+    async fn listed_mailbox(
+        &self,
+        scope: &RemovalScope,
+        link_id: Uuid,
+    ) -> Result<Option<SharedMailbox>, RemovalError> {
+        let Some(mailbox) = self
             .repository
             .shared_mailbox(scope.team_id, link_id)
             .await?
-            .ok_or(RemovalError::MailboxUnavailable)?;
+        else {
+            return Ok(None);
+        };
         if scope.admin || mailbox.user_id.eq_ignore_ascii_case(&scope.actor) {
-            Ok(mailbox)
+            Ok(Some(mailbox))
         } else {
             // A member learns nothing about a teammate's mailbox.
             Err(RemovalError::MailboxUnavailable)
@@ -251,7 +271,26 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
         let scope = self.scope(access).await?;
         let span = tracing::Span::current();
         span.record("admin", scope.admin);
-        let mut mailbox = self.mailbox(&scope, command.link_id).await?;
+        let Some(mut mailbox) = self.listed_mailbox(&scope, command.link_id).await? else {
+            // A removal that took every person the mailbox found leaves it
+            // unlisted, so a retry of that removal is answered from its key.
+            let committed = self
+                .repository
+                .replayed_removal(&scope, command)
+                .await?
+                .ok_or(RemovalError::MailboxUnavailable)?;
+            if let Some(removal_id) = committed.removal_id {
+                span.record("removal_id", tracing::field::display(removal_id));
+            }
+            span.record("replayed", true);
+            return Ok(RemovalOutcome {
+                removal_id: committed.removal_id,
+                companies: committed.companies,
+                contacts: committed.contacts,
+                purge_after: committed.purge_after,
+                stopped_sharing: false,
+            });
+        };
         let own = mailbox.user_id.eq_ignore_ascii_case(&scope.actor);
         let mut stopped_sharing = false;
         if mailbox.sharing {

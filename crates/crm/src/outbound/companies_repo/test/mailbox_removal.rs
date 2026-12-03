@@ -411,8 +411,30 @@ async fn a_removal_refuses_a_changed_set_and_replays_a_repeated_request(pool: Pg
         .unwrap();
     assert!(again.replayed);
     assert_eq!(
-        (again.removal_id, again.companies, again.contacts),
-        (first.removal_id, first.companies, first.contacts)
+        (again.removal_id, &again.companies, &again.contacts),
+        (first.removal_id, &first.companies, &first.contacts)
+    );
+    // A removal that took every person the mailbox found leaves it unlisted;
+    // a retry finds the removal from its key, if the caller may see it.
+    for actor in [scope(SAM, false), scope(ADMIN, true)] {
+        let replayed = repo.replayed_removal(&actor, &fresh).await.unwrap();
+        assert_eq!(replayed.map(|r| r.removal_id), Some(first.removal_id));
+    }
+    assert!(
+        repo.replayed_removal(&scope(KIM, false), &fresh)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let unknown = RemovalCommand {
+        request_key: Uuid::now_v7(),
+        ..fresh.clone()
+    };
+    assert!(
+        repo.replayed_removal(&scope(SAM, false), &unknown)
+            .await
+            .unwrap()
+            .is_none()
     );
     let kims = SharedMailbox {
         link_id: KIM_MAILBOX,

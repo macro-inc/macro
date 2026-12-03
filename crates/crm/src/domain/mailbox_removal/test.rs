@@ -77,6 +77,7 @@ fn members_see_only_their_own_removals() {
 #[derive(Default)]
 struct Repo {
     mailbox: Option<SharedMailbox>,
+    replay_owner: Option<String>,
     calls: Mutex<Vec<String>>,
 }
 
@@ -140,6 +141,27 @@ impl MailboxRemovalRepository for Arc<Repo> {
             purge_after: None,
             replayed: false,
         })
+    }
+
+    async fn replayed_removal(
+        &self,
+        scope: &RemovalScope,
+        _: &RemovalCommand,
+    ) -> Result<Option<RemovalCommitted>, RemovalError> {
+        self.log(format!("replay as {}", scope.actor));
+        let Some(owner) = &self.replay_owner else {
+            return Ok(None);
+        };
+        if !scope.admin && !owner.eq_ignore_ascii_case(&scope.actor) {
+            return Ok(None);
+        }
+        Ok(Some(RemovalCommitted {
+            removal_id: Some(id(9)),
+            companies: records().companies,
+            contacts: records().contacts,
+            purge_after: None,
+            replayed: true,
+        }))
     }
 
     async fn removals(
@@ -287,6 +309,40 @@ fn service_for(
     });
     let service = MailboxRemovalService::new(repo.clone()).with_notices(notices.clone());
     (repo, notices.clone(), service)
+}
+
+#[tokio::test]
+async fn a_retry_after_the_removal_took_every_record_is_answered_from_its_key() {
+    let repo = Arc::new(Repo {
+        replay_owner: Some(MEMBER.into()),
+        ..Repo::default()
+    });
+    let service = MailboxRemovalService::new(repo.clone());
+    let outcome = service
+        .remove(&receipt(MEMBER, TeamRole::Member), &command())
+        .await
+        .unwrap();
+    assert_eq!(outcome.removal_id, Some(id(9)));
+    assert_eq!(
+        (outcome.companies, outcome.contacts),
+        (records().companies, records().contacts)
+    );
+    assert!(!outcome.stopped_sharing);
+    let admin = service
+        .remove(&receipt(ADMIN, TeamRole::Admin), &command())
+        .await
+        .unwrap();
+    assert_eq!(admin.removal_id, Some(id(9)));
+
+    let repo = Arc::new(Repo::default());
+    let service = MailboxRemovalService::new(repo.clone());
+    assert!(matches!(
+        service
+            .remove(&receipt(MEMBER, TeamRole::Member), &command())
+            .await,
+        Err(RemovalError::MailboxUnavailable)
+    ));
+    assert_eq!(repo.calls(), [format!("replay as {MEMBER}")]);
 }
 
 #[tokio::test]
