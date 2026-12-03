@@ -1,5 +1,3 @@
-import { throwOnErr } from '@core/util/result';
-import type { storageServiceClient } from '@service-storage/client';
 import { validate as isUuid } from 'uuid';
 import type { CrmRecordTarget } from './core/record';
 
@@ -10,10 +8,11 @@ export type CrmContactMention = {
   isCompany: boolean;
 };
 
-type MentionLookup = Pick<
-  typeof storageServiceClient,
-  'getContactByEmail' | 'getCompanyByDomain'
->;
+/** Team CRM lookups, answering a record id or nothing. */
+export type CrmMentionLookup = {
+  contactByEmail: (email: string) => Promise<string | undefined>;
+  companyByDomain: (domain: string) => Promise<string | undefined>;
+};
 
 /** The record a chip names by its CRM id. */
 export function crmMentionRecord(
@@ -30,22 +29,16 @@ export function crmMentionRecord(
  * Chips written before contacts had CRM ids carry the person's address (or
  * the company's `@domain`) in place of an id, which only a lookup resolves.
  */
-export async function findCrmMentionRecord(
+export async function findCrmMentionRecordByAddress(
   mention: CrmContactMention,
-  storage: MentionLookup
+  lookup: CrmMentionLookup
 ): Promise<CrmRecordTarget | undefined> {
-  const byId = crmMentionRecord(mention);
-  if (byId) return byId;
   const address = mention.emailOrDomain.trim();
   if (!address) return;
   if (mention.isCompany) {
-    const { company } = await throwOnErr(() =>
-      storage.getCompanyByDomain({ domain: address.replace(/^@/, '') })
-    );
-    return company ? { type: 'company', id: company.id } : undefined;
+    const id = await lookup.companyByDomain(address.replace(/^@/, ''));
+    return id ? { type: 'company', id } : undefined;
   }
-  const { contact } = await throwOnErr(() =>
-    storage.getContactByEmail({ email: address })
-  );
-  return contact ? { type: 'contact', id: contact.id } : undefined;
+  const id = await lookup.contactByEmail(address);
+  return id ? { type: 'contact', id } : undefined;
 }

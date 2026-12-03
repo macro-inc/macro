@@ -6,6 +6,7 @@ import { useQuickAccess } from '@core/context/quickAccess/context';
 import { toCrmContactItem } from '@core/context/quickAccess/crm-contacts';
 import { contactUserItem } from '@core/context/quickAccess/person-items';
 import { debouncedDependent } from '@core/util/debounce';
+import { throwOnErr } from '@core/util/result';
 import { isCrmContactEntity } from '@entity/types/entity';
 import { createContactAliasWindow } from '@queries/contacts/alias-window';
 import { queryReadyGate } from '@queries/gate';
@@ -16,6 +17,10 @@ import {
 } from '@service-storage/crm-access-authority';
 import { useQueryClient } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
+import {
+  type CrmContactMention,
+  findCrmMentionRecordByAddress,
+} from './mention-record';
 import { createContactDiscovery } from './primitives/contact-discovery';
 import { useSetCompanyHiddenMutation as createHiddenMutation } from './queries/companies';
 import { useCrmContactsQuery } from './queries/contact-suggestions';
@@ -40,6 +45,24 @@ export function useCrmContactByEmailQuery(
     email,
     () => enabled() && crmAccessAllowed()
   );
+}
+
+/** A contact chip without a CRM id, resolved against the team's CRM. */
+export function findContactMentionRecord(mention: CrmContactMention) {
+  return findCrmMentionRecordByAddress(mention, {
+    contactByEmail: async (email) =>
+      (
+        await throwOnErr(() =>
+          storageServiceClient.getContactByEmail({ email })
+        )
+      ).contact?.id,
+    companyByDomain: async (domain) =>
+      (
+        await throwOnErr(() =>
+          storageServiceClient.getCompanyByDomain({ domain })
+        )
+      ).company?.id,
+  });
 }
 
 export { materializeCachedGraphqlCrmContacts } from './queries/graphql';

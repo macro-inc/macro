@@ -84,11 +84,6 @@ for (const layout of LAYOUTS) {
           .locator('[data-contact-mention]');
       const opened = page.getByLabel('Opened split');
 
-      // A company without a domain shows its name.
-      await expect(chip('Company without a domain')).toHaveText(
-        'Harbor Supply'
-      );
-
       const expected = [
         // A person opens by their CRM id, not their address.
         ['Person', 'contact', '01a239bd-1c42-7baf-8000-000000000001'],
@@ -114,6 +109,11 @@ for (const layout of LAYOUTS) {
           JSON.stringify({ type, id, preferNewSplit: !layout.touch })
         );
       }
+
+      // A company without a domain shows its name.
+      await expect(chip('Company without a domain')).toHaveText(
+        'Harbor Supply'
+      );
     });
 
     test(`a long contact mention fits the message on ${layout.name}`, async ({

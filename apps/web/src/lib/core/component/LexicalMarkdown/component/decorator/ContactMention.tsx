@@ -1,8 +1,5 @@
-import type { CrmRecordTarget } from '@app/features/crm/core/record';
-import {
-  crmMentionRecord,
-  findCrmMentionRecord,
-} from '@app/features/crm/mention-record';
+import { crmMentionRecord } from '@app/features/crm/mention-record';
+import { findContactMentionRecord } from '@app/features/crm/record-adapter';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
@@ -15,7 +12,6 @@ import {
   type ContactMentionDecoratorProps,
   contactMentionDisplayName,
 } from '@macro-inc/lexical-core';
-import { storageServiceClient } from '@service-storage/client';
 import { cn } from '@ui';
 import { COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND } from 'lexical';
 import { createSignal, Show, useContext } from 'solid-js';
@@ -44,28 +40,27 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
   };
 
   const openContact = (e: MouseEvent | KeyboardEvent | null) => {
-    const inNewSplit = openInNewSplitForMention(e?.shiftKey, e != null);
-    const open = (record: CrmRecordTarget) =>
-      openWithSplit(record, { preferNewSplit: inNewSplit });
+    const preferNewSplit = openInNewSplitForMention(e?.shiftKey, e != null);
     const record = crmMentionRecord(props);
     if (record) {
-      open(record);
+      openWithSplit(record, { preferNewSplit });
       return;
     }
     fireAndForget(
-      findCrmMentionRecord(props, storageServiceClient)
-        .catch(() => undefined)
-        .then((found) => {
-          if (found) open(found);
-          else
-            toast.failure(
-              t(
-                props.isCompany
-                  ? 'crm.mentionCompanyNotFound'
-                  : 'crm.mentionContactNotFound'
-              )
-            );
-        }),
+      (async () => {
+        const found = await findContactMentionRecord(props);
+        if (found) {
+          openWithSplit(found, { preferNewSplit });
+          return;
+        }
+        toast.failure(
+          t(
+            props.isCompany
+              ? 'crm.mentionCompanyNotFound'
+              : 'crm.mentionContactNotFound'
+          )
+        );
+      })(),
       'contact-mention'
     );
   };

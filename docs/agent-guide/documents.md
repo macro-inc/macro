@@ -2701,6 +2701,11 @@ check that the inserted company mention points to the correct company. Also chec
 searching by domain and that an open picker updates when companies finish hydrating.
 Discard unsent test drafts rather than sending them.
 
+Agents write CRM records as contact chips (`<m-contact-mention>`) instead.
+Clicking one, or pressing Enter on it, opens the company or the person by its
+CRM id, in a new split on desktop like other mentions. A company without a
+domain shows its name.
+
 ## Project mentions
 
 With Projects enabled, type `@` followed by a project name in an editor,
