@@ -1248,7 +1248,7 @@ view also tracks what it shows at the connection gateway
 (`useEntitySubscription`), which lists the reader among its live viewers;
 such a surface holds that with `UntrackedEntitiesProvider`
 (`@service-connection/untracked`), and its message threads read again with
-`refreshMessageThreads`.
+`refreshMessageThread`.
 The backend-free desktop/phone/tablet regression is
 `bunx playwright test --config src/features/notifications/browser-test/playwright.config.ts`.
 

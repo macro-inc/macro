@@ -114,6 +114,7 @@ import {
 import {
   createCondensedPreference,
   createLayoutPreference,
+  type InboxLayout,
 } from '../primitives/inbox-display';
 import { createInboxFilters } from '../primitives/inbox-filters';
 import { createInboxList } from '../primitives/inbox-list';
@@ -258,10 +259,14 @@ export function NotificationsView(props: NotificationsViewProps) {
     return props.feed;
   };
   // Display options offer the layout only with the rollout on.
+  // Switching takes away the header that held the keyboard: the new layout's
+  // home takes it, so the list's keys go on.
+  const chooseLayout = (next: InboxLayout) => {
+    layout.setLayout(next);
+    focusList();
+  };
   const layoutChoice = () =>
-    props.feed
-      ? { value: layout.layout(), onChange: layout.setLayout }
-      : undefined;
+    props.feed ? { value: layout.layout(), onChange: chooseLayout } : undefined;
   // A condensed row stays one line, and a card shows its whole stack: neither
   // unfolds.
   const isUnfolded = (id: string) =>
@@ -840,8 +845,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       return;
     }
     // The feed scrolls its own cards; a page landing is checked against them.
-    const container =
-      viewport() ?? (feedHost() ? feedHandle?.scroller() : undefined);
+    const container = feedHost() ? feedHandle?.scroller() : viewport();
     if (!container || container.clientHeight === 0) {
       if (current.rows.length === 0) loadMore();
       return;

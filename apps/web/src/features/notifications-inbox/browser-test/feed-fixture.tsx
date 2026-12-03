@@ -944,11 +944,11 @@ function FixturePullRequest(props: FeedPullRequestProps) {
  * Stands in for an agent session's transcript and composer, which follow the
  * session's own log: it asks the gateway for the session's live frames as the
  * session's view does, under the card's hold, which must keep that from
- * reaching the gateway.
+ * reaching the gateway until the card is opened.
  */
 function FixtureAgentSession(props: FeedAgentSessionProps) {
   return (
-    <UntrackedEntitiesProvider value={true}>
+    <UntrackedEntitiesProvider value={() => !props.opened}>
       <AgentSessionTracking sessionId={props.sessionId} />
       <div data-fixture-agent-session={props.sessionId}>
         The agent finished the migration.

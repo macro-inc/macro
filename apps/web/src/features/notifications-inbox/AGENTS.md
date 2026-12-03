@@ -129,7 +129,7 @@ it, with List chosen, or on touch, the list and its preview are unchanged.
   tracking off for everything below it; an agent session there also stays out
   of the sessions the reader viewed (`retainRecentlyViewed`). An untracked
   message thread gets no live updates: it reads again as it mounts and when
-  its row's `revision` changes (`refreshMessageThreads`). A session's
+  its row's `revision` changes (`refreshMessageThread`). A session's
   transcript still follows its own log.
 - Only a Markdown document's row claims a block when shown: its card's editor
   is the document, which a tab mounts once, so the view's preview guard

@@ -76,10 +76,19 @@ export type FeedPullRequestProps = {
 
 export type FeedAgentSessionProps = {
   sessionId: string;
+  /** The row's revision: a session not yet opened reads again when it changes. */
+  revision: string;
+  /**
+   * As for an email's thread: until then the session isn't followed live,
+   * which would list the reader among its viewers.
+   */
+  opened: boolean;
 };
 
 export type FeedDocumentProps = {
   document: FeedCommentDocument;
+  /** The row's revision: the picture reads the body again when it changes. */
+  revision: string;
   /**
    * Whether the card's row is shown: the document's editor in place of its
    * picture. Only the shown row's card is live.

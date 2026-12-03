@@ -20,15 +20,20 @@ import {
 } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { TaskPropertiesPreview } from '@core/component/TaskPropertiesPreview';
 import { DocumentNotificationReadMarker } from '@notifications';
-import { useDocumentMarkdownQuery } from '@queries/storage/document-markdown';
+import {
+  refreshDocumentMarkdown,
+  useDocumentMarkdownQuery,
+} from '@queries/storage/document-markdown';
 import { invalidateDocumentLoadBundle } from '@queries/storage/documentLoad/documentLoadBundle';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, cn } from '@ui';
 import {
+  createEffect,
   createMemo,
   createSignal,
   type JSX,
   Match,
+  on,
   Show,
   Switch,
 } from 'solid-js';
@@ -86,6 +91,14 @@ export function InboxDocumentView(
     props.document.subType?.type === 'task' ? 'task' : 'document';
 
   const body = useDocumentMarkdownQuery(() => props.document.id);
+  // The row's news is the picture's cue to read the body again.
+  createEffect(
+    on(
+      () => props.revision,
+      () => refreshDocumentMarkdown(props.document.id),
+      { defer: true }
+    )
+  );
 
   return (
     <div class="flex min-w-0 flex-col gap-3">

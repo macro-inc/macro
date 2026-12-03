@@ -7,7 +7,8 @@ import { UntrackedEntitiesProvider } from '@service-connection/untracked';
 import type { MessageParent } from '@service-storage/messages';
 import { createComponent, createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { refreshMessageThreads } from '../subscription';
+import { messageKeys } from '../keys';
+import { refreshMessageThread } from '../subscription';
 import { useMessageThreadQuery } from '../thread-replies';
 
 const mocks = await vi.hoisted(async () => {
@@ -321,7 +322,7 @@ it('moves the drawer subscription with its source and reopens all remaining owne
 it('shows a parent’s messages untracked for a host that holds tracking, and reads them again when asked', () => {
   mount(() =>
     createComponent(UntrackedEntitiesProvider, {
-      value: true,
+      value: () => true,
       get children() {
         useMessageThreadQuery(
           () => parent,
@@ -338,17 +339,17 @@ it('shows a parent’s messages untracked for a host that holds tracking, and re
   expect(mocks.send).not.toHaveBeenCalled();
   expect(mocks.invalidate).not.toHaveBeenCalled();
 
-  // The host learned of news: the parent's mounted threads read again,
-  // without restarting a read already on its way. Its timeline, which only
-  // a tracked view shows, is left alone.
-  refreshMessageThreads(parent);
+  // The host learned of news: the thread reads again, without restarting a
+  // read already on its way. The parent's other threads and its timeline,
+  // which only a tracked view shows, are left alone.
+  refreshMessageThread(parent, 'root');
   expect(mocks.invalidate.mock.calls).toEqual([
     [
-      { queryKey: ['messages', 'messagesByIds', parent] },
+      { queryKey: messageKeys.messagesByIds(parent, ['root']).queryKey },
       { cancelRefetch: false },
     ],
     [
-      { queryKey: ['messages', 'threadReplies', parent] },
+      { queryKey: messageKeys.threadReplies(parent, 'root').queryKey },
       { cancelRefetch: false },
     ],
   ]);

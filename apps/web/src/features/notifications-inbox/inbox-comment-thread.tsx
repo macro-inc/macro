@@ -2,7 +2,7 @@ import { MessageThreadById } from '@core/messages/MessageThread';
 import { buildSimpleEntityUrl } from '@core/util/url';
 import { MessageReadVisibilityProvider } from '@notifications/components/MessageReadVisibility';
 import { documentCommentLocation } from '@notifications/document-comment-location';
-import { refreshMessageThreads } from '@queries/messages/subscription';
+import { refreshMessageThread } from '@queries/messages/subscription';
 import { useDocumentAccessLevelQuery } from '@queries/storage/document-metadata';
 import { UntrackedEntitiesProvider } from '@service-connection/untracked';
 import { createEffect, on } from 'solid-js';
@@ -33,13 +33,15 @@ export function InboxCommentThread(props: FeedCommentThreadProps) {
     level() === 'comment' || level() === 'edit' || level() === 'owner';
 
   createEffect(
-    on([() => props.document.id, () => props.revision], ([documentId]) =>
-      refreshMessageThreads({ type: 'document', id: documentId })
+    on(
+      [() => props.document.id, () => props.threadId, () => props.revision],
+      ([documentId, threadId]) =>
+        refreshMessageThread({ type: 'document', id: documentId }, threadId)
     )
   );
 
   return (
-    <UntrackedEntitiesProvider value={true}>
+    <UntrackedEntitiesProvider value={() => true}>
       <MessageReadVisibilityProvider held={() => !props.opened}>
         {/* A thread centers itself in the channel's message column; as wide as
         that column at most, it starts at the card's edge like the rest. */}

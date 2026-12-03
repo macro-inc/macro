@@ -19,18 +19,17 @@ function invalidateParent(
 }
 
 /**
- * Read a parent's mounted threads again, for a view under
- * `UntrackedEntitiesProvider`, which gets no live updates: the top-level messages a view chose
- * by id, and every thread's replies. A read already on its way is left to
- * finish. The parent's own timeline is left alone: a view of it tracks the
- * parent, and stays current by itself.
+ * Read one thread again, for a view under `UntrackedEntitiesProvider`, which
+ * gets no live updates: its first message as a view chose it by id, and its
+ * replies. A read already on its way is left to finish. The parent's other
+ * threads and its timeline are left alone.
  */
-export function refreshMessageThreads(parent: MessageParent) {
-  for (const key of [messageKeys.messagesByIds, messageKeys.threadReplies]) {
-    queryClient.invalidateQueries(
-      { queryKey: [...key._def, parent] },
-      { cancelRefetch: false }
-    );
+export function refreshMessageThread(parent: MessageParent, rootId: string) {
+  for (const queryKey of [
+    messageKeys.messagesByIds(parent, [rootId]).queryKey,
+    messageKeys.threadReplies(parent, rootId).queryKey,
+  ]) {
+    queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false });
   }
 }
 

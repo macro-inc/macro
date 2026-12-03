@@ -1,7 +1,7 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { EditableThread } from '@channel/StandaloneThread';
-import { refreshMessageThreads } from '@queries/messages/subscription';
+import { refreshMessageThread } from '@queries/messages/subscription';
 import { useThreadRepliesQuery } from '@queries/messages/thread-replies';
 import { useMessageTimelineByIdsQuery } from '@queries/messages/timeline';
 import { UntrackedEntitiesProvider } from '@service-connection/untracked';
@@ -22,7 +22,7 @@ import type { FeedMessageThreadProps } from './context/notifications-feed-host';
  */
 export function InboxMessageThread(props: FeedMessageThreadProps) {
   return (
-    <UntrackedEntitiesProvider value={true}>
+    <UntrackedEntitiesProvider value={() => true}>
       <LoadedMessageThread {...props} />
     </UntrackedEntitiesProvider>
   );
@@ -38,8 +38,10 @@ export function InboxMessageThread(props: FeedMessageThreadProps) {
  */
 function LoadedMessageThread(props: FeedMessageThreadProps) {
   createEffect(
-    on([() => props.channelId, () => props.revision], ([channelId]) =>
-      refreshMessageThreads({ type: 'channel', id: channelId })
+    on(
+      [() => props.channelId, () => props.messageId, () => props.revision],
+      ([channelId, messageId]) =>
+        refreshMessageThread({ type: 'channel', id: channelId }, messageId)
     )
   );
 

@@ -101,6 +101,10 @@ async function reach(page: Page, rowId: string) {
       });
     }
     await expect(target).toHaveCount(1, { timeout: 250 });
+    // A thread still loading above would push the card away as it draws.
+    await expect(
+      feed(page).locator('[data-feed-thread] [role="status"]')
+    ).toHaveCount(0, { timeout: 2_000 });
     await target.scrollIntoViewIfNeeded({ timeout: 1_000 });
     await expect(target).toBeInViewport({ timeout: 500 });
   }).toPass();
@@ -135,6 +139,10 @@ test.describe('desktop', () => {
     await page.getByRole('menuitemradio', { name: 'Feed' }).click();
     await expect(card(page, 'dm-stack')).toBeVisible();
     await expect(rows(page)).toHaveCount(0);
+    // The keyboard stays with the inbox, whose keys go on in the feed.
+    await expect(feed(page)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => focusedCard(page)).toEqual(['dm-stack']);
 
     // The feed's header keeps the menu, without Condensed, which is the
     // list's.
@@ -377,6 +385,14 @@ test.describe('desktop', () => {
     // The session's view asks to follow it live; on a card that stays home.
     expect(await tracked(page)).toEqual([]);
     expect(await seen(page)).toEqual([]);
+
+    // Shown, the session is followed live, as its own view follows it.
+    await session.locator('[data-fixture-agent-session]').click();
+    await expect(session).toHaveAttribute('aria-current', 'true');
+    expect(await seen(page)).toEqual(['agent-migration']);
+    await expect
+      .poll(() => tracked(page))
+      .toEqual(['open agent_session:0195c0de-0000-7000-8000-0000000000a1']);
   });
 
   test('a task’s card shows a picture of the task, and its editor at the same height once shown', async ({

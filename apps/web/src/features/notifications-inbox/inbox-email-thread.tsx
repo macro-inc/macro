@@ -2,6 +2,7 @@ import { EmailThreadLoadGate } from '@block-email/component/EmailThreadLoadGate'
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { toEntityLoadError } from '@core/component/EntityLoadGate';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { MessageReadVisibilityProvider } from '@notifications/components/MessageReadVisibility';
 import { useThreadQuery } from '@queries/email/thread';
 import { representativeThreadMessage } from '@queries/email/thread-subject';
 import type { JSX } from 'solid-js';
@@ -38,9 +39,10 @@ export function InboxEmailThreadFrame(props: {
  * are the thread view's, so a draft left here is the thread's draft.
  *
  * While the card only shows the thread, nothing is marked read and no sender
- * is told their mail was opened: the load gate's read marker waits, and the
- * thread view loads no read-receipt pixel and no remote image, until the
- * reader opens the card's row or works in the card.
+ * is told their mail was opened: the load gate's read marker waits, mail that
+ * arrives meanwhile isn't counted as seen, and the thread view loads no
+ * read-receipt pixel and no remote image, until the reader opens the card's
+ * row or works in the card.
  */
 export function InboxEmailThread(props: FeedEmailThreadProps) {
   const threadId = () => props.threadId;
@@ -63,47 +65,50 @@ export function InboxEmailThread(props: FeedEmailThreadProps) {
   let frame: HTMLDivElement | undefined;
 
   return (
-    <div class="relative min-h-24 min-w-0">
-      <EmailThreadLoadGate
-        result={{
-          data: source.thread,
-          error: () =>
-            threadQuery.isError
-              ? toEntityLoadError(threadQuery.error)
-              : undefined,
-          isPending: () => threadQuery.isLoading,
-        }}
-        notificationSource={notificationSource}
-        threadId={props.threadId}
-        isLocalDraft={source.isLocalDraft()}
-        holdRead={!props.opened}
-        onRetry={() =>
-          fireAndForget(threadQuery.refetch(), 'notifications-inbox')
-        }
-      >
-        <EmailThread
-          title={title()}
-          hideSubject
-          holdOpenSignals={!props.opened}
-          threadId={threadId}
-          source={source}
-          host={{
-            focusContainer: () => frame?.focus({ preventScroll: true }),
-            // A card has no list to go back to: the thread stays where it is,
-            // and the Notifications split keeps its history.
-            returnToList: () => {},
+    // Mail that arrives under a card the reader hasn't opened is unread too.
+    <MessageReadVisibilityProvider held={() => !props.opened}>
+      <div class="relative min-h-24 min-w-0">
+        <EmailThreadLoadGate
+          result={{
+            data: source.thread,
+            error: () =>
+              threadQuery.isError
+                ? toEntityLoadError(threadQuery.error)
+                : undefined,
+            isPending: () => threadQuery.isLoading,
           }}
-          frame={(content) => (
-            <InboxEmailThreadFrame
-              ref={(element) => {
-                frame = element;
-              }}
-            >
-              {content()}
-            </InboxEmailThreadFrame>
-          )}
-        />
-      </EmailThreadLoadGate>
-    </div>
+          notificationSource={notificationSource}
+          threadId={props.threadId}
+          isLocalDraft={source.isLocalDraft()}
+          holdRead={!props.opened}
+          onRetry={() =>
+            fireAndForget(threadQuery.refetch(), 'notifications-inbox')
+          }
+        >
+          <EmailThread
+            title={title()}
+            hideSubject
+            holdOpenSignals={!props.opened}
+            threadId={threadId}
+            source={source}
+            host={{
+              focusContainer: () => frame?.focus({ preventScroll: true }),
+              // A card has no list to go back to: the thread stays where it is,
+              // and the Notifications split keeps its history.
+              returnToList: () => {},
+            }}
+            frame={(content) => (
+              <InboxEmailThreadFrame
+                ref={(element) => {
+                  frame = element;
+                }}
+              >
+                {content()}
+              </InboxEmailThreadFrame>
+            )}
+          />
+        </EmailThreadLoadGate>
+      </div>
+    </MessageReadVisibilityProvider>
   );
 }

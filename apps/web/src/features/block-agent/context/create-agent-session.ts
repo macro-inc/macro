@@ -266,7 +266,7 @@ export function createAgentSession(
     const record = await session.load();
     if (superseded(session)) return record.session;
     await show(session, record, 'fetched');
-    if (!untracked) retainRecentlyViewed(session.id);
+    if (!untracked()) retainRecentlyViewed(session.id);
     return renameRefresh > renameRefreshAtStart &&
       latestRename?.agentSessionId === session.id
       ? { ...record.session, name: latestRename.name }

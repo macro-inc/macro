@@ -122,6 +122,31 @@ describe('MarkMessageNotifications', () => {
     expect(bulkMarkAsRead).toHaveBeenCalledWith(matchingNotifications);
   });
 
+  it('keeps a held surface’s hold for a list inside it with its own scroll root', async () => {
+    const [held, setHeld] = createSignal(true);
+    render(() => (
+      <MessageReadVisibilityProvider held={held}>
+        {/* An email thread's message list, inside a feed card. */}
+        <MessageReadVisibilityProvider root={() => document.body}>
+          <MarkMessageNotifications
+            messageId="message-1"
+            parent={{ type: 'channel', id: 'channel-1' }}
+          >
+            <span>Message</span>
+          </MarkMessageNotifications>
+        </MessageReadVisibilityProvider>
+      </MessageReadVisibilityProvider>
+    ));
+
+    intersect();
+    await Promise.resolve();
+    expect(bulkMarkAsRead).not.toHaveBeenCalled();
+
+    setHeld(false);
+    intersect();
+    await waitFor(() => expect(bulkMarkAsRead).toHaveBeenCalledOnce());
+  });
+
   it('marks scoped notifications and live updates only while visible without reading the global feed', async () => {
     const globalRead = vi.spyOn(
       mocks.notificationSource!,

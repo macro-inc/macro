@@ -123,13 +123,16 @@ export function useEntitySubscription(
   entity: Accessor<EntityTarget | undefined>,
   onRefresh?: EntityRefresh
 ): void {
-  if (useEntitiesUntracked()) return;
-
-  const target = createMemo(entity, undefined, {
-    equals: (previous, next) =>
-      previous?.entity_type === next?.entity_type &&
-      previous?.entity_id === next?.entity_id,
-  });
+  const untracked = useEntitiesUntracked();
+  const target = createMemo(
+    () => (untracked() ? undefined : entity()),
+    undefined,
+    {
+      equals: (previous, next) =>
+        previous?.entity_type === next?.entity_type &&
+        previous?.entity_id === next?.entity_id,
+    }
+  );
   createEffect(
     on(target, (value) => {
       if (!value) return;

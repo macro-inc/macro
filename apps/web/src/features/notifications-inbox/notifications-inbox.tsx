@@ -34,7 +34,6 @@ import {
   NotificationsInboxProvider,
 } from './context/notifications-inbox-context';
 import { inboxSearchFor, useInboxShownRowLocation } from './inbox-location';
-import { InboxReplyComposer } from './inbox-reply-composer';
 import { useNotificationsCalendarPreview } from './notifications-calendar-preview';
 import {
   isVisibleInboxRow,
@@ -51,6 +50,10 @@ import { NotificationsView } from './views/notifications-view';
 
 // What the feed's cards embed loads with the first card that shows it, so the
 // list, which every reader without the feed's rollout has, loads none of it.
+const InboxReplyComposer = lazyNamed(
+  () => import('./inbox-reply-composer'),
+  'InboxReplyComposer'
+);
 const InboxMessageThread = lazyNamed(
   () => import('./inbox-message-thread'),
   'InboxMessageThread'

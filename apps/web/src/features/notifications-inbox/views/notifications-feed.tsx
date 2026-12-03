@@ -639,6 +639,8 @@ function FeedRowCard(props: FeedRowCardProps) {
                 <Dynamic
                   component={props.host.AgentSession}
                   sessionId={shown().sessionId}
+                  revision={props.row.revision}
+                  opened={opened()}
                 />
               </div>
             )}
@@ -660,6 +662,7 @@ function FeedRowCard(props: FeedRowCardProps) {
                 <Dynamic
                   component={props.host.Document}
                   document={shown().document}
+                  revision={props.row.revision}
                   live={props.live}
                 />
               </div>

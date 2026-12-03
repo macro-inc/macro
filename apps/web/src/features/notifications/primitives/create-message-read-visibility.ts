@@ -158,6 +158,8 @@ export function createMessageReadVisibility(options: {
   );
 
   return {
+    /** Whether this surface holds its reads; a nested list keeps the hold. */
+    held: () => options.held?.() ?? false,
     observe(element: Element, publish: Target['publish']) {
       const target: Target = { publish, registeredAt: performance.now() };
       targets.set(element, target);
