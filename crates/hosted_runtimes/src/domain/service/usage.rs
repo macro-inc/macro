@@ -22,6 +22,8 @@ where
         let sized: Vec<(ComputerId, u32)> = computers
             .iter()
             .filter_map(|record| record.healthy())
+            // Released computers aren't listed, so they have no usage.
+            .filter(|computer| computer.state.is_live())
             .map(|computer| (computer.id, computer.resources.vcpus.get()))
             .collect();
         tracing::Span::current().record("computers", sized.len());
