@@ -141,7 +141,7 @@ async fn custom_task_completion_is_indexed_on_property_update(pool: sqlx::PgPool
     let status_id = uuid::Uuid::from_u128(0x99);
     let status_property = uuid::Uuid::from_u128(0x00000001_0000_0000_0000_000000000002);
     sqlx::query!(
-        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, 'Done', 'completed')",
+        "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, 'Done', 'completed')",
         status_id,
         status_property,
     )
