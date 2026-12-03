@@ -30,6 +30,8 @@ mod hosts;
 mod image_upgrade;
 pub use image_upgrade::start_image_upgrade;
 mod moves;
+mod release_rollout;
+pub use release_rollout::ReleaseRollout;
 mod relief;
 #[cfg(feature = "outbound")]
 mod runtime_update;
