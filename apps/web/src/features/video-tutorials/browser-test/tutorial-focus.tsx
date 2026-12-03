@@ -28,11 +28,11 @@ function Grid(props: { label: string; rows: string[] }) {
 const [calendarKey, setCalendarKey] = createSignal('');
 
 /**
- * Calendar's shape: a sidebar tutorial with no list beside it, in a view that
- * takes the keyboard and has keys of its own.
+ * Calendar's shape: a pane whose split scope holds the view's keys, with the
+ * sidebar tutorial beside the main area and no list that takes the keyboard.
  */
-function CalendarView() {
-  const [attach, scopeId] = useHotkeyDOMScope('calendar');
+function CalendarPane() {
+  const [attach, scopeId] = useHotkeyDOMScope('split');
   registerHotkey({
     hotkey: 't',
     scopeId,
@@ -45,12 +45,17 @@ function CalendarView() {
   return (
     <section
       ref={attach}
-      aria-label="Calendar"
+      data-split-id="calendar"
       tabIndex={-1}
-      class="w-56 outline-none"
+      aria-label="Calendar"
+      class="flex gap-4 outline-none"
     >
-      <TutorialSidebarItem tutorial="calendar" />
-      <output data-testid="calendar-key">{calendarKey()}</output>
+      <aside class="w-56">
+        <TutorialSidebarItem tutorial="calendar" />
+      </aside>
+      <main class="w-64">
+        <output data-testid="calendar-key">{calendarKey()}</output>
+      </main>
     </section>
   );
 }
@@ -83,9 +88,7 @@ function Fixture() {
           <Grid label="Tasks" rows={['Write the brief', 'Review the plan']} />
         </section>
       </div>
-      <div data-split-id="calendar" tabIndex={-1}>
-        <CalendarView />
-      </div>
+      <CalendarPane />
     </div>
   );
 }

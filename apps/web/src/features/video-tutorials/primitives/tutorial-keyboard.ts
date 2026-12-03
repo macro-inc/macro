@@ -43,8 +43,9 @@ function listBeside(entry: Element): HTMLElement | undefined {
 
 /**
  * The nearest focusable element around an entry with no list beside it, which
- * takes the view's keys: Calendar's body, a Soup view (as `restoreSoupFocus`
- * focuses it), or else the pane itself.
+ * takes the view's keys: a Soup view (as `restoreSoupFocus` focuses it), or a
+ * focusable view root or the pane, whose split scope holds keys such as
+ * Calendar's.
  */
 function viewAround(entry: Element): HTMLElement | undefined {
   return entry.parentElement?.closest<HTMLElement>('[tabindex]') ?? undefined;

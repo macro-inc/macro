@@ -58,7 +58,8 @@ function Entry(props: {
       return tutorial && id !== state.shown() ? [tutorial] : [];
     });
   // The dialog has no trigger, so closing it hands the keyboard back to the
-  // control that opened it, unless the support link took the person away.
+  // control that opened it, unless the support link took the person away or
+  // focus already moved to something outside the dialog.
   let opener: HTMLElement | undefined;
   let followedSupport = false;
   const open = (event: MouseEvent) => {
@@ -70,12 +71,15 @@ function Entry(props: {
     state.openVideo();
   };
   const returnKeyboard = (event: Event) => {
+    if (event.defaultPrevented) return;
     event.preventDefault();
     if (!followedSupport && opener?.isConnected)
       opener.focus({ preventScroll: true });
   };
-  // A press with the keyboard on the entry would leave it on nothing once the
-  // entry goes, so it moves on first; a mouse press leaves it where it was.
+  // While the keyboard is on the entry, removing it would leave the keyboard
+  // on nothing, so it moves to a neighbour picked before the entry goes. A
+  // mouse press from elsewhere keeps focus where it was (Dismiss cancels its
+  // mousedown), so it stays there.
   const dismiss = (event: MouseEvent) => {
     const root =
       event.currentTarget instanceof Element

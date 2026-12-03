@@ -294,7 +294,7 @@ dialog, with the support link stubbed out) has a backend-free regression:
 closing the video by Escape or its X returns the keyboard to the tutorial that
 opened it, a keyboard Dismiss moves it to the next tutorial in the sidebar
 group, the one before it, the list beside the entry, or with no list (Calendar)
-the view around it, whose keys then answer, and a mouse Dismiss leaves it where
+the pane around it, whose keys then answer, and a mouse Dismiss leaves it where
 it was:
 `bunx playwright test --config src/features/video-tutorials/browser-test/playwright.config.ts`.
 
