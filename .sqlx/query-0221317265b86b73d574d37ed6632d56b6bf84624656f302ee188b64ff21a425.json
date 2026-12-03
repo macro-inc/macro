@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT action = 'stopped_by_admin' AND link_id = $3 AS \"stopped!\"\n               FROM crm_email_policy_audit\n               WHERE team_id = $1 AND user_id = $2\n                 AND action IN ('rules_activated', 'all_mail_enabled', 'withdrawn', 'mailbox_revoked', 'stopped_by_admin')\n               ORDER BY event_id DESC\n               LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stopped!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0221317265b86b73d574d37ed6632d56b6bf84624656f302ee188b64ff21a425"
+}
