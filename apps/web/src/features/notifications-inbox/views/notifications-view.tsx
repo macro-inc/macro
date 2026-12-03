@@ -1039,6 +1039,9 @@ export function NotificationsView(props: NotificationsViewProps) {
 
   const filterControls = {
     isSelected: filters.isSelected,
+    isOnly: filters.isOnly,
+    onOnly: filters.toggleOnly,
+    onNone: filters.selectNone,
     get activeCount() {
       return filters.activeCount();
     },
@@ -1058,7 +1061,10 @@ export function NotificationsView(props: NotificationsViewProps) {
       </div>
       <InboxClearMenu
         unreadOnly={filters.filters().status === 'unread'}
-        filteredKinds={filters.filters().selectedCategories}
+        filteredKinds={
+          filters.activeCount() > 0 ? filters.selectedCategories() : []
+        }
+        disabled={filters.rowTypes().length === 0}
         onClear={clear}
       />
     </>
@@ -1084,7 +1090,12 @@ export function NotificationsView(props: NotificationsViewProps) {
                   <InboxFilterDrawer {...filterControls} />
                   <InboxClearDrawer
                     unreadOnly={filters.filters().status === 'unread'}
-                    filteredKinds={filters.filters().selectedCategories}
+                    filteredKinds={
+                      filters.activeCount() > 0
+                        ? filters.selectedCategories()
+                        : []
+                    }
+                    disabled={filters.rowTypes().length === 0}
                     onClear={clear}
                   />
                 </>

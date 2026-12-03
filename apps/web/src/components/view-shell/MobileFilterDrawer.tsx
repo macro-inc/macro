@@ -34,6 +34,7 @@ type MobileFilterDrawerProps = {
   children: JSX.Element;
   activeCount: number;
   onClear: () => void;
+  clearLabel?: string;
   triggerLabel?: string;
   label?: string;
   class?: string;
@@ -130,6 +131,7 @@ function Root(props: MobileFilterDrawerProps) {
           <Footer
             activeCount={props.activeCount}
             onClear={props.onClear}
+            clearLabel={props.clearLabel}
             footer={props.footer}
             footerEnd={props.footerEnd}
           />
@@ -142,7 +144,7 @@ function Root(props: MobileFilterDrawerProps) {
 function Footer(
   props: Pick<
     MobileFilterDrawerProps,
-    'activeCount' | 'onClear' | 'footer' | 'footerEnd'
+    'activeCount' | 'onClear' | 'clearLabel' | 'footer' | 'footerEnd'
   >
 ) {
   const footer = children(() => props.footer);
@@ -165,7 +167,7 @@ function Footer(
               class="min-h-10 px-4 text-failure-ink not-touch:not-disabled:hover:text-failure-ink"
               onClick={() => props.onClear()}
             >
-              Clear all
+              {props.clearLabel ?? 'Clear all'}
             </Button>
           </Show>
           <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
