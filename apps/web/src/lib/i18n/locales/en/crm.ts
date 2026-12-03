@@ -427,7 +427,7 @@ export default {
     'View the {{records}} removed from {{mailbox}} on {{removed}}',
   trashRestoreAll: 'Restore all',
   trashRestoreAllLabel:
-    'Restore the {{records}} removed from {{mailbox}} on {{removed}}',
+    'Restore all: {{records}} removed from {{mailbox}} on {{removed}}',
   trashRestore: 'Restore',
   trashRestoreLabel: 'Restore {{name}}',
   trashLoadFailed: 'Couldn’t load the Trash.',

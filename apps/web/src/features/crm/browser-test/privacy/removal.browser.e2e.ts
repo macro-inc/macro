@@ -129,15 +129,16 @@ test('two removals of one mailbox have buttons that say which each acts on', asy
   page,
 }) => {
   await openSettings(page, 'trash-twice');
+  // Each name starts with the button's visible text.
   for (const [records, day] of [
     ['1 person', 'Nov 29'],
     ['1 company and 3 people', 'Nov 28'],
   ])
-    for (const action of ['View', 'Restore'])
+    for (const action of ['View the', 'Restore all:'])
       await expect(
         page.getByRole('button', {
           name: new RegExp(
-            `^${action} the ${records} removed from member@example\\.com on ${day}, 2026, 9:30\\sAM$`
+            `^${action} ${records} removed from member@example\\.com on ${day}, 2026, 9:30\\sAM$`
           ),
         })
       ).toHaveCount(1);
