@@ -228,6 +228,11 @@ async fn search_type_reads_documents_written_by_a_person() {
             SearchType::DocumentOrFile,
         ),
         ("meeting notes from sam", SearchType::DocumentOrFile),
+        // What a person posted is a message search.
+        (
+            "what has Person A posted about the migration",
+            SearchType::Channels,
+        ),
         // No category, but what a person wrote, shared or sent: their documents,
         // unless they emailed it.
         (
@@ -345,22 +350,16 @@ async fn message_search_reads_who_posted_said_or_messaged() {
     // Draft, sender, channel, and the queries the search may read.
     for (text, from, channel, queries) in [
         (
-            "what Person A posted about the release",
+            "what has Person A posted about the migration",
             &["Person A"][..],
             &[][..],
-            &[Some("release")][..],
+            &[Some("migration")][..],
         ),
         (
-            "what Person B messaged me yesterday",
+            "what Person B wrote to me about the offsite",
             &["Person B"],
             &[],
-            &[None, Some("yesterday")],
-        ),
-        (
-            "messages Person A posted in #team",
-            &["Person A"],
-            &["team"],
-            &[None],
+            &[Some("offsite")],
         ),
         (
             "what did Person C say about pricing in #sales",
@@ -374,6 +373,25 @@ async fn message_search_reads_who_posted_said_or_messaged() {
             &[],
             &["general"],
             &[Some("hiring")],
+        ),
+        // A name inside the topic is not a sender.
+        (
+            "what was posted about Person A's promotion",
+            &[],
+            &[],
+            &[Some("Person A's promotion"), Some("Person A promotion")],
+        ),
+        // A negated sender adds none; Clairic drops the negated wording, as
+        // it did before these prompts named who posted.
+        (
+            "messages not posted by Person A",
+            &[],
+            &[],
+            &[
+                None,
+                Some("not posted by Person A"),
+                Some("messages not posted by Person A"),
+            ],
         ),
     ] {
         let input = ExtractInputRequest {
@@ -410,7 +428,7 @@ async fn message_search_reads_who_posted_said_or_messaged() {
             let channels: Vec<_> = fields
                 .r#in
                 .iter()
-                .map(|name| name.trim_start_matches('#').to_owned())
+                .map(|name| name.strip_prefix('#').unwrap_or(name).to_owned())
                 .collect();
             if fields.from != from
                 || channels != channel
