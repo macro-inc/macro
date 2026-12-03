@@ -27,7 +27,10 @@ export type EmailThreadDeletionDeferral = (
   recheck: () => void
 ) => boolean;
 
-const deferrals = new Set<EmailThreadDeletionDeferral>();
+/** Each restore's registration order: a later restore of a thread takes
+ * over a deletion an earlier one rechecked. */
+const deferrals = new Map<EmailThreadDeletionDeferral, number>();
+let registrations = 0;
 
 /** A restore registers while it holds its threads: the Trash it undoes
  * publishes a deletion that can reach the cache after the restore and remove
@@ -35,7 +38,8 @@ const deferrals = new Set<EmailThreadDeletionDeferral>();
 export function deferEmailThreadDeletions(
   deferral: EmailThreadDeletionDeferral
 ): () => void {
-  deferrals.add(deferral);
+  registrations += 1;
+  deferrals.set(deferral, registrations);
   return () => {
     deferrals.delete(deferral);
   };
@@ -66,11 +70,25 @@ function deletedThreadId(patch: unknown): string | undefined {
     : undefined;
 }
 
+/** Offers a thread's deletion to the restores registered after `after`,
+ * oldest first: true when one holds the thread and takes the deletion. */
+function deferDeletion(
+  threadId: string,
+  after: number,
+  recheck: (claimant: number) => void
+): boolean {
+  for (const [defer, registered] of deferrals) {
+    if (registered > after && defer(threadId, () => recheck(registered)))
+      return true;
+  }
+  return false;
+}
+
 /** The result without the thread deletions a restore defers. A frame left
  * with no updates still carries its error or its end. */
 export function withoutDeferredEmailDeletions(
   result: OperationResult,
-  recheck: (threadId: string, deletion: unknown) => void
+  recheck: (threadId: string, deletion: unknown, claimant: number) => void
 ): OperationResult {
   if (result.operation.kind !== 'subscription' || deferrals.size === 0)
     return result;
@@ -81,8 +99,8 @@ export function withoutDeferredEmailDeletions(
     const threadId = deletedThreadId(patch);
     return (
       threadId === undefined ||
-      ![...deferrals].some((defer) =>
-        defer(threadId, () => recheck(threadId, patch))
+      !deferDeletion(threadId, 0, (claimant) =>
+        recheck(threadId, patch, claimant)
       )
     );
   });
@@ -108,7 +126,8 @@ export function createEmailRestoreDeletionExchange(
     const recheck = (
       frame: OperationResult,
       threadId: string,
-      deletion: unknown
+      deletion: unknown,
+      claimant: number
     ) => {
       // A socket stamps each frame; the operation keeps the session it was
       // sent under.
@@ -158,9 +177,22 @@ export function createEmailRestoreDeletionExchange(
               : (
                   await readRecordsByKeys(host, MAIL_MEMBERSHIP, [key])
                 ).records.at(0)?.record;
-          const deleted = !cached || !inMail(cached);
-          span.setAttr(OUTCOME, deleted ? 'deleted' : 'kept');
-          if (deleted && isCurrent())
+          if (cached && inMail(cached)) {
+            span.setAttr(OUTCOME, 'kept');
+            return;
+          }
+          // A restore of the thread begun after this one was answered may
+          // already predict it back: it rechecks once it is answered.
+          if (
+            deferDeletion(threadId, claimant, (next) =>
+              recheck(frame, threadId, deletion, next)
+            )
+          ) {
+            span.setAttr(OUTCOME, 'deferred');
+            return;
+          }
+          span.setAttr(OUTCOME, 'deleted');
+          if (isCurrent())
             confirmed.next(
               makeResult(frame.operation, {
                 data: { soupUpdates: [deletion] },
@@ -176,8 +208,10 @@ export function createEmailRestoreDeletionExchange(
         pipe(
           forward(operations$),
           map((result) =>
-            withoutDeferredEmailDeletions(result, (threadId, deletion) =>
-              recheck(result, threadId, deletion)
+            withoutDeferredEmailDeletions(
+              result,
+              (threadId, deletion, claimant) =>
+                recheck(result, threadId, deletion, claimant)
             )
           )
         ),

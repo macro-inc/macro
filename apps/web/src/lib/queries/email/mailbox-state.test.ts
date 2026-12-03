@@ -605,7 +605,9 @@ describe('a restore keeps its threads in Mail lists', () => {
     expect(recheck).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(restored('one') || restored('two')).toBe(false);
-    expect(recheck.mock.calls).toEqual([['one', deletion('one')]]);
+    expect(recheck.mock.calls).toEqual([
+      ['one', deletion('one'), expect.any(Number)],
+    ]);
   });
 
   it("holds a restore answered without the queue for a Trash hold's time", async () => {
@@ -661,15 +663,17 @@ describe('a restore keeps its threads in Mail lists', () => {
       transactionId: 'queued',
       status: 'committed',
     });
-    expect(recheck.mock.calls).toEqual([['one', deletion('one')]]);
+    expect(recheck.mock.calls).toEqual([
+      ['one', deletion('one'), expect.any(Number)],
+    ]);
     // One that lands after the answer is read again at once.
     expect(
       withoutDeferredEmailDeletions(frame(deletion('one')), recheck).data
         .soupUpdates
     ).toEqual([]);
     expect(recheck.mock.calls).toEqual([
-      ['one', deletion('one')],
-      ['one', deletion('one')],
+      ['one', deletion('one'), expect.any(Number)],
+      ['one', deletion('one'), expect.any(Number)],
     ]);
   });
 
@@ -683,7 +687,9 @@ describe('a restore keeps its threads in Mail lists', () => {
       status: 'permanently-failed',
       error: 'refused',
     });
-    expect(recheck.mock.calls).toEqual([['one', deletion('one')]]);
+    expect(recheck.mock.calls).toEqual([
+      ['one', deletion('one'), expect.any(Number)],
+    ]);
     // The hold is over: a later deletion goes to the cache.
     const later = frame(deletion('one'));
     expect(withoutDeferredEmailDeletions(later, recheck)).toBe(later);

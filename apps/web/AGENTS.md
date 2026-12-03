@@ -1324,7 +1324,8 @@ stays cut off.
   `service-storage/email-restore-deletions.ts`, after the normalized cache
   exchange); once the restore is answered the thread is read again from the
   primary, and the deletion goes on to the cache and the subscription's
-  readers only if the thread is gone or out of Mail then. Holds live in the
+  readers only if the thread is gone or out of Mail then and no later restore
+  of it still holds it (that one rechecks once it is answered). Holds live in the
   tab that sent the write, like Trash holds: another open tab's socket still
   applies the deletion.
 

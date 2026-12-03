@@ -250,6 +250,24 @@ describe('createEmailRestoreDeletionExchange', () => {
     });
   });
 
+  it('leaves the deletion to a later restore of the thread that has not been answered yet', async () => {
+    const pending: (() => void)[] = [];
+    const stopLater = deferEmailThreadDeletions((threadId, recheck) => {
+      if (threadId !== 'one') return false;
+      pending.push(recheck);
+      return true;
+    });
+    try {
+      expect(await deliver({ soupEntity: null })).toEqual({
+        delivered: [updateOfTwo],
+        outcome: 'deferred',
+      });
+      expect(pending).toHaveLength(1);
+    } finally {
+      stopLater();
+    }
+  });
+
   it('hands on the error of a frame that held only the deferred deletion', async () => {
     expect(
       await deliver({
