@@ -32,11 +32,11 @@ function Separator() {
 /**
  * Glyph-rail activity line for a single event or a collapsed run. Reads
  * "<actor> <verb> [connector] <entity> [count] · <time>" on one line; long
- * content truncates, except a merge's, which wraps. The glyph is a plain icon; `rail` says which connector
- * segments run from it toward the neighbouring rows, so the rows read as one
- * line with a gap around each glyph. Mentions and click-to-open handlers
- * arrive already resolved so this leaf stays presentational. `compact` is
- * the side panel's density.
+ * content truncates, except a merge's, which wraps. The glyph is a plain
+ * icon; `rail` says which connector segments run from it toward the
+ * neighbouring rows, so the rows read as one line with a gap around each
+ * glyph. Mentions and click-to-open handlers arrive already resolved so this
+ * leaf stays presentational. `compact` is the side panel's density.
  */
 export function ActivityTimelineRow(props: {
   entry: FeedEntry;

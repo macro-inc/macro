@@ -42,6 +42,19 @@ for (const device of DEVICES) {
       const box = await phrase.boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(panel!.x + panel!.width);
       await expect(row.locator('time')).toBeVisible();
+      const dropped = page.locator('[data-activity-merge-dropped] li');
+      await expect(dropped).toContainText(
+        'dropped from Robin Okafor (r.okafor.namesake@mail.example.com)'
+      );
+      const droppedClipped = await dropped.evaluate(
+        (element) =>
+          element.scrollWidth > element.clientWidth ||
+          element.scrollHeight > element.clientHeight
+      );
+      expect(
+        droppedClipped,
+        'the dropped value wraps instead of cutting the address'
+      ).toBe(false);
       await page.screenshot({
         path: test.info().outputPath('merge-activity.png'),
       });
