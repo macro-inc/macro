@@ -62,6 +62,9 @@ mod handler {
                 Ok((key == "mak_agent").then(|| BrainCaller {
                     user_id: MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
                     team_id: TEAM,
+                    payer: MacroUserIdStr::parse_from_str(CREATOR)
+                        .unwrap()
+                        .into_owned(),
                 }))
             })
         }
@@ -88,6 +91,7 @@ mod handler {
             brains: Arc::new(OneAgent),
             rollout: BrainRollout::new(creators, flags),
             admission: Arc::new(DisabledAiAdmissionService),
+            credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
         };
         router(ProxyGateway::new(access))
     }

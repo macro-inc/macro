@@ -158,11 +158,12 @@ fn refused_brain(refused: BrainRefusal) -> Response {
         BrainRefusal::Held { .. } => {
             "a person is driving the agent's computer; retry after they hand it back"
         }
-        BrainRefusal::Unauthenticated | BrainRefusal::Forbidden | BrainRefusal::Unavailable => {
-            "the agent may not report proxy usage"
-        }
+        BrainRefusal::Unauthenticated
+        | BrainRefusal::Forbidden
+        | BrainRefusal::OutOfAiCredits(_)
+        | BrainRefusal::Unavailable => "the agent may not report proxy usage",
     };
-    refused.with_retry_after(error(refused.status(), message))
+    refused.with_headers(error(refused.status(), message))
 }
 
 fn error(status: StatusCode, message: &str) -> Response {
