@@ -3957,6 +3957,46 @@ async fn unhandled_pr_action_still_upserts_foreign_entity() {
 }
 
 #[tokio::test]
+async fn auto_merge_webhooks_upsert_and_publish_pull_request_updates() {
+    let team = "dddddddd-dddd-dddd-dddd-dddddddddddd".parse().unwrap();
+    let repo = StubSyncRepo::new()
+        .with_installation_sources("12345", vec![GithubAppInstallationSource::Team(team)])
+        .with_team_members(team, vec!["macro|reader@example.com"]);
+    let service = make_sync_service_with_repo(repo);
+    let foreign_entities = service.foreign_entity_service.clone();
+    service.client.set_pull_request_details(
+        "my-org",
+        "my-repo",
+        42,
+        pull_request_details("Review a change", 10, 2, None, None),
+    );
+    // GitHub-only auto-merge state must refresh even when stored metadata is unchanged.
+    for (index, action) in ["auto_merge_enabled", "auto_merge_disabled"]
+        .into_iter()
+        .enumerate()
+    {
+        let event = notification_pull_request_event(
+            action,
+            "Review a change",
+            "open",
+            false,
+            None,
+            99999,
+            "actor",
+        );
+        service.process_webhook_event(&event).await.unwrap();
+        let stored = foreign_entities.foreign_entities();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].metadata["name"], "Review a change");
+        let events = service.realtime.events.lock().unwrap();
+        assert_eq!(events.len(), index + 1);
+        assert_eq!(events[index].1.id, stored[0].id);
+        assert_eq!(events[index].1.metadata["name"], "Review a change");
+    }
+    assert_eq!(foreign_entities.create_calls().len(), 1);
+}
+
+#[tokio::test]
 async fn foreign_entity_metadata_includes_comments_and_checks_from_sync_client() {
     let (service, foreign_entity_service) = make_sync_service_with_foreign_entity_service();
     let details = pull_request_details(

@@ -91,6 +91,8 @@ export const authExcluded = [
   'getCodexConnection',
   'getCursorApiKey',
   'getGithubPullRequestMergeability',
+  // PR page lifecycle controls follow the existing web-only GitHub actions.
+  'getGithubPullRequestMergeOptions',
   'getGtmInviteOffer',
   'getLegacyUserPermissions',
   'getPermissions',
@@ -154,6 +156,7 @@ export const authExcluded = [
   'sendTeamDomainNotice',
   'sessionCreation',
   'sessionLogin',
+  'setGithubPullRequestAutoMerge',
   'setGithubPullRequestDraft',
   'setGithubPullRequestState',
   'setSystemStatus',

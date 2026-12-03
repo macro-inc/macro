@@ -60,6 +60,8 @@ link flow, following the hexagonal architecture pattern.
   behavior needs domain handlers or persistence changes.
 - Add a new GitHub API call: `src/outbound/github_sync_client.rs` or
   `github_auth_client.rs` → the domain service that needs it.
+- Merge options read GitHub repository methods, viewer default, native auto-merge and queue state through the linked viewer token; GraphQL writes use the selected method or the queue configuration and refetch confirmed state. Never disable an existing request before enabling another method.
+- PR `auto_merge_enabled` and `auto_merge_disabled` deliveries take the generic PR upsert and realtime publication path; `macro.github_webhooks` is the separate all-delivery topic.
 - PR enrichment reads GitHub opening time, requested reviewer users, and the base
   repository's default branch without extra API calls. Webhook fallback uses the
   payload repository's default branch only when the base repository omits it.

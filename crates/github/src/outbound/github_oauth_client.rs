@@ -13,14 +13,16 @@ use super::pull_request_metadata::fetch_pull_request_metadata;
 use crate::domain::{
     models::{
         GithubDraftOutcome, GithubError, GithubExchangeTokenResponse, GithubMergeMethod,
-        GithubMergeOutcome, GithubMergeRejection, GithubPullRequestDetails, GithubPullRequestMerge,
-        GithubPullRequestMergeability, GithubPullRequestMergeabilityEntry, GithubPullRequestNumber,
-        GithubPullRequestState, GithubPullRequestUpdateRejection, GithubRepositoryMergeSettings,
-        GithubStateOutcome, GithubUserInfo,
+        GithubMergeOptionsSnapshot, GithubMergeOutcome, GithubMergeRejection,
+        GithubPullRequestDetails, GithubPullRequestMerge, GithubPullRequestMergeability,
+        GithubPullRequestMergeabilityEntry, GithubPullRequestNumber, GithubPullRequestState,
+        GithubPullRequestUpdateRejection, GithubRepositoryMergeSettings, GithubStateOutcome,
+        GithubUserInfo,
     },
-    ports::GithubOauth,
+    ports::{GithubAutoMergeOperation, GithubOauth},
 };
 
+mod merge_options;
 #[cfg(test)]
 mod test;
 
@@ -151,23 +153,6 @@ impl GithubErrorBody {
     }
 }
 
-/// Repository settings as GitHub returns them. The `allow_*` fields are only
-/// present for users who can see them; absent means the default, which is
-/// allowed.
-#[derive(serde::Deserialize)]
-struct RepositorySettingsResponse {
-    #[serde(default = "default_true")]
-    allow_merge_commit: bool,
-    #[serde(default = "default_true")]
-    allow_squash_merge: bool,
-    #[serde(default = "default_true")]
-    allow_rebase_merge: bool,
-}
-
-fn default_true() -> bool {
-    true
-}
-
 /// A GraphQL answer: data, errors, or both when part of the query failed.
 #[derive(serde::Deserialize)]
 struct GraphqlResponse<T> {
@@ -275,9 +260,12 @@ impl GithubOauthImpl {
         query: &str,
         variables: serde_json::Value,
     ) -> Result<GraphqlResponse<T>, GithubError> {
+        let mut trace_headers = reqwest::header::HeaderMap::new();
+        macro_tower_layers::inject_trace_headers(&mut trace_headers);
         let response = self
             .client
             .post(format!("{}/graphql", self.api_base_url()))
+            .headers(trace_headers)
             .header("Authorization", format!("Bearer {access_token}"))
             .header("User-Agent", USER_AGENT)
             .json(&serde_json::json!({ "query": query, "variables": variables }))
@@ -512,30 +500,33 @@ impl GithubOauth for GithubOauthImpl {
         owner: &str,
         repo: &str,
     ) -> Result<GithubRepositoryMergeSettings, Self::Err> {
-        let response = self
-            .client
-            .get(format!("{}/repos/{owner}/{repo}", self.api_base_url()))
-            .header("Authorization", format!("Bearer {access_token}"))
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", USER_AGENT)
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .timeout(REQUEST_TIMEOUT)
-            .send()
+        self.read_repository_merge_settings(access_token, owner, repo)
             .await
-            .map_err(transport_error)?;
+    }
 
-        if !response.status().is_success() {
-            return Err(unexpected_response(response, "failed to read repository settings").await);
-        }
+    #[tracing::instrument(skip_all)]
+    async fn get_pull_request_merge_options(
+        &self,
+        token: &str,
+        owner: &str,
+        repo: &str,
+        number: u64,
+    ) -> Result<GithubMergeOptionsSnapshot, Self::Err> {
+        self.read_pull_request_merge_options(token, owner, repo, number)
+            .await
+    }
 
-        let settings: RepositorySettingsResponse =
-            response.json().await.map_err(transport_error)?;
-
-        Ok(GithubRepositoryMergeSettings {
-            allow_merge_commit: settings.allow_merge_commit,
-            allow_squash_merge: settings.allow_squash_merge,
-            allow_rebase_merge: settings.allow_rebase_merge,
-        })
+    #[tracing::instrument(skip_all)]
+    async fn set_pull_request_auto_merge(
+        &self,
+        token: &str,
+        pull_request_id: &str,
+        head_oid: Option<String>,
+        operation: GithubAutoMergeOperation,
+        method: Option<GithubMergeMethod>,
+    ) -> Result<(), Self::Err> {
+        self.mutate_pull_request_auto_merge(token, pull_request_id, head_oid, operation, method)
+            .await
     }
 
     #[tracing::instrument(skip(self, access_token), err)]

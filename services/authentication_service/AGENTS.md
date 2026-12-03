@@ -36,6 +36,8 @@ key issuance, and account merge/link flows.
   team lifecycle and seats → `crates/teams`; a person's interface language
   (`/user/language`) → `crates/user_language`.
 
+The authenticated GitHub pull-request router exposes `POST /github_pull_requests/merge_options` and `POST /github_pull_requests/auto_merge`, returning the viewer's live GitHub merge options. Immediate merge still accepts `mergeMethod`, now validated against current repository settings.
+
 ## Recipes
 
 - Add a route: domain crate (if any) → `src/api/<area>.rs` → `src/api.rs`

@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::GitRef;
+use super::{GitRef, GithubMergeMethod};
 
 /// Foreign entity source used for GitHub pull request records.
 pub const GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE: &str = "github_pull_request";
@@ -773,62 +773,6 @@ fn merge_reviews(
     latest_reviews(parse(existing).into_iter().chain(parse(incoming)))
 }
 
-/// How GitHub combines a pull request's commits into its base branch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
-#[serde(rename_all = "lowercase")]
-pub enum GithubMergeMethod {
-    /// A merge commit joining both histories.
-    Merge,
-    /// One squashed commit on the base branch.
-    Squash,
-    /// The pull request's commits replayed onto the base branch.
-    Rebase,
-}
-
-impl GithubMergeMethod {
-    /// The method as GitHub's `merge_method` request value.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Merge => "merge",
-            Self::Squash => "squash",
-            Self::Rebase => "rebase",
-        }
-    }
-}
-
-impl fmt::Display for GithubMergeMethod {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.as_str())
-    }
-}
-
-/// Which merge methods a repository's settings allow.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GithubRepositoryMergeSettings {
-    /// Merge commits are allowed.
-    pub allow_merge_commit: bool,
-    /// Squash merges are allowed.
-    pub allow_squash_merge: bool,
-    /// Rebase merges are allowed.
-    pub allow_rebase_merge: bool,
-}
-
-impl GithubRepositoryMergeSettings {
-    /// The method a merge should use when the caller expressed no preference:
-    /// the first allowed one in GitHub's own order, or `None` when the
-    /// repository has disabled every method.
-    pub fn default_method(self) -> Option<GithubMergeMethod> {
-        [
-            (self.allow_merge_commit, GithubMergeMethod::Merge),
-            (self.allow_squash_merge, GithubMergeMethod::Squash),
-            (self.allow_rebase_merge, GithubMergeMethod::Rebase),
-        ]
-        .into_iter()
-        .find_map(|(allowed, method)| allowed.then_some(method))
-    }
-}
-
 /// Why GitHub declined to merge a pull request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubMergeRejection {
@@ -886,8 +830,7 @@ pub struct MergeGithubPullRequestRequest {
     pub repo: String,
     /// The GitHub pull request number.
     pub number: u64,
-    /// The merge method to use. Omitted means the first method the
-    /// repository allows, in the order merge, squash, rebase.
+    /// The merge method to use. Omitted uses the allowed viewer default or squash, merge, rebase.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge_method: Option<GithubMergeMethod>,
 }

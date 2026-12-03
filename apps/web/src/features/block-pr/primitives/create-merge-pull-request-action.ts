@@ -1,5 +1,7 @@
+import { startUiOperation } from '@app/observability/ui-operation';
 import { toast } from '@core/component/Toast/Toast';
 import { ThrownResultError } from '@core/util/result';
+import { Telemetry } from '@macro-inc/observability';
 import {
   currentQueryAccount,
   isCurrentQueryAccount,
@@ -8,6 +10,7 @@ import {
   type MergeGithubPullRequestInput,
   useMergeGithubPullRequestMutation,
 } from '@queries/storage/pr-merge';
+import type { GithubMergeMethod } from '@service-auth/generated/schemas';
 import type { Accessor } from 'solid-js';
 import { type PrRef, prDisplayName } from '../util/prKey';
 
@@ -19,7 +22,10 @@ export type MergePullRequestTarget = PrRef & {
 
 export type MergePullRequestAction = {
   /** Ask, then merge. Resolves once the merge settled either way. */
-  merge: (target: MergePullRequestTarget) => Promise<void>;
+  merge: (
+    target: MergePullRequestTarget,
+    method?: GithubMergeMethod
+  ) => Promise<void>;
   pending: Accessor<boolean>;
 };
 
@@ -46,7 +52,10 @@ export function createMergePullRequestAction(options: {
 }): MergePullRequestAction {
   const mutation = useMergeGithubPullRequestMutation();
 
-  const merge = async (target: MergePullRequestTarget) => {
+  const merge = async (
+    target: MergePullRequestTarget,
+    method?: GithubMergeMethod
+  ) => {
     if (mutation.isPending) return;
     const snapshot = { ...target };
     if (options.canMerge?.(snapshot) === false) return;
@@ -62,15 +71,30 @@ export function createMergePullRequestAction(options: {
     )
       return;
 
+    const operation = startUiOperation('pr.merge', {
+      attributes: {
+        'pr.number': snapshot.number,
+        'pr.merge_method': method ?? 'default',
+      },
+    });
+    if (snapshot.foreignEntityId)
+      operation.span.setAttr('foreign_entity.id', snapshot.foreignEntityId);
     const input: MergeGithubPullRequestInput = {
       owner: snapshot.owner,
       repo: snapshot.repo,
       number: snapshot.number,
+      mergeMethod: method,
       queryAccount: account,
     };
     try {
-      await mutation.mutateAsync(input);
+      await operation.run(() =>
+        mutation.mutateAsync({
+          ...input,
+          traceContext: Telemetry.captureContext(),
+        })
+      );
     } catch (error) {
+      operation.finish('error');
       if (!isCurrentQueryAccount(account)) return;
       toast.failure(
         pullRequestFailureMessage(error, 'Failed to merge pull request')
@@ -80,6 +104,7 @@ export function createMergePullRequestAction(options: {
     if (!isCurrentQueryAccount(account)) return;
     toast.success(`Merged ${name}`);
     options.onMerged?.(snapshot);
+    operation.afterPaint();
   };
 
   return { merge, pending: () => mutation.isPending };

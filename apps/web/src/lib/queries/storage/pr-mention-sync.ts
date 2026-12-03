@@ -72,8 +72,10 @@ export async function handlePullRequestUpdated(
 
   const githubKey = entity.foreignEntityId.toLowerCase();
   const liveQueries = queryClient.getQueryCache().findAll({
-    queryKey: prMergeabilityQueryKey(entity.id).slice(0, 2),
+    queryKey: prMergeabilityQueryKey(entity.id).slice(0, 1),
     predicate: ({ queryKey }) => {
+      if (queryKey[1] !== 'mergeability' && queryKey[1] !== 'merge-options')
+        return false;
       if (queryKey[2] === entity.id) return true;
       const [, , , owner, repo, number] = queryKey;
       return (

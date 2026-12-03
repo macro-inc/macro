@@ -1030,6 +1030,20 @@ export type GetUserInfo = {
     user_id: string;
 };
 
+/**
+ * Active native auto-merge request.
+ */
+export type GithubAutoMerge = {
+    /**
+     * GitHub login of the enabler, when present.
+     */
+    enabledByLogin?: string | null;
+    /**
+     * Selected merge method.
+     */
+    mergeMethod: GithubMergeMethod;
+};
+
 export type GithubLinkStatusResponse = {
     /**
      * Stable ID of the authenticated user's linked GitHub account.
@@ -1049,6 +1063,32 @@ export type GithubLinkStatusResponse = {
  * How GitHub combines a pull request's commits into its base branch.
  */
 export type GithubMergeMethod = 'merge' | 'squash' | 'rebase';
+
+/**
+ * Base branch queue and its PR membership.
+ */
+export type GithubMergeQueue = {
+    entry?: null | GithubMergeQueueEntry;
+    mergeMethod?: null | GithubMergeMethod;
+    /**
+     * The base branch requires the queue.
+     */
+    required: boolean;
+};
+
+/**
+ * A PR's current queue entry.
+ */
+export type GithubMergeQueueEntry = {
+    /**
+     * GitHub login of the enqueuer, when present.
+     */
+    enqueuedByLogin?: string | null;
+    /**
+     * Opaque GitHub entry ID.
+     */
+    id: string;
+};
 
 /**
  * A check run associated with a GitHub pull request.
@@ -1164,6 +1204,34 @@ export type GithubPullRequestLabel = {
      * The label name, unique within its repository regardless of case.
      */
     name: string;
+};
+
+/**
+ * A viewer-authenticated snapshot of repository merge methods and PR state.
+ */
+export type GithubPullRequestMergeOptions = {
+    /**
+     * Methods currently permitted by the repository.
+     */
+    allowedMergeMethods: Array<GithubMergeMethod>;
+    autoMerge?: null | GithubAutoMerge;
+    /**
+     * Repository permits native auto-merge.
+     */
+    autoMergeAllowed: boolean;
+    defaultMergeMethod?: null | GithubMergeMethod;
+    /**
+     * Queue configuration and current entry.
+     */
+    mergeQueue: GithubMergeQueue;
+    /**
+     * GitHub permits this viewer to disable auto-merge.
+     */
+    viewerCanDisableAutoMerge: boolean;
+    /**
+     * GitHub permits this viewer to enable auto-merge.
+     */
+    viewerCanEnableAutoMerge: boolean;
 };
 
 /**
@@ -2087,6 +2155,29 @@ export type SendMobileWelcomeEmailResponse = {
      * Whether the lead was enrolled (false if they were already enrolled previously)
      */
     sent: boolean;
+};
+
+/**
+ * Enables or disables GitHub's native automatic merge or merge queue.
+ */
+export type SetGithubPullRequestAutoMergeRequest = {
+    /**
+     * Whether to enable merging when ready.
+     */
+    enabled: boolean;
+    mergeMethod?: null | GithubMergeMethod;
+    /**
+     * Pull request number.
+     */
+    number: number;
+    /**
+     * Repository owner.
+     */
+    owner: string;
+    /**
+     * Repository name.
+     */
+    repo: string;
 };
 
 /**
@@ -3710,6 +3801,33 @@ export type VerifyEmailLinkResponses = {
 
 export type VerifyEmailLinkResponse = VerifyEmailLinkResponses[keyof VerifyEmailLinkResponses];
 
+export type SetGithubPullRequestAutoMergeData = {
+    body: SetGithubPullRequestAutoMergeRequest;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/auto_merge';
+};
+
+export type SetGithubPullRequestAutoMergeErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    422: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type SetGithubPullRequestAutoMergeError = SetGithubPullRequestAutoMergeErrors[keyof SetGithubPullRequestAutoMergeErrors];
+
+export type SetGithubPullRequestAutoMergeResponses = {
+    200: GithubPullRequestMergeOptions;
+};
+
+export type SetGithubPullRequestAutoMergeResponse = SetGithubPullRequestAutoMergeResponses[keyof SetGithubPullRequestAutoMergeResponses];
+
 export type SetGithubPullRequestDraftData = {
     body: SetGithubPullRequestDraftRequest;
     path?: never;
@@ -3804,6 +3922,32 @@ export type MergeGithubPullRequestResponses = {
 };
 
 export type MergeGithubPullRequestResponse2 = MergeGithubPullRequestResponses[keyof MergeGithubPullRequestResponses];
+
+export type GetGithubPullRequestMergeOptionsData = {
+    body: GithubPullRequestNumber;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/merge_options';
+};
+
+export type GetGithubPullRequestMergeOptionsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    422: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type GetGithubPullRequestMergeOptionsError = GetGithubPullRequestMergeOptionsErrors[keyof GetGithubPullRequestMergeOptionsErrors];
+
+export type GetGithubPullRequestMergeOptionsResponses = {
+    200: GithubPullRequestMergeOptions;
+};
+
+export type GetGithubPullRequestMergeOptionsResponse = GetGithubPullRequestMergeOptionsResponses[keyof GetGithubPullRequestMergeOptionsResponses];
 
 export type GetGithubPullRequestMergeabilityData = {
     body: GithubPullRequestMergeabilityRequest;

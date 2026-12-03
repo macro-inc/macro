@@ -5,10 +5,11 @@ use std::future::Future;
 use crate::domain::models::{
     EnrichedGithubPullRequest, GithubAccessToken, GithubDraftOutcome, GithubError,
     GithubExchangeTokenResponse, GithubGrantLinkOutcome, GithubLink, GithubLinkStatus,
-    GithubMergeMethod, GithubMergeOutcome, GithubPullRequestDetails,
-    GithubPullRequestMergeabilityEntry, GithubPullRequestNumber, GithubPullRequestRef,
-    GithubPullRequestState, GithubRepositoryMergeSettings, GithubStateOutcome, GithubUserInfo,
-    MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
+    GithubMergeMethod, GithubMergeOptionsSnapshot, GithubMergeOutcome, GithubPullRequestDetails,
+    GithubPullRequestMergeOptions, GithubPullRequestMergeabilityEntry, GithubPullRequestNumber,
+    GithubPullRequestRef, GithubPullRequestState, GithubRepositoryMergeSettings,
+    GithubStateOutcome, GithubUserInfo, MergeGithubPullRequestRequest,
+    MergeGithubPullRequestResponse, SetGithubPullRequestAutoMergeRequest,
     SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
     SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse,
 };
@@ -93,6 +94,19 @@ pub trait GithubRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
+/// GitHub's native PR merge mutation to invoke.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubAutoMergeOperation {
+    /// Enable native auto-merge.
+    Enable,
+    /// Disable native auto-merge.
+    Disable,
+    /// Add a PR to its base branch's merge queue.
+    Enqueue,
+    /// Remove a PR from its merge queue.
+    Dequeue,
+}
+
 /// Repository for handling github oauth related actions.
 #[cfg_attr(test, mockall::automock(type Err = anyhow::Error;))]
 pub trait GithubOauth: Send + Sync + 'static {
@@ -147,6 +161,25 @@ pub trait GithubOauth: Send + Sync + 'static {
         owner: &str,
         repo: &str,
     ) -> impl Future<Output = Result<GithubRepositoryMergeSettings, Self::Err>> + Send;
+
+    /// Reads live repository configuration and PR automatic merge state as the viewer.
+    fn get_pull_request_merge_options(
+        &self,
+        access_token: &str,
+        owner: &str,
+        repo: &str,
+        number: u64,
+    ) -> impl Future<Output = Result<GithubMergeOptionsSnapshot, Self::Err>> + Send;
+
+    /// Performs one native GitHub auto-merge or queue mutation.
+    fn set_pull_request_auto_merge(
+        &self,
+        access_token: &str,
+        pull_request_id: &str,
+        head_oid: Option<String>,
+        operation: GithubAutoMergeOperation,
+        method: Option<GithubMergeMethod>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Merges a pull request as the user.
     ///
@@ -272,6 +305,20 @@ pub trait GithubLinkService: Send + Sync + 'static {
         user_id: &MacroUserId<Lowercase<'static>>,
         pull_requests: Vec<GithubPullRequestRef>,
     ) -> impl Future<Output = Result<Vec<EnrichedGithubPullRequest>, GithubError>> + Send;
+
+    /// Reads the viewer's live merge options.
+    fn get_pull_request_merge_options(
+        &self,
+        user_id: &MacroUserId<Lowercase<'static>>,
+        request: GithubPullRequestNumber,
+    ) -> impl Future<Output = Result<GithubPullRequestMergeOptions, GithubError>> + Send;
+
+    /// Enables or disables GitHub native automatic merge or queue membership.
+    fn set_pull_request_auto_merge(
+        &self,
+        user_id: &MacroUserId<Lowercase<'static>>,
+        request: SetGithubPullRequestAutoMergeRequest,
+    ) -> impl Future<Output = Result<GithubPullRequestMergeOptions, GithubError>> + Send;
 
     /// Merges a pull request as the user, with their own GitHub grant, so
     /// GitHub applies the user's permissions and branch protections.

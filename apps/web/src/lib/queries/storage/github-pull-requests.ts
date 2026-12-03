@@ -4,6 +4,7 @@ import { authServiceClient } from '@service-auth/client';
 import type {
   EnrichedGithubPullRequest,
   GithubPullRequestMergeability,
+  GithubPullRequestMergeOptions,
   GithubPullRequestNumber,
   GithubPullRequestRef,
 } from '@service-auth/generated/schemas';
@@ -172,6 +173,14 @@ export async function fetchGithubPullRequestMergeability(
     })
   );
   return response.pullRequests[0]?.mergeability ?? 'unknown';
+}
+
+export async function fetchGithubPullRequestMergeOptions(
+  reference: GithubPullRequestNumber
+): Promise<GithubPullRequestMergeOptions> {
+  return throwOnErr(() =>
+    authServiceClient.getGithubPullRequestMergeOptions(reference)
+  );
 }
 
 export async function fetchDocumentGithubPullRequests(

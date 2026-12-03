@@ -32,6 +32,8 @@ import type {
   GithubLinkStatusResponse,
   GithubPullRequestMergeabilityRequest,
   GithubPullRequestMergeabilityResponse,
+  GithubPullRequestMergeOptions,
+  GithubPullRequestNumber,
   GmailLinkStatusResponse,
   InitGithubLinkResponse,
   InitGmailLinkResponse,
@@ -41,6 +43,7 @@ import type {
   PatchUserTutorialRequest,
   PutCursorDefaultModelRequest,
   SendMobileWelcomeEmailResponse,
+  SetGithubPullRequestAutoMergeRequest,
   SetGithubPullRequestDraftRequest,
   SetGithubPullRequestDraftResponse,
   SetGithubPullRequestStateRequest,
@@ -616,6 +619,28 @@ export const authServiceClient = {
         }
       )
     ).map((result) => result);
+  },
+  async getGithubPullRequestMergeOptions(args: GithubPullRequestNumber) {
+    return fetchWithAuth<GithubPullRequestMergeOptions, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/merge_options`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubUpdateErrorResponseHandler,
+      }
+    );
+  },
+  async setGithubPullRequestAutoMerge(
+    args: SetGithubPullRequestAutoMergeRequest
+  ) {
+    return fetchWithAuth<GithubPullRequestMergeOptions, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/auto_merge`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubUpdateErrorResponseHandler,
+      }
+    );
   },
   async setGithubPullRequestDraft(args: SetGithubPullRequestDraftRequest) {
     return (

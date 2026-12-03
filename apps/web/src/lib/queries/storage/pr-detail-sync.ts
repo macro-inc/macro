@@ -1,4 +1,7 @@
-import { prMergeabilityQueryKey } from '@app/features/block-pr/data/keys';
+import {
+  prMergeabilityQueryKey,
+  prMergeOptionsQueryKey,
+} from '@app/features/block-pr/data/keys';
 import type { QueryClient, QueryKey } from '@tanstack/solid-query';
 
 export async function invalidateActivePrQuery(
@@ -19,5 +22,8 @@ export async function invalidateActivePrGithubQueries(
   id: string,
   isCurrent: () => boolean = () => true
 ): Promise<void> {
-  await invalidateActivePrQuery(client, prMergeabilityQueryKey(id), isCurrent);
+  await Promise.all([
+    invalidateActivePrQuery(client, prMergeabilityQueryKey(id), isCurrent),
+    invalidateActivePrQuery(client, prMergeOptionsQueryKey(id), isCurrent),
+  ]);
 }

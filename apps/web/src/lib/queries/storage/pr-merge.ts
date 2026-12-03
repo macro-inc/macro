@@ -1,4 +1,5 @@
 import { throwOnErr } from '@core/util/result';
+import type { Telemetry } from '@macro-inc/observability';
 import {
   assertQueryAccount,
   isCurrentQueryAccount,
@@ -15,6 +16,7 @@ import { documentGithubPullRequestsKeys, pullRequestMentionKeys } from './keys';
 
 export type MergeGithubPullRequestInput = MergeGithubPullRequestRequest & {
   queryAccount: QueryAccount;
+  traceContext?: ReturnType<typeof Telemetry.captureContext>;
 };
 
 type UseMergeGithubPullRequestMutationOptions = {
@@ -46,20 +48,21 @@ export function invalidateMergedPullRequestCaches(): void {
 export function useMergeGithubPullRequestMutation(
   options?: UseMergeGithubPullRequestMutationOptions
 ) {
-  return useMutation(() => ({
-    mutationFn: async ({
-      queryAccount,
-      ...request
-    }: MergeGithubPullRequestInput) => {
-      assertQueryAccount(queryAccount);
-      return await throwOnErr(() =>
-        authServiceClient.mergeGithubPullRequest(request)
-      );
-    },
-    onSuccess: (response, input) => {
-      if (!isCurrentQueryAccount(input.queryAccount)) return;
-      invalidateMergedPullRequestCaches();
-      options?.onSuccess?.(response, input);
-    },
-  }));
+  return useMutation(
+    () => ({
+      mutationFn: (input: MergeGithubPullRequestInput) => {
+        const { queryAccount, traceContext, ...request } = input;
+        assertQueryAccount(queryAccount);
+        const send = () =>
+          throwOnErr(() => authServiceClient.mergeGithubPullRequest(request));
+        return traceContext ? traceContext.run(send) : send();
+      },
+      onSuccess: (response, input) => {
+        if (!isCurrentQueryAccount(input.queryAccount)) return;
+        invalidateMergedPullRequestCaches();
+        options?.onSuccess?.(response, input);
+      },
+    }),
+    () => queryClient
+  );
 }

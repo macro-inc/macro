@@ -1,4 +1,5 @@
 import { prMergeabilityQueryKey } from '@app/features/block-pr/data/keys';
+import { prMergeOptionsQueryOptions } from '@app/features/block-pr/data/merge-options';
 import { changesKeys } from '@app/features/changes/queries/keys';
 import {
   externalWriteVersion,
@@ -6,9 +7,15 @@ import {
 } from '@graphql-cache/exchange/external-writes';
 import { createNoopCacheHost } from '@graphql-cache/host/noop-host';
 import type { CacheHost } from '@graphql-cache/host/types';
+import { Telemetry } from '@macro-inc/observability';
+import { authServiceClient } from '@service-auth/client';
+import type { GithubPullRequestMergeOptions } from '@service-auth/generated/schemas';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
 import { isCancelledError, QueryObserver } from '@tanstack/query-core';
+import { ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchGithubPullRequestMergeOptions } from './github-pull-requests';
+import { prAutoMergeMutationOptions } from './pr-auto-merge';
 import { invalidateActivePrGithubQueries } from './pr-detail-sync';
 
 vi.mock('@core/constant/allBlocks', () => ({
@@ -25,6 +32,14 @@ vi.mock('@service-storage/graphql-soup', () => ({
 }));
 vi.mock('@queries/auth/account-scope', () => ({
   currentQueryAccount: () => ({ ...account }),
+  assertQueryAccount: (captured: typeof account) => {
+    if (
+      captured.userId !== account.userId ||
+      captured.session !== account.session
+    ) {
+      throw new Error('Query account changed');
+    }
+  },
   isCurrentQueryAccount: (captured: typeof account) =>
     captured.userId === account.userId && captured.session === account.session,
 }));
@@ -739,6 +754,157 @@ describe('live GitHub query cancellation', () => {
     } finally {
       releaseFirst();
       releaseSecond();
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+});
+
+describe('automatic merge revalidation', () => {
+  const target = { owner: 'owner', repo: 'repo', number: 12 };
+  it('does not revalidate live reads when their action account retires during cancellation', async () => {
+    const captured = { ...account };
+    const key = prMergeOptionsQueryOptions('retired-refresh', target).queryKey;
+    const read = vi.fn().mockResolvedValue('fresh');
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'current',
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let announce!: () => void;
+    const started = new Promise<void>((resolve) => {
+      announce = resolve;
+    });
+    const originalCancel = queryClient.cancelQueries.bind(queryClient);
+    const cancel = vi
+      .spyOn(queryClient, 'cancelQueries')
+      .mockImplementation(async (filters) => {
+        await originalCancel(filters);
+        announce();
+        await blocked;
+      });
+    try {
+      const refresh = invalidateActivePrGithubQueries(
+        queryClient,
+        'retired-refresh',
+        () =>
+          captured.userId === account.userId &&
+          captured.session === account.session
+      );
+      await started;
+      account.session += 1;
+      release();
+      await refresh;
+      expect(read).not.toHaveBeenCalled();
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      release();
+      cancel.mockRestore();
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+
+  it('revalidates auto-merge without publishing the mutation response', async () => {
+    const disabled: GithubPullRequestMergeOptions = {
+      allowedMergeMethods: ['squash'],
+      defaultMergeMethod: 'squash',
+      autoMergeAllowed: true,
+      autoMerge: null,
+      mergeQueue: { required: false, mergeMethod: null, entry: null },
+      viewerCanEnableAutoMerge: true,
+      viewerCanDisableAutoMerge: false,
+    };
+    const enabled: GithubPullRequestMergeOptions = {
+      ...disabled,
+      autoMerge: { mergeMethod: 'squash', enabledByLogin: 'reviewer' },
+      viewerCanDisableAutoMerge: true,
+    };
+    let release: (() => void) | undefined;
+    const oldGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let releaseFresh: (() => void) | undefined;
+    let announceFresh: (() => void) | undefined;
+    const freshGate = new Promise<void>((resolve) => {
+      releaseFresh = resolve;
+    });
+    const freshStarted = new Promise<void>((resolve) => {
+      announceFresh = resolve;
+    });
+    vi.spyOn(authServiceClient, 'getGithubPullRequestMergeOptions')
+      .mockImplementationOnce(async () => {
+        await oldGate;
+        return ok(disabled);
+      })
+      .mockImplementation(async () => {
+        announceFresh?.();
+        await freshGate;
+        return ok(enabled);
+      });
+    vi.spyOn(
+      authServiceClient,
+      'setGithubPullRequestAutoMerge'
+    ).mockResolvedValue(ok(enabled));
+    const options = prMergeOptionsQueryOptions('mutated-options', target);
+    let originalWork: Promise<GithubPullRequestMergeOptions> | undefined;
+    let freshWork: Promise<GithubPullRequestMergeOptions> | undefined;
+    const observed: boolean[] = [];
+    const observer = new QueryObserver(queryClient, {
+      ...options,
+      initialData: disabled,
+      staleTime: Infinity,
+      queryFn: () => {
+        const work = fetchGithubPullRequestMergeOptions(target);
+        if (!originalWork) originalWork = work;
+        else freshWork = work;
+        return work;
+      },
+    });
+    const unsubscribe = observer.subscribe((result) => {
+      if (result.data) observed.push(result.data.autoMerge !== null);
+    });
+    const earlier = observer.refetch();
+    const mutation = queryClient
+      .getMutationCache()
+      .build(queryClient, prAutoMergeMutationOptions(queryClient));
+    try {
+      await mutation.execute({
+        id: 'mutated-options',
+        request: { ...target, enabled: true, mergeMethod: 'squash' },
+        queryAccount: { ...account },
+        traceContext: Telemetry.captureContext(),
+      });
+      await freshStarted;
+      expect(queryClient.getQueryData(options.queryKey)).toEqual(disabled);
+      expect(observed).not.toContain(true);
+      release?.();
+      await originalWork;
+      await earlier;
+      expect(queryClient.getQueryData(options.queryKey)).toEqual(disabled);
+      releaseFresh?.();
+      await freshWork;
+      await vi.waitFor(() => {
+        expect(queryClient.getQueryData(options.queryKey)).toEqual(enabled);
+      });
+      const confirmed = observed.indexOf(true);
+      expect(confirmed).toBeGreaterThanOrEqual(0);
+      expect(observed.slice(confirmed)).not.toContain(false);
+      expect(
+        authServiceClient.setGithubPullRequestAutoMerge
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({ enabled: true, mergeMethod: 'squash' })
+      );
+    } finally {
+      release?.();
+      releaseFresh?.();
+      await freshWork;
       unsubscribe();
       observer.destroy();
     }

@@ -40,6 +40,9 @@ status in place. Each action refreshes the PR it changed, even when navigation
 selects another PR while the request runs. Without a linked GitHub account the
 toast points to Settings. A sign-in change expires an open merge confirmation
 and prevents pending mutation startup from submitting it as the replacement user.
+The existing Merge button uses GitHub's preferred allowed merge method, or the
+first allowed method in squash, merge, rebase order. The server rechecks repository
+settings before merging and refuses a disabled method; commit text stays GitHub-owned.
 Merged and closed PRs have no split button. PRs are not tasks and do not appear
 in the Tasks list. PRs cannot be favorited.
 **Ask Macro**, before Share, opens a new agent conversation whose unsent draft
@@ -147,6 +150,12 @@ move a board card or rewrite page metadata: the resulting state arrives through
 `soupUpdates`. Live GitHub mergeability and merge options remain separate
 TanStack queries, cancelled and revalidated after an action. Inactive live
 queries become stale without refetching. No client PR-record refetch loop remains.
+Auto-merge enabled/disabled deliveries use the same PR update path. The PR-page
+integration reads repository merge options and native auto-merge/queue state as a
+separate viewer-authenticated snapshot, never a Macro preference or a new poll.
+Its action layer enables/disables GitHub auto-merge, or enqueues/dequeues when the
+base branch reports a merge queue. The redesign's adapter owns those controls;
+the legacy detail does not gain a second merge settings UI.
 The same push refreshes the linked PR title and additions/deletions in an agent
 session's Changes header, across mounted captures of that PR only. Those statistics
 have no timer: a 30-second stale time, window focus, and connection recovery cover

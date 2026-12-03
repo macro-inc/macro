@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { startUiOperation } from '@app/observability/ui-operation';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
@@ -6,15 +7,20 @@ import Eye from '@icon/system/regular/eye.svg';
 import FileDashed from '@icon/system/regular/file-dashed.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import XCircle from '@icon/system/regular/x-circle.svg';
+import { Telemetry } from '@macro-inc/observability';
 import {
   currentQueryAccount,
   isCurrentQueryAccount,
 } from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
+import { useSetGithubPullRequestAutoMergeMutation } from '@queries/storage/pr-auto-merge';
 import { invalidateActivePrGithubQueries } from '@queries/storage/pr-detail-sync';
 import { useSetGithubPullRequestDraftMutation } from '@queries/storage/pr-draft';
 import { useSetGithubPullRequestStateMutation } from '@queries/storage/pr-state';
-import type { GithubPullRequestMergeability } from '@service-auth/generated/schemas';
+import type {
+  GithubMergeMethod,
+  GithubPullRequestMergeability,
+} from '@service-auth/generated/schemas';
 import {
   type Accessor,
   type Component,
@@ -56,6 +62,11 @@ export type PrActions = {
   secondary: Accessor<PrAction[]>;
   /** A change is in flight. */
   pending: Accessor<boolean>;
+  mergeWithMethod: (method: GithubMergeMethod) => Promise<void>;
+  setMergeWhenReady: (
+    enabled: boolean,
+    method?: GithubMergeMethod
+  ) => Promise<void>;
 };
 
 /**
@@ -84,10 +95,22 @@ export function createPrActions(
         'pr-live-refresh'
       );
   };
+  let otherWriteRevision = 0;
+  const setDraft = useSetGithubPullRequestDraftMutation();
+  const setState = useSetGithubPullRequestStateMutation();
+  const autoMerge = useSetGithubPullRequestAutoMergeMutation();
+  const otherWritePending = () =>
+    setDraft.isPending || setState.isPending || autoMerge.isPending;
   const merge = createMergePullRequestAction({
-    confirm: (target) => confirmMerge(target, owner),
+    confirm: async (target) => {
+      // A completed sibling write also supersedes the older confirmation intent.
+      const revision = otherWriteRevision;
+      const confirmed = await confirmMerge(target, owner);
+      return confirmed && revision === otherWriteRevision;
+    },
     onMerged: (target) => refresh(target.foreignEntityId),
     canMerge: (target) => {
+      if (otherWritePending()) return false;
       const current = detail();
       if (
         !current ||
@@ -105,8 +128,57 @@ export function createPrActions(
       });
     },
   });
-  const setDraft = useSetGithubPullRequestDraftMutation();
-  const setState = useSetGithubPullRequestStateMutation();
+  const pending = () => merge.pending() || otherWritePending();
+
+  const mergeCurrent = async (method?: GithubMergeMethod) => {
+    const data = detail();
+    if (!data || pending() || mergeability() === 'conflicting') return;
+    if (
+      !pullRequestReadyToMerge({
+        status: data.pullRequest.status,
+        draft: data.pullRequest.draft,
+        checks: data.pullRequest.checks,
+      })
+    )
+      return;
+    await merge.merge(
+      { ...data.prRef, title: data.pullRequest.name, foreignEntityId: data.id },
+      method
+    );
+  };
+
+  const setMergeWhenReady = async (
+    enabled: boolean,
+    method?: GithubMergeMethod
+  ) => {
+    const data = detail();
+    const account = currentQueryAccount();
+    if (!account || !data || pending() || data.pullRequest.status !== 'open')
+      return;
+    otherWriteRevision += 1;
+    const operation = startUiOperation('pr.merge_when_ready', {
+      attributes: {
+        'foreign_entity.id': data.id,
+        'pr.number': data.prRef.number,
+        'pr.enabled': enabled,
+        'pr.merge_method': method ?? 'default',
+      },
+    });
+    try {
+      await operation.run(() =>
+        autoMerge.mutateAsync({
+          id: data.id,
+          request: { ...data.prRef, enabled, mergeMethod: method },
+          queryAccount: account,
+          traceContext: Telemetry.captureContext(),
+        })
+      );
+      operation.afterPaint();
+    } catch (error) {
+      operation.finish('error');
+      throw error;
+    }
+  };
 
   const change = async (
     foreignEntityId: string,
@@ -115,6 +187,7 @@ export function createPrActions(
   ) => {
     const account = currentQueryAccount();
     if (!account) return;
+    otherWriteRevision += 1;
     try {
       await request();
     } catch (error) {
@@ -194,14 +267,7 @@ export function createPrActions(
         key: 'merge',
         label: t('entityActions.prMerge'),
         icon: GitMerge,
-        run: () => {
-          const mergeTarget = {
-            ...prRef,
-            title: pullRequest.name,
-            foreignEntityId: data.id,
-          };
-          fireAndForget(merge.merge(mergeTarget), 'pr-merge');
-        },
+        run: () => fireAndForget(mergeCurrent(), 'pr-merge'),
         disabledReason,
       });
     }
@@ -251,6 +317,8 @@ export function createPrActions(
       const primaryKey = primary()?.key;
       return all().filter((action) => action.key !== primaryKey);
     },
-    pending: () => merge.pending() || setDraft.isPending || setState.isPending,
+    pending,
+    mergeWithMethod: (method) => mergeCurrent(method),
+    setMergeWhenReady,
   };
 }

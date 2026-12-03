@@ -374,51 +374,42 @@ async fn merge_pull_request_does_not_read_a_rate_limit_as_a_refusal() {
 }
 
 #[tokio::test]
-async fn get_repository_merge_settings_reads_allowed_methods() {
+async fn get_repository_merge_settings_reads_allowed_methods_and_viewer_default() {
     let server = MockServer::start(MockResponse {
         status: "200 OK",
-        body: serde_json::json!({
-            "full_name": "macro/app",
-            "allow_merge_commit": false,
-            "allow_squash_merge": true,
-            "allow_rebase_merge": false
-        })
+        body: serde_json::json!({ "data": { "repository": {
+            "mergeCommitAllowed": true, "squashMergeAllowed": true,
+            "rebaseMergeAllowed": false, "viewerDefaultMergeMethod": "MERGE"
+        } } })
         .to_string(),
     });
     let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
-
     let settings = client
         .get_repository_merge_settings("token", "macro", "app")
         .await
         .unwrap();
-
-    assert_eq!(
-        settings,
-        GithubRepositoryMergeSettings {
-            allow_merge_commit: false,
-            allow_squash_merge: true,
-            allow_rebase_merge: false,
-        }
-    );
-    assert_eq!(settings.default_method(), Some(GithubMergeMethod::Squash));
+    assert_eq!(settings.default_method(), Some(GithubMergeMethod::Merge));
+    assert!(!settings.allows(GithubMergeMethod::Rebase));
     let request = server.finish();
-    assert!(request.starts_with("GET /repos/macro/app HTTP/1.1"));
+    assert!(request.starts_with("POST /graphql HTTP/1.1"));
 }
 
 #[tokio::test]
-async fn get_repository_merge_settings_defaults_missing_fields_to_allowed() {
+async fn get_repository_merge_settings_falls_back_to_squash_when_default_is_disallowed() {
     let server = MockServer::start(MockResponse {
         status: "200 OK",
-        body: serde_json::json!({ "full_name": "macro/app" }).to_string(),
+        body: serde_json::json!({ "data": { "repository": {
+            "mergeCommitAllowed": false, "squashMergeAllowed": true,
+            "rebaseMergeAllowed": true, "viewerDefaultMergeMethod": "MERGE"
+        } } })
+        .to_string(),
     });
     let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
-
     let settings = client
         .get_repository_merge_settings("token", "macro", "app")
         .await
         .unwrap();
-
-    assert_eq!(settings.default_method(), Some(GithubMergeMethod::Merge));
+    assert_eq!(settings.default_method(), Some(GithubMergeMethod::Squash));
     server.finish();
 }
 
@@ -745,4 +736,159 @@ async fn get_pull_request_mergeability_batches_and_skips_hidden_pull_requests() 
     assert_eq!(body["variables"]["r1"], "secret");
     assert_eq!(body["variables"]["n2"], 9);
     assert!(body["query"].as_str().unwrap().contains("p2: repository"));
+}
+
+#[tokio::test]
+async fn merge_options_reads_branch_queue_and_viewer_default() {
+    let server = MockServer::start(MockResponse {
+        status: "200 OK",
+        body: serde_json::json!({ "data": { "repository": {
+            "mergeCommitAllowed": false, "squashMergeAllowed": true,
+            "rebaseMergeAllowed": true, "autoMergeAllowed": true,
+            "viewerDefaultMergeMethod": "REBASE",
+            "pullRequest": {
+                "id": "PR_7", "headRefOid": "head", "isMergeQueueEnabled": true,
+                "viewerCanEnableAutoMerge": true, "viewerCanDisableAutoMerge": false,
+                "autoMergeRequest": null,
+                "mergeQueue": { "configuration": { "mergeMethod": "SQUASH" } },
+                "mergeQueueEntry": { "id": "MQ_7", "enqueuedBy": { "login": "enqueuer" } }
+            }
+        } } })
+        .to_string(),
+    });
+    let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
+    let state = client
+        .get_pull_request_merge_options("token", "owner", "repo", 7)
+        .await
+        .unwrap();
+    assert_eq!(
+        state.options.default_merge_method,
+        Some(GithubMergeMethod::Rebase)
+    );
+    assert_eq!(
+        state.options.allowed_merge_methods,
+        vec![GithubMergeMethod::Squash, GithubMergeMethod::Rebase]
+    );
+    assert!(state.options.merge_queue.required);
+    assert_eq!(
+        state.options.merge_queue.merge_method,
+        Some(GithubMergeMethod::Squash)
+    );
+    assert_eq!(state.options.merge_queue.entry.unwrap().id, "MQ_7");
+    let request = server.finish();
+    let body = graphql_body(&request);
+    assert_eq!(body["variables"]["number"], 7);
+    assert!(
+        body["query"]
+            .as_str()
+            .unwrap()
+            .contains("isMergeQueueEnabled")
+    );
+}
+
+#[tokio::test]
+async fn native_queue_enqueue_sends_expected_head_without_merge_method() {
+    let server = MockServer::start(MockResponse {
+        status: "200 OK",
+        body: serde_json::json!({ "data": { "enqueuePullRequest": { "clientMutationId": null } } })
+            .to_string(),
+    });
+    let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
+    client
+        .set_pull_request_auto_merge(
+            "token",
+            "PR_7",
+            Some("head".into()),
+            GithubAutoMergeOperation::Enqueue,
+            None,
+        )
+        .await
+        .unwrap();
+    let body = graphql_body(&server.finish());
+    assert_eq!(body["variables"]["input"]["expectedHeadOid"], "head");
+    assert!(body["variables"]["input"].get("mergeMethod").is_none());
+    assert!(
+        body["query"]
+            .as_str()
+            .unwrap()
+            .contains("enqueuePullRequest")
+    );
+}
+
+#[tokio::test]
+async fn native_queue_dequeue_uses_pull_request_id() {
+    let server = MockServer::start(MockResponse {
+        status: "200 OK",
+        body: serde_json::json!({ "data": { "dequeuePullRequest": { "clientMutationId": null } } })
+            .to_string(),
+    });
+    let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
+    client
+        .set_pull_request_auto_merge(
+            "token",
+            "PR_7",
+            None,
+            GithubAutoMergeOperation::Dequeue,
+            None,
+        )
+        .await
+        .unwrap();
+    let body = graphql_body(&server.finish());
+    assert_eq!(
+        body["variables"]["input"],
+        serde_json::json!({ "id": "PR_7" })
+    );
+}
+
+#[tokio::test]
+async fn merge_options_preserve_graphql_rate_limits_even_with_partial_data() {
+    for errors in [
+        serde_json::json!([{ "type": "RATE_LIMITED", "message": "API rate limit exceeded" }]),
+        serde_json::json!([
+            { "type": "NOT_FOUND", "message": "A referenced resource is unavailable" },
+            { "type": "RATE_LIMITED", "message": "API rate limit exceeded" }
+        ]),
+    ] {
+        let server = github_answering(wiremock::ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({
+                "data": { "repository": {
+                    "mergeCommitAllowed": true, "squashMergeAllowed": true,
+                    "rebaseMergeAllowed": true, "viewerDefaultMergeMethod": "SQUASH"
+                } },
+                "errors": errors
+            }),
+        ))
+        .await;
+        let client = GithubOauthImpl::with_api_base_url(server.uri());
+        let settings = client
+            .get_repository_merge_settings("token", "owner", "repo")
+            .await
+            .unwrap_err();
+        assert_eq!(
+            upstream_failure(settings),
+            Some(UpstreamFailure::RateLimited { retry_after: None })
+        );
+        let options = client
+            .get_pull_request_merge_options("token", "owner", "repo", 7)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            upstream_failure(options),
+            Some(UpstreamFailure::RateLimited { retry_after: None })
+        );
+        let changed = client
+            .set_pull_request_auto_merge(
+                "token",
+                "PR_7",
+                None,
+                GithubAutoMergeOperation::Enable,
+                Some(GithubMergeMethod::Squash),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            upstream_failure(changed),
+            Some(UpstreamFailure::RateLimited { retry_after: None })
+        );
+    }
 }
