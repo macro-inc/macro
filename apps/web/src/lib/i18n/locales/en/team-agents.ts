@@ -45,8 +45,6 @@ export default {
   failedNoticeBody: "Retry from {{name}}'s row in Members.",
   retryFailed: "Couldn't retry setting up {{name}}. Try again.",
   openDirectMessageFailed: "Couldn't open the conversation. Try again.",
-  connectClaude: 'Connect Claude plan',
-  reconnectClaude: 'Reconnect Claude plan',
   dmSettingUp: "{{name}} is still being set up. It'll answer once it's ready.",
   dmSetupFailed: "{{name}} isn't running: setup failed.",
   dmOffline: "{{name}} isn't running: its computer is offline.",
@@ -65,17 +63,4 @@ export default {
     "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone.",
   removeConfirm: 'Remove',
   removeFailed: "Couldn't remove {{name}}. Try again.",
-  connectClaudeTitle: 'Connect {{name}} to your Claude plan',
-  connectClaudeBody:
-    '{{name}} uses your Claude Pro or Max plan instead of Macro credits, starting with its next task.',
-  connectClaudeFootnote:
-    "Only {{name}}'s computer keeps this sign-in. Revoke it any time in claude.ai settings.",
-  claudeSignedIn: '{{name}} now uses your Claude plan',
-  claudeCredits: 'Claude: Macro credits',
-  claudeSignedInState: 'Claude: your plan',
-  claudeExpired: 'Claude sign-in expired',
-  useCreditsTitle: 'Switch {{name}} to Macro credits?',
-  useCreditsBody:
-    "{{name}} signs out of Claude and runs on your team's Macro credits.",
-  useCreditsFailed: "Couldn't switch {{name}} to Macro credits. Try again.",
 };

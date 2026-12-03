@@ -62,12 +62,32 @@ const screened = async (incoming: Incoming) => {
       recent: async () => [],
       record: async () => undefined,
       wait: async () => true,
+      answered: async () => undefined,
+      waiting: async () => [],
     },
     waiting: { push: () => undefined },
     log: { event: async () => undefined },
     relevanceScreen: async () => ({ threshold: 0.6, questions: {} }),
     config: { identity: { name: 'Pip' } },
     trace,
+    // No task is running: nothing is passed on.
+    steer: {
+      running: { all: async () => [] },
+      notes: {
+        add: async () => {
+          throw new Error('no task is running');
+        },
+        status: async () => 'waiting',
+        claimOrphan: async () => false,
+      },
+    },
+    clock: { now: () => Temporal.Instant.from('2026-11-19T12:00:00Z') },
+    schedules: {
+      set: async () => {
+        throw new Error('no task is running');
+      },
+      remove: async (name) => ({ kind: 'removed', name }),
+    },
   });
   return exporter
     .getFinishedSpans()

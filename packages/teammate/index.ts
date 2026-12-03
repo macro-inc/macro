@@ -49,6 +49,8 @@ import {
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { screenPorts } from './behavior/capabilities/screen/context.ts';
+import { wakeStatus } from './behavior/capabilities/status/context.ts';
+import { steerPorts } from './behavior/capabilities/steer/context.ts';
 import { diagnosisEvent } from './behavior/capabilities/telemetry/diagnosis.ts';
 import {
   scriptFailure,
@@ -510,6 +512,7 @@ const side = sideCalls({
   spend,
   trace,
   now: () => base.clock.now().epochMilliseconds,
+  scriptWakeId: started.invocation?.wakeId,
 });
 
 /** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */
@@ -555,6 +558,9 @@ const harness = {
   trace,
   timeoutMs: harnessTimeoutMs,
 };
+
+/** Notes for running wakes, and which wakes are running: the steer area's, on the same disk. */
+export const steer = steerPorts(base);
 
 const piAgent = agentPi({
   roles: base.config.roles,
@@ -616,6 +622,22 @@ const piAgent = agentPi({
   // diagnosis's request names its failure's fields.
   shownInRequest: [conversationsSource, diagnosisEvent],
   processStopped: stops.stopped,
+  notes: async (wakeId) => (await steer.deliver(wakeId, 'hook'))?.text,
+  running: {
+    started: async ({ event, request }, wakeId) => {
+      // A job's run: the runner filed the job under the request it asks.
+      const job = await steer.running.expected(request);
+      await steer.running.started({
+        wakeId,
+        event: event.name,
+        startedAt: isoText(base.clock.now()),
+        ...(job === undefined ? {} : { job }),
+      });
+    },
+    // A job's notes outlive its wake: the job's next run reads them, or its end answers them.
+    ended: (wakeId) => steer.running.ended(wakeId),
+  },
+  status: wakeStatus(base),
   record: async (entry) => {
     await base.log.event(wakesLog, entry);
     await spend(entry);
@@ -672,7 +694,8 @@ export const assistant = (): Promise<Assistant> => {
       async (at) =>
         (await base.macro()).me.setNextScheduledWake(
           at === null ? undefined : new Date(at)
-        )
+        ),
+      steer
     ))();
   return assembled;
 };

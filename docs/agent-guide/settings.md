@@ -267,7 +267,7 @@ Finishing onboarding after joining opens Home, never the invite again: the
 app shell sends a first-run user to onboarding with the page the split
 router shows as `?next`, not Solid Router's location, which can still be the
 invite; once the location shows that page, its query (a lifecycle email's
-`?step`) is kept too (`components/app/first-run-from-invite.test.tsx`).
+`?step`) is kept too.
 Someone who opens the link of the team they're already on is told so instead
 of being asked to join; the page reads their team itself first, so neither a
 cached team nor a read another view started hides **Join Team**, and offline
@@ -291,25 +291,42 @@ desktop settings sidebar lists **Invite agents** under **Invite your team** for
 the same viewers. Members, and everyone while a flag is off or still loading,
 see only the people invite. **Invite Human** and **Invite your team** open the
 people invite dialog. **Invite Agent** and **Invite agents** open the agent
-creator (`features/agent-creator`, split component `agent-creator`) in place
-of the pane they were pressed in: no dialog. On desktop it is a centered
-column with **Invite an agent**, a step list (**Name**, **Confirm**) and a
-footer bar ("Pay as it works", "Step n of 2", **Back**, **Next** / **Add
-agent**); on touch the header reads **Invite an agent** and "Name · 1 of 2",
-with the same footer pinned above the safe area. The character steps (face,
-role, personality) are not built yet; they slot into `CREATOR_STEPS`.
+creator (`features/agent-creator`) as a DM with the agent being invited, in
+the pane they were pressed in: a channel under a temporary `agent-draft-` id
+kept only in that tab (a reload returns to the Chat list). The DM's header
+shows the agent's face and name as they are typed (**New agent** until
+named), the Chat list shows the same row at the top of **Direct messages**,
+and the teammate sidebar sits beside it from the start with the face, role
+and "Not added yet". Where the conversation will be, the agent's face and
+name sit over one compact card: a step list (**Name**, **Face**, **Role**,
+**Personality**, **Confirm**), the current step, and "Pay as it works",
+"Step n of 5", **Back**, **Next** / **Add agent**.
 
-**Name** asks only for the name, with the agent's avatar beside it. The
-avatar is the name's first character, upper-cased (`agentInitial`: one
-grapheme, after any invisible marks or punctuation, so "Ada Lovelace" is
-**A** and an emoji or CJK character stays whole; the placeholder
-**Macronaught**'s **M** while the field is empty), redrawn as it is typed.
+**Name** asks only for the name, with the agent's face beside it (its
+generated portrait, or the picture uploaded on **Face**).
 **Next** (or Enter) with no name marks the field, says "Give your agent a
 name to continue." and moves the caret there; a name over 64 characters is
-marked at once. The agent's Members row draws the same letter; people keep
-their two initials.
+marked at once.
 
-**Confirm** shows the agent's name, its one **Computer** (from
+**Face**, **Role** and **Personality** are work in progress until the native
+creator replaces them: each heading carries a **Work in progress** badge, and
+each step is optional. **Face** is the agents view's portrait picker: a
+banner and a generated portrait (a two-tone gradient with eyes) in a
+**Color** (six swatches; a random one to start) over a **Background**
+(**Waves**, **Dunes**, **Orbit**), or a picture uploaded with the pencil.
+**Next** on Face draws the portrait to a PNG and stores it as a static file
+("Saving its picture…"); Add sends that address as the agent's `avatarUrl`,
+so mentions and messages show the same face (the server takes only
+`https://` pictures). If storing fails, Face stays with "Couldn't save its
+picture.", **Try again** and **Continue without a picture** (the agent then
+shows its initials). Once added, the agent's DM keeps the draft's row in the
+Chat list until the list has the DM itself. **Role** is free text, sent as
+`jobDescription`. **Personality** offers **Concise**, **Friendly** and
+**Thorough**, each filling the field with a start to edit, sent as
+`personality`. All three are stored on the agent; left empty, the agent asks
+what to take on once it is online. Back keeps them.
+
+**Confirm** shows the agent's face, name and role, its one **Computer** (from
 `GET /team/computers/offer`), "4 vCPU · 8 GB · 100 GB", and
 **Model usage** at "API prices, from your AI allowance". Computers are free,
 so Confirm names no computer price and no card: nothing is charged when the
@@ -336,6 +353,13 @@ A failed setup shows "<name> didn't
 start on its computer" with the failed stage, **Retry** (the computer's own
 retry, no new charge) and **Remove agent**. Actions are for owners and
 admins. Once the DM has messages the banner above the composer says the same.
+
+Wherever an agent teammate's name carries the Agent tag (its Members row,
+its messages, its Work heading, the phone member card), the tag says whose
+it is: **<Owner>'s Agent**, the first name of the person who added it, or of
+the team's owner when that person isn't known or has left the team (`useAgentOwnerId`, `AgentTag`
+with a `userId`). A long name is cut, with the whole tag on hover. Bots and
+accounts that aren't one of the team's agents keep the plain **Agent** tag.
 
 The new agent appears in **Team → Members** as its own row (name, **Agent**
 tag) with a status on the summary line where a person's role and plan are: **Setting up** with a spinner while its
@@ -366,33 +390,10 @@ message (see [Empty direct messages](channels.md#empty-direct-messages)). If it
 can't be opened, a "Couldn't open the conversation. Try again." toast says so,
 and the creator offers **Add agent** again to open it, without adding twice.
 The agent flow has no **Chat with <agent>**; that stays in
-the computer purchase flow. With `enable-macro-computers` on, **Connect
-<name> to your Claude plan** is the Claude sign-in for the agent's computer,
-opened from the agent's Members row, never as a step of the invite. One
-screen, two steps: **Open claude.ai** (a button with "Preparing the sign-in
-link…" until the computer has made the link, then the link; **Open again**
-once used), then the code field with **Complete sign-in**, which is primary
-only once a code is typed and says "Checking with Claude. This can take a minute." while it runs.
-A failure shows one inline alert with its way out: **Get a new link** (link
-expired, code rejected, including the CLI's own "Invalid code", or the
-computer's sign-in timed out), **Try again** (couldn't get a link), or send
-the code again (malformed code, computer busy or unreachable, or the service
-timed out waiting for the computer, which may still have finished). The harness
-tells its two 403s apart: `rollout_disabled` reads "Computers aren't
-available for this account yet." with **Try again** before a link exists;
-after a code was sent the sign-in still waits, so the field stays open to
-paste the same code again. A bare 403 (no manage rights) reads "You can't
-change this computer. Ask a team owner or admin." with no action, and the
-link and code field are disabled. The footer's one action is
-**Keep using Macro credits** (closes), or **Switch to Macro credits** (a
-confirmation, then sign-out) when the agent is on its plan; closing while a
-code is checked lets it finish, with a toast either way. Owners and admins
-see the agent's Claude under its job description: **Claude: Macro credits ·
-Connect Claude plan** (offered only while the computer is connected),
-**Claude: your plan · Switch to Macro credits** (a confirmation, then
-sign-out), or
-**Claude sign-in expired · Reconnect Claude plan**. The sign-in spans carry
-`claude.sign_in.entry` (`team_agent_row`).
+the computer purchase flow. An agent teammate runs on Macro's model access
+through the harness gateway, so it has no Claude sign-in: its row and notices
+offer none, and the harness's Claude routes (`claude-sign-in`, `-complete`,
+`claude-sign-out`, `claude-mode`) refuse its computer with 400.
 
 A DM with an agent teammate that isn't running says so in its header (a
 short chip) and above the composer; messages still send. **Setting up** (also
@@ -418,12 +419,11 @@ computer's runtime (`team_agent_user_id` on `/harnesses`) never appears in
 **Where it runs**, the Agents page or composer roster, the machine strips,
 Settings → Runtimes, or teammates' machines; its computer setup offers no
 **Chat with <agent>** or **Add another agent**; and the API refuses saving an agent or
-opening a session on it (409). Connect Claude plan and the DM banner still read it
+opening a session on it (409). The DM banner still reads it
 from the full `/harnesses` list. On phones the creator is a page under the
 header, the confirmations are sheets and rows stay touch rows. Backend-free
 check (the creator, the new agent's DM setup panel, Members row,
-notifications, Connect Claude plan and its failure states, and the DM
-banner):
+notifications, and the DM banner):
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
 from `apps/web` (desktop 1440 and phone 390).
 
@@ -508,9 +508,11 @@ the sidebar rail above the Downloads (in a browser) and settings icons. Its
 popover (a title, a short description, and one action) opens by itself once
 per update until dismissed (click outside or Escape); the button stays until
 the update is applied. Its wording and action depend on the update: **New version available**
-/ **Reload** for a newer web build, **Update ready** / **Update** for a
-downloaded bundle in the desktop app, and **Desktop app update ready** /
-**Restart and update** for a native desktop update. When part of the app fails
+/ **Reload** for a newer web build, and **Desktop app update ready** /
+**Restart and update** for a native desktop update. A web bundle the desktop
+app downloaded offers nothing there: it applies by itself while the window
+is in the background or after a minute without input, once nothing a reload
+would lose is in progress, and the reloaded app says so in a toast. When part of the app fails
 to load because a newer web build replaced it, the same button appears and its
 popover opens again (even if dismissed) with **Reload**; there is no blocking
 alert. Touch layouts have no rail, so a newer web build shows a **Reload** toast
@@ -523,7 +525,7 @@ local persistence; active calls, uploads, and imports must finish first. It also
 waits up to 10 seconds for the deployed web bundle to download, so the new
 version can open on it instead of asking for another restart; if the download
 takes longer or a check is already queued, it restarts without it and the new
-version may still offer **Update ready**. A ready
+version downloads and applies it by itself. A ready
 update also installs on normal app quit. Closing a window only triggers
 installation if it exits the app. Browser, mobile, and development builds do not
 show this native updater row.
@@ -623,8 +625,7 @@ per-mode theme selectors. Light or Dark shows its own theme selector. Each selec
 retains theme search, editing, copying, custom theme creation, and importing
 themes from the clipboard. The pencil beside a theme pill opens the inline theme
 editor under that row: a custom theme is edited in place, a default theme opens
-as a `<name> copy` fork. `features/settings/Appearance.test.tsx` covers opening
-it for both default themes, whose hex grays once crashed the editor's color pickers.
+as a `<name> copy` fork.
 
 The default Macro Dark theme uses a neutral `#0E0E0E` outer background and
 `#121212` inset content panels. The app rail follows the outer background;
@@ -1290,8 +1291,8 @@ Claude, then setup-complete.
   explains that, shows a live status line ("Preparing sign-in… Starting up ·
   0:42") instead of a greyed button, lists the sign-in as a later stage that
   unlocks by itself, and offers only **Close** and **Use Macro credits
-  instead**. Once connected, the same two-step sign-in as an agent's
-  **Connect Claude plan** appears (see Agent teammates above); after **Open
+  instead**. Once connected, the same two-step sign-in as **Sign in with
+  Claude** appears (below); after **Open
   claude.ai** the tab title becomes "● Paste your Claude code — Macro". Closed meanwhile, the setup notice
   (below) reopens the modal on that step. The code is pasted in the same modal.
 - **Macro credits** skips **Bring your AI**, shown muted with a dash as
@@ -1357,9 +1358,25 @@ The in-app "ready" notice is only for setup left unfinished: it is not shown
 while that computer's buy dialog is open (one already up is taken down), nor
 once the team's computer list says its setup is complete.
 
-**Sign in with Claude** is a dialog with the same two steps, failure states
-and footer as an agent's **Connect Claude plan** (see Agent teammates above),
-titled **Sign in with Claude** and with the computer's own small print
+**Sign in with Claude** is a dialog. One screen, two steps: **Open claude.ai** (a button with "Preparing the sign-in
+link…" until the computer has made the link, then the link; **Open again**
+once used), then the code field with **Complete sign-in**, which is primary
+only once a code is typed and says "Checking with Claude. This can take a minute." while it runs.
+A failure shows one inline alert with its way out: **Get a new link** (link
+expired, code rejected, including the CLI's own "Invalid code", or the
+computer's sign-in timed out), **Try again** (couldn't get a link), or send
+the code again (malformed code, computer busy or unreachable, or the service
+timed out waiting for the computer, which may still have finished). The harness
+tells its two 403s apart: `rollout_disabled` reads "Computers aren't
+available for this account yet." with **Try again** before a link exists;
+after a code was sent the sign-in still waits, so the field stays open to
+paste the same code again. A bare 403 (no manage rights) reads "You can't
+change this computer. Ask a team owner or admin." with no action, and the
+link and code field are disabled. The footer's one action is
+**Keep using Macro credits** (closes), or **Switch to Macro credits** (a
+confirmation, then sign-out) when the computer is signed in; closing while a
+code is checked lets it finish, with a toast either way.
+It is titled **Sign in with Claude**, with the computer's own small print
 ("Everyone using this computer can use this sign-in…"). Success closes the
 dialog with "Signed in with Claude", and the row reads
 **Signed in with Claude**: the computer holds a one-year Claude credential

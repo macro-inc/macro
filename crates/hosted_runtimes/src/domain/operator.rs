@@ -215,21 +215,34 @@ where
             .map_err(internal)
     }
 
-    /// Whether the team finished the guided setup of the computer `harness_id`
-    /// runs on; `None` when it is not a computer's.
-    pub async fn setup_completed(
+    /// Where the computer `harness_id` runs on stands in its setup; `None`
+    /// when it is not a computer's.
+    pub async fn computer_setup(
         &self,
         harness_id: HarnessId,
-    ) -> Result<Option<bool>, ComputerError> {
+    ) -> Result<Option<ComputerSetup>, ComputerError> {
         let Some(computer_id) = self.computer_of(harness_id).await? else {
             return Ok(None);
         };
-        Ok(Some(
-            self.computer(computer_id)
-                .await?
-                .setup_completed_at
-                .is_some(),
-        ))
+        if self
+            .repo
+            .agent_of(computer_id)
+            .await
+            .map_err(internal)?
+            .is_some()
+        {
+            return Ok(Some(ComputerSetup::AgentTeammate));
+        }
+        let completed = self
+            .computer(computer_id)
+            .await?
+            .setup_completed_at
+            .is_some();
+        Ok(Some(if completed {
+            ComputerSetup::Completed
+        } else {
+            ComputerSetup::Unfinished
+        }))
     }
 
     /// macrod connected on `harness_id`, able to take an agent teammate or
@@ -393,6 +406,19 @@ pub enum MacrodConnected {
     Computer,
     /// A computer's macrod connected and its first agent was bound to it.
     AgentBound,
+}
+
+/// Where a computer stands in its setup, as [`Operator::computer_setup`]
+/// reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComputerSetup {
+    /// An agent teammate's computer: the teammate flow sets it up, and the
+    /// agent runs on Macro's model access, never a Claude sign-in.
+    AgentTeammate,
+    /// The team has not finished the guided setup yet.
+    Unfinished,
+    /// The team finished the guided setup.
+    Completed,
 }
 
 impl MacrodConnected {

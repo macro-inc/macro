@@ -402,9 +402,12 @@ them.
 
 Contacts, agent sessions and commands list before the local cache answers a
 typed query. While it has not, Command-K and phone name search show
-**Searching…** under the listed rows, once the wait passes 300 ms. It is most
-visible right after returning to the tab, when the cache engine restarts; a
-search refused during that restart is repeated as soon as the engine is back.
+**Searching…** under the listed rows, once the wait passes 300 ms. The line
+fades in over 150 ms. A search that answers before it has faded in fades it
+back out from there; once it has faded in, it stays at least 500 ms from when
+it appeared. An answer that lands while the tab is hidden removes it at once.
+If the cache engine restarts after a return to the tab, a search
+refused during that restart is repeated as soon as the engine is back.
 
 Email Quick Access searches cached thread subjects, sender display names, and
 sender addresses, including the thread's earlier senders after someone else
