@@ -21,7 +21,11 @@ word docs, Illustrator/Photoshop files).
   the version its upload was signed for, by the upload finalizer's rule
   (`upload_alone_makes_ready`). Markdown and Word stay with the finalizer.
 - `src/domain/content.rs`: document content storage model (markdown vs legacy
-  Office formats, S3 locations).
+  Office formats, S3 locations) and lifecycle: `unknown`, `pending`, `ready`,
+  or `failed` with a `failure` reason (`"contentFailure"`, set exactly when
+  `"contentState"` is `failed`, which a DB check enforces). A writer that
+  moves a document out of `failed` clears the reason; `set_document_content`
+  and `mark_document_uploaded` do.
 - `src/domain/docx_export.rs`: DOCX export readiness policy; empty parts mean
   extraction is pending. Its entry point requires a checked document receipt.
 - Native Canvas creation follows markdown: metadata → canonical shared snapshot →
