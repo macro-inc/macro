@@ -23,8 +23,9 @@ Their isolation and threat model is in
   `hosted_runtime.state` (`state.phase.phase`). The host is a column and a
   `Computer` field, not part of the phase.
   `Crashed` with no `retry` gave up (too many crashes, a failed effect, a lost
-  host): it paged, and `OperatorRetry` restarts it. A give-up stops nothing,
-  so a sign of life ends one whose cause can pass (`Failure::ended_by`):
+  host): it paged, and `OperatorRetry` (the harness's
+  `POST /internal/computers/{id}/retry`) restarts it. A give-up stops
+  nothing, so a sign of life ends one whose cause can pass (`Failure::ended_by`):
   macrod connecting ends `Power` and `KeptCrashing`, the agent reporting
   online ends those and `AgentNotStarted`; the computer is `Running` again
   with its failure cleared. `Create`, `SetupExhausted`, `AgentUnsupported`

@@ -14,10 +14,11 @@ use crate::domain::lifecycle::{
     Backoff, Effect, EffectWorker, Event, Failure, HostId, MACROD_GRACE, Phase, TimerKind, backoff,
 };
 use crate::domain::models::HostRecord;
-use crate::domain::models::{Computer, ComputerRecord};
+use crate::domain::models::{Computer, ComputerRecord, ComputerStatus};
 use crate::domain::ports::{
-    ComputerRepo, DefaultAgent, Fleet, FleetEnrollment, FleetError, FleetHandle, FleetInstance,
-    Fleets, Harnesses, HostScope, InstanceStatus, PendingEffect, SetupNotice, SetupNotices,
+    Applied, ComputerRepo, DefaultAgent, Fleet, FleetEnrollment, FleetError, FleetHandle,
+    FleetInstance, Fleets, Harnesses, HostScope, InstanceStatus, PendingEffect, SetupNotice,
+    SetupNotices,
 };
 use crate::domain::service::{Clock, ComputerError};
 
@@ -384,6 +385,33 @@ where
                 .map_err(internal)?;
         }
         Ok(())
+    }
+
+    /// An operator's retry of a computer that gave up: what the team's Retry
+    /// does, except that it is not the team's, so giving up again pages.
+    /// The lifecycle refuses a computer that has not given up.
+    #[tracing::instrument(name = "computer.operator_retry", skip(self), fields(%computer_id), err)]
+    pub async fn retry(&self, computer_id: ComputerId) -> Result<ComputerStatus, ComputerError> {
+        self.computer(computer_id).await?;
+
+        let now = self.clock.now();
+        let applied = self
+            .repo
+            .apply(computer_id, Event::OperatorRetry, now)
+            .await
+            .map_err(internal)?
+            .ok_or(ComputerError::NotFound)?;
+        let computer = match applied {
+            Applied::Changed(computer) => *computer,
+            Applied::Rejected(rejected) => return Err(rejected.into()),
+        };
+
+        let counts = self
+            .repo
+            .agent_counts(&[computer_id])
+            .await
+            .map_err(internal)?;
+        Ok(computer.status(counts.get(&computer_id).copied().unwrap_or(0), now))
     }
 
     async fn computer(&self, computer_id: ComputerId) -> Result<Computer, ComputerError> {

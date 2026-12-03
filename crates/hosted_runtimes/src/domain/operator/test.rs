@@ -903,6 +903,80 @@ async fn retry_of_a_lost_guest_reprovisions_the_same_computer_and_harness() {
 }
 
 #[tokio::test]
+async fn an_operator_retry_restarts_a_computer_that_gave_up_without_marking_it_the_teams() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+    {
+        let mut computers = operator.repo.computers.lock().unwrap();
+        let computer = computers.get_mut(&id).unwrap();
+        computer.state = ComputerState {
+            phase: Phase::Crashed {
+                restarts: 3,
+                retry: None,
+            },
+            retried_by_team: true,
+            failure: Some(crate::domain::lifecycle::Failure::Power),
+            ..computer.state.clone()
+        };
+    }
+
+    let status = operator.retry(id).await.unwrap();
+
+    assert_eq!(status.id, id);
+    let retried = operator
+        .repo
+        .get(id)
+        .await
+        .unwrap()
+        .unwrap()
+        .into_healthy()
+        .unwrap();
+    assert_eq!(retried.state.phase, Phase::Booting);
+    assert!(!retried.state.retried_by_team);
+    assert_eq!(retried.state.failure, None);
+}
+
+#[tokio::test]
+async fn an_operator_retry_refuses_a_running_or_unknown_computer() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+    {
+        let mut computers = operator.repo.computers.lock().unwrap();
+        let computer = computers.get_mut(&id).unwrap();
+        computer.state = ComputerState {
+            phase: Phase::Running,
+            ..computer.state.clone()
+        };
+    }
+
+    assert!(matches!(
+        operator.retry(id).await,
+        Err(ComputerError::Rejected(
+            crate::domain::lifecycle::Rejected::NotFailed
+        ))
+    ));
+    assert_eq!(
+        operator
+            .repo
+            .get(id)
+            .await
+            .unwrap()
+            .unwrap()
+            .into_healthy()
+            .unwrap()
+            .state
+            .phase,
+        Phase::Running
+    );
+    assert!(matches!(
+        operator
+            .retry(ComputerId::new_from_uuid(Uuid::from_u128(2)))
+            .await,
+        Err(ComputerError::NotFound)
+    ));
+}
+
+#[tokio::test]
 async fn reconcile_recreates_missing_stopped_or_failed_guests_but_keeps_existing_guests() {
     for phase in [
         Phase::Crashed {
