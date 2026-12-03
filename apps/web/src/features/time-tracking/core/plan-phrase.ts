@@ -75,7 +75,7 @@ export function readPlanPhrase(
     readings.push(reader.readOtherMeridiem(phrase, wallClock, 'span'));
   }
 
-  const spans: Span[] = [];
+  const spans: Extract<Span, { kind: 'span' }>[] = [];
   let refusal: PlanUnreadReason | undefined;
   for (const reading of readings) {
     if (reading.outcome === 'unread') continue;
