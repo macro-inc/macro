@@ -1,4 +1,5 @@
 import { formatLocale, t } from '@app/lib/i18n';
+import { differenceInCalendarDays } from 'date-fns';
 import { match } from 'ts-pattern';
 import { formatLength } from '../core/format-length';
 import { MAX_ENTRY_MINUTES } from '../core/parse-length';
@@ -13,6 +14,21 @@ export function formatPlanSpan(start: Date, end: Date): string {
     hour: 'numeric',
     minute: '2-digit',
   }).formatRange(start, end);
+}
+
+/**
+ * When a planned session starts, short enough for a pill: `Fri 10 AM` within
+ * the coming week, `Dec 21, 10 AM` after it.
+ */
+export function formatNextPlan(start: Date, now: Date): string {
+  const days = differenceInCalendarDays(start, now);
+  return new Intl.DateTimeFormat(formatLocale(), {
+    ...(days >= 0 && days < 7
+      ? { weekday: 'short' }
+      : { month: 'short', day: 'numeric' }),
+    hour: 'numeric',
+    ...(start.getMinutes() ? { minute: '2-digit' } : {}),
+  }).format(start);
 }
 
 /** A planned span with its length and anything guessed about it. */
@@ -31,7 +47,7 @@ export function planSpanDetail(
   ].join(' · ');
 }
 
-function planNoteText(note: PlanNote): string {
+export function planNoteText(note: PlanNote): string {
   return match(note)
     .with('amAssumed', () => t('timeTracking.planAmAssumed'))
     .with('pmAssumed', () => t('timeTracking.planPmAssumed'))
