@@ -367,7 +367,7 @@ where
         // unheld is adopted once stale: only a plan's run is failed here.
         if started.is_some() {
             return Err(ImportError::NotReady(
-                "The import could not start. Try it again.",
+                "The import is already running and will resume on its own.",
             ));
         }
         self.repo
