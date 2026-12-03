@@ -105,6 +105,9 @@ construction. Browse them at `/app/component/ui` (Foundations → Controls).
   Put a menu's `Layer` inside its portal: `menu-surface` follows the nearest DOM
   layer, or the surface-2 menu token without one, and derives its glass and
   raised controls from that surface.
+  Use the shared `createMenuStack`/`MenuStack` for portaled submenus: inherit the
+  parent menu's portal host outside its painted content and stack above its
+  effective z-index, independently of surface depth; never patch z-order per caller.
   Never give overlay content its own fill, border, or shadow, and never paint a
   fill on a child that reaches the overlay's edge: it covers the dark-mode bevel
   (`menu-surface`'s inset edges). On a `Surface` or

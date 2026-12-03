@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Dropdown } from './Dropdown';
 
@@ -126,3 +127,78 @@ it.each([
     expect(unowned).toEqual([]);
   }
 );
+
+// Portal ancestry, unlike visual z-order, is observable without a layout engine.
+it('keeps nested submenu portals in the root menu host', async () => {
+  const [open, setOpen] = createSignal(true);
+  const host = document.createElement('div');
+  document.body.append(host);
+  const nextHost = document.createElement('div');
+  document.body.append(nextHost);
+  const [mount, setMount] = createSignal(host);
+  const detachedHost = document.createElement('div');
+  try {
+    render(() => (
+      <Dropdown open={open()} modal={false}>
+        <Dropdown.Trigger>Actions</Dropdown.Trigger>
+        <Dropdown.Content mount={mount()} aria-label="Root actions">
+          <Dropdown.Sub open={open()}>
+            <Dropdown.SubTrigger>More actions</Dropdown.SubTrigger>
+            <Dropdown.SubContent aria-label="More actions">
+              <Dropdown.Sub open={open()}>
+                <Dropdown.SubTrigger>Nested actions</Dropdown.SubTrigger>
+                <Dropdown.SubContent aria-label="Nested actions">
+                  <Dropdown.Item>Last action</Dropdown.Item>
+                </Dropdown.SubContent>
+              </Dropdown.Sub>
+            </Dropdown.SubContent>
+          </Dropdown.Sub>
+        </Dropdown.Content>
+      </Dropdown>
+    ));
+    await waitFor(() => {
+      expect(
+        host.contains(screen.getByRole('menu', { name: 'More actions' }))
+      ).toBe(true);
+      expect(
+        host.contains(screen.getByRole('menu', { name: 'Nested actions' }))
+      ).toBe(true);
+    });
+    setOpen(false);
+    expect(
+      screen
+        .getByRole('button', { name: 'Actions', hidden: true })
+        .getAttribute('aria-expanded')
+    ).toBe('false');
+    setOpen(true);
+    await waitFor(() =>
+      expect(
+        host.contains(screen.getByRole('menu', { name: 'Nested actions' }))
+      ).toBe(true)
+    );
+    setMount(nextHost);
+    await waitFor(() => {
+      expect(
+        nextHost.contains(screen.getByRole('menu', { name: 'More actions' }))
+      ).toBe(true);
+      expect(
+        nextHost.contains(screen.getByRole('menu', { name: 'Nested actions' }))
+      ).toBe(true);
+    });
+    setMount(detachedHost);
+    await Promise.resolve();
+    document.body.append(detachedHost);
+    await waitFor(() =>
+      expect(
+        detachedHost.contains(
+          screen.getByRole('menu', { name: 'Nested actions' })
+        )
+      ).toBe(true)
+    );
+  } finally {
+    cleanup();
+    host.remove();
+    nextHost.remove();
+    detachedHost.remove();
+  }
+});
