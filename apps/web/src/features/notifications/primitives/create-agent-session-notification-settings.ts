@@ -49,14 +49,16 @@ export function createAgentSessionNotificationSettings(
 ) {
   const flag = useFeatureFlag(enableAgentSessionNotificationSettings);
   const authenticated = useIsAuthenticated();
-  // The settings are the account's own: signed out, there are none to show.
-  const enabled = () => flag().enabled && authenticated() === true;
-  const query = useAgentSessionNotificationSettingsQuery(() =>
+  const gate = (active: boolean) =>
     shouldLoadAgentSessionSettings({
       flagEnabled: flag().enabled,
       authenticated: authenticated(),
-      active: options.active?.() ?? true,
-    })
+      active,
+    });
+  // Whether a menu offers the settings at all; they load only while active.
+  const enabled = () => gate(true);
+  const query = useAgentSessionNotificationSettingsQuery(() =>
+    gate(options.active?.() ?? true)
   );
   const mutation = useAgentSessionNotificationSettingsMutation();
   const writes = useAgentSessionNotificationSettingsWrites();

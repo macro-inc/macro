@@ -1,12 +1,13 @@
 import { err, ok, type Result } from 'neverthrow';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../client';
+// The email queries' harness mounts any query hooks under a real provider.
+import { mountEmailMutation as mountQueryHooks } from '../../email/tests/mutation';
 import {
   useAgentSessionNotificationSettingsMutation,
   useAgentSessionNotificationSettingsWrites,
 } from '../agent-session-settings';
 import { notificationKeys } from '../keys';
-import { mountQueryHooks } from './mount';
 
 const client = vi.hoisted(() => ({
   updateAgentSessionNotificationSettings: vi.fn(),
@@ -47,11 +48,14 @@ function heldServer() {
 
 /** Two menus, each with its own mutation, as remounted menus have. */
 function setup() {
-  const hooks = mountQueryHooks(queryClient, () => ({
-    first: useAgentSessionNotificationSettingsMutation(),
-    second: useAgentSessionNotificationSettingsMutation(),
-    writes: useAgentSessionNotificationSettingsWrites(),
-  }));
+  const hooks = mountQueryHooks(
+    () => ({
+      first: useAgentSessionNotificationSettingsMutation(),
+      second: useAgentSessionNotificationSettingsMutation(),
+      writes: useAgentSessionNotificationSettingsWrites(),
+    }),
+    queryClient
+  );
   queryClient.setQueryData(key, []);
   return hooks;
 }
