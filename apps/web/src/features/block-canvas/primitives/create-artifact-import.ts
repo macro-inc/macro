@@ -17,11 +17,13 @@ import { artifactKind, staticImageReference } from '../core/artifact-document';
 import {
   type ArtifactImport,
   type ArtifactImportError,
+  placeComponentNames,
   placeDeckStyle,
   readArtifactImport,
   withImportedImages,
   withinCanvasLimits,
 } from '../core/artifact-import';
+import { parseDesignComponent } from '../core/design-component';
 import { slideDeckStyle } from '../core/slide-document';
 import { plainRichText } from '../core/text-codec';
 import type { CanvasState } from './create-canvas-state';
@@ -102,8 +104,14 @@ function withinBudget<T>(entries: readonly T[], size: (entry: T) => number) {
   });
 }
 
-/** The files of a zip archive the person downloaded a project as. */
-async function archiveEntries(archive: File): Promise<ImportEntry[]> {
+/**
+ * The files of a zip archive the person downloaded a project as, up to
+ * `budget` bytes expanded: what the import before it read counts too.
+ */
+async function archiveEntries(
+  archive: File,
+  budget: number
+): Promise<ImportEntry[]> {
   const { unzipSync } = await import('fflate');
   let total = 0;
   const unzipped = unzipSync(new Uint8Array(await archive.arrayBuffer()), {
@@ -111,7 +119,7 @@ async function archiveEntries(archive: File): Promise<ImportEntry[]> {
       const wanted =
         isProjectFile(entry.name) &&
         entry.originalSize <= ENTRY_LIMIT &&
-        total + entry.originalSize <= TOTAL_LIMIT;
+        total + entry.originalSize <= budget;
       if (wanted) total += entry.originalSize;
       return wanted;
     },
@@ -131,18 +139,25 @@ async function importEntries(
   files: readonly File[]
 ): Promise<Result<ImportEntry[], ArtifactImportFailure>> {
   const entries: ImportEntry[] = [];
+  // One budget for the whole import, archives expanded included.
+  let used = 0;
   for (const file of files) {
     if (!isArchive(file)) {
-      entries.push({ path: path(file), file });
+      const entry = { path: path(file), file };
+      if (isProjectFile(entry.path) && file.size <= ENTRY_LIMIT)
+        used += file.size;
+      entries.push(entry);
       continue;
     }
     if (file.size > TOTAL_LIMIT)
       return err({ kind: 'too-large', name: file.name });
+    if (used >= TOTAL_LIMIT) continue;
     const unzipped = await ResultAsync.fromPromise(
-      archiveEntries(file),
+      archiveEntries(file, TOTAL_LIMIT - used),
       () => ({ kind: 'unreadable' as const })
     );
     if (unzipped.isErr()) return err(unzipped.error);
+    for (const entry of unzipped.value) used += entry.file.size;
     entries.push(...unzipped.value);
   }
   // A picked folder can hold anything: only a project's files, and only so much.
@@ -207,6 +222,14 @@ const deckStylesInUse = (document: GraphicsDocument) =>
       ? [slideDeckStyle(item.geometry.html)]
       : []
   );
+
+/** The names the canvas's design components are imported by. */
+const componentNamesInUse = (document: GraphicsDocument) =>
+  Object.values(document.items).flatMap((item) => {
+    if (item.type !== 'artifact') return [];
+    const name = parseDesignComponent(item.geometry.html)?.name;
+    return name === undefined ? [] : [name];
+  });
 
 /**
  * Brings a slide deck or a design canvas, picked as its project files, onto
@@ -314,7 +337,10 @@ export function createArtifactImport(
         }
       );
       const placed = placeDeckStyle(
-        withImportedImages(fitting.value.value, (id) => references.get(id)),
+        placeComponentNames(
+          withImportedImages(fitting.value.value, (id) => references.get(id)),
+          componentNamesInUse(state.editor.document)
+        ),
         source.library().styles,
         deckStylesInUse(state.editor.document)
       );

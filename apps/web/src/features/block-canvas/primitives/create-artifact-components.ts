@@ -29,7 +29,8 @@ export function createArtifactComponents(editor: GraphicsEditor) {
   const sources = createMemo(
     () => {
       const next = new Map<string, Named>();
-      const byName: Record<string, string> = {};
+      // No prototype, so a component named `toString` is found as itself.
+      const byName: Record<string, string> = Object.create(null);
       for (const item of Object.values(document_().items)) {
         if (item.type !== 'artifact') continue;
 

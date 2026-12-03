@@ -17,7 +17,6 @@ import {
   type SlideSize,
   slideDeckStyle,
   withDeckStyle,
-  withSlideId,
 } from '../core/slide-document';
 
 /** Slides sit in a row on the canvas with this much room between them. */
@@ -162,7 +161,13 @@ export function createSlidesState(editor: GraphicsEditor) {
     },
     duplicate(id: string) {
       const item = slides().find((slide) => slide.id === id);
-      if (item) insert(withSlideId(item.geometry.html, newSlideId()), item);
+      // Each slide has a frame of its own, so the copy keeps the source as it
+      // is: its id and every rule that names it still match.
+      if (item)
+        insert(item.geometry.html, item, {
+          width: item.geometry.designWidth,
+          height: item.geometry.designHeight,
+        });
     },
     remove(id: string) {
       const selected = editor.getSession().selectedIds;

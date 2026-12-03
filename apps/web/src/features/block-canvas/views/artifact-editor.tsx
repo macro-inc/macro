@@ -20,7 +20,10 @@ import { useArtifactLibrary } from '../context/artifact-library';
 import { staticImageReference } from '../core/artifact-document';
 import { sourceEditMessage } from '../core/artifact-source-edit';
 import { sourceColors, stylesheetFontFamilies } from '../core/element-style';
-import { createArtifactEditing } from '../primitives/create-artifact-editing';
+import {
+  createArtifactEditing,
+  type ElementTarget,
+} from '../primitives/create-artifact-editing';
 import { ArtifactStage } from './artifact-stage';
 
 /**
@@ -75,15 +78,29 @@ export function ArtifactEditor(props: {
     sourceColors(`${styles()}\n${item()?.geometry.html ?? ''}`)
   );
 
-  const replaceImage = async (file: File) => {
+  // The image a replacement goes to, held from the moment it was asked for.
+  let replacing: ElementTarget | undefined;
+  const replaceImage = async (file: File, target: ElementTarget) => {
     const upload = artifacts.images?.upload;
     if (!upload) return;
     const interaction = beginInteraction('canvas.artifact.replace_image');
     try {
       const id = await upload(file);
       interaction.span.setAttr('image.uploaded', !!id);
-      if (id) editing.setAttribute('src', staticImageReference(id));
-      else props.onRefused?.('The image could not be uploaded.');
+      if (!id) {
+        props.onRefused?.('The image could not be uploaded.');
+        return;
+      }
+      const placed = editing.setAttributeAt(
+        target,
+        'src',
+        staticImageReference(id)
+      );
+      interaction.span.setAttr('image.placed', placed);
+      if (!placed)
+        props.onRefused?.(
+          'The image was not replaced: it changed while uploading.'
+        );
     } finally {
       interaction.end();
     }
@@ -184,10 +201,12 @@ export function ArtifactEditor(props: {
                   aria-hidden="true"
                   onChange={(event) => {
                     const file = event.currentTarget.files?.[0];
+                    const target = replacing;
+                    replacing = undefined;
                     event.currentTarget.value = '';
-                    if (file)
+                    if (file && target)
                       fireAndForget(
-                        replaceImage(file),
+                        replaceImage(file, target),
                         'canvas-artifact-editor'
                       );
                   }}
@@ -214,7 +233,12 @@ export function ArtifactEditor(props: {
                     onDuplicate={editing.duplicate}
                     onRemove={editing.remove}
                     onReplaceImage={
-                      artifacts.images ? () => imageInput?.click() : undefined
+                      artifacts.images
+                        ? () => {
+                            replacing = editing.target();
+                            imageInput?.click();
+                          }
+                        : undefined
                     }
                   />
                 )}

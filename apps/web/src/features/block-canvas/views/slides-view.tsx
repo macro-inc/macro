@@ -64,7 +64,10 @@ import {
   withSlideNotes,
   withSlideTransition,
 } from '../core/slide-document';
-import { createArtifactEditing } from '../primitives/create-artifact-editing';
+import {
+  createArtifactEditing,
+  type ElementTarget,
+} from '../primitives/create-artifact-editing';
 import { createSlidesState } from '../primitives/create-slides-state';
 import { ArtifactPresentation } from './artifact-presentation';
 import { ArtifactStage } from './artifact-stage';
@@ -204,12 +207,14 @@ export function SlidesView(props: {
     const { width, height } = slides.size();
     editing.insert(markup(width, height));
   };
-  /** Upload a picture, then add it to the slide or put it in the picked image. */
-  const insertImage = async (file: File, replace: boolean) => {
+  // The image a replacement goes to, held from the moment it was asked for.
+  let replacing: ElementTarget | undefined;
+  /** Upload a picture, then add it to the slide or put it in the held image. */
+  const insertImage = async (file: File, replace?: ElementTarget) => {
     const upload = artifacts.images?.upload;
     if (!upload) return;
     const interaction = beginInteraction('canvas.slides.insert_image', {
-      attributes: { 'image.replace': replace },
+      attributes: { 'image.replace': !!replace },
     });
     try {
       const id = await upload(file);
@@ -219,7 +224,16 @@ export function SlidesView(props: {
         return;
       }
       if (replace) {
-        editing.setAttribute('src', staticImageReference(id));
+        const placed = editing.setAttributeAt(
+          replace,
+          'src',
+          staticImageReference(id)
+        );
+        interaction.span.setAttr('image.placed', placed);
+        if (!placed)
+          props.onRefused?.(
+            'The image was not replaced: it changed while uploading.'
+          );
         return;
       }
       insert(
@@ -283,10 +297,9 @@ export function SlidesView(props: {
                   data-testid="slides-image-input"
                   onChange={(event) => {
                     const file = event.currentTarget.files?.[0];
-                    const replace =
-                      event.currentTarget.dataset.replace === 'true';
+                    const replace = replacing;
+                    replacing = undefined;
                     event.currentTarget.value = '';
-                    delete event.currentTarget.dataset.replace;
                     if (file)
                       fireAndForget(
                         insertImage(file, replace),
@@ -299,7 +312,10 @@ export function SlidesView(props: {
                   size="icon-sm"
                   aria-label="Add image"
                   tooltip="Image"
-                  onClick={() => imageInput.click()}
+                  onClick={() => {
+                    replacing = undefined;
+                    imageInput.click();
+                  }}
                 >
                   <ImageIcon class="size-4" />
                 </Button>
@@ -548,7 +564,7 @@ export function SlidesView(props: {
                     onReplaceImage={
                       artifacts.images
                         ? () => {
-                            imageInput.dataset.replace = 'true';
+                            replacing = editing.target();
                             imageInput.click();
                           }
                         : undefined

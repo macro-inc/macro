@@ -464,10 +464,8 @@ export function ElementProperties(props: ElementPropertiesProps) {
                 max={100}
                 unit="%"
                 onChange={(value) =>
-                  props.onStyle(
-                    'opacity',
-                    value >= 100 ? null : String(value / 100)
-                  )
+                  // Explicit even at full: a class may set it lower.
+                  props.onStyle('opacity', String(Math.min(value, 100) / 100))
                 }
               />
             </InspectorField>
@@ -480,7 +478,7 @@ export function ElementProperties(props: ElementPropertiesProps) {
                 max={2000}
                 unit="px"
                 onChange={(value) =>
-                  props.onStyle('border-radius', value ? `${value}px` : null)
+                  props.onStyle('border-radius', `${value}px`)
                 }
               />
             </InspectorField>
@@ -503,7 +501,7 @@ export function ElementProperties(props: ElementPropertiesProps) {
                     'border',
                     value
                       ? `${value}px solid ${colorToHex(styles()['border-top-color']) ?? 'currentColor'}`
-                      : null
+                      : 'none'
                   )
                 }
               />

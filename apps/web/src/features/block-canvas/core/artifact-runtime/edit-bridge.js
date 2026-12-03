@@ -332,6 +332,20 @@
     if (selected) report(selected);
   };
   window.addEventListener('resize', follow);
+  // A page taller than its frame scrolls under the outline: once a frame.
+  let followQueued = false;
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (followQueued || !selected) return;
+      followQueued = true;
+      requestAnimationFrame(() => {
+        followQueued = false;
+        follow();
+      });
+    },
+    { capture: true, passive: true }
+  );
   // A web font that lands later moves the picked element.
   document.fonts?.addEventListener('loadingdone', follow);
 

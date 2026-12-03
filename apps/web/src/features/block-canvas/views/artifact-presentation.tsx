@@ -79,7 +79,12 @@ export function ArtifactPresentation(props: {
     const item = current();
     return item ? slideFragmentSteps(item.geometry.html) : 0;
   });
-  const [step, setStep] = createSignal(0);
+  // Steps belong to the slide they were taken on: one that takes the place of
+  // a slide a peer deleted starts with nothing revealed.
+  const [revealed, setRevealed] = createSignal({ id: props.startId, step: 0 });
+  const step = () => (revealed().id === current()?.id ? revealed().step : 0);
+  const setStep = (value: number) =>
+    setRevealed({ id: current()?.id ?? '', step: value });
   let direction = 0;
 
   const go = (delta: number) => {
@@ -87,7 +92,10 @@ export function ArtifactPresentation(props: {
     if (!next) return;
     direction = delta;
     // Going back arrives at the slide as it was left: everything revealed.
-    setStep(delta < 0 ? slideFragmentSteps(next.geometry.html) : 0);
+    setRevealed({
+      id: next.id,
+      step: delta < 0 ? slideFragmentSteps(next.geometry.html) : 0,
+    });
     setCurrentId(next.id);
   };
   const forward = () => {
@@ -130,6 +138,12 @@ export function ArtifactPresentation(props: {
     // Capture: no canvas or app shortcut, such as delete, acts behind the show.
     const onKeyDown = (event: KeyboardEvent) => {
       event.stopPropagation();
+      // Enter and Space on a focused control press it, as anywhere else.
+      const control =
+        event.target instanceof Element &&
+        event.target !== root &&
+        event.target.closest('button, a[href], input, select, textarea');
+      if (control && (event.key === 'Enter' || event.key === ' ')) return;
       if (handleKey(event.key)) event.preventDefault();
     };
     const onFullscreen = () => {

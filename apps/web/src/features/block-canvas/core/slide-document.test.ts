@@ -9,7 +9,6 @@ import {
   slideTitle,
   slideTransition,
   withDeckStyle,
-  withSlideId,
   withSlideNotes,
   withSlideTransition,
 } from './slide-document';
@@ -63,12 +62,6 @@ describe('slide documents', () => {
     expect(
       slideFragmentSteps('<div><p class="fragment">not a slide</p></div>')
     ).toBe(0);
-  });
-
-  it('gives a copy a safe id and keeps its classes', () => {
-    const copy = withSlideId(SLIDE, 'two "x" <y>');
-    expect(copy).toContain('id="two--x---y-"');
-    expect(copy).toContain('class="slide"');
   });
 
   it("keeps a second deck's style under a name of its own", () => {

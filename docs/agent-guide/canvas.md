@@ -120,7 +120,7 @@ pager (`slides-pager`), arrow keys, **Add slide**, **Duplicate slide**,
 clicking an element on the stage picks it, and the right panel's Text, Size,
 Layout and Appearance fields change it (each change is one undo step). On the
 canvas, **Edit** on a hovered artboard opens it in a dialog with the same panel;
-Delete and undo there act on the artboard's element, never the canvas. Zoomed far out, artboards draw as tiles and run no script; zoom in, or select one
+Delete there removes the artboard's picked element, never the canvas's selection; undo there is the canvas's one shared history, so with nothing changed in the dialog it undoes the last canvas change. Zoomed far out, artboards draw as tiles and run no script; zoom in, or select one
 and fit it, before checking what an artboard renders.
 
 ## Multiplayer canvas

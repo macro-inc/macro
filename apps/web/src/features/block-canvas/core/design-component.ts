@@ -108,6 +108,38 @@ export function withDesignComponentName(html: string, name: string): string {
   return `<!doctype html>\n${parsed.documentElement.outerHTML}`;
 }
 
+/**
+ * The component's own import name and the imports it makes, renamed. An import
+ * whose name is written by the logic is left as it is.
+ */
+export function withRenamedComponents(
+  html: string,
+  renames: ReadonlyMap<string, string>
+): string {
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  const meta = parsed.querySelector(NAME_META);
+  const own = meta?.getAttribute('content');
+  const renamedOwn =
+    own === null || own === undefined ? undefined : renames.get(own);
+  if (meta && renamedOwn !== undefined)
+    meta.setAttribute('content', renamedOwn);
+
+  let changed = renamedOwn !== undefined;
+  for (const use of parsed.querySelectorAll('x-dc dc-import[name]')) {
+    const renamed = renames.get(use.getAttribute('name') ?? '');
+    if (renamed === undefined) continue;
+    use.setAttribute('name', renamed);
+    changed = true;
+  }
+  return changed
+    ? `<!doctype html>\n${parsed.documentElement.outerHTML}`
+    : html;
+}
+
+/** Text as the value of a double-quoted HTML attribute. */
+const attributeValue = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
 /** A string as a script literal that cannot end the script element holding it. */
 const scriptLiteral = (value: string) =>
   JSON.stringify(value).replace(/</g, '\\u003c');
@@ -121,7 +153,7 @@ const inlineLogic = (source: string) =>
   source.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
 
 const definition = (name: string, component: DesignComponent) =>
-  `<template data-dc-template=${JSON.stringify(name).replace(/</g, '&lt;')}>${component.template}</template>
+  `<template data-dc-template="${attributeValue(name)}">${component.template}</template>
 <script>__dc.define(${scriptLiteral(name)}, function (DCLogic) {
 ${inlineLogic(component.logic)}
 return Component; });</script>`;

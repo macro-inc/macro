@@ -604,6 +604,8 @@
     const element = meta.node;
     const inside = { parent: element, node: element.firstChild, end: null };
     renderChildren(scope, source, inside);
+    // What is left belongs to a branch or list item that is gone now.
+    removeBetween(inside.node, inside.end);
 
     patchElement(meta, describeElement(scope, source, element, cursor));
     if (isNew) cursor.parent.insertBefore(element, cursor.node);

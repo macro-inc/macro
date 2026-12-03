@@ -34,6 +34,13 @@ interface Picked {
   element: PickedElement;
 }
 
+/** An element held by its artifact and place, for a change that ends later. */
+export interface ElementTarget {
+  id: string;
+  path: ElementPath;
+  tag: string;
+}
+
 /**
  * Picking and changing the elements of one artifact at a time. The frame shows
  * each change at once; the change is then written to the artifact's source as
@@ -131,6 +138,18 @@ export function createArtifactEditing(options: {
     return write(item, result.value, adopt);
   }
 
+  /**
+   * Whether the source still holds the picked element where the frame found
+   * it. A page's scripts can add or move elements in the frame that its source
+   * does not have, so the place can point at another element there; an edit
+   * then stops instead of changing that one. Only the tag can be compared.
+   */
+  function stillThere(element: PickedElement) {
+    if (kind() !== 'page' || source()?.tag === element.tag) return true;
+    refuse({ kind: 'not-found' }, false);
+    return false;
+  }
+
   function pick(element: PickedElement | undefined) {
     setPicked(element);
     send({
@@ -142,7 +161,7 @@ export function createArtifactEditing(options: {
 
   function setStyle(property: string, value: string | null) {
     const element = picked();
-    if (!element || element.imported) return;
+    if (!element || element.imported || !stillThere(element)) return;
 
     send({ style: { property, value } });
     commit({ kind: 'style', property, value }, element.path, true);
@@ -162,6 +181,7 @@ export function createArtifactEditing(options: {
   function remove() {
     const element = picked();
     if (!element || !element.path.length) return false;
+    if (!stillThere(element)) return true;
 
     if (commit({ kind: 'remove' }, element.path, false)) setPicked(undefined);
     return true;
@@ -170,6 +190,7 @@ export function createArtifactEditing(options: {
   function duplicate() {
     const element = picked();
     if (!element || !element.path.length) return false;
+    if (!stillThere(element)) return true;
 
     if (!commit({ kind: 'duplicate' }, element.path, false)) return true;
     // The copy follows the original, and is what the person goes on with.
@@ -243,12 +264,39 @@ export function createArtifactEditing(options: {
     },
     setAttribute(name: string, value: string | null) {
       const element = picked();
-      if (element)
+      if (element && stillThere(element))
         commit({ kind: 'attribute', name, value }, element.path, false);
+    },
+    /**
+     * The picked element, held for a change that finishes later (an upload):
+     * the person may pick something else, or turn the slide, meanwhile.
+     */
+    target(): ElementTarget | undefined {
+      const id = options.item()?.id;
+      const element = picked();
+      return id && element && !element.imported
+        ? { id, path: element.path, tag: element.tag }
+        : undefined;
+    },
+    /**
+     * An attribute on a held element. False when it is no longer there: its
+     * artifact is not the one open, or another element took its place.
+     */
+    setAttributeAt(target: ElementTarget, name: string, value: string | null) {
+      const item = options.item();
+      const artifact = kind();
+      if (!item || !artifact || item.id !== target.id) return false;
+      if (
+        sourceElement(item.geometry.html, artifact, target.path)?.tag !==
+        target.tag
+      )
+        return false;
+      return commit({ kind: 'attribute', name, value }, target.path, false);
     },
     retag(tag: string) {
       const element = picked();
       if (!element || !element.path.length || element.tag === tag) return;
+      if (!stillThere(element)) return;
       if (commit({ kind: 'tag', tag }, element.path, false))
         setPicked({ ...element, tag });
     },

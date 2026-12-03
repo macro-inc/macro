@@ -2,6 +2,7 @@ import { ARTIFACT_HTML_MAX_LENGTH } from '@macro-inc/graphics';
 import { describe, expect, it } from 'vitest';
 import {
   type ArtifactImport,
+  placeComponentNames,
   placeDeckStyle,
   readArtifactImport,
   withImportedImages,
@@ -250,6 +251,45 @@ describe('placeDeckStyle', () => {
   it('keeps clear of slides added by hand, which name the deck style', () => {
     const placed = placeDeckStyle(deck(), {}, ['deck']);
     expect(placed.style?.name).toBe('deck-2');
+  });
+});
+
+describe('placeComponentNames', () => {
+  const importing = (template: string) =>
+    `<!doctype html><html><head></head><body><x-dc>${template}</x-dc></body></html>`;
+  const design = () =>
+    read({
+      'project/canvas.json': JSON.stringify({
+        boards: {
+          'project/card.dc.html': { x: 0, y: 0, w: 400, h: 300 },
+          'project/page.dc.html': { x: 500, y: 0, w: 400, h: 300 },
+        },
+      }),
+      'project/card.dc.html': importing('<div>Card</div>'),
+      'project/page.dc.html': importing('<dc-import name="card"></dc-import>'),
+    });
+  const parse = (html: string) =>
+    new DOMParser().parseFromString(html, 'text/html');
+
+  it('renames a component the canvas already has, and its imports', () => {
+    const placed = placeComponentNames(design(), ['card', 'card-2']);
+    const [card, page] = placed.artifacts.map((artifact) =>
+      parse(artifact.html)
+    );
+    expect(
+      card!.querySelector('meta[name="dc-file"]')?.getAttribute('content')
+    ).toBe('card-3');
+    expect(
+      page!.querySelector('meta[name="dc-file"]')?.getAttribute('content')
+    ).toBe('page');
+    expect(page!.querySelector('dc-import')?.getAttribute('name')).toBe(
+      'card-3'
+    );
+  });
+
+  it('leaves a design whose names are free as it is', () => {
+    const value = design();
+    expect(placeComponentNames(value, ['other'])).toBe(value);
   });
 });
 

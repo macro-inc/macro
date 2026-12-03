@@ -54,6 +54,28 @@ describe('composeArtifactDocument', () => {
     }
   });
 
+  it('names each component template as the runtime mounts it, quotes and all', () => {
+    const name = 'A"B&';
+    const composed = composeArtifactDocument(
+      `<html><head><meta name="dc-file" content="Root"></head><body><x-dc><dc-import name='A"B&amp;'></dc-import></x-dc></body></html>`,
+      {},
+      NO_LIBRARY,
+      'token',
+      {
+        component: (wanted) =>
+          wanted === name
+            ? '<html><body><x-dc><p>Part</p></x-dc></body></html>'
+            : undefined,
+      }
+    );
+
+    const names = Array.from(
+      parse(composed).querySelectorAll('template[data-dc-template]'),
+      (template) => template.getAttribute('data-dc-template')
+    );
+    expect(names).toContain(name);
+  });
+
   it('tells a page built from shared components from one that is not', () => {
     expect(
       usesArtifactLibrary('<macro-component name="card"></macro-component>')

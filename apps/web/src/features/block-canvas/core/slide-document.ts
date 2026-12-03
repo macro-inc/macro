@@ -153,17 +153,6 @@ export function slideTitle(html: string): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, 120);
 }
 
-const NEW_SLIDE_ID = /[^A-Za-z0-9_-]/g;
-
-/** A slide like `html` under a new id: a copied slide keeps its classes. */
-export function withSlideId(html: string, id: string): string {
-  const parsed = parseSlide(html);
-  if (!parsed) return html;
-
-  parsed.section.id = id.replace(NEW_SLIDE_ID, '-').slice(0, 64);
-  return parsed.template.innerHTML;
-}
-
 /** The library style the slide's deck keeps its look in. */
 export function slideDeckStyle(html: string): string {
   return (

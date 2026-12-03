@@ -1,7 +1,11 @@
 import { ARTIFACT_HTML_MAX_LENGTH } from '@macro-inc/graphics';
 import { ARTIFACT_LIBRARY_ENTRY_MAX_LENGTH } from '@macro-inc/graphics/loro';
 import { err, ok, type Result } from 'neverthrow';
-import { withDesignComponentName } from './design-component';
+import {
+  parseDesignComponent,
+  withDesignComponentName,
+  withRenamedComponents,
+} from './design-component';
 import { deckStyleName, SLIDE_SIZES, withDeckStyle } from './slide-document';
 
 /**
@@ -297,6 +301,43 @@ export function placeDeckStyle(
       })),
     },
     style: { name, source },
+  };
+}
+
+/**
+ * A design's components under names no other component on the canvas has,
+ * since an import finds its component by name. A renamed board's imports of
+ * the others follow it, so each board still shows its own project's parts.
+ */
+export function placeComponentNames(
+  value: ArtifactImport,
+  used: readonly string[]
+): ArtifactImport {
+  const names = value.artifacts.map(
+    (artifact) => parseDesignComponent(artifact.html)?.name
+  );
+  const taken = new Set(used);
+  const renames = new Map<string, string>();
+  for (const name of names) {
+    if (name === undefined || renames.has(name)) continue;
+    if (!taken.has(name)) {
+      taken.add(name);
+      continue;
+    }
+    let count = 2;
+    while (taken.has(`${name}-${count}`) || names.includes(`${name}-${count}`))
+      count += 1;
+    renames.set(name, `${name}-${count}`);
+    taken.add(`${name}-${count}`);
+  }
+  if (!renames.size) return value;
+
+  return {
+    ...value,
+    artifacts: value.artifacts.map((artifact) => ({
+      ...artifact,
+      html: withRenamedComponents(artifact.html, renames),
+    })),
   };
 }
 

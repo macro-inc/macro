@@ -19,6 +19,28 @@ const ALIGNMENTS = [
   { value: 'right', label: 'Align right', icon: AlignRight },
 ] as const;
 
+/** Text hosts that may hold only phrasing content, so no list. */
+const INLINE_ONLY = new Set([
+  'p',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'span',
+  'a',
+  'em',
+  'strong',
+  'b',
+  'i',
+  'u',
+  'small',
+  'label',
+  'button',
+  'pre',
+]);
+
 /**
  * Pressing a button here must not take focus from the frame, where the person
  * may be typing: the frame would end the typing as it lost focus.
@@ -104,7 +126,8 @@ export function TextFormatToolbar(props: {
           onPress={() =>
             props.typing
               ? props.onFormat('italic')
-              : props.onStyle('font-style', italic() ? null : 'italic')
+              : // Explicit: a tag or the deck's style can supply italics too.
+                props.onStyle('font-style', italic() ? 'normal' : 'italic')
           }
         >
           <Italic class="size-4" />
@@ -117,7 +140,7 @@ export function TextFormatToolbar(props: {
               ? props.onFormat('underline')
               : props.onStyle(
                   'text-decoration',
-                  underline() ? null : 'underline'
+                  underline() ? 'none' : 'underline'
                 )
           }
         >
@@ -147,20 +170,25 @@ export function TextFormatToolbar(props: {
           </FormatButton>
         }
       >
-        <Toolbar.Group>
-          <FormatButton
-            label="Bulleted list"
-            onPress={() => props.onFormat('insertUnorderedList')}
-          >
-            <ListBullets class="size-4" />
-          </FormatButton>
-          <FormatButton
-            label="Numbered list"
-            onPress={() => props.onFormat('insertOrderedList')}
-          >
-            <ListNumbers class="size-4" />
-          </FormatButton>
-        </Toolbar.Group>
+        {/* A list inside a paragraph or heading is not valid HTML: written
+            back, the parser would move it out, and the frame's elements
+            would no longer match the source's. */}
+        <Show when={!INLINE_ONLY.has(props.tag)}>
+          <Toolbar.Group>
+            <FormatButton
+              label="Bulleted list"
+              onPress={() => props.onFormat('insertUnorderedList')}
+            >
+              <ListBullets class="size-4" />
+            </FormatButton>
+            <FormatButton
+              label="Numbered list"
+              onPress={() => props.onFormat('insertOrderedList')}
+            >
+              <ListNumbers class="size-4" />
+            </FormatButton>
+          </Toolbar.Group>
+        </Show>
       </Show>
     </Toolbar>
   );
