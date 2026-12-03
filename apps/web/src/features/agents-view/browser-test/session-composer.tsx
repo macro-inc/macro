@@ -10,11 +10,14 @@ import type { QuickAccessContextValue } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { EntityProvider } from '@entity';
+import { authKeys } from '@queries/auth/keys';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient as client } from '@queries/client';
+import type { AiUsageSnapshot } from '@service-auth/ai-billing-types';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { render } from 'solid-js/web';
+import { createChatUsage } from '../../usage/chat-usage';
 import { ChatSessionInput } from '../components/ChatComposer';
 import { buildAgentRoster } from '../core/roster';
 import { UnifiedModelSelector } from '../model-selector';
@@ -56,13 +59,39 @@ const AGENT = params.has('agent')
     }).find((agent) => agent.harness === 'cursor')
   : undefined;
 const DRAFT = BUSY ? '' : 'Hello';
+// `?usage=low` or `?usage=out` shows AI usage running low or out; otherwise
+// 40% of the month is used. The composers show it beside the model control as
+// a session does, and the notice above.
+const USAGE = params.get('usage');
+const USED_CENTS = USAGE === 'out' ? 1_000 : USAGE === 'low' ? 850 : 400;
+const USAGE_SUMMARY: AiUsageSnapshot = {
+  tier: 'premium',
+  unlimited: false,
+  payer: 'macro|fixture',
+  can_manage_billing: true,
+  seats: 1,
+  period_start: '2026-12-01T00:00:00Z',
+  period_end: '2027-01-01T00:00:00Z',
+  included_cents: 1_000,
+  used_cents: USED_CENTS,
+  credits_consumed_cents: 0,
+  credit_balance_cents: 0,
+  overage_enabled: false,
+  overage_limit_cents: 0,
+  overage_charged_cents: 0,
+  overage_suspended: false,
+  uncovered_cents: 0,
+  remaining_cents: 1_000 - USED_CENTS,
+  ...(USAGE === 'out' ? { blocked_reason: 'allowance_exhausted' } : {}),
+};
 const MODEL = 'openrouter/anthropic/claude-opus-5-5-extended-thinking-preview';
 const MODEL_NAME =
   'Claude Opus 5.5 Extended Thinking Preview (OpenRouter, 1M context)';
 
 /** A session composer whose model, effort and speed all show on its trigger. */
 function Fixture() {
-  const control = (
+  const usage = createChatUsage();
+  const selector = (
     <UnifiedModelSelector
       state={{
         model: MODEL,
@@ -90,6 +119,12 @@ function Fixture() {
       }}
     />
   );
+  const control = (
+    <div class="flex min-w-0 items-center gap-[3.75px]">
+      {usage.meter()}
+      <div class="min-w-0">{selector}</div>
+    </div>
+  );
   const props = {
     busy: BUSY,
     onStop: () => {},
@@ -102,6 +137,7 @@ function Fixture() {
   return (
     <main class="agents-scope flex min-h-screen flex-col justify-end bg-page p-4 text-ink">
       <div data-testid="composer-host" class="mx-auto w-full max-w-2xl">
+        {usage.notice()}
         {BLOCK ? (
           <AgentInput {...props} initialInput={DRAFT} />
         ) : (
@@ -116,6 +152,7 @@ document.documentElement.dataset.touchDevice = String(isTouchDevice());
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
 client.setDefaultOptions({ queries: { retry: false } });
+client.setQueryData(authKeys.aiBillingSummary.queryKey, USAGE_SUMMARY);
 render(
   () => (
     <QueryClientProvider client={client}>

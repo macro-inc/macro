@@ -47,6 +47,7 @@ import {
   effortConfigOption,
   selectConfigOption,
 } from '../../block-agent/state/session-config';
+import { createChatUsage } from '../../usage/chat-usage';
 import { ChatComposer } from '../components/ChatComposer';
 import { type AgentKind, kindForMode, modeForKind } from '../core/agent-kind';
 import {
@@ -138,6 +139,7 @@ export function NewChatPage(props: {
 }) {
   const userId = useUserId();
   const billing = useAiBillingSummaryQuery();
+  const usage = createChatUsage();
   const { openSettings } = useSettingsState();
   const recentAgents = createMemo(() => createRecentAgentSelections(userId()));
   const repositories = createRecentRepositories(userId());
@@ -795,8 +797,11 @@ export function NewChatPage(props: {
       blockedReason={blocked()}
       selector={
         // Auto picks the agent per prompt, so it has no agent, model, or effort to choose.
-        <div class="flex min-w-0 items-center gap-1" hidden={auto()}>
-          {agentSelector()}
+        <div class="flex min-w-0 items-center gap-1">
+          {usage.meter()}
+          <div class="flex min-w-0 items-center gap-1" hidden={auto()}>
+            {agentSelector()}
+          </div>
         </div>
       }
       drawer={
@@ -868,6 +873,7 @@ export function NewChatPage(props: {
               data-agent-new-composer={props.workspaceId}
               class="agents-view-portal agents-scope touch:px-(--mobile-chrome-gutter) pointer-events-auto min-w-0"
             >
+              {usage.notice()}
               {composer()}
             </div>
           </FloatRegionOrInline>

@@ -88,3 +88,48 @@ for (const composer of COMPOSERS) {
     }
   });
 }
+
+// AI usage beside the model control, and the notice above the composer once
+// it runs low or out (the fixture's `?usage`).
+const USAGE_LEVELS = [
+  { level: 'ok', query: '', meter: /^AI usage: 40% of this month used/ },
+  {
+    level: 'low',
+    query: 'usage=low',
+    meter: /^AI usage: 85% of this month used/,
+  },
+  { level: 'out', query: 'usage=out', meter: /^You're out of AI usage/ },
+] as const;
+
+for (const composer of COMPOSERS.slice(0, 2)) {
+  test(`the ${composer.name} composer shows AI usage and warns as it runs out`, async ({
+    page,
+  }, info) => {
+    // Three fixture loads, one per level.
+    test.setTimeout(90_000);
+    for (const usage of USAGE_LEVELS) {
+      await open(page, `${composer.query}&${usage.query}`);
+      for (const width of widths(info.project.name)) {
+        await page.setViewportSize({ width, height: 800 });
+        const meter = page.getByRole('button', { name: usage.meter });
+        await expect(meter).toBeVisible();
+        await expect(meter).toHaveAttribute('data-usage-level', usage.level);
+        const notice = page.getByTestId('chat-usage-notice');
+        if (usage.level === 'ok') await expect(notice).toHaveCount(0);
+        else {
+          await expect(notice).toBeVisible();
+          await expect(
+            notice.getByRole('button', { name: 'View usage' })
+          ).toBeVisible();
+        }
+        // The meter never pushes Send out of the composer.
+        await expectInside(page, 'Send');
+        await page.screenshot({
+          path: info.outputPath(
+            `usage-${usage.level}-${composer.query || 'chat'}-${width}.png`
+          ),
+        });
+      }
+    }
+  });
+}

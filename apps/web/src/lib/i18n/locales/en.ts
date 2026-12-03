@@ -7,6 +7,7 @@ import agentNotificationSettings from './en/agent-notification-settings';
 import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
+import aiUsage from './en/ai-usage';
 import appearance from './en/appearance';
 import calendar from './en/calendar';
 import calendarPrompt from './en/calendar-prompt';
@@ -78,6 +79,7 @@ export default {
   agentNotificationSettings,
   appearance,
   agentControls,
+  aiUsage,
   agentNavigation,
   agentScreen,
   accountManager,
