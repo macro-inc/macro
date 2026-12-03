@@ -17,6 +17,7 @@ import {
   type Accessor,
   createEffect,
   createMemo,
+  createRenderEffect,
   createSignal,
   on,
   onCleanup,
@@ -489,10 +490,18 @@ export function createReplyComposer(
     if (snapshot.replyAppended) setQuoteCollapsed(false);
   };
   let mounted = true;
-  const unregisterUndo = replyUndo.register(undoKey(), restoreMountedReply);
+  // An Undo can name this box by any id its card has shown since it opened:
+  // the sent reply's composer may have unmounted before the server's copy
+  // took the card's place.
+  const undoRegistrations = new Map<string, () => void>();
+  createRenderEffect(() => {
+    const key = undoKey();
+    if (!undoRegistrations.has(key))
+      undoRegistrations.set(key, replyUndo.register(key, restoreMountedReply));
+  });
   onCleanup(() => {
     mounted = false;
-    unregisterUndo();
+    for (const unregister of undoRegistrations.values()) unregister();
   });
 
   const initialHtml = () =>
