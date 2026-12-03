@@ -6,8 +6,9 @@
 //! (`x-macro-solver-run`). The gateway authenticates and admits the agent,
 //! takes one model call from the run ([`crate::solver_runs`]), pins the
 //! model and the output cap, forwards the request with `FIREWORK_API_KEY`,
-//! and streams the response back while its `usage` is read and recorded
-//! against the agent.
+//! and streams the response back while its `usage` is read and recorded:
+//! billed to the agent's creator, kept per agent. The tracking journal
+//! attributes the call to the agent that made it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -228,7 +229,8 @@ async fn forward(
     // meter gives back when the response is finished.
     let mut meter = UsageMeter {
         recorder: gateway.recorder.clone(),
-        context: UsageContext::new(AiFeature::AgentSession, brain.user_id.clone()),
+        context: UsageContext::new(AiFeature::AgentSession, brain.payer.clone())
+            .with_agent_user(brain.user_id.clone()),
         tracked: None,
         runs: gateway.runs.clone(),
         tasks: gateway.tasks.clone(),
