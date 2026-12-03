@@ -1,0 +1,474 @@
+apps/web/src/features/channel/Call/LivekitJsCallController.ts
+  s_b2efb15e3e93c2::t_3bcad981983475 111-117
+  s_b2efb15e3e93c2::t_9988027c463a57 11,13,60-110,118-120,301-303
+Cargo.lock
+  s_f4a6cab8ee6726::t_25771edf230044 13959,19035,19042
+apps/docs/product/channels.mdx
+  s_f4a6cab8ee6726::t_6001e13106df95 61
+apps/docs/product/search.mdx
+  s_f4a6cab8ee6726::t_c68615066cdaf9 39-40,45,56
+apps/web/AGENTS.md
+  s_f4a6cab8ee6726::t_3f7e99f0193ede 271-273,391-398,501-513,694-696
+apps/web/src/components/app/first-run-from-invite.test.tsx
+  s_f4a6cab8ee6726::t_4d2221b4443234 96
+apps/web/src/features/auth/browser-test/fixture.tsx
+  s_f4a6cab8ee6726::t_664e7d4fd03f91 165-168
+apps/web/src/features/block-call/AGENTS.md
+  s_f4a6cab8ee6726::t_321335326ce3a7 43
+apps/web/src/features/block-channel/component/NewChannelBlockAdapter.test.tsx
+  s_f4a6cab8ee6726::t_ffb18d239bd024 5-8,14-15,59-60,113-120,125-126,130-133,135,137,140-142,145-149,152-163,200-264,276-277
+apps/web/src/features/block-channel/component/NewChannelBlockAdapter.tsx
+  s_f4a6cab8ee6726::t_77f779004d723f 52-55,148-149,447-448,509-522,524,554-558,583-595,685
+apps/web/src/features/block-video/AGENTS.md
+  s_f4a6cab8ee6726::t_7c16f3090a536f 1-77
+apps/web/src/features/block-video/CLAUDE.md
+  s_f4a6cab8ee6726::t_93a935def03948 1
+apps/web/src/features/block-video/browser-test/.gitignore
+  s_f4a6cab8ee6726::t_6387158c6f4d76 1-4
+apps/web/src/features/block-video/browser-test/README.md
+  s_f4a6cab8ee6726::t_fe16084ba467c9 1-43
+apps/web/src/features/block-video/browser-test/fixture.tsx
+  s_f4a6cab8ee6726::t_17959e501b450c 1-134
+apps/web/src/features/block-video/browser-test/index.html
+  s_f4a6cab8ee6726::t_fdc66ccf63877b 1-15
+apps/web/src/features/block-video/browser-test/memory-comments.tsx
+  s_f4a6cab8ee6726::t_d6a8f43b8cc4a4 1-155
+apps/web/src/features/block-video/browser-test/playwright.config.ts
+  s_f4a6cab8ee6726::t_d22486638b6130 1-47
+apps/web/src/features/block-video/browser-test/video-review.browser.e2e.ts
+  s_f4a6cab8ee6726::t_73f4a08bba66cf 1-401
+apps/web/src/features/block-video/browser-test/vite.config.ts
+  s_f4a6cab8ee6726::t_1402a68ab0f8b5 1-26
+apps/web/src/features/block-video/components/comment-timeline.tsx
+  s_f4a6cab8ee6726::t_7d0a2efe4aa00a 1-91
+apps/web/src/features/block-video/components/player-controls.tsx
+  s_f4a6cab8ee6726::t_c221181425401e 1-173
+apps/web/src/features/block-video/components/region-layer.tsx
+  s_f4a6cab8ee6726::t_0c4dc8ff219ad8 1-163
+apps/web/src/features/block-video/context/video-comments.ts
+  s_f4a6cab8ee6726::t_b2573d613eb3b5 1-44
+apps/web/src/features/block-video/core/comments.test.ts
+  s_f4a6cab8ee6726::t_4f7e11c72331f1 1-177
+apps/web/src/features/block-video/core/comments.ts
+  s_f4a6cab8ee6726::t_9ecfc4f3da7668 1-201
+apps/web/src/features/block-video/core/video.ts
+  s_f4a6cab8ee6726::t_7a2923d56759dd 1-2,15,19,21,23
+apps/web/src/features/block-video/definition.ts
+  s_f4a6cab8ee6726::t_486434a20cf57d 6,8,13,15-17,22
+apps/web/src/features/block-video/macro-video-review.tsx
+  s_f4a6cab8ee6726::t_d1242789d389c8 1-40
+apps/web/src/features/block-video/primitives/create-video-review.test.ts
+  s_f4a6cab8ee6726::t_f1b98c4d5094ef 1-277
+apps/web/src/features/block-video/primitives/create-video-review.ts
+  s_f4a6cab8ee6726::t_2e37d4d546ebf3 1-247
+apps/web/src/features/block-video/primitives/create-video-session.ts
+  s_f4a6cab8ee6726::t_2adccfb63292fc 1-59
+apps/web/src/features/block-video/queries/video-comments.test.ts
+  s_f4a6cab8ee6726::t_91e96e5c6777cd 1-162
+apps/web/src/features/block-video/queries/video-comments.ts
+  s_f4a6cab8ee6726::t_e7275be24c90e3 1-99
+apps/web/src/features/block-video/video-block.tsx
+  s_f4a6cab8ee6726::t_082e9dd11378ac 1-5,8,11,13-16,20-23,26,35-37,40-41
+apps/web/src/features/block-video/video-review.tsx
+  s_f4a6cab8ee6726::t_c008824fc693b9 1-60
+apps/web/src/features/block-video/views/macro-comments.tsx
+  s_f4a6cab8ee6726::t_a366601888ef34 1-111
+apps/web/src/features/block-video/views/mobile/video-review.tsx
+  s_f4a6cab8ee6726::t_9897bff4eb54f6 1-38
+apps/web/src/features/block-video/views/shared/comments-panel.tsx
+  s_f4a6cab8ee6726::t_cce4967f740f45 1-285
+apps/web/src/features/block-video/views/shared/video-stage.tsx
+  s_f4a6cab8ee6726::t_9115216a9db9ed 1-205
+apps/web/src/features/block-video/views/video-review.tsx
+  s_f4a6cab8ee6726::t_a23758e3c6e0bf 1-92
+apps/web/src/features/channel/Call/desktop-screen-capture.ts
+  s_f4a6cab8ee6726::t_71b1055a3bb351 70-75
+apps/web/src/features/channel/Call/tests/livekit-js-call-controller.test.ts
+  s_f4a6cab8ee6726::t_00578f1eda9340 42-50,151-177
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_f4a6cab8ee6726::t_3e70b1802ced3b 15,152,269-288,294,334-342,931,1045,1053-1054
+apps/web/src/features/channel/Channel/ChannelDetail.tsx
+  s_f4a6cab8ee6726::t_85f7033f6e42fe 74,80,86,95,108-117,514-547,550-552,556,562,649-656
+apps/web/src/features/channel/Channel/ThreadList.tsx
+  s_f4a6cab8ee6726::t_227ebd96e70b9b 34,76-81,126-130,186-198,433,789-793,797,801-806,826-831
+apps/web/src/features/channel/Channel/browser-test/fixture.tsx
+  s_f4a6cab8ee6726::t_d0593c888011a1 23,28-33,42,45,48,60
+apps/web/src/features/channel/Channel/browser-test/thread-list.browser.e2e.ts
+  s_f4a6cab8ee6726::t_17104651970420 103-120
+apps/web/src/features/channel/Channel/channel-find-query.test.ts
+  s_f4a6cab8ee6726::t_bc362d4a697ac7 62-65
+apps/web/src/features/channel/Channel/channel-find-query.ts
+  s_f4a6cab8ee6726::t_92a2f3af609adc 50-52
+apps/web/src/features/channel/Channel/create-target-message-controller.ts
+  s_f4a6cab8ee6726::t_260a12f34d7b3d 8,36-37,60,147-148,209-233
+apps/web/src/features/channel/Channel/history-restore.ts
+  s_f4a6cab8ee6726::t_b3c522010ccf56 1-21
+apps/web/src/features/channel/Channel/scroll-anchor.ts
+  s_f4a6cab8ee6726::t_746279ae356954 1-36
+apps/web/src/features/channel/Channel/target-message.ts
+  s_f4a6cab8ee6726::t_ca910504917d12 36-39,79-83,125-133,153,190-192,209,219-220,222-223
+apps/web/src/features/channel/Channel/tests/channel-detail-navigation.test.tsx
+  s_f4a6cab8ee6726::t_614749dc62e35d 8-13,27-31,60-61,66-67,128-138,194-198,348-470
+apps/web/src/features/channel/Channel/tests/create-target-message-controller.test.ts
+  s_f4a6cab8ee6726::t_44102e66e0be41 22,25,37-41,50,244-328
+apps/web/src/features/channel/Channel/tests/scroll-anchor.test.ts
+  s_f4a6cab8ee6726::t_2e6c9932418cdf 1-61
+apps/web/src/features/channel/Channel/tests/target-message.test.ts
+  s_f4a6cab8ee6726::t_60a94c2f268668 49,205-221,337-343
+apps/web/src/features/channel/Input/ChannelInput.tsx
+  s_f4a6cab8ee6726::t_80725895de6a74 370
+apps/web/src/features/command/mobile/MobileSearchResults.tsx
+  s_f4a6cab8ee6726::t_0f8a4f7e9c3ac7 498-501
+apps/web/src/features/document-composer/primitives/create-document-editor.ts
+  s_f4a6cab8ee6726::t_c861dbfce9be85 35
+apps/web/src/features/drive-view/views/VideoDetail.tsx
+  s_f4a6cab8ee6726::t_6d4031ed2c38cb 1-6,44-45,66-67,70-71
+apps/web/src/features/email-compose/primitives/durable-send-sync.test.ts
+  s_f4a6cab8ee6726::t_0778101d7171bf 189-266
+apps/web/src/features/email-compose/primitives/email-composer.ts
+  s_f4a6cab8ee6726::t_7db8d700420401 1024-1026,1161-1165,1184
+apps/web/src/features/email-compose/primitives/reply-composer.ts
+  s_f4a6cab8ee6726::t_a5a88a5fcac842 1378-1380
+apps/web/src/features/email-message/views/email-message-body.tsx
+  s_f4a6cab8ee6726::t_66b27f22a82862 43,53
+apps/web/src/features/local-runtime/browser-test/fixture.tsx
+  s_f4a6cab8ee6726::t_a7e3b46fab20ee 24-25,79
+apps/web/src/features/local-runtime/browser-test/setup.browser.e2e.ts
+  s_f4a6cab8ee6726::t_54b5ced8600cf1 78-97
+apps/web/src/features/local-runtime/core/setup.ts
+  s_f4a6cab8ee6726::t_0224ea10eab68b 29-34,81-82,146
+apps/web/src/features/local-runtime/primitives/local-runtime-setup.test.ts
+  s_f4a6cab8ee6726::t_56382d3b6de3c1 1,38,199-245
+apps/web/src/features/local-runtime/primitives/local-runtime-setup.ts
+  s_f4a6cab8ee6726::t_a701b729e74ffc 1,119-123,133-136,141,144-150,183-187
+apps/web/src/features/local-runtime/queries/setup-capabilities.ts
+  s_f4a6cab8ee6726::t_ac62c85a2522e8 15-18,77-82
+apps/web/src/features/local-runtime/views/local-runtime-setup-panel.test.tsx
+  s_f4a6cab8ee6726::t_6981a74352bdd3 37
+apps/web/src/features/local-runtime/views/local-runtime-setup-panel.tsx
+  s_f4a6cab8ee6726::t_f1db520264f103 121-126
+apps/web/src/features/next-soup/core/search-operator-filters.test.ts
+  s_f4a6cab8ee6726::t_d243327b38f769 509-555
+apps/web/src/features/next-soup/core/search-operator-filters.ts
+  s_f4a6cab8ee6726::t_fd1bfad38ce5f6 25,94-100,204-224,343-352,404-406
+apps/web/src/features/next-soup/core/search-operators.test.ts
+  s_f4a6cab8ee6726::t_68c73080d5f1c6 16,122-125,451,566-570,647-676
+apps/web/src/features/next-soup/core/search-operators.ts
+  s_f4a6cab8ee6726::t_0d9178073bf0e5 161-165,363-366,369-370,375-416
+apps/web/src/features/next-soup/embedded-search.tsx
+  s_f4a6cab8ee6726::t_293f54449d7934 41
+apps/web/src/features/next-soup/queries/embedded-search.test.ts
+  s_f4a6cab8ee6726::t_1ab03cb3a11567 1,8,13,15-16,24-28,97-98,100,103,137-206
+apps/web/src/features/next-soup/queries/embedded-search.ts
+  s_f4a6cab8ee6726::t_ec9947badd44b4 36-41,50-53,56-57,61,109,111,127-128,130
+apps/web/src/features/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx
+  s_f4a6cab8ee6726::t_bb93510b42f79a 169
+apps/web/src/features/next-soup/soup-view/search-operator-lookup.test.tsx
+  s_f4a6cab8ee6726::t_65d718960dee48 35-46,171-185
+apps/web/src/features/next-soup/soup-view/search-operator-lookup.ts
+  s_f4a6cab8ee6726::t_99e529dbdf69a3 3-6,15,31-59,70-72,77-94,147,158-161,163,169-170
+apps/web/src/features/notifications/document-comment-location.ts
+  s_f4a6cab8ee6726::t_a3f0e2ed492a25 36-41
+apps/web/src/features/onboarding/browser-test/fixture.tsx
+  s_f4a6cab8ee6726::t_ae96e939492e14 178-181
+apps/web/src/features/onboarding/core/checkout.test.ts
+  s_f4a6cab8ee6726::t_101cff72d4f662 4-5,9,20,27,34,42,54,82
+apps/web/src/features/onboarding/core/checkout.ts
+  s_f4a6cab8ee6726::t_e0909041637fb2 10-16,37-39,42,47
+apps/web/src/features/onboarding/create-app-onboarding-context.ts
+  s_f4a6cab8ee6726::t_8b714785b33c00 407
+apps/web/src/features/onboarding/onboarding.tsx
+  s_f4a6cab8ee6726::t_408c956c6eb9d3 5-6,62-67,69
+apps/web/src/features/onboarding/primitives/flow-finish.test.ts
+  s_f4a6cab8ee6726::t_3d7c04d16b9189 3,25-29,32,72-86
+apps/web/src/features/onboarding/primitives/flow-finish.ts
+  s_f4a6cab8ee6726::t_07cebd070edbee 12,30-31,105-109
+apps/web/src/features/onboarding/views/onboarding-flow-view.test.tsx
+  s_f4a6cab8ee6726::t_ae7512a9e9a4d7 7,107-108,113-115,635-663
+apps/web/src/features/onboarding/views/onboarding-flow-view.tsx
+  s_f4a6cab8ee6726::t_0bd4474fc286b2 20,52-53
+apps/web/src/features/prompt-block/components/prompt-run-controls.tsx
+  s_f4a6cab8ee6726::t_6162d403711cd6 1-100
+apps/web/src/features/prompt-block/components/run-prompt-warning.tsx
+  s_f4a6cab8ee6726::t_b32eceeb1275f3 1-13
+apps/web/src/features/prompt-block/context/prompt-block-context.tsx
+  s_f4a6cab8ee6726::t_e197cd7c9088ac 1-46
+apps/web/src/features/prompt-block/core/prompt-agents.ts
+  s_f4a6cab8ee6726::t_f79f6b362ccd2e 1-35
+apps/web/src/features/prompt-block/primitives/prompt-runner.test.ts
+  s_f4a6cab8ee6726::t_47b5b8380164e6 1-222
+apps/web/src/features/prompt-block/primitives/prompt-runner.ts
+  s_f4a6cab8ee6726::t_bb14cd55f3ebdd 1-72
+apps/web/src/features/prompt-block/prompt-block-controls.tsx
+  s_f4a6cab8ee6726::t_8c6b834e50938f 1-44
+apps/web/src/features/prompt-block/views/prompt-block-controls-view.tsx
+  s_f4a6cab8ee6726::t_d02c118b1e0636 1-2,4-11,13-39,42-50
+apps/web/src/features/task-composer/primitives/task-composer.ts
+  s_f4a6cab8ee6726::t_ae0bc8d76d7fe4 963
+apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts
+  s_f4a6cab8ee6726::t_f2d03b30fce008 169,178-181,183-185,187,189-191,418-421,425
+apps/web/src/features/universal-input/core/recipient-references.test.ts
+  s_f4a6cab8ee6726::t_7d665e3e13b2cf 207-208
+apps/web/src/features/universal-input/core/search.test.ts
+  s_f4a6cab8ee6726::t_7b40025d6203c0 138-140,143,153,176-179,193-194,196,198-199
+apps/web/src/features/universal-input/core/search.ts
+  s_f4a6cab8ee6726::t_d7250c92757637 33-37,47-51,53,64-65,71-72,136-140,163-164
+apps/web/src/features/universal-input/queries/extracted-search.test.ts
+  s_f4a6cab8ee6726::t_4f67bf1b3b3c36 184,196
+apps/web/src/lib/core/agent-session/prompt-telemetry.ts
+  s_f4a6cab8ee6726::t_3b24804604c0c0 118
+apps/web/src/lib/core/comments/discussion/configured-discussion-markdown-editor.ts
+  s_f4a6cab8ee6726::t_8ef58bd0cecfb6 55
+apps/web/src/lib/core/component/LexicalMarkdown/builder/MarkdownConfigBuilder.ts
+  s_f4a6cab8ee6726::t_a1bf3f4243dbe6 12,100-101
+apps/web/src/lib/core/component/LexicalMarkdown/builder/buildHandleFromConfig.ts
+  s_f4a6cab8ee6726::t_08e902a1f486d3 312
+apps/web/src/lib/core/component/LexicalMarkdown/builder/types.ts
+  s_f4a6cab8ee6726::t_776ba81615d9de 100-104,186
+apps/web/src/lib/core/component/LexicalMarkdown/citationsUtils.test.ts
+  s_f4a6cab8ee6726::t_e45493b518da23 1-40
+apps/web/src/lib/core/component/LexicalMarkdown/citationsUtils.ts
+  s_f4a6cab8ee6726::t_8ad8d2bdf54072 251-285,288,293-295,349-358
+apps/web/src/lib/core/component/LexicalMarkdown/component/accessory/CodeBoxAccessory.tsx
+  s_f4a6cab8ee6726::t_86aaba94fd1e67 5,8,23,30,53,55-57,80,98-99,112-117,122-129,142,169-180,196-198,200-224,228,267-272,286-289,294,296-325,327-331,334-336,339,341-346
+apps/web/src/lib/core/component/LexicalMarkdown/component/accessory/PromptBlockHeader.tsx
+  s_f4a6cab8ee6726::t_3452c7fefdad97 1-26
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx
+  s_f4a6cab8ee6726::t_ac7bca12f2077f 40,52,94-97,883-904,912-915,1217,1238-1244,1293-1294,1389
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md
+  s_f4a6cab8ee6726::t_357103015d3d6b 101-115
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/prompt-blocks.browser.e2e.ts
+  s_f4a6cab8ee6726::t_35840690f465e6 1-121
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/prompt-blocks.html
+  s_f4a6cab8ee6726::t_426a32364db023 1-5
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/prompt-blocks.tsx
+  s_f4a6cab8ee6726::t_03b717963eff19 1-115
+apps/web/src/lib/core/component/LexicalMarkdown/component/menu/ActionsMenu.tsx
+  s_f4a6cab8ee6726::t_a434672a1d4b66 29,181
+apps/web/src/lib/core/component/LexicalMarkdown/editing/registerMarkdownEditing.ts
+  s_f4a6cab8ee6726::t_babd8f5cca43c2 250
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/actions/actions.ts
+  s_f4a6cab8ee6726::t_128bbe0e7b6121 19,53,209-219
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/actions/available-actions.test.ts
+  s_f4a6cab8ee6726::t_f9d53358b55644 44,54,64,71,77-98
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/actions/available-actions.ts
+  s_f4a6cab8ee6726::t_98bfcd6a468057 8,19
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/code/codePlugin.ts
+  s_f4a6cab8ee6726::t_a0a3ab44036220 34,161-162,177
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/code/prompt-blocks.ts
+  s_f4a6cab8ee6726::t_ba467dadea0e2b 1-31
+apps/web/src/lib/core/component/LexicalMarkdown/styles.css
+  s_f4a6cab8ee6726::t_9128e8b0b09e64 328-347
+apps/web/src/lib/core/messages/EntityConversation.tsx
+  s_f4a6cab8ee6726::t_6f68f3faf41458 26,44-50,54-55,57,73-76,81,86-88,92-93,98
+apps/web/src/lib/core/messages/configured-message-editor.ts
+  s_f4a6cab8ee6726::t_43de5763987221 47-48,91
+apps/web/src/lib/i18n/locales/en.ts
+  s_f4a6cab8ee6726::t_330e2ec0dd5a24 36,60,104,127
+apps/web/src/lib/i18n/locales/en/local-runtime.ts
+  s_f4a6cab8ee6726::t_6bf06a27f56705 29-30
+apps/web/src/lib/i18n/locales/en/prompt-block.ts
+  s_f4a6cab8ee6726::t_aa9334d883f202 1-21
+apps/web/src/lib/i18n/locales/en/video.ts
+  s_f4a6cab8ee6726::t_b4225e080a666e 1-50
+apps/web/src/lib/queries/contacts/keys.ts
+  s_f4a6cab8ee6726::t_bdd8a7e402e9e1 7-8
+apps/web/src/lib/queries/contacts/named-people.test.tsx
+  s_f4a6cab8ee6726::t_b37ff9201fc14a 1-126
+apps/web/src/lib/queries/contacts/named-people.ts
+  s_f4a6cab8ee6726::t_e48cf644576fc8 1-127
+apps/web/src/lib/queries/email/draft-sync.scenarios.test.ts
+  s_f4a6cab8ee6726::t_89f9cd125e44a0 527-551
+apps/web/src/lib/queries/email/tests/draft-sync-world.ts
+  s_f4a6cab8ee6726::t_993b7c7d1300a6 296-297,322,405-407,422,478,500-509,514-515,551,592-607,611,632-634,637-638
+apps/web/src/lib/queries/harnesses/harnesses.ts
+  s_f4a6cab8ee6726::t_625a758d18dc6b 76-80
+apps/web/src/lib/queries/messages/document-messages.ts
+  s_f4a6cab8ee6726::t_2b0cae383fa762 12,38-49
+apps/web/src/lib/service-clients/service-cognition/generated/tools/schemas.ts
+  s_f4a6cab8ee6726::t_8dfa9ebfeb8038 17168-17184
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_f4a6cab8ee6726::t_f48f8dbe2f4a10 4579-4591,15002-15023
+apps/web/src/lib/service-clients/service-search/generated/models/unifiedSearchRequest.ts
+  s_f4a6cab8ee6726::t_f3147573028dd9 42-44,47-50,55,57-58
+apps/web/src/lib/service-clients/service-search/openapi.json
+  s_f4a6cab8ee6726::t_68d2e75eef20fa 4944
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_f4a6cab8ee6726::t_94e55f021eb02f 2296-2298,3475-3477,3662
+apps/web/src/lib/service-clients/service-storage/generated/schemas/newThreadAnchor.ts
+  s_f4a6cab8ee6726::t_bb1849f1f2f1ee 10,22-23
+apps/web/src/lib/service-clients/service-storage/generated/schemas/newThreadAnchorOneOfOnethree.ts
+  s_f4a6cab8ee6726::t_15f0b23e3f716a 1-21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/newThreadAnchorOneOfOnethreeRegion.ts
+  s_f4a6cab8ee6726::t_9a4417cb74b55c 1-9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/newThreadAnchorOneOfOnethreeType.ts
+  s_f4a6cab8ee6726::t_aca8a8bbd53609 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/threadAnchor.ts
+  s_f4a6cab8ee6726::t_078f9a0010ee18 10,22-23
+apps/web/src/lib/service-clients/service-storage/generated/schemas/threadAnchorOneOfOnefour.ts
+  s_f4a6cab8ee6726::t_61c3aec278e76f 1-21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/threadAnchorOneOfOnefourRegion.ts
+  s_f4a6cab8ee6726::t_1a632afbd4d89c 1-9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/threadAnchorOneOfOnefourType.ts
+  s_f4a6cab8ee6726::t_bb2ede4a4533c8 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/videoRegion.ts
+  s_f4a6cab8ee6726::t_dcb3d7f4fa6437 1-21
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_f4a6cab8ee6726::t_88a4ccd021b973 3473-3474,3999-4044,76770-76771,77070-77115,77449-77450,77543-77584,78838-78839,79307-79350,79400-79401,79479-79520,79583-79584,79662-79703,79751-79754,80079-80124,80785-80830
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_f4a6cab8ee6726::t_dc85b910277fbe 57891-57918,70068-70095,71970-71997
+crates/agent_trigger/src/outbound/discussion_context.rs
+  s_f4a6cab8ee6726::t_4d059a28a648cb 492-495
+crates/channel_bots/src/domain/service.rs
+  s_f4a6cab8ee6726::t_ccf55ad3409b37 13,66-69,105-109,234-241,413
+crates/channel_bots/src/domain/service/tests.rs
+  s_f4a6cab8ee6726::t_b9f06b7668a3b6 424-459
+crates/documents/Cargo.toml
+  s_f4a6cab8ee6726::t_9e153e0f3101ab 45
+crates/documents/src/domain/comments.rs
+  s_f4a6cab8ee6726::t_368c19bba271ab 15,101-112,321
+crates/documents/src/domain/comments/test.rs
+  s_f4a6cab8ee6726::t_dd6cede260f35e 662-713
+crates/email_e2e/coverage/checks.tsv
+  s_f4a6cab8ee6726::t_38100f64702c42 376-383
+crates/email_e2e/coverage/functions.toml
+  s_f4a6cab8ee6726::t_f34ebecd8ca1d2 1248,1252
+crates/email_e2e/tests/journey_organise.rs
+  s_f4a6cab8ee6726::t_f8ed75d470ed92 2-4,357-465
+crates/macro_db_client/migrations/20261201162727_video_message_anchors.sql
+  s_f4a6cab8ee6726::t_9b0d1c722bfa87 1-12
+crates/macro_db_client/migrations/20261201162733_validate_video_message_anchors.sql
+  s_f4a6cab8ee6726::t_7b540a5ab99336 1-4
+crates/messages/AGENTS.md
+  s_f4a6cab8ee6726::t_4fa8eda20819eb 90-93
+crates/messages/Cargo.toml
+  s_f4a6cab8ee6726::t_1e8ffef20eb601 34-41,70
+crates/messages/src/domain/models.rs
+  s_f4a6cab8ee6726::t_38ef1b24c3fa9a 121-156,215-224,288-297,359-362
+crates/messages/src/domain/service.rs
+  s_f4a6cab8ee6726::t_ab1798c5877152 8,363-364,369,371,1164-1171,1183-1193,1195-1206,1213-1218
+crates/messages/src/domain/service/test.rs
+  s_f4a6cab8ee6726::t_77f537fee4b43a 2250-2350
+crates/messages/src/outbound/pg_message_repo.rs
+  s_f4a6cab8ee6726::t_09a5fdd0f08df9 460-461
+crates/messages/src/outbound/pg_message_repo/test.rs
+  s_f4a6cab8ee6726::t_ea66cceee47995 1411-1467
+crates/models_search/src/unified.rs
+  s_f4a6cab8ee6726::t_1ac84a97562a56 101-103,106-109,114,116-117
+crates/search_service/AGENTS.md
+  s_f4a6cab8ee6726::t_d0705b5c4a504e 37-39,233-237,240,245-251,258-263,274-277
+crates/search_service/Cargo.toml
+  s_f4a6cab8ee6726::t_f4293442408994 25,31
+crates/search_service/src/api/context.rs
+  s_f4a6cab8ee6726::t_c14003d3b70766 53-55,84
+crates/search_service/src/api/search/search_operators.rs
+  s_f4a6cab8ee6726::t_273af4d73c8203 18-20,54-57,186-188,301-303,319-332,356-358,363-368,686-709,718-723,728,833-834,837-842,873-874,889-890,993-1005,1011-1014,1016-1027,1063-1069,1075-1099,1110,1144
+crates/search_service/src/api/search/search_operators/test.rs
+  s_f4a6cab8ee6726::t_d715f30f88b3ae 8-9,441-442,467-474,661,665,713,801,814,823,832,837,843,850,853-1019
+crates/search_service/src/api/search/search_operators/typed_operators.json
+  s_f4a6cab8ee6726::t_f0b3eb248d9921 43,47,107-112,121
+crates/search_service/src/api/search/simple.rs
+  s_f4a6cab8ee6726::t_762612de8708be 54-56,131
+crates/search_service/src/api/search/simple/simple_unified.rs
+  s_f4a6cab8ee6726::t_682bab4e50c110 629,829-830,839-846
+crates/search_service/src/api/search/simple/simple_unified/test.rs
+  s_f4a6cab8ee6726::t_3ce48751f3554e 1235-1250
+crates/search_service/src/api/search/simple/simple_unified/test/delegated_inbox.rs
+  s_f4a6cab8ee6726::t_b9354a588552ca 168
+crates/search_service/src/domain/operator_names.rs
+  s_f4a6cab8ee6726::t_424de017892c74 3-5,9-12,24-44,74-82,91,96-99,110,113,136-140,155,158-162,201-202,214,266-291,296
+crates/search_service/src/domain/operator_names/test.rs
+  s_f4a6cab8ee6726::t_c424b3e3b5b6b3 8-9,18,58-76,107,147,172-222
+crates/search_service/src/lib.rs
+  s_f4a6cab8ee6726::t_2898ddf4e2e446 11,15
+crates/search_service/src/outbound.rs
+  s_f4a6cab8ee6726::t_01ae65826644b0 4
+crates/search_service/src/outbound/operator_names.rs
+  s_f4a6cab8ee6726::t_a05c8b90c595c6 2-5,19-21,62,140-150
+crates/search_service/src/outbound/operator_names/test.rs
+  s_f4a6cab8ee6726::t_bf674fa6e51e31 16-30,34,143
+crates/search_service/src/outbound/people_names.rs
+  s_f4a6cab8ee6726::t_4afaf63ddd6451 1-44
+crates/search_service/src/outbound/people_names/test.rs
+  s_f4a6cab8ee6726::t_3a79e353cc3979 1-92
+docs/agent-guide/README.md
+  s_f4a6cab8ee6726::t_a92d24ca5218ac 12
+docs/agent-guide/channels.md
+  s_f4a6cab8ee6726::t_047386a631874f 94-103,1022-1024,2236-2237
+docs/agent-guide/documents.md
+  s_f4a6cab8ee6726::t_8f2685e9f6b46b 396-422,2174-2245
+docs/agent-guide/navigation.md
+  s_f4a6cab8ee6726::t_fe4901dffe1024 974-979
+docs/agent-guide/onboarding.md
+  s_f4a6cab8ee6726::t_89a69ccd821607 72-74
+docs/agent-guide/search.md
+  s_f4a6cab8ee6726::t_5af543acd03238 29,39-47,49-51,108-112
+docs/agent-guide/settings.md
+  s_f4a6cab8ee6726::t_1e92c4d320bee2 1028
+packages/lexical-core/AGENTS.md
+  s_f4a6cab8ee6726::t_03fa073e5ba123 70-73
+packages/lexical-core/nodes/CustomCodeNode.ts
+  s_f4a6cab8ee6726::t_c53edd9f4e7f0c 55,79
+packages/lexical-core/tests/internal-round-trip.test.ts
+  s_f4a6cab8ee6726::t_249761e28bf1f7 1,15,241-257
+packages/lexical-core/utils/languageSupport.ts
+  s_f4a6cab8ee6726::t_3551498c7f5848 28,35-40,155-159
+packages/sdk/generated/search/types.gen.ts
+  s_f4a6cab8ee6726::t_b63e8ce2114e19 2670-2672,2675-2678,2683,2685-2686
+packages/sdk/generated/storage/index.ts
+  s_f4a6cab8ee6726::t_b7dd598202106b 4
+packages/sdk/generated/storage/types.gen.ts
+  s_f4a6cab8ee6726::t_ff3fe75e9d1408 16238-16244,23927-23933,25226-25248
+packages/sdk/specs/search.json
+  s_f4a6cab8ee6726::t_bc93dda323906e 4944
+packages/sdk/specs/storage.json
+  s_f4a6cab8ee6726::t_dc46d986d26ae9 57891-57918,70068-70095,71970-71997
+packages/sdk/src/entities/search/namespace.ts
+  s_f4a6cab8ee6726::t_1618efda1d8449 52,54
+rules/ast-grep/ts-feature-components-presentational.yml
+  s_f4a6cab8ee6726::t_f5b723ac386a0a 63-64
+rules/ast-grep/ts-feature-core-pure.yml
+  s_f4a6cab8ee6726::t_5245549c304a4f 62-63
+rules/ast-grep/ts-feature-data-no-ui.yml
+  s_f4a6cab8ee6726::t_1284c28b0ad72f 108-110
+rules/ast-grep/ts-feature-layers-use-context.yml
+  s_f4a6cab8ee6726::t_5495188872f8c8 220-228
+rules/ast-grep/tsx-feature-components-presentational.yml
+  s_f4a6cab8ee6726::t_2f7d4c238ccb35 63-64
+rules/ast-grep/tsx-feature-core-pure.yml
+  s_f4a6cab8ee6726::t_014edce54a305c 62-63
+rules/ast-grep/tsx-feature-data-no-ui.yml
+  s_f4a6cab8ee6726::t_94e19fb9ca69e3 108-110
+rules/ast-grep/tsx-feature-layers-use-context.yml
+  s_f4a6cab8ee6726::t_abff919b8b382b 220-228
+rules/ast-grep/tsx-no-device-composition.yml
+  s_f4a6cab8ee6726::t_83fb906e4c072a 54-55
+services/document_storage_service/src/api/context.rs
+  s_f4a6cab8ee6726::t_a0eacf62457adc 1039-1041,1231
+services/document_storage_service/src/server.rs
+  s_f4a6cab8ee6726::t_afe68753144203 2157-2174,2811
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b76314d5721f52d726eb3dd8789351115d363c3b",
+  "prompts": {},
+  "sessions": {
+    "s_b2efb15e3e93c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d41301be-4e49-40c9-a939-b95476d51557",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f4a6cab8ee6726": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df84bf4e-4950-4aca-ba7b-b932895ce9f8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+packages/macrobot/behavior/capabilities/heartbeat/test/handlers.test.ts
+  s_4249cdbcd77214::t_285cdb5993529a 12-16,441-480
+packages/macrobot/behavior/events/handlers/heartbeat.ts
+  s_7f8574b2e66784::t_17bd3268f5a4de 1,7,120-123,127-136,162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3b49fd6d1065b2f6dc646c61da18be7c8aa36128",
+  "prompts": {},
+  "sessions": {
+    "s_4249cdbcd77214": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6bc2ca7-ca44-4e82-b3ab-251667fd87f7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7f8574b2e66784": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f531f61-566f-4b84-bd3c-c78260ba6419",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

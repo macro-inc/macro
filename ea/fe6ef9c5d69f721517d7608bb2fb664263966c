@@ -1,0 +1,23 @@
+apps/web/src/features/call-settings/browser-test/fixture.tsx
+  s_820401866605d2::t_9896601eb348fe 83-85
+apps/web/src/features/channel/Call/discussion/browser-test/stop-recording.browser.e2e.ts
+  s_820401866605d2::t_47a000d6f77b58 40-44,165-185
+apps/web/src/features/channel/Call/tests/recording-consent.test.tsx
+  s_820401866605d2::t_09fa8bf85f555a 14,50-52,509-550
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eafe6ef9c5d69f721517d7608bb2fb664263966c",
+  "prompts": {},
+  "sessions": {
+    "s_820401866605d2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "628244f9-b11c-4d31-ba72-0857d7cd6783",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

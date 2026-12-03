@@ -1,0 +1,21 @@
+apps/web/src/lib/queries/persistence-scopes.ts
+  s_29724be6dcd119::t_299a0b23353508 130-140
+apps/web/src/lib/queries/auth/user-name-self.ts
+  s_29724be6dcd119::t_eb66239a6d3bf0 49-52,58-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9212e967d217a89777bdf1d7ea0ea811660381dd",
+  "prompts": {},
+  "sessions": {
+    "s_29724be6dcd119": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6dda29b4-70da-40a7-a854-9ddd30cf3d7a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+apps/web/src/components/app/sidebar-next/footer-actions.test.tsx
+  s_6a41d23d2a4ed1::t_284dd8e8bc126b 75-76
+apps/web/src/components/app/sidebar-next/footer-actions.tsx
+  s_6a41d23d2a4ed1::t_c9522cd65e2e16 68
+docs/agent-guide/settings.md
+  s_6a41d23d2a4ed1::t_74ba7f8c21b597 556-557
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b87044a5d8e8e56b106e952b80da4ddc22cb0699",
+  "prompts": {},
+  "sessions": {
+    "s_6a41d23d2a4ed1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e872feae-566a-42b3-97af-1e00415db399",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

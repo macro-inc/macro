@@ -1,0 +1,19 @@
+apps/web/src/lib/core/component/LexicalMarkdown/utils/markdown-sections.test.ts
+  s_7f8574b2e66784::t_53773bbebb18e4 53-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d16b7b5bc4a2dd671df13c8e45102a30de4c591e",
+  "prompts": {},
+  "sessions": {
+    "s_7f8574b2e66784": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f531f61-566f-4b84-bd3c-c78260ba6419",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

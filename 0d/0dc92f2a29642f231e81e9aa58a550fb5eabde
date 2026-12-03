@@ -1,0 +1,19 @@
+apps/web/tests/native/README.md
+  s_29724be6dcd119::t_b8c12cf16542f9 60-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0d0dc92f2a29642f231e81e9aa58a550fb5eabde",
+  "prompts": {},
+  "sessions": {
+    "s_29724be6dcd119": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6dda29b4-70da-40a7-a854-9ddd30cf3d7a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

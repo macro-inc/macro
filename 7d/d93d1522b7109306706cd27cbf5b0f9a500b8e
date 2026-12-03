@@ -1,0 +1,27 @@
+docs/agent-guide/channels.md
+  s_541f504a62fbac::t_f6ad8c0b851c2b 800,824-826,869,888,890,893
+docs/agent-guide/ai-chat.md
+  s_541f504a62fbac::t_f6ad8c0b851c2b 1849
+apps/docs/AI/cursor.mdx
+  s_541f504a62fbac::t_f6ad8c0b851c2b 38
+apps/docs/product/channels.mdx
+  s_541f504a62fbac::t_f6ad8c0b851c2b 71
+docs/agent-guide/navigation.md
+  s_541f504a62fbac::t_f6ad8c0b851c2b 306
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7dd93d1522b7109306706cd27cbf5b0f9a500b8e",
+  "prompts": {},
+  "sessions": {
+    "s_541f504a62fbac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aede6b6d-dc18-4fb6-a5cd-276df1098b7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,101 @@
+services/document_storage_service/src/api.rs
+  s_e2d6609c3e16b5::t_78f374776b81cb 419-421
+  s_e2d6609c3e16b5::t_22750823ea208c 418
+crates/private_links/Cargo.toml
+  s_e2d6609c3e16b5::t_22504827accede 1-27
+crates/private_links/src/inbound.rs
+  s_e2d6609c3e16b5::t_9f5a5f323b4de7 1-3
+crates/private_links/src/domain/service/test.rs
+  s_e2d6609c3e16b5::t_9815d62e4ff397 1-203
+crates/entity_access/fixtures/beyond_public_link.sql
+  s_e2d6609c3e16b5::t_35595d723de91c 1-21
+.github/workspace-dep-closures.json
+  s_e2d6609c3e16b5::t_32c96bb5774a0d 6410,14210-14248
+  s_e2d6609c3e16b5::t_67c0e71cd42ab6 14249
+docs/design/private-links.md
+  s_e2d6609c3e16b5::t_04477a5e3686c2 1-57
+  s_e2d6609c3e16b5::t_88f534bb541e9f 58-59
+crates/private_links/src/domain/service.rs
+  s_e2d6609c3e16b5::t_a7989c3710d522 11,26,50,52,55,96
+  s_e2d6609c3e16b5::t_03267d012721cc 1-10,12-25,27-49,51,53-54,56-95,97-106
+services/document_storage_service/src/server.rs
+  s_e2d6609c3e16b5::t_78f374776b81cb 2870-2876
+services/document_storage_service/src/api/context.rs
+  s_e2d6609c3e16b5::t_78f374776b81cb 507-512,1082
+Cargo.toml
+  s_e2d6609c3e16b5::t_9f5a5f323b4de7 15
+crates/entity_access/AGENTS.md
+  s_e2d6609c3e16b5::t_fb402bd5a4695d 114-118
+crates/entity_access/tests/beyond_public_link.rs
+  s_e2d6609c3e16b5::t_35595d723de91c 1-93
+crates/private_links/src/outbound/postgres.rs
+  s_e2d6609c3e16b5::t_bfe849a372a774 48
+  s_e2d6609c3e16b5::t_a1654834932cbb 1-47,49-90
+services/document_storage_service/Cargo.toml
+  s_e2d6609c3e16b5::t_78f374776b81cb 51
+crates/entity_access/src/outbound/pg_access_repo.rs
+  s_e2d6609c3e16b5::t_2c7b6045d508a4 4
+crates/private_links/src/domain/models/test.rs
+  s_e2d6609c3e16b5::t_5329e338cd34d7 1-67
+crates/private_links/src/lib.rs
+  s_e2d6609c3e16b5::t_03267d012721cc 1-7
+crates/private_links/src/domain/models.rs
+  s_e2d6609c3e16b5::t_2a5dbc4f13a595 1-158
+crates/private_links/AGENTS.md
+  s_e2d6609c3e16b5::t_fb402bd5a4695d 1-39
+services/document_storage_service/src/api/swagger.rs
+  s_e2d6609c3e16b5::t_78f374776b81cb 646-647
+crates/private_links/src/inbound/axum_router.rs
+  s_e2d6609c3e16b5::t_9f5a5f323b4de7 1-124
+crates/private_links/src/outbound/postgres/test.rs
+  s_e2d6609c3e16b5::t_bfe849a372a774 1-60
+crates/private_links/src/domain.rs
+  s_e2d6609c3e16b5::t_03267d012721cc 1-5
+crates/private_links/src/domain/ports.rs
+  s_e2d6609c3e16b5::t_a7989c3710d522 4-9,26-72
+  s_e2d6609c3e16b5::t_03267d012721cc 1-3,10-25,73
+crates/private_links/src/domain/models/app_path.rs
+  s_e2d6609c3e16b5::t_fb59e3fc77125a 1-85
+crates/entity_access/src/outbound/pg_access_repo/source_grant.rs
+  s_e2d6609c3e16b5::t_2c7b6045d508a4 1-40
+Cargo.lock
+  s_e2d6609c3e16b5::t_c583f01f3e309d 7248,16860-16883
+crates/entity_access/src/domain/ports.rs
+  s_7c8f3b0f88e6ba::t_f965393c938b20 1065-1093
+crates/entity_access/src/domain/service.rs
+  s_7c8f3b0f88e6ba::t_bb44627886ab22 1149
+crates/entity_access/src/domain/service/beyond_public_link.rs
+  s_7c8f3b0f88e6ba::t_275532fbcd8ec6 1-80
+crates/entity_access/src/domain/service/beyond_public_link/test.rs
+  s_7c8f3b0f88e6ba::t_74f046515154e2 1-43
+crates/macro_db_client/migrations/20261201174516_add_private_links.sql
+  s_7c8f3b0f88e6ba::t_a0750ed8ad5302 1-15
+crates/private_links/CLAUDE.md
+  s_e2d6609c3e16b5::t_8c6ed3f05a35ad 1
+crates/private_links/src/outbound.rs
+  s_7c8f3b0f88e6ba::t_078057de0c42ac 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "923a67cf7922fb04b455d9d2304864876cb5dc90",
+  "prompts": {},
+  "sessions": {
+    "s_7c8f3b0f88e6ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cf25cdcd-2e7f-456a-908d-1d7677904fbc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e2d6609c3e16b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b152770-060a-47ad-bcb2-722db37ff213",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
