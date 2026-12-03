@@ -43187,6 +43187,24 @@ export const accessRequestsRemoveDirectResponseDefault = null;
 export const accessRequestsRemoveDirectResponse = zod.unknown();
 
 /**
+ * @summary List the people outside the caller's team who can already open a task or
+project the caller can edit: those it is shared with by name, and the
+members of channels it is shared into that the caller is in.
+ */
+export const getOutsideTeamPeopleParams = zod.object({
+  entity_type: zod.string().describe('Entity type (document or initiative)'),
+  entity_id: zod.string().describe('Entity ID'),
+});
+
+export const getOutsideTeamPeopleResponse = zod
+  .object({
+    user_ids: zod
+      .array(zod.string())
+      .describe('Their user ids, the people it is shared with by name first.'),
+  })
+  .describe("The people outside the caller's team who can open an entity.");
+
+/**
  * @summary Get the current user's permission for a given entity.
  */
 export const getEntityPermissionParams = zod.object({

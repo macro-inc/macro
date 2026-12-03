@@ -19958,6 +19958,54 @@
         }
       }
     },
+    "/entity/{entity_type}/{entity_id}/outside_team_people": {
+      "get": {
+        "tags": ["entity::get_outside_team_people"],
+        "summary": "List the people outside the caller's team who can already open a task or\nproject the caller can edit: those it is shared with by name, and the\nmembers of channels it is shared into that the caller is in.",
+        "operationId": "get_outside_team_people",
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "path",
+            "description": "Entity type (document or initiative)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entity_id",
+            "in": "path",
+            "description": "Entity ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutsideTeamPeopleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a task or project"
+          },
+          "401": {
+            "description": "The caller cannot edit the entity"
+          },
+          "404": {
+            "description": "Entity not found"
+          }
+        }
+      }
+    },
     "/entity/{entity_type}/{entity_id}/permissions": {
       "get": {
         "tags": ["entity::get_entity_permission"],
@@ -59960,6 +60008,20 @@
           "name": {
             "type": ["string", "null"],
             "description": "Contact name, when it has one."
+          }
+        }
+      },
+      "OutsideTeamPeopleResponse": {
+        "type": "object",
+        "description": "The people outside the caller's team who can open an entity.",
+        "required": ["user_ids"],
+        "properties": {
+          "user_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MacroUserIdStr"
+            },
+            "description": "Their user ids, the people it is shared with by name first."
           }
         }
       },

@@ -559,6 +559,7 @@ use email_policy::EmailPolicySchemas;
         projects_hex::inbound::axum_router::revert_delete_project::revert_delete_project_handler,
 
         entity::get_entity_permission::handler,
+        entity::get_outside_team_people::handler,
 
         // favorites
         favorites::inbound::axum_router::list_favorites_handler,
@@ -1340,6 +1341,7 @@ use email_policy::EmailPolicySchemas;
             models_permissions::share_permission::channel_share_permission::ChannelSharePermission,
             models_permissions::share_permission::channel_share_permission::UpdateChannelSharePermission, // Channel share permissions
             entity::get_entity_permission::EntityPermissionResponse,
+            entity::get_outside_team_people::OutsideTeamPeopleResponse,
             entity_access::domain::models::EntityPermission,
             entity_access::domain::models::ParticipantRole,
 
