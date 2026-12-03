@@ -11,6 +11,12 @@ interface Absence {
   title?: string;
   /** Days from today the all-day absence starts. */
   inDays: number;
+  /** How many days it lasts; two when unset. */
+  days?: number;
+  /** Set for an occurrence of a series. */
+  series?: true;
+  /** Left out, as a server older than the field leaves it out. */
+  recurrenceLines?: string[];
 }
 
 // The page's clock is held at this instant, the same calendar day in UTC and
@@ -23,14 +29,17 @@ const day = (inDays: number) =>
 
 const item = (absence: Absence) => ({
   eventId: absence.eventId,
-  occurrenceKey: 'single',
+  occurrenceKey: absence.series ? day(absence.inDays) : 'single',
   ownerId: absence.ownerId,
   time: {
     kind: 'allDay',
     startDate: day(absence.inDays),
-    endDate: day(absence.inDays + 2),
+    endDate: day(absence.inDays + (absence.days ?? 2)),
   },
   ...(absence.title === undefined ? {} : { title: absence.title }),
+  ...(absence.recurrenceLines
+    ? { recurrenceLines: absence.recurrenceLines }
+    : {}),
 });
 
 const TEAM_ABSENCES: Absence[] = [
@@ -128,6 +137,79 @@ test.describe('team out of office in the calendar sidebar', () => {
     ).toBeVisible();
     await expect(busyRow).toBeVisible();
     await expect(busyRow).not.toContainText('Out of office');
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a teammate's weekly day off
+  // fills the list with one row per week and buries one-off time off.
+  test('a weekly absence is one row, at its next day, saying how it repeats', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    // NOW is a Wednesday: the series' next day is today, then every week.
+    const weekly = Array.from({ length: 13 }, (_, week) => ({
+      eventId: 'event-weekly',
+      ownerId: BUSY_ONLY,
+      inDays: week * 7,
+      days: 1,
+      series: true as const,
+      recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=WE'],
+    }));
+    const trip = {
+      eventId: 'event-trip',
+      ownerId: SHARES_DETAILS,
+      title: 'Hiking trip',
+      inDays: 5,
+      days: 3,
+    };
+    await page.route(OOO_ROUTE, (route) =>
+      route.fulfill(
+        absences([...weekly, trip].sort((a, b) => a.inDays - b.inDays))
+      )
+    );
+
+    await openFixture(page, '/team-ooo.html');
+
+    const series = page.getByRole('button', { name: /Blake Busy/ });
+    await expect(series).toHaveCount(1);
+    await expect(series).toContainText('Wed, Jan 2');
+    await expect(series).toContainText('Weekly on Wednesday');
+    const tripRow = page.getByRole('button', { name: /Olive Open/ });
+    await expect(tripRow).toContainText('Jan 7 – Jan 9');
+    await expect(tripRow).toContainText('Hiking trip');
+    await expect(tripRow).not.toContainText('Weekly');
+    await expect(page.getByRole('button')).toHaveCount(2);
+
+    await series.click();
+    await expect(series).toHaveAttribute('aria-current', 'true');
+    await expect(tripRow).not.toHaveAttribute('aria-current', 'true');
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a web build that goes live
+  // before the server sends repeat rules loses or merges teammates' days off.
+  test('without repeat rules from the server, each day off keeps its own row', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    const weeks = [0, 7, 14].map((inDays) => ({
+      eventId: 'event-weekly',
+      ownerId: BUSY_ONLY,
+      inDays,
+      days: 1,
+      series: true as const,
+    }));
+    await page.route(OOO_ROUTE, (route) => route.fulfill(absences(weeks)));
+
+    await openFixture(page, '/team-ooo.html');
+
+    const rows = page.getByRole('button', { name: /Blake Busy/ });
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toContainText('Wed, Jan 2');
+    await expect(rows.nth(2)).toContainText('Wed, Jan 16');
+    await expect(page.getByText(/Weekly|Recurring/)).toHaveCount(0);
+
+    await rows.nth(1).click();
+    await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true');
+    await expect(rows.nth(0)).not.toHaveAttribute('aria-current', 'true');
   });
 
   // Class cal-team-ooo-overlay: when this fails, a failed request for the

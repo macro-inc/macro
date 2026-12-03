@@ -164,7 +164,7 @@ function mapTeamOooItem(item: TeamOutOfOfficeItem): CalendarEvent {
     attendees: [],
     guestPolicy: DEFAULT_GUEST_POLICY,
     viewerCan: NO_VIEWER_CAPABILITIES,
-    recurrenceLines: [],
+    recurrenceLines: [...(item.recurrenceLines ?? [])],
     sourceCalendarIds: [TEAM_OOO_SOURCE_ID],
     eventType: EventType.out_of_office,
     timeZone: time.kind === 'timed' ? (time.timeZone ?? undefined) : undefined,
@@ -366,8 +366,12 @@ export function useTeamOooEvents(
 
 /** One teammate absence window for list surfaces. */
 export interface TeamOooWindow {
+  /** The occurrence's id, the same as its event model's. */
+  id: string;
   ownerId: string;
   eventId: string;
+  /** Whether the absence belongs to a repeating series. */
+  recurring: boolean;
   /** Read-only event model used to open the shared event details surface. */
   event: CalendarEvent;
   occurrenceKey: string;
@@ -410,12 +414,15 @@ export function useUpcomingTeamOoo(): UpcomingTeamOoo {
         time.kind === 'timed'
           ? [new Date(time.startsAt), new Date(time.endsAt), false]
           : [parseISO(time.startDate), parseISO(time.endDate), true];
+      const event = mapTeamOooItem(item);
       return {
+        id: event.id,
         ownerId: item.ownerId,
         eventId: item.eventId,
+        recurring: event.recurrenceLines.length > 0,
         occurrenceKey: item.occurrenceKey,
         name: getDisplayName(tryMacroId(item.ownerId)),
-        event: mapTeamOooItem(item),
+        event,
         title: item.title ?? undefined,
         start,
         end,
