@@ -1,8 +1,23 @@
 import { applyColorScheme, type ColorScheme } from '../core/css';
-import { SIGNATURE_CLASSES } from '../core/signature';
+import {
+  type HtmlTree,
+  hasLayoutTable as hasTreeLayoutTable,
+} from '../core/signature';
 import type { ThemeColorParams } from './colors';
 
-const SIGNATURE_SELECTOR = SIGNATURE_CLASSES.map((name) => `.${name}`).join();
+const DOM_TREE: HtmlTree<Node> = {
+  children: (node) => node.childNodes,
+  tag: (node) =>
+    node.nodeType === Node.ELEMENT_NODE
+      ? (node as Element).localName
+      : undefined,
+  text: (node) =>
+    node.nodeType === Node.TEXT_NODE ? (node.nodeValue ?? '') : undefined,
+  attr: (node, name) =>
+    node.nodeType === Node.ELEMENT_NODE
+      ? (node as Element).getAttribute(name)
+      : undefined,
+};
 
 /**
  * Apply the sender's `prefers-color-scheme` rules in `root`'s style sheets for
@@ -44,9 +59,10 @@ export function applySenderColorScheme(
   return adaptColors;
 }
 
-/** True when a table outside the signature lays out the email. */
-export function hasLayoutTable(root: ParentNode): boolean {
-  return Array.from(root.querySelectorAll('table')).some(
-    (table) => !table.closest(SIGNATURE_SELECTOR)
-  );
+/**
+ * True when a table lays out the email, so it shows as designed on the white
+ * panel. Signatures laid out as tables don't count (see `core/signature`).
+ */
+export function hasLayoutTable(root: ParentNode & Node): boolean {
+  return hasTreeLayoutTable(DOM_TREE, root);
 }

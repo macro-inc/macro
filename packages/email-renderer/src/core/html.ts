@@ -8,7 +8,7 @@ import {
 } from 'parse5';
 import { prepareCss } from './css';
 import { type ImagePolicy, imageUrl, linkUrl } from './resource-policy';
-import { SIGNATURE_CLASSES } from './signature';
+import { type HtmlTree, hasLayoutTable, isSignature } from './signature';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -46,6 +46,18 @@ function remove(node: Element) {
       (child) => child !== node
     );
 }
+const PARSE5_TREE: HtmlTree<Node> = {
+  children: (node) => ('childNodes' in node ? node.childNodes : []),
+  tag: (node) => (isElement(node) ? node.tagName : undefined),
+  text: (node) =>
+    node.nodeName === '#text'
+      ? (node as DefaultTreeAdapterMap['textNode']).value
+      : undefined,
+  attr: (node, name) =>
+    isElement(node)
+      ? node.attrs.find((attr) => attr.name === name)?.value
+      : undefined,
+};
 function hasClass(node: Element, name: string) {
   return node.attrs
     .find((attr) => attr.name === 'class')
@@ -216,18 +228,13 @@ function parseEmailContent(
 ) {
   const { body, styles } = documentParts(html, images);
   const nodes = elements(body);
-  const signatures = nodes.filter((node) =>
-    SIGNATURE_CLASSES.some((name) => hasClass(node, name))
+  // The message's own signature, not a copy in a message Outlook quoted.
+  const signatureNode = nodes.find((node) =>
+    isSignature(PARSE5_TREE, node, false)
   );
-  const signatureNode = signatures[0];
   // A signature laid out as a table doesn't make the message a designed
   // email, whether or not the signature is shown.
-  const signatureNodes = new Set(
-    signatures.flatMap((node) => [node, ...elements(node)])
-  );
-  const hasTable = nodes.some(
-    (node) => node.tagName === 'table' && !signatureNodes.has(node)
-  );
+  const hasTable = hasLayoutTable(PARSE5_TREE, body);
   if (!showQuotedContent) {
     if (signatureNode) {
       remove(signatureNode);

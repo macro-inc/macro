@@ -130,6 +130,82 @@ describe('prepareEmailBody in Node, without a DOM', () => {
       }).hasTable
     ).toBe(false);
   });
+  it.each([
+    ['Outlook on the web', '<div id="Signature">'],
+    ['Outlook mobile', '<div id="ms-outlook-mobile-signature">'],
+    ['Apple Mail on iOS', '<div id="AppleMailSignature" dir="ltr">'],
+    ['Thunderbird', '<div class="moz-signature">-- <br>'],
+  ])('collapses a %s signature laid out as a table', (_client, open) => {
+    const html = `<div>Thanks, see you Friday.</div>${open}<table cellpadding="0"><tr><td bgcolor="#ffffff"><img src="cid:logo" width="80"></td><td><b>Alex Example</b><br><a href="https://example.com">example.com</a></td></tr></table></div><p>Sent later</p>`;
+    expect(prepareEmailBody({ html })).toEqual({
+      html: '<div>Thanks, see you Friday.</div><p>Sent later</p>',
+      kind: 'html',
+      hasTable: false,
+      hasHiddenContent: true,
+    });
+    expect(
+      prepareEmailBody({ html }, { showQuotedContent: true }).hasTable
+    ).toBe(false);
+  });
+  it('ignores a signature Outlook quoted, without collapsing it', () => {
+    const html =
+      '<p>Sounds good.</p><div id="x_Signature"><table><tbody><tr><td>Alex Example</td></tr></tbody></table></div><p>Earlier reply</p>';
+    expect(prepareEmailBody({ html })).toMatchObject({
+      html,
+      hasTable: false,
+      hasHiddenContent: false,
+    });
+  });
+  it.each([
+    [
+      'classic Outlook',
+      '<div class="WordSection1"><p class="MsoNormal">Thanks, see you Friday.</p><p class="MsoNormal">&nbsp;</p><table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0" style="width:3.5in"><tr><td><p class="MsoNormal"><b>Alex Example</b></p></td></tr></table><p class="MsoNormal">&nbsp;</p></div>',
+    ],
+    [
+      'Apple Mail on a Mac',
+      '<body style="overflow-wrap: break-word;"><div>Thanks, see you Friday.</div><div><br></div><div><table width="360"><tr><td><b>Alex Example</b></td></tr></table></div><img src="cid:badge"></body>',
+    ],
+    [
+      'a pasted signature card',
+      '<div>Thanks, see you Friday.</div><table style="max-width:600px"><tr><td>Alex Example</td></tr></table><table><tr><td>example.com</td></tr></table>',
+    ],
+  ])(
+    'ignores a narrow table after all of the text, without collapsing it: %s',
+    (_source, html) => {
+      const body = prepareEmailBody({ html });
+      expect(body.hasTable).toBe(false);
+      expect(body.html).toContain('Alex Example');
+      expect(body.hasHiddenContent).toBe(false);
+    }
+  );
+  it.each([
+    [
+      'before any text',
+      '<table><tr><td>Logo</td></tr></table><p>Monthly update</p>',
+    ],
+    [
+      'followed by text',
+      '<p>Monthly update</p><table><tr><td>Story</td></tr></table><p>Unsubscribe</p>',
+    ],
+    [
+      'declared 100% wide',
+      '<p>View in browser</p><table width="100%"><tr><td>Story</td></tr></table>',
+    ],
+    [
+      'declared 600px wide',
+      '<p>View in browser</p><table style="border:0; width: 600px !important"><tr><td>Story</td></tr></table>',
+    ],
+    [
+      'declared 6.5in wide',
+      '<p>View in browser</p><table style="min-width:6.5in"><tr><td>Story</td></tr></table>',
+    ],
+    [
+      'followed by a later reply',
+      '<p>Thanks.</p><table><tr><td>Alex Example</td></tr></table><div>On Monday, Sam wrote:</div>',
+    ],
+  ])('treats a table %s as layout', (_case, html) => {
+    expect(prepareEmailBody({ html }).hasTable).toBe(true);
+  });
   it('retains document styles and signatures according to explicit options', () => {
     const html =
       '<head><style>p { color: red }</style></head><body><p>A<br></p><span class="gmail_signature_prefix">--</span><div class="gmail_signature">Me</div></body>';
