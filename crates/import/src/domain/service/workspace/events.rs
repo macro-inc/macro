@@ -238,10 +238,8 @@ fn workspace(source: ImportSource) -> Option<ImportWorkspace> {
         ImportSource::Hubspot => Some(ImportWorkspace::Hubspot),
         ImportSource::Attio => Some(ImportWorkspace::Attio),
         ImportSource::Clickup => Some(ImportWorkspace::Clickup),
-        // `ImportWorkspace` (agent_runtime_protocol) has no Fusion workspace
-        // yet, so the presenting session hears no `import.planned` or
-        // `review.settled` for a Fusion import.
-        ImportSource::Slack | ImportSource::Fusion => None,
+        ImportSource::Fusion => Some(ImportWorkspace::Fusion),
+        ImportSource::Slack => None,
     }
 }
 

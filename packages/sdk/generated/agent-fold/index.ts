@@ -1272,7 +1272,9 @@ export type ImportWorkspace =
 /**  Asana projects and tasks. */
 "asana" |
 /**  ClickUp Workspaces, Spaces, Folders, Lists and tasks. */
-"clickup";
+"clickup" |
+/**  Autodesk Fusion hubs, projects, folders and files. */
+"fusion";
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =

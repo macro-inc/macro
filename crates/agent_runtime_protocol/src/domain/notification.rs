@@ -220,6 +220,8 @@ pub enum ImportWorkspace {
     Asana,
     /// ClickUp Workspaces, Spaces, Folders, Lists and tasks.
     Clickup,
+    /// Autodesk Fusion hubs, projects, folders and files.
+    Fusion,
 }
 
 /// How an approved import's write ended.
