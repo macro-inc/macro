@@ -534,11 +534,12 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     .await
     .unwrap();
     assert!(matches!(
-        repo.stop_sharing(&scope(KIM, false), &sams_mailbox()).await,
+        repo.stop_sharing(&scope(KIM, false), &sams_mailbox(), Uuid::now_v7())
+            .await,
         Err(RemovalError::PermissionRequired)
     ));
     assert!(
-        repo.stop_sharing(&scope(ADMIN, true), &sams_mailbox())
+        repo.stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
             .await
             .unwrap()
     );
@@ -571,10 +572,51 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     // Nothing left to stop.
     assert!(
         !repo
-            .stop_sharing(&scope(ADMIN, true), &sams_mailbox())
+            .stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
             .await
             .unwrap()
     );
+
+    // A retry whose removal committed before Sam shared again stops nothing.
+    let key = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO crm_record_removals
+           (id, team_id, link_id, mailbox, mailbox_user_id, removed_by, request_key,
+            purge_after, company_count, contact_count)
+           VALUES ($1, $2, $3, 'sam@removal.example', $4, $5, $6, now() + interval '30 days', 0, 0)"#,
+        Uuid::now_v7(),
+        TEAM,
+        SAM_MAILBOX,
+        SAM,
+        ADMIN,
+        key,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE crm_email_consent SET enabled = TRUE WHERE team_id = $1 AND user_id = $2",
+        TEAM,
+        SAM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        !repo
+            .stop_sharing(&scope(ADMIN, true), &sams_mailbox(), key)
+            .await
+            .unwrap()
+    );
+    let sharing = sqlx::query_scalar!(
+        "SELECT enabled FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
+        TEAM,
+        SAM,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(sharing);
 }
 
 #[sqlx::test(

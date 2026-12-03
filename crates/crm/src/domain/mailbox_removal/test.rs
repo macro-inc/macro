@@ -120,6 +120,7 @@ impl MailboxRemovalRepository for Arc<Repo> {
         &self,
         scope: &RemovalScope,
         mailbox: &SharedMailbox,
+        _: Uuid,
     ) -> Result<bool, RemovalError> {
         assert!(scope.admin);
         self.log(format!("stop {}", mailbox.user_id));
@@ -281,7 +282,7 @@ async fn a_member_removes_only_from_their_own_mailbox_once_it_stopped_sharing() 
             .await,
         Err(RemovalError::StillSharing)
     ));
-    assert!(repo.calls().is_empty());
+    assert_eq!(repo.calls(), [format!("replay as {MEMBER}")]);
 
     let (repo, _, service) = service_for(mailbox(MEMBER, false), &notices);
     let preview = service
@@ -355,9 +356,34 @@ async fn an_admin_stops_a_sharing_mailbox_first_and_tells_its_owner() {
     assert!(outcome.stopped_sharing);
     assert_eq!(
         repo.calls(),
-        [format!("stop {MEMBER}"), format!("remove as {ADMIN}")]
+        [
+            format!("replay as {ADMIN}"),
+            format!("stop {MEMBER}"),
+            format!("remove as {ADMIN}")
+        ]
     );
     assert_eq!(*notices.0.lock().unwrap(), [MEMBER]);
+}
+
+#[tokio::test]
+async fn a_retry_after_the_mailbox_shared_again_gets_its_removal_and_stops_nothing() {
+    let notices = Arc::new(Notices::default());
+    for (actor, role) in [(MEMBER, TeamRole::Member), (ADMIN, TeamRole::Admin)] {
+        let repo = Arc::new(Repo {
+            mailbox: Some(mailbox(MEMBER, true)),
+            replay_owner: Some(MEMBER.into()),
+            ..Repo::default()
+        });
+        let service = MailboxRemovalService::new(repo.clone()).with_notices(notices.clone());
+        let outcome = service
+            .remove(&receipt(actor, role), &command())
+            .await
+            .unwrap();
+        assert_eq!(outcome.removal_id, Some(id(9)));
+        assert!(!outcome.stopped_sharing);
+        assert_eq!(repo.calls(), [format!("replay as {actor}")]);
+    }
+    assert!(notices.0.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

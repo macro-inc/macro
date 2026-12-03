@@ -38,11 +38,13 @@ pub trait MailboxRemovalRepository: CrmMemberAccess + Send + Sync + 'static {
 
     /// Stop the mailbox sharing with the team, on an admin's request, and
     /// record it in its owner's sharing history. False when it had already
-    /// stopped.
+    /// stopped, or when the request key already made a removal: a retry
+    /// leaves sharing that started again since alone.
     fn stop_sharing(
         &self,
         scope: &RemovalScope,
         mailbox: &SharedMailbox,
+        request_key: Uuid,
     ) -> impl Future<Output = Result<bool, RemovalError>> + Send;
 
     /// Remove what only the mailbox added, if it still matches the
@@ -212,6 +214,21 @@ impl<R: MailboxRemovalRepository> MailboxRemovalService<R> {
     }
 }
 
+/// The answer to a request whose removal already committed.
+fn replayed(span: &tracing::Span, committed: RemovalCommitted) -> RemovalOutcome {
+    if let Some(removal_id) = committed.removal_id {
+        span.record("removal_id", tracing::field::display(removal_id));
+    }
+    span.record("replayed", true);
+    RemovalOutcome {
+        removal_id: committed.removal_id,
+        companies: committed.companies,
+        contacts: committed.contacts,
+        purge_after: committed.purge_after,
+        stopped_sharing: false,
+    }
+}
+
 impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
     #[tracing::instrument(name = "crm.mailbox_removal.mailboxes", skip_all, fields(team_id = %access.team_id(), mailboxes = tracing::field::Empty), err)]
     async fn shared_mailboxes(
@@ -279,28 +296,26 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
                 .replayed_removal(&scope, command)
                 .await?
                 .ok_or(RemovalError::MailboxUnavailable)?;
-            if let Some(removal_id) = committed.removal_id {
-                span.record("removal_id", tracing::field::display(removal_id));
-            }
-            span.record("replayed", true);
-            return Ok(RemovalOutcome {
-                removal_id: committed.removal_id,
-                companies: committed.companies,
-                contacts: committed.contacts,
-                purge_after: committed.purge_after,
-                stopped_sharing: false,
-            });
+            return Ok(replayed(&span, committed));
         };
         let own = mailbox.user_id.eq_ignore_ascii_case(&scope.actor);
         let mut stopped_sharing = false;
         if mailbox.sharing {
+            // The mailbox may have shared again since this request's removal
+            // committed: its retry gets that removal and stops nothing.
+            if let Some(committed) = self.repository.replayed_removal(&scope, command).await? {
+                return Ok(replayed(&span, committed));
+            }
             if !scope.admin {
                 return Err(RemovalError::StillSharing);
             }
             // Its own transaction, so the removal after it never holds the
             // team's privacy lock around a bulk delete. If the removal fails,
             // sharing stays stopped and the admin can try again.
-            stopped_sharing = self.repository.stop_sharing(&scope, &mailbox).await?;
+            stopped_sharing = self
+                .repository
+                .stop_sharing(&scope, &mailbox, command.request_key)
+                .await?;
             mailbox.sharing = false;
             if stopped_sharing
                 && !own

@@ -476,6 +476,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         &self,
         scope: &RemovalScope,
         mailbox: &SharedMailbox,
+        request_key: Uuid,
     ) -> Result<bool, RemovalError> {
         let mut tx = self.pool.begin().await.map_err(db)?;
         sqlx::query!("SET LOCAL lock_timeout = '5s'")
@@ -490,6 +491,22 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             .is_some_and(|actor| actor.admin)
         {
             return Err(RemovalError::PermissionRequired);
+        }
+        // A retry whose removal already committed leaves sharing that started
+        // again since alone; the removal answers it.
+        let replayed = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM crm_record_removals WHERE team_id = $1 AND request_key = $2
+               ) AS "replayed!""#,
+            scope.team_id,
+            request_key,
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db)?;
+        if replayed {
+            tx.commit().await.map_err(db)?;
+            return Ok(false);
         }
         let Some(stopped) = sqlx::query!(
             r#"UPDATE crm_email_consent SET enabled = FALSE, selected_enabled = FALSE
