@@ -75,6 +75,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { outsideTeamEntity } from '../editors/selectors/outside-assignees';
 import { EntityPropertyEditor } from './entity-property-editor';
 import { createGuardedHighlight } from './guarded-highlight';
 import { useAllProperties } from './hooks/useAllProperties';
@@ -1459,6 +1460,14 @@ function PropertyValueEditor(props: {
       <Match when={propertyType() === 'ENTITY'}>
         <EntityPropertyEditor
           property={resolvedProperty()}
+          outsideTeamEntity={(() => {
+            const entity = singleEntity();
+            if (!entity) return undefined;
+            return outsideTeamEntity({
+              entityType: propertyEditorEntityType(entity),
+              blockId: entity.id,
+            });
+          })()}
           searchValue={props.searchValue}
           selectedIndex={props.selectedIndex}
           setSelectedIndex={props.setSelectedIndex}

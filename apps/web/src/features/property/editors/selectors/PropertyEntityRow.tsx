@@ -1,5 +1,6 @@
 import { UserIcon } from '@core/component/UserIcon';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
+import { emailToId } from '@core/user';
 import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { InlineCheckbox } from '@ui';
@@ -41,8 +42,10 @@ export function PropertyEntityRow(props: {
   highlighted: boolean;
   /** The highlight moves by keys. */
   keyboardMode: boolean;
-  /** A line above the row, between the selected items and the rest. */
+  /** A line above the row, where the selected items or a section end. */
   divider: boolean;
+  /** A section's heading above the row. */
+  heading?: string;
   multiselect: boolean;
   visibleCheckboxes?: boolean;
   inSheet: boolean;
@@ -60,6 +63,13 @@ export function PropertyEntityRow(props: {
     <>
       <Show when={props.divider}>
         <div class="my-1 border-t border-edge-muted" />
+      </Show>
+      <Show when={props.heading}>
+        {(heading) => (
+          <div class="px-2 pt-2 pb-1 text-xs font-medium text-ink-muted">
+            {heading()}
+          </div>
+        )}
       </Show>
       <div
         ref={row}
@@ -156,5 +166,51 @@ export function PropertyEntityRow(props: {
         </Show>
       </div>
     </>
+  );
+}
+
+/** The row after the listed people for a typed address. */
+export type AddressRow = {
+  email: string;
+  label: string;
+  /** A multiselect picker checks it, as it would a listed person. */
+  checkbox: boolean;
+  choose: () => void;
+};
+
+/** A typed address's row: a calendar guest to add, or someone to invite. */
+export function PropertyAddressRow(props: {
+  row: AddressRow;
+  multiselect: boolean;
+  highlighted: boolean;
+  onMouseEnter: () => void;
+}) {
+  return (
+    <div
+      class="group rounded-lg w-full flex items-center justify-between gap-1.5 p-1.5 px-2 text-left text-ink font-normal cursor-default min-w-0 touch:min-h-12"
+      classList={{
+        'bg-hover': props.highlighted,
+      }}
+      onClick={() => props.row.choose()}
+      onMouseEnter={() => props.onMouseEnter()}
+    >
+      <Show when={props.multiselect && props.row.checkbox}>
+        <div class="shrink-0">
+          <OptionCheckBox checked={false} multiselect />
+        </div>
+      </Show>
+      <div class="flex items-center gap-2 flex-1 min-w-0">
+        <div class="size-4 shrink-0 flex items-center">
+          <UserIcon
+            id={emailToId(props.row.email)}
+            name={props.row.email}
+            size="sm"
+            isDeleted={false}
+            suppressClick={true}
+          />
+        </div>
+        <span class="truncate min-w-0">{props.row.label}</span>
+      </div>
+    </div>
   );
 }

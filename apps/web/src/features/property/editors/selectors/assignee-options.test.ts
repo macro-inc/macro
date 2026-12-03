@@ -1,0 +1,124 @@
+import type { IUser } from '@core/user';
+import { describe, expect, it } from 'vitest';
+import {
+  assigneeOptions,
+  assigneeSections,
+  outsideTeamTest,
+} from './assignee-options';
+
+const viewer = 'macro|viewer@example.com';
+const teammate = 'macro|teammate@example.com';
+const contractor = 'macro|contractor@example.com';
+const freelancer = 'macro|freelancer@example.com';
+const agent = 'bot|00000000-0000-0000-0000-000000000101';
+
+const user = (id: string, name: string): IUser => ({ id, name, email: '' });
+const team = [user(viewer, 'Viewer'), user(teammate, 'Teammate')];
+const agents = [user(agent, 'Codex')];
+const ids = (users: IUser[]) => users.map((option) => option.id);
+
+describe('assigneeOptions', () => {
+  it('lists the team, then people outside it once, then agents', () => {
+    const options = assigneeOptions({
+      team,
+      agents,
+      outsideIds: [contractor, viewer, teammate, agent, freelancer, contractor],
+      named: [user(contractor, 'Casey Contractor')],
+      retainedIds: [],
+      viewerId: viewer,
+    });
+
+    expect(ids(options)).toEqual([
+      viewer,
+      teammate,
+      contractor,
+      freelancer,
+      agent,
+    ]);
+    expect(options[2]?.name).toBe('Casey Contractor');
+    expect(options[3]?.name).not.toBe('');
+  });
+
+  it('keeps a selected outsider listed without repeating them', () => {
+    const options = assigneeOptions({
+      team,
+      agents,
+      outsideIds: [contractor],
+      named: [],
+      retainedIds: [contractor, freelancer],
+      viewerId: viewer,
+    });
+
+    expect(ids(options)).toEqual([
+      viewer,
+      teammate,
+      contractor,
+      freelancer,
+      agent,
+    ]);
+  });
+
+  it('offers no one outside the team when there is no one to offer', () => {
+    const options = assigneeOptions({
+      team: [],
+      agents,
+      outsideIds: [],
+      named: [],
+      retainedIds: [],
+      viewerId: viewer,
+    });
+
+    expect(ids(options)).toEqual([viewer, agent]);
+  });
+});
+
+describe('outsideTeamTest', () => {
+  it('marks people off the team, never the viewer or an agent', () => {
+    const isOutside = outsideTeamTest(team, viewer);
+
+    expect(isOutside(contractor)).toBe(true);
+    expect(isOutside(viewer)).toBe(false);
+    expect(isOutside(teammate)).toBe(false);
+    expect(isOutside(agent)).toBe(false);
+  });
+
+  it('marks no one while the viewer has no team', () => {
+    expect(outsideTeamTest([], viewer)(contractor)).toBe(false);
+  });
+});
+
+describe('assigneeSections', () => {
+  const isOutside = outsideTeamTest(team, viewer);
+
+  it('heads the first outside person and draws a line above the next agent', () => {
+    expect(
+      assigneeSections(
+        [viewer, teammate, contractor, freelancer, agent],
+        0,
+        isOutside
+      )
+    ).toEqual({ outside: 2, agents: 4 });
+  });
+
+  it('skips an outsider pinned among the selections', () => {
+    expect(
+      assigneeSections(
+        [contractor, viewer, teammate, freelancer, agent],
+        1,
+        isOutside
+      )
+    ).toEqual({ outside: 3, agents: 4 });
+  });
+
+  it('has no sections without an outside person after the pinned rows', () => {
+    expect(
+      assigneeSections([contractor, viewer, teammate, agent], 1, isOutside)
+    ).toEqual({ outside: -1, agents: -1 });
+  });
+
+  it('has no agent line when no agent follows', () => {
+    expect(
+      assigneeSections([viewer, teammate, contractor], 0, isOutside)
+    ).toEqual({ outside: 2, agents: -1 });
+  });
+});

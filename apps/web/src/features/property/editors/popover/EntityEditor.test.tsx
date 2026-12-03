@@ -36,6 +36,8 @@ const team = vi.hoisted(() => ({ members: [] as string[] | null }));
 const accounts = vi.hoisted(() => new Map<string, string>());
 // User IDs whose account lookup fails.
 const failedLookups = vi.hoisted(() => new Set<string>());
+// People outside the team who can open each task or project, by item ID.
+const outsideTeam = vi.hoisted(() => new Map<string, string[]>());
 // The Share invites a picker opened, by task.
 const invites = vi.hoisted(() => [] as { taskId: string; email: string }[]);
 // What each invite calls to give the pill focus back as its Share closes.
@@ -70,6 +72,12 @@ vi.mock('@core/user/util', () => ({
 vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => <span /> }));
 vi.mock('@queries/contacts/use-directory', () => ({
   usePinnedContactUsers: () => () => [],
+}));
+vi.mock('@queries/share/outside-team-people', () => ({
+  useOutsideTeamPeople: (entity: () => { id: string } | undefined) => () => {
+    const item = entity();
+    return item ? (outsideTeam.get(item.id) ?? []) : [];
+  },
 }));
 vi.mock('@queries/auth/macro-account', () => ({
   useMacroAccountQuery: (userId: () => string | undefined) => ({
@@ -333,6 +341,8 @@ beforeEach(() => {
   failedLookups.clear();
   invites.length = 0;
   inviteFocusReturns.length = 0;
+  outsideTeam.clear();
+  localStorage.clear();
 });
 
 afterEach(() => {
@@ -929,6 +939,123 @@ describe('assigning by a whole address', () => {
       expect(invites).toEqual([]);
     }
   );
+});
+
+describe('people outside your team', () => {
+  const contractorId = 'macro|contractor@example.com';
+  const contractor = 'contractor@example.com';
+  const dismiss = (Editor: typeof EntityEditor) =>
+    fireEvent.click(
+      screen.getByText(Editor === EntitySheetEditor ? 'Done' : 'Dismiss')
+    );
+  const row = (name: string) =>
+    Number(
+      screen
+        .getByText(name)
+        .closest('[data-entity-index]')
+        ?.getAttribute('data-entity-index')
+    );
+  const headedRow = () =>
+    screen.getByText('Outside your team').nextElementSibling;
+
+  it.each([EntityEditor, EntitySheetEditor])(
+    'lists people who can open the task under their own heading, between the team and agents',
+    async (Editor) => {
+      outsideTeam.set('task-id', [contractorId]);
+      setup(
+        { entityType: 'TASK', blockId: 'task-id' },
+        { ...property, value: null },
+        Editor
+      );
+      expect(row('Teammate')).toBeLessThan(row(contractor));
+      expect(row(contractor)).toBeLessThan(row('Research assistant'));
+      expect(headedRow()?.textContent).toContain(contractor);
+
+      fireEvent.input(screen.getByRole('textbox'), {
+        target: { value: 'contr' },
+      });
+      await waitFor(() => expect(screen.queryByText('Teammate')).toBeNull());
+      expect(screen.getByText(contractor)).toBeTruthy();
+      expect(screen.queryByText('Outside your team')).toBeNull();
+    }
+  );
+
+  it.each([EntityEditor, EntitySheetEditor])(
+    'offers someone outside the team they assigned on the next task',
+    async (Editor) => {
+      outsideTeam.set('task-id', [contractorId]);
+      const onSave = setup(
+        { entityType: 'TASK', blockId: 'task-id' },
+        property,
+        Editor
+      );
+      fireEvent.click(screen.getByText(contractor));
+      dismiss(Editor);
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledWith(
+          property,
+          {
+            valueType: 'ENTITY',
+            refs: [
+              { entity_id: userId, entity_type: 'USER' },
+              { entity_id: contractorId, entity_type: 'USER' },
+            ],
+          },
+          new Map([[contractorId, contractor]])
+        )
+      );
+
+      cleanup();
+      setup(
+        { entityType: 'TASK', blockId: 'other-task-id' },
+        { ...property, value: null },
+        Editor
+      );
+      expect(headedRow()?.textContent).toContain(contractor);
+    }
+  );
+
+  it('remembers no teammate or agent it assigned', async () => {
+    const onSave = setup({ entityType: 'TASK', blockId: 'task-id' });
+    fireEvent.click(screen.getByText('Teammate'));
+    fireEvent.click(screen.getByText('Research assistant'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+
+    cleanup();
+    team.members = [userId];
+    setup(
+      { entityType: 'TASK', blockId: 'other-task-id' },
+      { ...property, value: null }
+    );
+    expect(screen.queryByText('Outside your team')).toBeNull();
+    expect(screen.queryByText('Teammate')).toBeNull();
+  });
+
+  it('lists people who can open a project, without a heading for a viewer with no team', () => {
+    outsideTeam.set('project-id', [contractorId]);
+    team.members = null;
+    setup(
+      { entityType: 'INITIATIVE', blockId: 'project-id' },
+      { ...property, value: null }
+    );
+    expect(screen.getByText(contractor)).toBeTruthy();
+    expect(screen.queryByText('Outside your team')).toBeNull();
+  });
+
+  it('asks about no one outside the team in a custom people field', () => {
+    outsideTeam.set('task-id', [contractorId]);
+    setup(
+      { entityType: 'TASK', blockId: 'task-id' },
+      {
+        ...property,
+        propertyDefinitionId: 'custom-people',
+        displayName: 'Participants',
+        value: null,
+      }
+    );
+    expect(screen.queryByText('Outside your team')).toBeNull();
+  });
 });
 
 describe('assigning yourself', () => {

@@ -149,6 +149,7 @@ import type { MergeBlock } from './generated/schemas/mergeBlock';
 import type { MergeErrorResponse } from './generated/schemas/mergeErrorResponse';
 import type { MergePreview } from './generated/schemas/mergePreview';
 import type { MergePreviewRequest } from './generated/schemas/mergePreviewRequest';
+import type { OutsideTeamPeopleResponse } from './generated/schemas/outsideTeamPeopleResponse';
 import type { PairingDetails } from './generated/schemas/pairingDetails';
 import type { PatchChannelRequest } from './generated/schemas/patchChannelRequest';
 import type { PatchHarnessRequest } from './generated/schemas/patchHarnessRequest';
@@ -1936,6 +1937,22 @@ export const storageServiceClient = {
     return await dssFetch<GithubPullRequestTasksResponse>(
       '/documents/github_prs/tasks',
       { method: 'POST', body: JSON.stringify({ githubKeys }) }
+    );
+  },
+
+  /** People outside the caller's team who can open a task or project. */
+  async getOutsideTeamPeople({
+    entityType,
+    entityId,
+  }: {
+    entityType: 'document' | 'initiative';
+    entityId: string;
+  }): Promise<
+    Result<OutsideTeamPeopleResponse, ResultError<FetchWithTokenErrorCode>[]>
+  > {
+    return await dssFetch<OutsideTeamPeopleResponse>(
+      `/entity/${entityType}/${encodeURIComponent(entityId)}/outside_team_people`,
+      { method: 'GET' }
     );
   },
 

@@ -3,7 +3,6 @@ import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { useHoldParentHoverCardOpen } from '@core/component/HoverCard';
 import { useUserId } from '@core/context/user';
-import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
@@ -29,9 +28,13 @@ import { useProperty } from '../../core/context';
 import { useAgentAssignees } from '../../queries/agent-assignees';
 import type { EntityProperty, PropertyApiValues } from '../../types';
 import { isEntityProperty } from '../../utils';
+import { assigneeOptions } from '../selectors/assignee-options';
 import { useQuickAccessEntities } from '../selectors/entityUtils';
+import {
+  outsideTeamEntity,
+  useOutsideAssignees,
+} from '../selectors/outside-assignees';
 import { PropertyEntitySelector } from '../selectors/PropertyEntitySelector';
-import { scopedUserOptions } from '../selectors/scoped-user-options';
 import type { CreatedEntity, EntityPickerOptions } from '../selectors/types';
 import { EditorPopover } from './EditorPopover';
 
@@ -211,19 +214,23 @@ function EntityEditorSelector(
   });
   const agents = useAgentAssignees(() => isAssignees);
   const team = useTeamMembers(() => isCompanyOwner || isAssignees);
+  const outside = useOutsideAssignees({
+    enabled: () => isAssignees,
+    entity: () => outsideTeamEntity(props.selfFilter),
+    team,
+  });
   const viewerId = useUserId();
   const { items: people } = useQuickAccessEntities(() => 'USER');
   const users = createMemo(() => {
     if (!isAssignees) return team.users();
-    return peopleBeforeAgents(
-      scopedUserOptions(
-        [...team.users(), ...agents()],
-        people().map((item) => item.data),
-        propertiesContext?.retainedAssigneeIds() ?? [],
-        viewerId()
-      ),
-      (user) => user.id
-    );
+    return assigneeOptions({
+      team: team.users(),
+      agents: agents(),
+      outsideIds: outside.ids(),
+      named: [...people().map((item) => item.data), ...outside.named()],
+      retainedIds: propertiesContext?.retainedAssigneeIds() ?? [],
+      viewerId: viewerId(),
+    });
   });
   const showRosterStatus = () => {
     if (!isCompanyOwner && !isAssignees) return false;
@@ -277,6 +284,7 @@ function EntityEditorSelector(
             selfFilter: props.selfFilter,
             users: isCompanyOwner || isAssignees ? users : undefined,
             addressLookup: isAssignees ? { invite: props.invite } : undefined,
+            outsideTeam: isAssignees ? outside.isOutside : undefined,
             fillHeight: props.fillHeight,
             creation,
           }}
@@ -285,6 +293,12 @@ function EntityEditorSelector(
             entityReferencesToIdSet(props.draft.selectedRefs())
           }
           setSelectedOptions={(newOptions, entityInfo) => {
+            if (isAssignees) {
+              const before = entityReferencesToIdSet(
+                props.draft.selectedRefs()
+              );
+              outside.remember([...newOptions].filter((id) => !before.has(id)));
+            }
             props.draft.select(
               updateEntityReferences(
                 props.draft.selectedRefs(),

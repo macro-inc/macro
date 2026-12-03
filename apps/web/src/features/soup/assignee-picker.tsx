@@ -6,6 +6,7 @@ import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
+import { createRecentOutsideAssignees } from '@property/editors/selectors/recent-outside-assignees';
 import { useAgentAssignees } from '@property/queries/agent-assignees';
 import { useTeamMembers } from '@queries/team/members';
 import { type Accessor, createMemo, createSignal, Show } from 'solid-js';
@@ -22,7 +23,10 @@ export function buildContactLabel(
   return contact.name || contact.id;
 }
 
-/** A team roster with selected outsiders retained until explicitly removed. */
+/**
+ * A team roster, then the people outside the team the viewer assigned, with
+ * selected outsiders retained until explicitly removed.
+ */
 export function useAssigneePicker(
   activeIds: Accessor<string[]>,
   enabled: Accessor<boolean>
@@ -30,11 +34,14 @@ export function useAssigneePicker(
   const team = useTeamMembers(enabled);
   const agents = useAgentAssignees(enabled);
   const userId = useUserId();
+  const recentOutside = createRecentOutsideAssignees(userId());
   const [selectedIdsAtViewEntry, setSelectedIdsAtViewEntry] = createSignal([
     ...activeIds(),
   ]);
   const onOpenChange = (open: boolean) => {
-    if (open) setSelectedIdsAtViewEntry([...activeIds()]);
+    if (!open) return;
+    setSelectedIdsAtViewEntry([...activeIds()]);
+    recentOutside.reload();
   };
 
   const options = createMemo(
@@ -45,8 +52,9 @@ export function useAssigneePicker(
       const add = (id: string) => {
         if (result.some((option) => option.id === id)) return;
 
-        // Selected people outside the roster (a filter applied from a task's
-        // assignee) are named from the shared name cache, never shown as an id.
+        // People outside the roster (recent assignees, or a filter applied
+        // from a task's assignee) are named from the shared name cache, never
+        // shown as an id.
         const person = people.find((user) => user.id === id) ?? {
           id,
           name: getDisplayName(tryMacroId(id)),
@@ -67,6 +75,7 @@ export function useAssigneePicker(
         icon: () => <CircleDashedIcon class="size-3.5 text-ink-muted" />,
       });
       for (const person of people) add(person.id);
+      for (const id of recentOutside.ids()) add(id);
       for (const id of selectedIdsAtViewEntry()) {
         if (id !== NO_ASSIGNEE) add(id);
       }

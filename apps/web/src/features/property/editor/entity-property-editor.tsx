@@ -1,10 +1,10 @@
 import { t } from '@app/lib/i18n';
 import { useUserId } from '@core/context/user';
-import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import type { ListNavActions } from '@core/util/useListKeyBindings';
 import CircleDashedEmpty from '@icon/system/regular/circle-dashed.svg';
 import { copyEntityReferences } from '@property/utils/copy-entity-references';
 import { usePinnedContactUsers } from '@queries/contacts/use-directory';
+import type { OutsideTeamEntity } from '@queries/share/outside-team-people';
 import { useTeamMembers } from '@queries/team/members';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import {
@@ -27,12 +27,16 @@ import { match } from 'ts-pattern';
 import { SYSTEM_PROPERTY_IDS } from '../constants';
 import { useMaybePropertiesContext } from '../context/PropertiesContext';
 import {
+  assigneeOptions,
+  assigneeSections,
+} from '../editors/selectors/assignee-options';
+import {
   type CombinedEntity,
   getEntityName,
   getEntityType,
 } from '../editors/selectors/entityUtils';
 import { OptionCheckBox } from '../editors/selectors/OptionCheckBox';
-import { scopedUserOptions } from '../editors/selectors/scoped-user-options';
+import { useOutsideAssignees } from '../editors/selectors/outside-assignees';
 import { usePropertyEntityDisplay } from '../hooks/usePropertyEntityDisplay';
 import { useAgentAssignees } from '../queries/agent-assignees';
 import type {
@@ -50,6 +54,8 @@ type EntityPropertyRow =
       type: 'entity';
       entity: CombinedEntity;
       separatorBefore: boolean;
+      /** A section's heading above the row. */
+      heading?: string;
     };
 
 function selectedEntityRefs(
@@ -61,6 +67,8 @@ function selectedEntityRefs(
 
 export function EntityPropertyEditor(props: {
   property?: Property | PropertyDefinitionDomain;
+  /** The one task or project being edited, whose outside people are offered. */
+  outsideTeamEntity?: OutsideTeamEntity;
   searchValue: Accessor<string>;
   selectedIndex: Accessor<number>;
   setSelectedIndex: Setter<number>;
@@ -142,6 +150,7 @@ export function EntityPropertyEditor(props: {
   const selectEntity = (entity: CombinedEntity) => {
     const entityType = getEntityType(entity);
     if (!entityType) return;
+    if (isAssignees()) outside.remember([entity.id]);
     const entityRef: EntityReference = {
       entity_id: entity.id,
       entity_type: entityType,
@@ -172,20 +181,23 @@ export function EntityPropertyEditor(props: {
     propertiesContext?.retainedAssigneeIds ?? (() => []),
     isAssignees
   );
+  const outside = useOutsideAssignees({
+    enabled: isAssignees,
+    entity: () => props.outsideTeamEntity,
+    team,
+  });
   const viewerId = useUserId();
   const users = createMemo(() => {
     if (!isCompanyOwner() && !isAssignees()) return undefined;
-    const pool = [...team.users(), ...agents()];
-    if (!isAssignees()) return pool;
-    return peopleBeforeAgents(
-      scopedUserOptions(
-        pool,
-        people(),
-        propertiesContext?.retainedAssigneeIds() ?? [],
-        viewerId()
-      ),
-      (user) => user.id
-    );
+    if (!isAssignees()) return [...team.users(), ...agents()];
+    return assigneeOptions({
+      team: team.users(),
+      agents: agents(),
+      outsideIds: outside.ids(),
+      named: [...people(), ...outside.named()],
+      retainedIds: propertiesContext?.retainedAssigneeIds() ?? [],
+      viewerId: viewerId(),
+    });
   });
   const { entities, typedAddress } = useEntitiesForProperty(
     () => props.property,
@@ -193,6 +205,7 @@ export function EntityPropertyEditor(props: {
     {
       users,
       addressLookup: isAssignees,
+      outsideTeam: () => (isAssignees() ? outside.isOutside : undefined),
       selectedUserIds: localSelectedIds,
       selectedIds: () => {
         if (!isAssignees()) return undefined;
@@ -246,17 +259,36 @@ export function EntityPropertyEditor(props: {
       nextRows.push({ type: 'clear', separatorBefore: false });
     }
 
+    const selectedAtOpen = canGroupMultiValues() ? orderedSelectedIds() : [];
+    const pinned = orderedEntities().findIndex(
+      (entity) => !selectedAtOpen.includes(entity.id)
+    );
+    const sections =
+      isAssignees() && !searchQuery()
+        ? assigneeSections(
+            orderedEntities().map((entity) => entity.id),
+            pinned === -1 ? orderedEntities().length : pinned,
+            outside.isOutside
+          )
+        : { outside: -1, agents: -1 };
     for (const [index, entity] of orderedEntities().entries()) {
-      let separatorBefore = false;
+      let separatorBefore = sections.agents === index;
       if (canGroupMultiValues() && index > 0) {
         const previous = orderedEntities()[index - 1];
-        const selectedAtOpen = orderedSelectedIds();
-        separatorBefore =
+        separatorBefore ||=
           selectedAtOpen.includes(previous.id) &&
           !selectedAtOpen.includes(entity.id);
       }
 
-      nextRows.push({ type: 'entity', entity, separatorBefore });
+      nextRows.push({
+        type: 'entity',
+        entity,
+        separatorBefore,
+        heading:
+          sections.outside === index
+            ? t('viewMenus.outsideYourTeam')
+            : undefined,
+      });
     }
 
     if (showClearAllAtBottom()) {
@@ -287,6 +319,7 @@ export function EntityPropertyEditor(props: {
     );
     if (!selectedIds.includes(entity.id)) {
       nextRefs.push({ entity_id: entity.id, entity_type: entityType });
+      if (isAssignees()) outside.remember([entity.id]);
     }
 
     setLocalSelectedRefs(nextRefs);
@@ -398,11 +431,20 @@ export function EntityPropertyEditor(props: {
           selectedIndex={highlight.highlightedIndex()}
           scrollSelectedIntoView={listController.shouldScrollSelectedIntoView()}
           itemId={(_, index) => `${listId}-entity-option-${index}`}
-          beforeItem={(row) =>
-            row.separatorBefore ? (
-              <div class="mx-2 my-1 h-px bg-edge-muted/50" />
-            ) : null
-          }
+          beforeItem={(row) => (
+            <>
+              <Show when={row.separatorBefore}>
+                <div class="mx-2 my-1 h-px bg-edge-muted/50" />
+              </Show>
+              <Show when={row.type === 'entity' && row.heading}>
+                {(heading) => (
+                  <div class="px-2 pt-2 pb-1 text-xs font-medium text-ink-muted">
+                    {heading()}
+                  </div>
+                )}
+              </Show>
+            </>
+          )}
           onSelect={(row, _, event) => selectRow(row, event)}
           onItemMouseMove={highlight.selectFromPointer}
         >

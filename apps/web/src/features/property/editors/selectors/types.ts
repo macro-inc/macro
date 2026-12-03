@@ -46,6 +46,11 @@ export type EntitySelectorConfig = {
   selfFilter?: { entityType: EntityType; blockId?: string };
   /** Entities already linked to the destination are not selectable again. */
   excludedIds?: Accessor<ReadonlySet<string>>;
+  /**
+   * The listed people outside the viewer's team, whom the list heads as a
+   * section between the team and the agents while nothing is typed.
+   */
+  outsideTeam?: (id: string) => boolean;
   /** Explicit pool for USER pickers (e.g. company owner → team members);
    * replaces the default quick-access people list. */
   users?: Accessor<IUser[]>;
