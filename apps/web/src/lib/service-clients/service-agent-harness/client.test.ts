@@ -1,7 +1,9 @@
 import { fetchWithToken } from '@core/util/fetchWithToken';
 import { ThrownResultError } from '@core/util/result';
+import { chooseAgentMode } from '@queries/agents/mode-choice';
 import { providerCredentialRejectedMessage } from '@queries/agents/probe-errors';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { err, ok } from 'neverthrow';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   agentHarnessServiceClient,
   PROVIDER_CREDENTIAL_REJECTED,
@@ -162,5 +164,57 @@ describe('provider probe errors', () => {
       providerCredentialRejectedMessage(new ThrownResultError([failed]))
     ).toBeUndefined();
     expect(providerCredentialRejectedMessage(new Error('x'))).toBeUndefined();
+  });
+});
+
+describe('Chat-or-Code choice', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('asks the harness about the prompt and returns its choice', async () => {
+    const { signal } = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(signal);
+    vi.mocked(fetchWithToken).mockResolvedValueOnce(ok({ mode: 'code' }));
+
+    await expect(chooseAgentMode('fix the build')).resolves.toBe('code');
+
+    expect(fetchWithToken).toHaveBeenCalledExactlyOnceWith(
+      'https://harness.example.com/agent-mode-choice',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"prompt":"fix the build"}',
+        signal,
+      }
+    );
+  });
+
+  it('means Chat when the harness refuses', async () => {
+    vi.mocked(fetchWithToken).mockResolvedValueOnce(
+      err([{ code: 'SERVER_ERROR', message: 'unavailable' }])
+    );
+
+    await expect(chooseAgentMode('fix the build')).resolves.toBe('chat');
+  });
+
+  it('means Chat at the deadline and cancels a request that never settles', async () => {
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+    vi.mocked(fetchWithToken).mockReturnValueOnce(new Promise(() => {}));
+
+    const choice = chooseAgentMode('fix the build');
+    deadline.abort(new DOMException('timed out', 'TimeoutError'));
+
+    await expect(choice).resolves.toBe('chat');
+    expect(
+      vi.mocked(fetchWithToken).mock.calls.at(-1)?.[1]?.signal?.aborted
+    ).toBe(true);
+  });
+
+  it('means Chat when the request throws', async () => {
+    vi.mocked(fetchWithToken).mockRejectedValueOnce(
+      new Error('token read failed')
+    );
+
+    await expect(chooseAgentMode('fix the build')).resolves.toBe('chat');
   });
 });
