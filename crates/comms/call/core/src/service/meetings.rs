@@ -509,6 +509,8 @@ impl<
             recording_enabled: recording.recording_enabled,
             consent_required: recording.consent_required,
             can_stop_recording: recording.can_stop,
+            recording_stopped: recording.stopped,
+            can_resume_recording: recording.can_resume,
         })
     }
 
@@ -562,6 +564,8 @@ impl<
             recording_enabled: recording.recording_enabled,
             consent_required: recording.consent_required,
             can_stop_recording: recording.can_stop,
+            recording_stopped: recording.stopped,
+            can_resume_recording: recording.can_resume,
         })
     }
 

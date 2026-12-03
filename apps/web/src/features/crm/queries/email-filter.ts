@@ -20,6 +20,8 @@ export type CrmEmailListState = {
   view: EmailView;
   signalView: EmailSignalView;
   primaryLinkId: string | undefined;
+  /** Threads a page asks for; the Emails lists read 100 at a time. */
+  pageSize?: number;
 };
 
 /**
@@ -42,7 +44,7 @@ export function crmEmailListSoupInput(
     : undefined;
   const scoped = crmScopedEmail(scope, callerTree);
   return {
-    limit: 100,
+    limit: state.pageSize ?? 100,
     expand: true,
     sortMethod: 'UPDATED_AT',
     emailView: 'ALL',

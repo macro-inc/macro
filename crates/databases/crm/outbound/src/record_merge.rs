@@ -2198,6 +2198,8 @@ impl<I: notification::domain::service::NotificationIngress>
                 notification: model_notifications::CrmEmailSharingChangedMetadata {
                     team_id,
                     reason,
+                    trashed_companies: None,
+                    trashed_contacts: None,
                 },
             }
             // One per member per merge, however often it is sent.
@@ -2216,8 +2218,14 @@ impl<I: notification::domain::service::NotificationIngress>
 impl<I: notification::domain::service::NotificationIngress>
     crm_core::mailbox_removal::service::RemovalNotices for SharingNotices<I>
 {
-    #[tracing::instrument(name = "crm.mailbox_removal.sharing_notice", skip_all, fields(team_id = %team_id))]
-    async fn sharing_stopped(&self, team_id: Uuid, member: &str, key: Uuid) {
+    #[tracing::instrument(name = "crm.mailbox_removal.sharing_notice", skip_all, fields(team_id = %team_id, companies = trashed.companies, contacts = trashed.contacts))]
+    async fn sharing_stopped(
+        &self,
+        team_id: Uuid,
+        member: &str,
+        key: Uuid,
+        trashed: crm_core::mailbox_removal::TrashedCounts,
+    ) {
         let Ok(recipient) = macro_user_id::user_id::MacroUserIdStr::parse_from_str(member) else {
             tracing::warn!("a stopped mailbox's notice has no valid recipient");
             return;
@@ -2231,6 +2239,8 @@ impl<I: notification::domain::service::NotificationIngress>
             notification: model_notifications::CrmEmailSharingChangedMetadata {
                 team_id,
                 reason: model_notifications::CrmEmailSharingChangeReason::StoppedByAdmin,
+                trashed_companies: Some(trashed.companies),
+                trashed_contacts: Some(trashed.contacts),
             },
         }
         .into_request_with_id(Uuid::new_v5(&key, member.as_bytes()))

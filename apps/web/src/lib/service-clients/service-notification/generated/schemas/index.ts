@@ -108,6 +108,8 @@ export * from './crmDiscussionMetadataSenderDisplayName';
 export * from './crmDiscussionMetadataSenderProfilePictureUrl';
 export * from './crmDiscussionReason';
 export * from './crmEmailSharingChangedMetadata';
+export * from './crmEmailSharingChangedMetadataTrashedCompanies';
+export * from './crmEmailSharingChangedMetadataTrashedContacts';
 export * from './crmEmailSharingChangeReason';
 export * from './deviceRequest';
 export * from './deviceType';

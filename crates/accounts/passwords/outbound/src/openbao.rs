@@ -1,16 +1,16 @@
 //! Namespace-scoped OpenBao adapter. No provider response/error is included in tracing.
 use async_trait::async_trait;
-use chrono::Utc;
-use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use opentelemetry::trace::TraceContextExt;
 use passwords_core::{models::*, ports::SecretProvider};
 use serde::{Deserialize, Serialize};
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{future::Future, time::Duration};
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 use openbao_client::{Cause, OpenBaoClient, Session};
 
+pub(crate) mod jwt;
 mod token_cache;
+use jwt::JwtSigner;
 use token_cache::TokenCache;
 
 #[derive(Serialize, Deserialize)]
@@ -28,8 +28,7 @@ enum NamespaceAccess {
 /// Namespace-isolated OpenBao KV v2 and TOTP adapter. Each team's short-lived
 /// JWT-login token is reused until shortly before its lease ends.
 pub struct OpenBaoProvider {
-    issuer: String,
-    signing_key: Arc<EncodingKey>,
+    signer: JwtSigner,
     api: OpenBaoClient,
     tokens: TokenCache,
 }
@@ -66,12 +65,8 @@ impl OpenBaoProvider {
     /// Explicit origin, issuer and RSA key; no environment credentials or root token.
     pub fn new(address: String, issuer: String, signing_key: &str) -> Result<Self, Error> {
         let api = OpenBaoClient::new(&address).map_err(provider_error)?;
-        let signing_key = Arc::new(
-            EncodingKey::from_rsa_pem(signing_key.as_bytes()).map_err(|_| Error::Invalid)?,
-        );
         Ok(Self {
-            issuer,
-            signing_key,
+            signer: JwtSigner::new(issuer, signing_key)?,
             api,
             tokens: TokenCache::new(token_cache::CAPACITY),
         })
@@ -130,34 +125,8 @@ impl OpenBaoProvider {
                 ("macro-passwords-lifecycle", "macro-passwords-lifecycle")
             }
         };
-        #[derive(Serialize)]
-        struct Claims<'a> {
-            iss: &'a str,
-            sub: &'a str,
-            aud: &'a str,
-            team_id: String,
-            iat: i64,
-            exp: i64,
-            audit_id: String,
-        }
-        let now = Utc::now().timestamp();
         let audit_id = audit_id();
-        let jwt = openbao_client::SecretString::new(
-            jsonwebtoken::encode(
-                &Header::new(Algorithm::RS256),
-                &Claims {
-                    iss: &self.issuer,
-                    sub: subject,
-                    aud: audience,
-                    team_id: team.0.to_string(),
-                    iat: now,
-                    exp: now + 60,
-                    audit_id: audit_id.clone(),
-                },
-                &self.signing_key,
-            )
-            .map_err(|_| Error::Unavailable)?,
-        );
+        let jwt = self.signer.sign(subject, audience, Some(team), &audit_id)?;
         match access {
             NamespaceAccess::Values => self
                 .api
@@ -178,7 +147,7 @@ impl OpenBaoProvider {
     }
 }
 
-fn audit_id() -> String {
+pub(crate) fn audit_id() -> String {
     tracing::Span::current()
         .context()
         .span()

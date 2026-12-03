@@ -678,9 +678,8 @@ export type CrmEmailSharingChangeReason = 'companies_merged' | 'contacts_merged'
 
 /**
  * Metadata for a notice that the recipient's CRM email sharing changed
- * because of a teammate's action. It names no company, count or
- * person: the recipient may not be able to see them, and their rules show
- * what changed.
+ * because of a teammate's action. It names no company or person: the
+ * recipient may not be able to see them, and their rules show what changed.
  */
 export type CrmEmailSharingChangedMetadata = {
     /**
@@ -691,6 +690,15 @@ export type CrmEmailSharingChangedMetadata = {
      * The team whose CRM the rules share mail with.
      */
     teamId: string;
+    /**
+     * Companies the admin's removal moved to the Trash, when it stopped
+     * the sharing to remove what only the recipient's mailbox added.
+     */
+    trashedCompanies?: number | null;
+    /**
+     * People the admin's removal moved to the Trash, as `trashed_companies`.
+     */
+    trashedContacts?: number | null;
 };
 
 /**

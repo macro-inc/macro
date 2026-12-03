@@ -8,8 +8,10 @@ use axum::{
 use github::domain::{
     models::{
         EnrichGithubPullRequestsProxyRequest, EnrichGithubPullRequestsResponse, GithubError,
-        GithubPullRequestMergeabilityRequest, GithubPullRequestMergeabilityResponse,
+        GithubPullRequestMergeOptions, GithubPullRequestMergeabilityRequest,
+        GithubPullRequestMergeabilityResponse, GithubPullRequestNumber,
         MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
+        ReadGithubPullRequestMergeStatus, SetGithubPullRequestAutoMergeRequest,
         SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
         SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse,
     },
@@ -143,6 +145,9 @@ pub fn router() -> Router<ApiContext> {
     Router::new()
         .route("/enrich", post(handler))
         .route("/merge", post(merge_handler))
+        .route("/merge_status", post(merge_status_handler))
+        .route("/merge_options", post(merge_options_handler))
+        .route("/auto_merge", post(auto_merge_handler))
         .route("/draft", post(draft_handler))
         .route("/state", post(state_handler))
         .route("/mergeability", post(mergeability_handler))
@@ -218,6 +223,105 @@ pub async fn merge_handler(
         .await?;
 
     Ok(Json(response))
+}
+
+/// Reads one asynchronous merge as the linked viewer; an expired UUID leaves the outcome unknown.
+#[utoipa::path(
+    post,
+    path = "/github_pull_requests/merge_status",
+    operation_id = "get_github_pull_request_merge_status",
+    request_body = ReadGithubPullRequestMergeStatus,
+    responses(
+        (status = 200, body = MergeGithubPullRequestResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, description = "Request expired or is not visible; this does not prove a failed merge", body = ErrorResponse),
+        (status = 428, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+        (status = 502, body = UpstreamErrorResponse),
+        (status = 503, body = UpstreamErrorResponse),
+    )
+)]
+#[tracing::instrument(skip_all, err)]
+pub async fn merge_status_handler(
+    State(ctx): State<ApiContext>,
+    authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
+    extract::Json(request): extract::Json<ReadGithubPullRequestMergeStatus>,
+) -> Result<Json<MergeGithubPullRequestResponse>, MergeGithubPullRequestError> {
+    Ok(Json(
+        ctx.github_link_service
+            .read_pull_request_merge_status(
+                &authorization.authorization.user.macro_user_id,
+                request,
+            )
+            .await?,
+    ))
+}
+
+/// Reads repository merge methods and the PR's current native automatic merge state.
+#[utoipa::path(
+    post,
+    path = "/github_pull_requests/merge_options",
+    operation_id = "get_github_pull_request_merge_options",
+    request_body = GithubPullRequestNumber,
+    responses(
+        (status = 200, body = GithubPullRequestMergeOptions),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 422, body = ErrorResponse),
+        (status = 428, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+        (status = 502, body = UpstreamErrorResponse),
+        (status = 503, body = UpstreamErrorResponse),
+    )
+)]
+#[tracing::instrument(skip_all)]
+pub async fn merge_options_handler(
+    State(ctx): State<ApiContext>,
+    authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
+    extract::Json(request): extract::Json<GithubPullRequestNumber>,
+) -> Result<Json<GithubPullRequestMergeOptions>, MergeGithubPullRequestError> {
+    Ok(Json(
+        ctx.github_link_service
+            .get_pull_request_merge_options(
+                &authorization.authorization.user.macro_user_id,
+                request,
+            )
+            .await?,
+    ))
+}
+
+/// Changes native GitHub auto-merge or merge queue membership and confirms the new state.
+#[utoipa::path(
+    post,
+    path = "/github_pull_requests/auto_merge",
+    operation_id = "set_github_pull_request_auto_merge",
+    request_body = SetGithubPullRequestAutoMergeRequest,
+    responses(
+        (status = 200, body = GithubPullRequestMergeOptions),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 409, body = ErrorResponse),
+        (status = 422, body = ErrorResponse),
+        (status = 428, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+        (status = 502, body = UpstreamErrorResponse),
+        (status = 503, body = UpstreamErrorResponse),
+    )
+)]
+#[tracing::instrument(skip_all)]
+pub async fn auto_merge_handler(
+    State(ctx): State<ApiContext>,
+    authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
+    extract::Json(request): extract::Json<SetGithubPullRequestAutoMergeRequest>,
+) -> Result<Json<GithubPullRequestMergeOptions>, MergeGithubPullRequestError> {
+    Ok(Json(
+        ctx.github_link_service
+            .set_pull_request_auto_merge(&authorization.authorization.user.macro_user_id, request)
+            .await?,
+    ))
 }
 
 /// Converts a GitHub pull request to a draft, or marks it ready for review,

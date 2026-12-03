@@ -17,13 +17,18 @@ export const RECORDING_STOPPED_NOTICE_MS = 4000;
 /**
  * Persistent in-call reminder that the call is recorded and transcribed, for
  * as long as it is. For the call's owner the pill is also the way to stop it,
- * on every screen. When the recording stops, it says so briefly, then goes
- * away.
+ * on every screen, and once stopped it stays to offer Resume recording. For
+ * everyone else a stop says so briefly, then the pill goes away until the
+ * recording resumes.
  */
 export function RecordingIndicator(props: {
   status: CallRecordingStatus;
   /** Given only to someone who may stop the recording: the pill asks to. */
   onStop?: () => void;
+  /** Given only to someone who may resume it: the stopped pill resumes. */
+  onResume?: () => void;
+  /** A resume is under way. */
+  resuming?: boolean;
   class?: string;
 }) {
   const [justStopped, setJustStopped] = createSignal(false);
@@ -48,21 +53,35 @@ export function RecordingIndicator(props: {
     props.status === 'recording'
       ? t('calls.recordingDescription')
       : t('calls.recordingStopped');
-  // Later statuses (resuming a stopped recording) get their own action here.
-  const stop = () => (props.status === 'recording' ? props.onStop : undefined);
+  const action = (): PillAction | undefined => {
+    if (props.status === 'recording' && props.onStop)
+      return {
+        run: props.onStop,
+        tooltip: t('calls.stopRecording'),
+        label: t('calls.recordingStopAction'),
+      };
+    if (props.status === 'stopped' && props.onResume)
+      return {
+        run: props.onResume,
+        tooltip: t('calls.resumeRecording'),
+        label: t('calls.recordingResumeAction'),
+      };
+    return undefined;
+  };
   return (
-    <Show when={props.status === 'recording' || justStopped()}>
+    <Show when={props.status === 'recording' || justStopped() || action()}>
       <div class={cn('flex items-center', props.class)}>
         <Switch>
-          <Match when={stop()}>
-            {(onStop) => (
+          <Match when={action()}>
+            {(pill) => (
               <Button
                 data-call-recording-indicator={props.status}
                 variant="secondary"
                 size="xs"
-                tooltip={t('calls.stopRecording')}
-                aria-label={t('calls.recordingStopAction')}
-                onClick={() => onStop()()}
+                tooltip={pill().tooltip}
+                aria-label={pill().label}
+                disabled={props.resuming}
+                onClick={() => pill().run()}
               >
                 <RecordingLabel status={props.status} />
               </Button>
@@ -85,6 +104,8 @@ export function RecordingIndicator(props: {
     </Show>
   );
 }
+
+type PillAction = { run: () => void; tooltip: string; label: string };
 
 function RecordingLabel(props: { status: CallRecordingStatus }) {
   return (

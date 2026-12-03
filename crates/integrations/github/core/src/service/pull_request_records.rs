@@ -85,6 +85,11 @@ where
     upserts
 }
 
+#[tracing::instrument(
+    name = "github.pull_request.realtime",
+    skip_all,
+    fields(foreign_entity_id = %entity.id, outcome = tracing::field::Empty)
+)]
 async fn publish_pull_request<R: GithubSyncRepo, P: GithubSyncRealtime>(
     repo: &R,
     realtime: &P,
@@ -94,17 +99,18 @@ async fn publish_pull_request<R: GithubSyncRepo, P: GithubSyncRealtime>(
     // Unlike activity notifications, live state goes to every source member,
     // including the actor and users who are not PR participants.
     let recipients: Vec<_> = source_member_ids(repo, source).await.into_iter().collect();
-    if recipients.is_empty() {
-        return;
-    }
-    realtime
-        .publish_pull_request(&recipients, entity)
-        .await
-        .inspect_err(|error| {
-            tracing::error!(error=?error, foreign_entity_id=%entity.id,
-            "failed to publish GitHub PR update")
-        })
-        .ok();
+    let outcome = if recipients.is_empty() {
+        "no_recipients"
+    } else {
+        match realtime.publish_pull_request(&recipients, entity).await {
+            Ok(()) => "published",
+            Err(error) => {
+                tracing::error!(error=?error, "failed to publish GitHub PR update");
+                "error"
+            }
+        }
+    };
+    tracing::Span::current().record("outcome", outcome);
 }
 
 /// The Macro users a source stands for: a user source's user, or a team source's members.

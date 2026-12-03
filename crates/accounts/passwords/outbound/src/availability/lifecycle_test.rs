@@ -39,6 +39,7 @@ async fn empty_maintenance_needs_neither_flags_nor_provider_configuration() {
     use crate::availability::PasswordAvailability;
     let provider = Arc::new(FakeProvider::new());
     let service = PasswordService {
+        setup: Arc::new(crate::test_support::fakes::NoSetup),
         repository: Arc::new(FakeRepository::new()),
         provider: provider.clone(),
         availability: Arc::new(PasswordAvailability {

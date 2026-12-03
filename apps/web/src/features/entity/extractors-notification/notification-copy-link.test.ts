@@ -1,6 +1,7 @@
 const mocks = vi.hoisted(() => ({
   writeText: vi.fn<(text: string) => Promise<void>>(),
   success: vi.fn(),
+  failure: vi.fn(),
 }));
 
 vi.mock('@app/features/calendar-view/copy-event-mention', () => ({
@@ -20,7 +21,7 @@ vi.mock('@service-connection/websocket', () => ({
   createConnectionWebsocketEffect: vi.fn(),
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
-  toast: { success: mocks.success },
+  toast: { success: mocks.success, failure: mocks.failure },
 }));
 vi.mock('@core/util/webOrigin', () => ({
   getWebOrigin: () => 'https://macro.com',
@@ -85,14 +86,31 @@ it('copies a link that opens the reminded email thread', async () => {
     },
   } as UnifiedNotification;
 
-  await copyNotificationLink(notification);
+  mocks.writeText.mockResolvedValue(undefined);
+  expect(await copyNotificationLink(notification)).toBe(true);
 
   expect(mocks.writeText).toHaveBeenCalledOnce();
   expect(openedRoute(mocks.writeText.mock.calls[0]![0])).toEqual({
     id: emailThreadRoute.id,
     params: { threadId: 'thread-1' },
   });
-  expect(mocks.success).toHaveBeenCalledWith('Link copied to clipboard');
+  // The context menu closes on copy; only a failure toasts.
+  expect(mocks.success).not.toHaveBeenCalled();
+});
+
+it('reports a clipboard that refuses the link', async () => {
+  mocks.writeText.mockRejectedValue(new Error('denied'));
+  const notification = {
+    entity_id: 'thread-1',
+    entity_type: 'email_thread',
+    notification_metadata: {
+      tag: 'reminder',
+      content: { description: 'Review', reminderId: 'reminder-1' },
+    },
+  } as UnifiedNotification;
+
+  expect(await copyNotificationLink(notification)).toBe(false);
+  expect(mocks.failure).toHaveBeenCalledWith('Could not copy link');
 });
 
 it('does not expose a legacy generic reminder URL', async () => {
@@ -108,7 +126,7 @@ it('does not expose a legacy generic reminder URL', async () => {
     },
   } as UnifiedNotification;
 
-  await copyNotificationLink(notification);
+  expect(await copyNotificationLink(notification)).toBe(false);
 
   expect(mocks.writeText).not.toHaveBeenCalled();
   expect(mocks.success).not.toHaveBeenCalled();

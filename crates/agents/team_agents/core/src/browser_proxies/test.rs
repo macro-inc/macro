@@ -403,6 +403,28 @@ async fn an_agent_leases_a_free_proxy_in_its_country_with_its_sign_in_and_macros
 }
 
 #[tokio::test]
+async fn an_agents_exit_is_the_proxy_it_leases_with_its_sign_in_and_none_without_one_and_asking_takes_nothing()
+ {
+    let (pool, world, _) = pool();
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
+        .await
+        .unwrap();
+
+    // Asking for an exit takes no lease: Ada has none yet.
+    assert_eq!(pool.exit_of(&user(ADA)).await.unwrap(), None);
+    assert!(kinds(&world, ADA).is_empty());
+
+    lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
+    let exit = pool.exit_of(&user(ADA)).await.unwrap().expect("an exit");
+    assert_eq!(exit.host.as_str(), "one.gate.example");
+    assert_eq!(exit.username.expose(), "pool-user");
+    assert_eq!(exit.password.expose(), "pw");
+    // Bob waits in line, browsing directly: no exit.
+    pool.own_network(agent_caller(BOB)).await.unwrap();
+    assert_eq!(pool.exit_of(&user(BOB)).await.unwrap(), None);
+}
+
+#[tokio::test]
 async fn with_no_proxy_free_the_browser_runs_direct_and_moves_to_one_a_refill_frees() {
     let (pool, world, _) = pool();
     pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
@@ -653,7 +675,20 @@ async fn a_computer_browsing_directly_for_its_own_reason_keeps_its_lease_and_is_
                 Some(BrowserNetworkEventReason::ForwarderExited)
             ),
         ]
-    );
+    ); // It keeps its lease but runs directly: it has no exit to solve from.
+    assert_eq!(pool.exit_of(&user(ADA)).await.unwrap(), None);
+    // Back on its proxy, the exit is its proxy again.
+    pool.renew(
+        agent_caller(ADA),
+        RenewLease {
+            proxy_id: Some(proxy_id),
+            generation: Some(generation),
+            fallback: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(pool.exit_of(&user(ADA)).await.unwrap().is_some());
 }
 
 #[tokio::test]

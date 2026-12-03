@@ -119,6 +119,16 @@ pub trait BrowserProxyService: Send + Sync + 'static {
         failed: ProxyFailed,
     ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
 
+    /// The residential exit `agent`'s browser runs through now, with its
+    /// sign-in, for a solver that must reach a site from the same address
+    /// (the CAPTCHA gateway); `None` while it has no usable lease, or has
+    /// one but fell back to browsing directly. Changes nothing: no lease is taken, renewed or
+    /// ended. The sign-in never reaches a span or a log.
+    fn exit_of(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<ProxyUpstream>, TeamAgentError>> + Send;
+
     /// Add or update proxies from a provider's list, then serve the line.
     fn import(
         &self,
@@ -819,6 +829,55 @@ where
             bypass: bypass_hosts(&addresses),
             valid_for_seconds: valid_for.map(seconds),
         })
+    }
+
+    #[tracing::instrument(
+        name = "team_agents.browser_network.exit",
+        skip_all,
+        fields(
+            agent_user_id = tracing::field::Empty,
+            browser_network = tracing::field::Empty,
+            proxy_id = tracing::field::Empty,
+        ),
+        err
+    )]
+    async fn exit_of(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ProxyUpstream>, TeamAgentError> {
+        let span = tracing::Span::current();
+        span.record("agent_user_id", telemetry_id(agent));
+        let lease = self
+            .store
+            .lease_of(agent)
+            .await
+            .map_err(TeamAgentError::internal)?;
+        // A browser that fell back keeps its lease but runs directly.
+        let newest = self
+            .store
+            .events(agent, None, 1)
+            .await
+            .map_err(TeamAgentError::internal)?
+            .into_iter()
+            .next()
+            .map(|event| NewestEvent {
+                kind: event.kind,
+                reason: event.reason,
+            });
+        let Some(ProxyAtGeneration { proxy, .. }) = lease.filter(|_| !lease::fell_back(newest))
+        else {
+            span.record(
+                "browser_network",
+                tracing::field::display(NetworkMode::Direct),
+            );
+            return Ok(None);
+        };
+        span.record(
+            "browser_network",
+            tracing::field::display(NetworkMode::Residential),
+        );
+        span.record("proxy_id", tracing::field::display(proxy.id));
+        Ok(Some(self.upstream(&proxy).await?))
     }
 
     #[tracing::instrument(

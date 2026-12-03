@@ -91,6 +91,7 @@ pub(crate) fn vault() -> Vault {
     });
     let service = AgentVaultService {
         vault: Arc::new(PasswordService {
+            setup: Arc::new(crate::test_support::fakes::NoSetup),
             repository: items.clone(),
             provider: provider.clone(),
             availability: Arc::new(FakeAvailability),

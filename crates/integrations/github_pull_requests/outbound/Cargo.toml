@@ -28,6 +28,7 @@ foreign_entity = { workspace = true, features = ["ports"] }
 git_patch = { workspace = true }
 github_pull_requests_core = { workspace = true, default-features = false, features = ["ports"] }
 item_filters = { workspace = true, default-features = true }
+macro_user_id = { workspace = true }
 pagination_types = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

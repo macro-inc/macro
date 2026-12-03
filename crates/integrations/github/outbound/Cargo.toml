@@ -22,8 +22,10 @@ outbound = [
   "dep:connection_gateway_client",
   "dep:fusionauth",
   "dep:redis",
+  "dep:macro_tower_layers",
   "dep:reqwest",
   "dep:sqlx",
+  "dep:tokio",
   "dep:urlencoding",
   "github_core/ports",
   "upstream_error/reqwest",
@@ -49,6 +51,7 @@ github_core = { workspace = true, default-features = false, features = ["ports"]
 github_pull_requests = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
+macro_tower_layers = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 redis = { workspace = true, features = ["aio", "tokio-comp"], optional = true }
@@ -58,6 +61,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
 tracing = { workspace = true }
 upstream_error = { workspace = true }
+tokio = { workspace = true, features = ["time"], optional = true }
 urlencoding = { workspace = true, optional = true }
 uuid = { workspace = true }
 

@@ -42,6 +42,21 @@ The code paths are `apps/web/src/features/settings/GitHub.tsx`,
 `services/authentication_service/src/api/oauth2/github.rs`, and this crate's
 `inbound/src/github_sync_router.rs` and `core/src/service/sync.rs`.
 
+## Native PR merge actions
+
+Authentication's merge-options and auto-merge endpoints use the existing classic
+OAuth `repo` grant and validated viewer identity, just like immediate merge.
+They do not use the sync App's installation token or require new App write grants.
+Repository method settings and native auto-merge/queue state remain GitHub-owned.
+
+The sync App needs Pull requests read access and the `pull_request` subscription
+for auto-merge enabled/disabled and queue enqueue/dequeue deliveries. These actions
+use generic PR sync and its realtime update; readers then fetch live merge options.
+Queue CI additionally uses `merge_group` with the documented Merge queues read grant.
+The manifest already lists both events, but only the App owner can verify live
+registration and installation approval. Follow the manual steps below; do not
+replace existing write grants with the read-only manifest fragment.
+
 ## Ingestion and routines
 
 ```text

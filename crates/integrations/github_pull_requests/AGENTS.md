@@ -13,6 +13,7 @@ lists visible PRs.
   `changes` (`GithubPullRequestChangesServiceImpl` — the diff/changeset path
   agent sessions use).
 - `core/src/models.rs`: the PR model and merge rules for refreshed data.
+- `core/src/models/merge_options.rs`: exported GitHub merge method/settings and the live native auto-merge/queue API models; GitHub owns all configuration and state, so there is no PR table for these fields.
 - `core/src/broker.rs`: event envelopes and a publisher generic over the
   broker port; the facade preserves `github_pull_requests::broker`.
 - `outbound/src/pg_github_pull_request_repo.rs`: the typed-column Postgres
@@ -23,6 +24,7 @@ lists visible PRs.
 
 - Owns: the PR domain model, merge-on-refresh semantics, PR listing/filtering,
   and the changeset/diff path.
+- Code-review stacks use provider-neutral models and `CodeReviewStackProvider`; detail reads attach source-authorized Macro record IDs. Native facts stay outside shared metadata, and derived discovery stays absent until branch-chain indexes exist.
 - Not here: GitHub App auth, webhook receipt, and account linking →
   `crates/integrations/github`, which depends on this crate, not the reverse.
 
@@ -40,8 +42,23 @@ lists visible PRs.
 
 - Add a typed PR column: `core/src/models.rs` → `outbound/src/pg_github_pull_request_repo.rs`
   → the merge rule in `core/src/models.rs` that decides how it's refreshed.
+- Hydrate review metadata from shared typed columns only after listing pagination, in batches of at most 100 keys; preserve the listing's existing access and cursor behavior.
+- Route exact ID-only listing filters through the private ID-driven query, not the general listing scan. Keep source authorization, typed filters, sort, cursor, and per-record IDs intact; measure generic and stale-statistics plans before changing this query.
+- Keep merge/close actors and times in foreign-entity metadata; sparse refreshes retain status and attribution, and only confirmed open status clears attribution, without a backfill or extra columns.
 - Add a changeset/diff capability: `core/src/service.rs` (`changes` module)
   → `outbound/src/s3_patch_store.rs` → `git_patch` if the diff shape changes.
+- PR typed rows also store nullable GitHub opening time and default branch, plus
+  requested reviewer users alongside indexed reviewer ids. Sparse updates retain
+  omitted values; supplied empty reviewer lists clear requests. Older rows fill on sync.
+- Detail reads return `linkedMacroUsers` from current GitHub links, never stored
+  metadata. Resolve author, assignees, reviewers, and numeric comment authors in
+  one lookup scoped to the record's source. Shared outsiders receive no team
+  identities; personal records resolve only their owner. Prefer the viewer when
+  several members link one GitHub account, otherwise the lowest Macro id.
+- The people lookup (`outbound/src/pg_github_pull_request_repo/linked_macro_users.sql`)
+  resolves viewer links first and materializes link-derived users before filtering
+  team membership, preventing stale statistics from scanning the whole team.
+  Its span records only asked/linked counts, never Macro ids.
 
 ## Checks
 

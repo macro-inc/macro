@@ -65,7 +65,7 @@ A host file next to the module sets what is particular to it, and is added to
     alloy = { enable = true; passwordFile = "/var/lib/macro/metrics-remote-write-password"; };
     # ROOT_DISK_GIB in crates/agents/hosted_runtimes/core/src/image.rs.
     storage.goldenRootDiskGib = 32;
-    environment = "production";
+    environment = "prod";
   };
 }
 ```

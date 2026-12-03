@@ -55,6 +55,7 @@ ports = [
   "dep:macro_user_id",
   "dep:macro_uuid",
   "dep:rootcause",
+  "dep:tokio",
   "dep:utoipa",
   "entity_access_core/ports",
 ]
@@ -89,6 +90,7 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+tokio = { workspace = true, features = ["rt"], optional = true }
 
 [dev-dependencies]
 macro_user_id = { workspace = true }

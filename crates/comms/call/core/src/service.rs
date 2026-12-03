@@ -59,12 +59,13 @@ use super::meetings::{
 };
 use super::models::{
     ActiveCallsResponse, AddParticipantError, ArchivedCall, Call, CallActiveResponse, CallError,
-    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingSettings,
-    CallRecordingStopped, CallTokenResponse, CallTranscriptCustomSpeakerResult, EgressS3Config,
-    EnrichedCallTranscript, GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse,
-    GetCallRecordsRequest, JoinCallRequest, LeaveCallResponse, LiveCallKind,
-    LiveCallParticipantsResponse, LiveCallSummary, LiveCallsResponse, OnOtherCall, RingStatus,
-    RingStatusResponse, TranscriptSegmentRequest,
+    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingResumed,
+    CallRecordingSettings, CallRecordingStopped, CallTokenResponse,
+    CallTranscriptCustomSpeakerResult, EgressS3Config, EnrichedCallTranscript,
+    GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse, GetCallRecordsRequest,
+    JoinCallRequest, LeaveCallResponse, LiveCallKind, LiveCallParticipantsResponse,
+    LiveCallSummary, LiveCallsResponse, OnOtherCall, RingStatus, RingStatusResponse,
+    TranscriptSegmentRequest,
 };
 use super::ports::{
     CallRecordQueryService, CallRecordReader, CallRepository, CallRtcClient, CallService,
@@ -803,6 +804,14 @@ impl<
         self.stop_recording(actor, call_id).await
     }
 
+    async fn resume_call_recording(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        call_id: Uuid,
+    ) -> Result<CallRecordingResumed, CallError> {
+        self.resume_recording(actor, call_id).await
+    }
+
     async fn programmatic_calls_enabled(&self, caller: MacroUserIdStr<'_>) -> bool {
         match &self.programmatic_call_gate {
             Some(gate) => gate.enabled_for(caller).await,
@@ -1210,6 +1219,8 @@ impl<
             recording_enabled: recording.recording_enabled,
             consent_required: recording.consent_required,
             can_stop_recording: recording.can_stop,
+            recording_stopped: recording.stopped,
+            can_resume_recording: recording.can_resume,
         })
     }
 
@@ -1462,6 +1473,8 @@ impl<
             recording_enabled: recording.recording_enabled,
             consent_required: recording.consent_required,
             can_stop_recording: recording.can_stop,
+            recording_stopped: recording.stopped,
+            can_resume_recording: recording.can_resume,
         })
     }
 
@@ -1999,6 +2012,14 @@ impl<
                 let recording_key = extract_recording_key(file_url);
                 tracing::info!(egress_id, recording_key, "egress recording completed");
 
+                // A part's recorder: part 0's file is also kept on the call
+                // below, as a call never stopped keeps its one recording.
+                let part = self
+                    .repo
+                    .set_recording_part_key(egress_id, recording_key)
+                    .await
+                    .map_err(|e| CallError::Internal(e.into()))?;
+
                 // Find the archived call record by egress_id and update the recording key.
                 if let Some((call_id, channel_id)) = self
                     .repo
@@ -2027,11 +2048,24 @@ impl<
                         .set_active_call_recording_key(egress_id, recording_key)
                         .await
                         .map_err(|e| CallError::Internal(e.into()))?;
-                    if !updated {
-                        tracing::warn!(
-                            egress_id,
-                            "no active call or call record found for egress_id"
-                        );
+                    match part {
+                        // A later part of a call archived before it finished.
+                        Some(part) if !updated && part.archived => {
+                            self.publish_call_event(&CallMacroEvent::recording_ready(
+                                CallRecordingReadyMetadata {
+                                    call_id: part.call_id,
+                                    channel_id: part.channel_id,
+                                },
+                            ));
+                        }
+                        Some(_) => {}
+                        None if !updated => {
+                            tracing::warn!(
+                                egress_id,
+                                "no active call or call record found for egress_id"
+                            );
+                        }
+                        None => {}
                     }
                 }
             }
@@ -2059,6 +2093,20 @@ impl<
                 .presign_recording_url(recording_key)
                 .await
                 .inspect_err(|e| tracing::error!(error=?e, "failed to presign recording URL"))
+                .ok();
+        }
+
+        for part in &mut record.recording_parts {
+            let Some(recording_key) = &part.recording_key else {
+                continue;
+            };
+            part.recording_url = self
+                .recording_storage
+                .presign_recording_url(recording_key)
+                .await
+                .inspect_err(
+                    |e| tracing::error!(error=?e, part = part.index, "failed to presign a recording part's URL"),
+                )
                 .ok();
         }
 
@@ -2091,11 +2139,24 @@ impl<
     async fn get_call_recording(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
+        part: Option<i16>,
     ) -> Result<RecordingDownload, CallError> {
         let record = authorized_call_record(&self.repo, &receipt).await?;
-        let key = record
-            .recording_key
-            .ok_or_else(|| CallError::NotFound(record.call_id.to_string()))?;
+        let key = match part {
+            // Part 0 is also the call's own recording, so a call never
+            // stopped answers it too.
+            None | Some(0) if record.recording_key.is_some() => record.recording_key,
+            None | Some(0) => record
+                .recording_parts
+                .first()
+                .and_then(|part| part.recording_key.clone()),
+            Some(index) => record
+                .recording_parts
+                .into_iter()
+                .find(|part| part.index == index)
+                .and_then(|part| part.recording_key),
+        }
+        .ok_or_else(|| CallError::NotFound(record.call_id.to_string()))?;
 
         self.recording_storage
             .open_recording(&key)
@@ -2173,6 +2234,28 @@ impl<
                     .unwrap_or_default(),
             };
 
+            // A recording stopped and resumed has a file per part; part 0's is
+            // the one above.
+            let part_preview_keys = storage_keys
+                .part_recording_keys
+                .iter()
+                .filter(|key| storage_keys.recording_key.as_ref() != Some(*key))
+                .flat_map(|key| derive_preview_keys_from_recording_key(key));
+            for key in &storage_keys.part_recording_keys {
+                if storage_keys.recording_key.as_ref() == Some(key) {
+                    continue;
+                }
+                self.recording_storage
+                    .delete_recording(key)
+                    .await
+                    .inspect_err(|e| {
+                        tracing::error!(error=?e, recording_key=%key, "failed to delete a call recording part from storage");
+                    })
+                    .ok();
+            }
+            let preview_keys: Vec<String> =
+                preview_keys.into_iter().chain(part_preview_keys).collect();
+
             for preview_key in preview_keys {
                 self.recording_storage
                     .delete_recording_preview(&preview_key)
@@ -2205,8 +2288,8 @@ impl<
             .ok_or_else(|| CallError::NotFound(room_name.to_string()))?;
 
         // Keep only what was said while the call was recorded: an agent that
-        // outlives its owner's stop, or a segment still in flight, adds
-        // nothing (nor a voice embedding). A segment without an end is taken
+        // outlives its owner's stop, or a segment still in flight, or one
+        // that began before a resume, adds nothing (nor a voice embedding). A segment without an end is taken
         // to end now.
         let recording = self
             .repo
@@ -2214,8 +2297,8 @@ impl<
             .await
             .map_err(|e| CallError::Internal(e.into()))?;
         let ended_at = segment.ended_at.unwrap_or_else(chrono::Utc::now);
-        if !recording.is_some_and(|recording| recording.transcribes(ended_at)) {
-            tracing::info!(call_id = %call.id, "dropped a transcript segment from after the recording stopped");
+        if !recording.is_some_and(|recording| recording.transcribes(segment.started_at, ended_at)) {
+            tracing::info!(call_id = %call.id, "dropped a transcript segment said while the recording was stopped");
             return Ok(());
         }
 

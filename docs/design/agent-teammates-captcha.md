@@ -35,8 +35,11 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
   service's config. The agent's computer holds its own Macro key, and only its relay process has
   it: the solve gets the relay's capability, and the relay forwards exactly the brain routes.
 - **What CapSolver gets:** the task type, the page's origin and path (never its query or fragment),
-  the site key, and the widget's own `action`, `cdata` or `data-s`. Never cookies, page content, a
-  proxy or a user agent. All tasks are proxyless.
+  the site key, and the widget's own `action`, `cdata` or `data-s`. Never cookies or page content.
+  An Enterprise reCAPTCHA (v2 or v3) whose agent's browser exits through a residential proxy it
+  leases is solved through that same proxy (`ReCaptchaV[23]EnterpriseTask`, the proxy's address and
+  sign-in) with the browser's `userAgent`, since its token is scored against where it was solved.
+  Everything else, and an agent browsing directly, is proxyless.
 - **The outcome is observed.** `solved` needs evidence: the page moved to another origin or path
   since right before the token went in, or the challenge is gone. The widget's callback running is
   not evidence, since the solver runs it itself. `injected` means the token is in the form (and the
@@ -100,8 +103,10 @@ One trace per solve: `captcha.solve_captcha` (with `captcha.attempts`) → `capt
 `captcha.start_run`, then per attempt `captcha.solve` → `captcha.harness_solve` → (harness)
 `captcha_gateway.solve` → `captcha.apply` (fields filled, where the callback was found, whether it
 ran, Enterprise or not), then `captcha.end_run`. The harness sends no traceparent on to CapSolver or Fireworks. Spans carry kinds, hosts,
-outcomes, evidence, counts and the CapSolver task id: never the token, the site key, a path or
-query, or page text.
+outcomes, evidence, counts and the CapSolver task id, and whether a solve went through the agent's
+exit (`captcha.proxy`: `agent_exit` or `none`; `captcha.score_risk=proxyless` for an Enterprise
+solve that couldn't): never the token, the site key, a path or query, page text, or a proxy's
+address or sign-in.
 
 ## Testing
 

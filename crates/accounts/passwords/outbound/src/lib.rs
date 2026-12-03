@@ -6,6 +6,7 @@
 pub mod availability;
 pub mod openbao;
 pub mod postgres;
+pub mod vault_setup;
 
 #[cfg(test)]
 #[path = "../../tests/support/mod.rs"]

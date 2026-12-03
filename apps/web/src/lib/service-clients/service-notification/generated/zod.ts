@@ -672,6 +672,10 @@ export const listTypedNotificationsQueryParams = zod.object({
     .describe('Cursor value. Base64 encoded timestamp and item id.'),
 });
 
+export const listTypedNotificationsResponseItemsItemNotificationMetadataContentTrashedCompaniesMin = 0;
+
+export const listTypedNotificationsResponseItemsItemNotificationMetadataContentTrashedContactsMin = 0;
+
 export const listTypedNotificationsResponseItemsItemNotificationMetadataContentNumberMin = 0;
 
 export const listTypedNotificationsResponseItemsItemNotificationMetadataContentNumberMinOne = 0;
@@ -1482,9 +1486,27 @@ export const listTypedNotificationsResponse = zod
                             .describe(
                               'The team whose CRM the rules share mail with.'
                             ),
+                          trashedCompanies: zod
+                            .number()
+                            .min(
+                              listTypedNotificationsResponseItemsItemNotificationMetadataContentTrashedCompaniesMin
+                            )
+                            .nullish()
+                            .describe(
+                              "Companies the admin's removal moved to the Trash, when it stopped\nthe sharing to remove what only the recipient's mailbox added."
+                            ),
+                          trashedContacts: zod
+                            .number()
+                            .min(
+                              listTypedNotificationsResponseItemsItemNotificationMetadataContentTrashedContactsMin
+                            )
+                            .nullish()
+                            .describe(
+                              "People the admin's removal moved to the Trash, as `trashed_companies`."
+                            ),
                         })
                         .describe(
-                          "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
+                          "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company or person: the\nrecipient may not be able to see them, and their rules show what changed."
                         ),
                       tag: zod.enum(['crm_email_sharing_changed']),
                     })
@@ -3083,6 +3105,10 @@ export const bulkGetTypedNotificationsByEventItemIdsBody = zod
   })
   .describe('Request body for bulk-fetching notifications by event item IDs.');
 
+export const bulkGetTypedNotificationsByEventItemIdsResponseItemsItemNotificationMetadataContentTrashedCompaniesMin = 0;
+
+export const bulkGetTypedNotificationsByEventItemIdsResponseItemsItemNotificationMetadataContentTrashedContactsMin = 0;
+
 export const bulkGetTypedNotificationsByEventItemIdsResponseItemsItemNotificationMetadataContentNumberMin = 0;
 
 export const bulkGetTypedNotificationsByEventItemIdsResponseItemsItemNotificationMetadataContentNumberMinOne = 0;
@@ -3893,9 +3919,27 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                             .describe(
                               'The team whose CRM the rules share mail with.'
                             ),
+                          trashedCompanies: zod
+                            .number()
+                            .min(
+                              bulkGetTypedNotificationsByEventItemIdsResponseItemsItemNotificationMetadataContentTrashedCompaniesMin
+                            )
+                            .nullish()
+                            .describe(
+                              "Companies the admin's removal moved to the Trash, when it stopped\nthe sharing to remove what only the recipient's mailbox added."
+                            ),
+                          trashedContacts: zod
+                            .number()
+                            .min(
+                              bulkGetTypedNotificationsByEventItemIdsResponseItemsItemNotificationMetadataContentTrashedContactsMin
+                            )
+                            .nullish()
+                            .describe(
+                              "People the admin's removal moved to the Trash, as `trashed_companies`."
+                            ),
                         })
                         .describe(
-                          "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
+                          "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company or person: the\nrecipient may not be able to see them, and their rules show what changed."
                         ),
                       tag: zod.enum(['crm_email_sharing_changed']),
                     })
@@ -5444,6 +5488,10 @@ export const getTypedNotificationsByEventItemIdQueryParams = zod.object({
     .describe('Cursor value. Base64 encoded timestamp and item id.'),
 });
 
+export const getTypedNotificationsByEventItemIdResponseItemsItemNotificationMetadataContentTrashedCompaniesMin = 0;
+
+export const getTypedNotificationsByEventItemIdResponseItemsItemNotificationMetadataContentTrashedContactsMin = 0;
+
 export const getTypedNotificationsByEventItemIdResponseItemsItemNotificationMetadataContentNumberMin = 0;
 
 export const getTypedNotificationsByEventItemIdResponseItemsItemNotificationMetadataContentNumberMinOne = 0;
@@ -6254,9 +6302,27 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                             .describe(
                               'The team whose CRM the rules share mail with.'
                             ),
+                          trashedCompanies: zod
+                            .number()
+                            .min(
+                              getTypedNotificationsByEventItemIdResponseItemsItemNotificationMetadataContentTrashedCompaniesMin
+                            )
+                            .nullish()
+                            .describe(
+                              "Companies the admin's removal moved to the Trash, when it stopped\nthe sharing to remove what only the recipient's mailbox added."
+                            ),
+                          trashedContacts: zod
+                            .number()
+                            .min(
+                              getTypedNotificationsByEventItemIdResponseItemsItemNotificationMetadataContentTrashedContactsMin
+                            )
+                            .nullish()
+                            .describe(
+                              "People the admin's removal moved to the Trash, as `trashed_companies`."
+                            ),
                         })
                         .describe(
-                          "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
+                          "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company or person: the\nrecipient may not be able to see them, and their rules show what changed."
                         ),
                       tag: zod.enum(['crm_email_sharing_changed']),
                     })
@@ -7899,6 +7965,10 @@ export const getTypedNotificationByIdParams = zod.object({
   notification_id: zod.uuid().describe('ID of the notification'),
 });
 
+export const getTypedNotificationByIdResponseNotificationMetadataContentTrashedCompaniesMin = 0;
+
+export const getTypedNotificationByIdResponseNotificationMetadataContentTrashedContactsMin = 0;
+
 export const getTypedNotificationByIdResponseNotificationMetadataContentNumberMin = 0;
 
 export const getTypedNotificationByIdResponseNotificationMetadataContentNumberMinOne = 0;
@@ -8637,9 +8707,27 @@ export const getTypedNotificationByIdResponse = zod
                   teamId: zod
                     .uuid()
                     .describe('The team whose CRM the rules share mail with.'),
+                  trashedCompanies: zod
+                    .number()
+                    .min(
+                      getTypedNotificationByIdResponseNotificationMetadataContentTrashedCompaniesMin
+                    )
+                    .nullish()
+                    .describe(
+                      "Companies the admin's removal moved to the Trash, when it stopped\nthe sharing to remove what only the recipient's mailbox added."
+                    ),
+                  trashedContacts: zod
+                    .number()
+                    .min(
+                      getTypedNotificationByIdResponseNotificationMetadataContentTrashedContactsMin
+                    )
+                    .nullish()
+                    .describe(
+                      "People the admin's removal moved to the Trash, as `trashed_companies`."
+                    ),
                 })
                 .describe(
-                  "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
+                  "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company or person: the\nrecipient may not be able to see them, and their rules show what changed."
                 ),
               tag: zod.enum(['crm_email_sharing_changed']),
             })

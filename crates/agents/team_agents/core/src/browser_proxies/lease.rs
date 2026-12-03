@@ -174,17 +174,21 @@ pub fn observation_event(
             kind: BrowserNetworkEventKind::Direct,
             reason: Some(reason.into()),
         }),
-        Observation::Residential => {
-            let fell_back = newest.is_some_and(|newest| {
-                newest.kind == BrowserNetworkEventKind::Direct
-                    && newest.reason.is_some_and(is_fallback_reason)
-            });
-            fell_back.then_some(NewestEvent {
-                kind: BrowserNetworkEventKind::Resumed,
-                reason: None,
-            })
-        }
+        Observation::Residential => fell_back(newest).then_some(NewestEvent {
+            kind: BrowserNetworkEventKind::Resumed,
+            reason: None,
+        }),
     }
+}
+
+/// Whether the agent's browser, by its newest event, fell back to running
+/// directly for its own reason (its proxy unreachable, its probe failed, its
+/// forwarder gone) while it keeps its lease.
+pub fn fell_back(newest: Option<NewestEvent>) -> bool {
+    newest.is_some_and(|newest| {
+        newest.kind == BrowserNetworkEventKind::Direct
+            && newest.reason.is_some_and(is_fallback_reason)
+    })
 }
 
 /// Failed checks in one batch, with none passing, that read as Macro's own

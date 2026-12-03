@@ -20,6 +20,7 @@ opentelemetry = { workspace = true, features = ["trace"] }
 password_import = { workspace = true }
 passwords_core = { workspace = true, default-features = false }
 rootcause = { workspace = true }
+rsa = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
@@ -36,7 +37,6 @@ log = { workspace = true }
 macro_db_migrator = { workspace = true }
 opentelemetry-otlp = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["trace"] }
-rsa = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber = { workspace = true }
 url = { workspace = true }

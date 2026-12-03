@@ -130,7 +130,7 @@ impl UserAccessExpander for Accessors {
         &self,
         _entity: &Entity<'static>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
-        Ok(Vec::new())
+        Ok(self.0.clone())
     }
 }
 
