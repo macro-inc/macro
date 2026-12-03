@@ -35,6 +35,8 @@ export type RefusalCode =
   | 'routine_unavailable'
   | 'allowance_exhausted'
   | 'apps_not_connected'
+  | 'app_not_declared'
+  | 'app_not_connected'
   | 'cancelled'
   | 'unavailable';
 
@@ -83,11 +85,25 @@ export type Outcome = {
 
 export type Observe = (outcome: Outcome) => void;
 
+/** A page's write to a connected app, as Macro asks the person to confirm it. */
+export type AppWrite = {
+  /** The app's slug. */
+  app: string;
+  /** The tool's name on the app. */
+  tool: string;
+  /** The arguments the page chose. */
+  arguments: Record<string, unknown>;
+  /** What the app says the tool does, when it says. */
+  description?: string;
+};
+
 export type BridgeDeps = {
   documentId: string;
   /** The viewer's level; `undefined` for a visitor, who gets no credential. */
   level: () => ViewerLevel | undefined;
   ownDatabaseId: () => string | undefined;
+  /** The connected apps the version calls as its viewer, by slug. */
+  apps: () => ReadonlySet<string>;
   hosts: ServiceHosts;
   /** The current credential, renewed before it expires. */
   credential: () => Promise<string>;
@@ -98,8 +114,21 @@ export type BridgeDeps = {
   visitorToken: () => string | undefined;
   /** A new credential, after a 401. */
   renewCredential: () => Promise<string>;
-  /** Whether the viewer lets the page act as them; asks when they have not. */
-  consent: () => Promise<boolean>;
+  /**
+   * Whether the viewer lets the page act as them, and use `app` of theirs
+   * when one is named; asks when they have not.
+   */
+  consent: (app?: string) => Promise<boolean>;
+  /** Ask the person, in Macro's dialog, to connect `app`; `true` once connected. */
+  connectApp: (app: string) => Promise<boolean>;
+  /** Show the person a page's write in Macro's dialog; `true` to make it. */
+  confirmAppWrite: (write: AppWrite) => Promise<boolean>;
+  /**
+   * Make a write the person confirmed, with their own session in Macro,
+   * never the page's credential. Answers the tool's result; throws when
+   * the call could not be made.
+   */
+  writeAsPerson: (write: AppWrite) => Promise<unknown>;
   /** Take one request from the artifact's allowance. */
   admit: (write: boolean) => boolean;
   /** The words for a refusal. */
@@ -189,6 +218,8 @@ const REFUSAL_STATUS: Record<RefusalCode, number> = {
   routine_unavailable: 409,
   allowance_exhausted: 409,
   apps_not_connected: 409,
+  app_not_declared: 403,
+  app_not_connected: 409,
   cancelled: 409,
   unavailable: 503,
 };
@@ -213,6 +244,44 @@ async function readJson(response: Response): Promise<unknown> {
   } catch {
     return undefined;
   }
+}
+
+/** Text the page's SDK sent as a request body. */
+function bodyText(body: ArrayBuffer | undefined): string {
+  return body ? new TextDecoder().decode(body) : '';
+}
+
+/** The tool and arguments of a call's body, when it is one. */
+function appCall(
+  body: ArrayBuffer | undefined
+): Pick<AppWrite, 'tool' | 'arguments'> | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(bodyText(body));
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(parsed) || typeof parsed.tool !== 'string') return undefined;
+  const args = parsed.arguments ?? {};
+  if (!isRecord(args) || Array.isArray(args)) return undefined;
+  return { tool: parsed.tool, arguments: args };
+}
+
+/** The refusal `code` a JSON error body carries, if any. */
+function errorCode(body: unknown): unknown {
+  return isRecord(body) ? body.code : undefined;
+}
+
+/** A 200 answer carrying `value` as JSON. */
+function jsonAnswer(id: number, value: unknown): Answer {
+  return {
+    type: 'macro:answer',
+    id,
+    status: 200,
+    statusText: '',
+    headers: [['content-type', 'application/json']],
+    body: encoder.encode(JSON.stringify(value)).buffer as ArrayBuffer,
+  };
 }
 
 /** The bridge for one surface. */
@@ -287,6 +356,7 @@ export function createBridge(deps: BridgeDeps) {
       documentId: deps.documentId,
       level: deps.level(),
       ownDatabaseId: deps.ownDatabaseId(),
+      apps: deps.apps(),
       hosts: deps.hosts,
     };
     const route = routeRequest(method, message.url, context);
@@ -300,6 +370,9 @@ export function createBridge(deps: BridgeDeps) {
     if (route.kind === 'workspace' && !(await deps.consent())) {
       return refuseRequest(observe, id, 'consent_required', route.kind);
     }
+    if (route.kind === 'app' && !(await deps.consent(route.app))) {
+      return refuseRequest(observe, id, 'consent_required', route.kind);
+    }
 
     const body =
       message.body instanceof ArrayBuffer &&
@@ -307,6 +380,9 @@ export function createBridge(deps: BridgeDeps) {
       method !== 'HEAD'
         ? message.body
         : undefined;
+    if (route.kind === 'app') {
+      return await appRequest(route, method, message, body, gesture, observe);
+    }
     let response: Response;
     try {
       // A visitor's shared read goes to the visitor route with their token.
@@ -354,6 +430,152 @@ export function createBridge(deps: BridgeDeps) {
       headers: headerPairs([...response.headers.entries()], RESPONSE_HEADERS),
       body: await response.arrayBuffer(),
     };
+  };
+
+  /** An answer with `response`'s status, kept headers and body. */
+  const forward = async (id: number, response: Response): Promise<Answer> => ({
+    type: 'macro:answer',
+    id,
+    status: response.status,
+    statusText: response.statusText,
+    headers: headerPairs([...response.headers.entries()], RESPONSE_HEADERS),
+    body: await response.arrayBuffer(),
+  });
+
+  /** What the app says `tool` does, read with the page's credential. */
+  const toolDescription = async (
+    app: string,
+    tool: string
+  ): Promise<string | undefined> => {
+    const host = deps.hosts['agent-harness'];
+    if (!host) return undefined;
+    try {
+      const response = await send(
+        `${host}/connected-apps/${encodeURIComponent(app)}/tools`,
+        { method: 'GET', headers: [['accept', 'application/json']] },
+        true
+      );
+      const tools = response.ok ? await readJson(response) : undefined;
+      const found = Array.isArray(tools)
+        ? tools.find((entry) => isRecord(entry) && entry.name === tool)
+        : undefined;
+      return isRecord(found) && typeof found.description === 'string'
+        ? found.description
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  /** The page's own-app request sent, with the person asked to connect the
+   * app once when they have not; the response and its JSON error body. */
+  const sendConnecting = async (
+    route: Extract<ReturnType<typeof routeRequest>, { ok: true }>,
+    init: RequestInit
+  ): Promise<{ response: Response; body: unknown } | RefusalCode> => {
+    const sendOnce = async () => {
+      const response = await send(route.url, init, true);
+      const body = response.ok ? undefined : await readJson(response.clone());
+      return { response, body };
+    };
+    const first = await sendOnce();
+    if (errorCode(first.body) !== 'app_not_connected') return first;
+    if (route.app === undefined || !(await deps.connectApp(route.app))) {
+      return 'app_not_connected';
+    }
+    return await sendOnce();
+  };
+
+  /**
+   * A write the server refused the page: shown to the person, after a click
+   * in the page, and made with their own session only when they confirm it.
+   */
+  const confirmedWrite = async (
+    id: number,
+    app: string | undefined,
+    body: ArrayBuffer | undefined,
+    gesture: boolean,
+    refused: (code: RefusalCode) => Answer,
+    observe: Observe
+  ): Promise<Answer> => {
+    const call = appCall(body);
+    if (app === undefined || call === undefined) return refused('not_allowed');
+    if (!gesture) return refused('gesture_required');
+    if (!deps.admit(true)) return refused('rate_limited');
+    const write: AppWrite = {
+      app,
+      ...call,
+      description: await toolDescription(app, call.tool),
+    };
+    if (!(await deps.confirmAppWrite(write))) return refused('cancelled');
+    let result: unknown;
+    try {
+      result = await deps.writeAsPerson(write);
+    } catch {
+      return refused('unavailable');
+    }
+    observe({ kind: 'app', write: true, status: 200 });
+    return jsonAnswer(id, result);
+  };
+
+  /**
+   * A request for the viewer's own connected apps. An app they have not
+   * connected is put to them to connect, then sent once more; a write goes to
+   * the person to confirm; and the page learns only which of the apps it
+   * names are connected, never what else the person has connected.
+   */
+  const appRequest = async (
+    route: Extract<ReturnType<typeof routeRequest>, { ok: true }>,
+    method: string,
+    message: PageRequestMessage,
+    body: ArrayBuffer | undefined,
+    gesture: boolean,
+    observe: Observe
+  ): Promise<Answer> => {
+    const { id } = message;
+    const refused = (code: RefusalCode) => {
+      observe({ kind: 'app', write: false, status: code });
+      return refusalResponse(id, REFUSAL_STATUS[code], refuse(code));
+    };
+
+    let sent: Awaited<ReturnType<typeof sendConnecting>>;
+    try {
+      sent = await sendConnecting(route, {
+        method,
+        headers: headerPairs(message.headers, REQUEST_HEADERS),
+        body,
+      });
+    } catch {
+      return refused('unavailable');
+    }
+    if (typeof sent === 'string') return refused(sent);
+
+    const code = errorCode(sent.body);
+    if (code === 'app_not_connected') return refused('app_not_connected');
+    if (code === 'read_only') return refused('read_only');
+    if (code === 'confirmation_required') {
+      return await confirmedWrite(
+        id,
+        route.app,
+        body,
+        gesture,
+        refused,
+        observe
+      );
+    }
+    observe({ kind: 'app', write: false, status: sent.response.status });
+    if (route.app === undefined && sent.response.ok) {
+      const listed = await readJson(sent.response);
+      const apps = deps.apps();
+      const named = Array.isArray(listed)
+        ? listed.filter(
+            (app) =>
+              isRecord(app) && typeof app.key === 'string' && apps.has(app.key)
+          )
+        : [];
+      return jsonAnswer(id, named);
+    }
+    return await forward(id, sent.response);
   };
 
   const shared = async (message: PageRequestMessage): Promise<Answer> => {
@@ -535,6 +757,32 @@ export function createBridge(deps: BridgeDeps) {
       : { type: 'macro:answer', id, refusal: refuse('cancelled') };
   };
 
+  /**
+   * Ask the viewer to connect one of the apps the version names, after a
+   * click in the page and their consent to the page using it.
+   */
+  const connectApp = async (
+    message: PageRequestMessage,
+    gesture: boolean
+  ): Promise<Answer> => {
+    const { id } = message;
+    const answer = (code: RefusalCode): Answer => ({
+      type: 'macro:answer',
+      id,
+      refusal: refuse(code),
+    });
+    const app = message.app;
+    if (typeof app !== 'string' || !deps.apps().has(app)) {
+      return answer('app_not_declared');
+    }
+    if (deps.level() === undefined) return answer('sign_in_required');
+    if (!gesture) return answer('gesture_required');
+    if (!(await deps.consent(app))) return answer('consent_required');
+    return (await deps.connectApp(app))
+      ? { type: 'macro:answer', id, done: true }
+      : answer('cancelled');
+  };
+
   return {
     /**
      * Answer one page message, or `undefined` when it is not a request.
@@ -571,6 +819,8 @@ export function createBridge(deps: BridgeDeps) {
           return await openUrl(typed);
         case 'macro:requestAccess':
           return await requestAccess(typed, gesture);
+        case 'macro:connectApp':
+          return await connectApp(typed, gesture);
         default:
           return undefined;
       }

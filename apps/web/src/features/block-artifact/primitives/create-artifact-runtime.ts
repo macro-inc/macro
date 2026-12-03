@@ -13,7 +13,9 @@ import {
 import { artifactLimits } from '../bridge/limiter';
 import { serviceHosts } from '../bridge/routing';
 import { type ArtifactSession, artifactSession } from '../bridge/session';
+import { confirmAppWrite, connectAppForPage } from '../components/app-dialogs';
 import type { PageMessage } from '../core/frame-message';
+import { writeOwnAppAsPerson } from '../queries/own-apps';
 import {
   fetchArtifactCredential,
   grantArtifactConsent,
@@ -44,6 +46,8 @@ export function createArtifactRuntime(options: {
   visitor: Accessor<boolean>;
   props: Accessor<Record<string, unknown>>;
   ownDatabaseId: Accessor<string | undefined>;
+  /** The connected apps the version calls as its viewer, by slug. */
+  apps: Accessor<readonly string[]>;
   /** The page's runtime contract, once it loaded. */
   runtime: Accessor<string | undefined>;
   /** The frame's content token: a visitor's proof for shared reads. */
@@ -52,6 +56,11 @@ export function createArtifactRuntime(options: {
   onContentHeight?: (height: number) => void;
 }) {
   const session = () => sessionFor(options.documentId());
+
+  // The session asks consent for the apps the current version names.
+  createEffect(
+    on([session, options.apps], ([current, apps]) => current.declareApps(apps))
+  );
 
   const bridge = () => {
     const current = session();
@@ -63,11 +72,15 @@ export function createArtifactRuntime(options: {
       level: () =>
         options.visitor() || current.linkOnly() ? undefined : current.level(),
       ownDatabaseId: options.ownDatabaseId,
+      apps: () => new Set(options.apps()),
       hosts,
       credential: async () => (await current.credential()).token,
       visitorToken: options.token,
       renewCredential: async () => (await current.renew()).token,
-      consent: async () => await current.ensureConsent(options.host()),
+      consent: async (app) => await current.ensureConsent(options.host(), app),
+      connectApp: connectAppForPage,
+      confirmAppWrite,
+      writeAsPerson: writeOwnAppAsPerson,
       admit: (write) =>
         (write ? artifactLimits.writes : artifactLimits.reads).take(documentId),
       describe: describeRefusal,
@@ -99,6 +112,7 @@ export function createArtifactRuntime(options: {
         consented: !lendsNothing && session().consent() === 'granted',
       },
       props: options.props(),
+      apps: options.apps(),
     });
   };
 

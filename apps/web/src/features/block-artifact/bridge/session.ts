@@ -1,8 +1,8 @@
 /**
  * One viewer's runtime state for one artifact, shared by every surface that
  * shows it in this app: the page credential (renewed before it expires) and
- * the viewer's consent. Ten embeds of one widget make one credential request
- * and ask for consent once.
+ * the viewer's consent, with the connected apps it lets the page use. Ten
+ * embeds of one widget make one credential request and ask for consent once.
  */
 
 import type {
@@ -36,9 +36,20 @@ export type SessionDeps = {
   fetchCredential: (
     documentId: string
   ) => Promise<ArtifactCredential | typeof LINK_ONLY>;
-  grantConsent: (documentId: string) => Promise<unknown>;
-  /** Show the consent dialog; `true` for Allow. */
-  confirmConsent: () => Promise<boolean>;
+  /** Record consent, with the apps it lets the page use; answers them all. */
+  grantConsent: (
+    documentId: string,
+    apps: readonly string[]
+  ) => Promise<{ apps: string[] }>;
+  /**
+   * Show the consent dialog naming `apps`; `adding` when the person already
+   * consented and is asked only about apps a new version uses. `true` for
+   * Allow.
+   */
+  confirmConsent: (
+    apps: readonly string[],
+    adding: boolean
+  ) => Promise<boolean>;
   now?: () => number;
 };
 
@@ -56,11 +67,21 @@ export type ArtifactSession = {
    */
   linkOnly: Accessor<boolean>;
   consent: Accessor<ConsentState>;
+  /** The connected apps the person lets the page use. */
+  allowedApps: Accessor<ReadonlySet<string>>;
   /**
-   * Whether the page may act as the viewer. A page host asks at once; an
-   * embed waits until the person presses Review.
+   * Whether an app the version calls waits for the person to allow it,
+   * after they consented to the page.
    */
-  ensureConsent: (host: 'page' | 'embed') => Promise<boolean>;
+  appsWaiting: Accessor<boolean>;
+  /** The connected apps the current version calls, as its declaration says. */
+  declareApps: (apps: readonly string[]) => void;
+  /**
+   * Whether the page may act as the viewer, and use `app` of theirs when one
+   * is named. A page host asks at once; an embed waits until the person
+   * presses Review.
+   */
+  ensureConsent: (host: 'page' | 'embed', app?: string) => Promise<boolean>;
   /** Open the consent dialog again, as Review does. */
   review: () => Promise<boolean>;
   /** Forget a withdrawn consent, after the Access tab withdraws it. */
@@ -72,6 +93,14 @@ function createSession(documentId: string, deps: SessionDeps): ArtifactSession {
   const [level, setLevel] = createSignal<ArtifactViewerLevel>();
   const [consent, setConsent] = createSignal<ConsentState>('unknown');
   const [linkOnly, setLinkOnly] = createSignal(false);
+  const [declared, setDeclared] = createSignal<readonly string[]>([]);
+  const [allowedApps, setAllowedApps] = createSignal<ReadonlySet<string>>(
+    new Set()
+  );
+  const [appsWaiting, setAppsWaiting] = createSignal(false);
+  // Apps the person chose Not now for; asked again only when they review.
+  const declinedApps = new Set<string>();
+  const missingApps = () => declared().filter((app) => !allowedApps().has(app));
   let current: { value: ArtifactCredential; renewAt: number } | undefined;
   let inflight: Promise<ArtifactCredential> | undefined;
   let waiting: Promise<boolean> | undefined;
@@ -92,9 +121,12 @@ function createSession(documentId: string, deps: SessionDeps): ArtifactSession {
       setLevel(answer.level);
       // A consent the server holds wins over what this app knew; one the
       // person declined here stays declined until they review.
-      if (answer.consent) setConsent('granted');
-      else if (consent() === 'unknown' || consent() === 'granted') {
+      if (answer.consent) {
+        setConsent('granted');
+        setAllowedApps(new Set(answer.consent.apps));
+      } else if (consent() === 'unknown' || consent() === 'granted') {
         setConsent('absent');
+        setAllowedApps(new Set<string>());
       }
       return answer;
     } finally {
@@ -114,22 +146,35 @@ function createSession(documentId: string, deps: SessionDeps): ArtifactSession {
     resolve?.(allowed);
   };
 
+  // Consent covers the apps the version names: the first time all of them,
+  // and later only the ones a new version adds.
   const review = async (): Promise<boolean> => {
-    if (consent() === 'granted') return true;
+    const adding = consent() === 'granted';
+    const missing = missingApps();
+    if (adding && missing.length === 0) return true;
     if (dialogOpen) return await (waiting ?? Promise.resolve(false));
     dialogOpen = true;
     try {
-      const allowed = await deps.confirmConsent();
+      const allowed = await deps.confirmConsent(
+        adding ? missing : declared(),
+        adding
+      );
       if (allowed) {
-        await deps.grantConsent(documentId);
+        const granted = await deps.grantConsent(documentId, declared());
+        setAllowedApps(new Set(granted.apps));
         setConsent('granted');
+        declinedApps.clear();
+      } else if (adding) {
+        for (const app of missing) declinedApps.add(app);
       } else {
         setConsent('declined');
       }
+      setAppsWaiting(false);
       settle(allowed);
       return allowed;
     } catch {
-      setConsent('declined');
+      if (!adding) setConsent('declined');
+      setAppsWaiting(false);
       settle(false);
       return false;
     } finally {
@@ -150,25 +195,36 @@ function createSession(documentId: string, deps: SessionDeps): ArtifactSession {
     level,
     linkOnly,
     consent,
-    async ensureConsent(host) {
+    allowedApps,
+    appsWaiting,
+    declareApps(apps) {
+      setDeclared([...apps]);
+    },
+    async ensureConsent(host, app) {
       if (consent() === 'unknown') await load();
       const state = consent();
-      if (state === 'granted') return true;
+      const appAllowed = () => app === undefined || allowedApps().has(app);
+      if (state === 'granted' && appAllowed()) return true;
       if (state === 'declined') return false;
+      // An app the version does not name is never put to the person.
+      if (app !== undefined && !declared().includes(app)) return false;
+      if (app !== undefined && declinedApps.has(app)) return false;
       if (!waiting) {
-        setConsent('pending');
+        if (state === 'granted') setAppsWaiting(true);
+        else setConsent('pending');
         waiting = new Promise<boolean>((resolve) => {
           answer = resolve;
         });
       }
       const pending = waiting;
       if (host === 'page') await review();
-      return await pending;
+      return (await pending) && appAllowed();
     },
     review,
     withdrawn() {
       current = undefined;
       setConsent('absent');
+      setAllowedApps(new Set<string>());
     },
   };
 }

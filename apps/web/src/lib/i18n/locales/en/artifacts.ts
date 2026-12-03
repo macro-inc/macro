@@ -63,6 +63,11 @@ export default {
   consentTitle: 'Let this page act as you?',
   consentBody:
     'This page can act as you in Macro. It can read what you can open, and if you can use it, change what you can change. It cannot send anything or delete anything for good.',
+  consentApps:
+    'It also uses {{apps}} as you, and Macro asks you before it changes anything in them.',
+  consentAppsTitle: 'Let this page use {{apps}} as you?',
+  consentAppsBody:
+    'This page also wants to use {{apps}} as you. Macro asks you before it changes anything in them.',
   consentAllow: 'Allow',
   consentNotNow: 'Not now',
   consentWaiting: 'This page wants to act as you in Macro.',
@@ -111,6 +116,19 @@ export default {
   refusalAppsNotConnected:
     'This page’s data can’t refresh: an app its routine uses isn’t connected.',
   refusalUnavailable: 'Macro couldn’t complete this request.',
+  refusalAppNotDeclared: 'This page doesn’t name that app, so it can’t use it.',
+  refusalAppNotConnected: 'Connect this app to use it here.',
+  connectAppTitle: 'Connect {{app}}?',
+  connectAppBody:
+    'This page uses {{app}} as you. Connect your {{app}} account to continue.',
+  connectAppConfirm: 'Connect',
+  connectAppCancel: 'Not now',
+  connectAppFailed: 'Couldn’t connect {{app}}.',
+  appWriteTitle: 'Make this change in {{app}}?',
+  appWriteBody: 'This page asks to run {{tool}} in your {{app}} account:',
+  appWriteNoDetails: 'It sends no details.',
+  appWriteConfirm: 'Confirm',
+  appWriteCancel: 'Cancel',
   shareWithCount: 'Share ({{count}})',
   remix: 'Remix',
   remixed: 'Remixed into {{name}}',

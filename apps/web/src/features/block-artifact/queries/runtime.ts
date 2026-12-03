@@ -27,9 +27,16 @@ export async function fetchArtifactCredential(
   }
 }
 
-/** Record the viewer's consent to the page acting as them. */
-export async function grantArtifactConsent(documentId: string) {
+/**
+ * Record the viewer's consent to the page acting as them, and using `apps`
+ * of theirs: the connected apps the version calls, as Macro's dialog named
+ * them.
+ */
+export async function grantArtifactConsent(
+  documentId: string,
+  apps: readonly string[]
+) {
   return await throwOnErr(() =>
-    storageServiceClient.artifacts.grantConsent(documentId)
+    storageServiceClient.artifacts.grantConsent(documentId, [...apps])
   );
 }

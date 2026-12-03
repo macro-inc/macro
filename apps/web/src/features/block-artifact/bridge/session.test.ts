@@ -23,7 +23,9 @@ function session(deps: Partial<SessionDeps> = {}) {
   let now = 0;
   const all: SessionDeps = {
     fetchCredential: vi.fn(async () => credential()),
-    grantConsent: vi.fn(async () => ({})),
+    grantConsent: vi.fn(async (_id: string, apps: readonly string[]) => ({
+      apps: [...apps],
+    })),
     confirmConsent: vi.fn(async () => true),
     now: () => now,
     ...deps,
@@ -57,7 +59,7 @@ describe('artifact session', () => {
     const { created, deps } = session();
     expect(await created.ensureConsent('page')).toBe(true);
     expect(deps.confirmConsent).toHaveBeenCalledOnce();
-    expect(deps.grantConsent).toHaveBeenCalledWith('artifact');
+    expect(deps.grantConsent).toHaveBeenCalledWith('artifact', []);
     expect(created.consent()).toBe('granted');
     expect(await created.ensureConsent('page')).toBe(true);
     expect(deps.confirmConsent).toHaveBeenCalledOnce();
@@ -66,7 +68,9 @@ describe('artifact session', () => {
   it('never asks again once the server holds consent', async () => {
     const { created, deps } = session({
       fetchCredential: vi.fn(async () =>
-        credential({ consent: { grantedAt: '2026-12-01T00:00:00Z' } })
+        credential({
+          consent: { grantedAt: '2026-12-01T00:00:00Z', apps: [] },
+        })
       ),
     });
     expect(await created.ensureConsent('page')).toBe(true);
@@ -75,7 +79,7 @@ describe('artifact session', () => {
 
   it('lets an embed wait for Review, and Not now stays until reviewed', async () => {
     const confirmConsent = vi
-      .fn<() => Promise<boolean>>()
+      .fn<SessionDeps['confirmConsent']>()
       .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(true);
     const { created } = session({ confirmConsent });
@@ -90,6 +94,46 @@ describe('artifact session', () => {
 
     expect(await created.review()).toBe(true);
     expect(created.consent()).toBe('granted');
+  });
+});
+
+describe('connected apps a page uses as the viewer', () => {
+  it('asks again only for an app a new version adds, and never for one it does not name', async () => {
+    const { created, deps } = session({
+      fetchCredential: vi.fn(async () =>
+        credential({
+          consent: { grantedAt: '2026-12-01T00:00:00Z', apps: ['stripe'] },
+        })
+      ),
+    });
+    created.declareApps(['stripe', 'linear']);
+
+    expect(await created.ensureConsent('page', 'stripe')).toBe(true);
+    expect(deps.confirmConsent).not.toHaveBeenCalled();
+
+    expect(await created.ensureConsent('page', 'linear')).toBe(true);
+    expect(deps.confirmConsent).toHaveBeenCalledWith(['linear'], true);
+    expect(deps.grantConsent).toHaveBeenCalledWith('artifact', [
+      'stripe',
+      'linear',
+    ]);
+
+    expect(await created.ensureConsent('page', 'gmail')).toBe(false);
+    expect(deps.confirmConsent).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the page’s consent when the person declines a new app', async () => {
+    const { created } = session({
+      fetchCredential: vi.fn(async () =>
+        credential({ consent: { grantedAt: '2026-12-01T00:00:00Z', apps: [] } })
+      ),
+      confirmConsent: vi.fn(async () => false),
+    });
+    created.declareApps(['linear']);
+
+    expect(await created.ensureConsent('page', 'linear')).toBe(false);
+    expect(created.consent()).toBe('granted');
+    expect(await created.ensureConsent('page')).toBe(true);
   });
 });
 

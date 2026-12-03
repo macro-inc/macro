@@ -21,6 +21,7 @@ import type { ArtifactVersionsResponse } from './generated/schemas/artifactVersi
 import type { ArtifactViewResponse } from './generated/schemas/artifactViewResponse';
 import type { ArtifactVisitorViewResponse } from './generated/schemas/artifactVisitorViewResponse';
 import type { ExposingArtifactsResponse } from './generated/schemas/exposingArtifactsResponse';
+import type { GrantArtifactConsentRequest } from './generated/schemas/grantArtifactConsentRequest';
 import type { RefreshesResponse } from './generated/schemas/refreshesResponse';
 import type { RefreshPreviewResponse } from './generated/schemas/refreshPreviewResponse';
 import type { RefreshResponse } from './generated/schemas/refreshResponse';
@@ -147,10 +148,12 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
         `${base(documentId)}/consent`
       );
     },
-    /** Let the page act as the viewer. */
-    async grantConsent(documentId: string) {
+    /** Let the page act as the viewer, and use `apps` of theirs. */
+    async grantConsent(documentId: string, apps: string[]) {
+      const request: GrantArtifactConsentRequest = { apps };
       return await fetch<ArtifactConsent>(`${base(documentId)}/consent`, {
         method: 'POST',
+        body: JSON.stringify(request),
       });
     },
     /** Withdraw the viewer's consent. */

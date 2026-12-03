@@ -14,8 +14,10 @@ const context = (overrides: Partial<RouteContext> = {}): RouteContext => ({
   documentId: ARTIFACT,
   level: 'use',
   ownDatabaseId: OWN_DB,
+  apps: new Set(['stripe']),
   hosts: {
     storage: 'https://gateway.test/dss',
+    'agent-harness': 'https://gateway.test/harness',
     email: 'https://gateway.test/email',
     unfurl: 'https://gateway.test/unfurl',
     connection: 'wss://gateway.test/connection-gateway',
@@ -26,6 +28,38 @@ const context = (overrides: Partial<RouteContext> = {}): RouteContext => ({
 const storage = (path: string) => `https://storage.sdk.invalid${path}`;
 
 describe('routeRequest', () => {
+  it('sends a call to one of the viewer’s apps the version names as a read the server decides', () => {
+    const harness = (path: string) =>
+      `https://agent-harness.sdk.invalid${path}`;
+    expect(
+      routeRequest(
+        'POST',
+        harness('/connected-apps/stripe/calls'),
+        context({ level: 'view' })
+      )
+    ).toEqual({
+      ok: true,
+      kind: 'app',
+      write: false,
+      url: 'https://gateway.test/harness/connected-apps/stripe/calls',
+      path: '/connected-apps/stripe/calls',
+      app: 'stripe',
+    });
+    expect(
+      routeRequest('GET', harness('/connected-apps'), context())
+    ).toMatchObject({ ok: true, kind: 'app', app: undefined });
+    expect(
+      routeRequest('POST', harness('/connected-apps/linear/calls'), context())
+    ).toEqual({ ok: false, code: 'app_not_declared' });
+    expect(
+      routeRequest(
+        'POST',
+        harness('/connected-apps/stripe/calls'),
+        context({ level: undefined })
+      )
+    ).toEqual({ ok: false, code: 'sign_in_required' });
+  });
+
   it('maps an SDK service to its real host and keeps the query', () => {
     expect(
       routeRequest('GET', storage('/documents?limit=5'), context())
