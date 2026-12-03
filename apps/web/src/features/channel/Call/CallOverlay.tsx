@@ -1,8 +1,3 @@
-import {
-  CallWorkPrompt,
-  CallWorkTab,
-  createCallWork,
-} from '@app/features/agent-work/views/call-work';
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
@@ -27,7 +22,6 @@ import { createElementSize } from '@solid-primitives/resize-observer';
 import { Avatar, Button, cn, Dropdown } from '@ui';
 import {
   createEffect,
-  createMemo,
   createSignal,
   createUniqueId,
   For,
@@ -191,12 +185,7 @@ export function CallOverlay(props: {
       >
         <ChatIcon class="size-5 mobile:size-6" />
       </Show>
-      <Show
-        when={
-          callWork.showButtonDot() ||
-          (!panelOpen() && props.discussion?.hasUpdates())
-        }
-      >
+      <Show when={!panelOpen() && props.discussion?.hasUpdates()}>
         <span
           aria-hidden="true"
           class="absolute top-[15%] right-[15%] size-1.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-accent"
@@ -208,32 +197,7 @@ export function CallOverlay(props: {
   const participants = () =>
     Array.from(callCtx.remoteParticipants().values()).filter((p) => !p.isAgent);
 
-  const callWork = createCallWork({
-    accountIds: () =>
-      participants().map((participant) => tryMacroId(participant.identity)),
-    selectedTab,
-    panelOpen,
-    canChat,
-  });
-  const work = callWork.work;
-  const hasWork = callWork.hasWork;
-  const activeTab = callWork.activeTab;
-  const workArrivals = callWork.arrivals;
-  const workTab = createMemo(() => {
-    if (!hasWork()) return undefined;
-
-    return (
-      <CallWorkTab
-        accounts={work.accountsWithWork()}
-        itemsFor={(id) => work.byAccount().get(id) ?? []}
-        isSpeaking={isAccountSpeaking}
-      />
-    );
-  });
-  const openWork = () => {
-    workArrivals.dismiss();
-    panel.open(false, 'work');
-  };
+  const activeTab = () => (canChat() ? selectedTab() : 'participants');
 
   const isLocalSpeaking = () => callCtx.isLocalSpeaking();
 
@@ -262,13 +226,6 @@ export function CallOverlay(props: {
       return !!pub?.track && pub.isSubscribed && !pub.isMuted;
     });
   };
-
-  function isAccountSpeaking(accountId: string) {
-    const participant = participants().find(
-      (candidate) => tryMacroId(candidate.identity) === accountId
-    );
-    return participant ? callCtx.isParticipantSpeaking(participant) : false;
-  }
 
   const {
     activePin,
@@ -708,14 +665,6 @@ export function CallOverlay(props: {
                         </For>
                       </div>
 
-                      <Show when={callWork.showPrompt()}>
-                        <CallWorkPrompt
-                          accounts={work.accountsWithWork()}
-                          onView={openWork}
-                          onDismiss={workArrivals.dismiss}
-                        />
-                      </Show>
-
                       {/* Auto alone uses a floating self view; other layouts own a tile. */}
                       <div
                         hidden={false}
@@ -885,8 +834,6 @@ export function CallOverlay(props: {
                   accessMode={props.accessMode}
                 />
               }
-              work={workTab()}
-              workDot={callWork.showTabDot()}
               sidebarMount={widePanel() ? sidebarMount() : undefined}
               overlayMount={overlayMount()}
               returnFocus={panelButton}

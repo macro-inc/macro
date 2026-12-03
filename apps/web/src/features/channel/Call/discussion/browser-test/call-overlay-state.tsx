@@ -1,6 +1,5 @@
 import type { BackgroundEffect } from '@core/media/background-effect';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createClient, fetchExchange } from '@urql/core';
 import { createSignal, type ParentProps } from 'solid-js';
 import { createCallMediaPermissions } from '../../primitives/call-media-permissions';
 import { createCallPin } from '../../primitives/create-call-pin';
@@ -286,15 +285,3 @@ export const useCallContext = () => {
   return call;
 };
 export const useCallContextOptional = () => call;
-
-// Only transport and the feature flag are substituted; the Work controller stays real.
-export const useFeatureFlag = () => () => ({
-  enabled: params.get('work') !== 'off',
-  loading: false,
-});
-const client = createClient({
-  url: '/fixture/work',
-  exchanges: [fetchExchange],
-});
-export const getGraphqlSoupClient = () => client;
-export const subscribeGraphqlSoupReconnected = () => () => undefined;
