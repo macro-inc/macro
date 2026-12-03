@@ -143,6 +143,7 @@ export const createSearchState = ({
     // The Search view shows its last results, under a loading row, until the
     // next search's arrive.
     keepRowsWhileSearching: () => surface() === 'search',
+    viewerId: userId,
   });
 
   return {

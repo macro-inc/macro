@@ -1,3 +1,4 @@
+import { quickAccessMemberAddresses } from '@core/context/quickAccess/entity-search';
 import { emailToMacroId } from '@core/user/macroId';
 import { deepEqual } from '@core/util/compareUtils';
 import {
@@ -278,6 +279,10 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
     isDmItem: (item) => item.bucket === 'dm',
     isPersonItem: (item) => item.bucket === 'dm' || item.bucket === 'person',
     getTimestamp: (item) => item.timestamps,
+    getMemberAddresses: (item) =>
+      item.kind === 'entity'
+        ? quickAccessMemberAddresses(item, options.viewerId)
+        : [],
   });
 
   const commands = items.filter((item) => item.kind === 'command');

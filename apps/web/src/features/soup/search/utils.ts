@@ -1,5 +1,10 @@
+import { isNamedForPeople } from '@channel/group-chat-name';
 import { createFreshSearch } from '@core/util/freshSort';
 import { fuzzyMatch } from '@core/util/fuzzy';
+import {
+  memberAddressMatch,
+  otherMemberAddresses,
+} from '@core/util/member-address-match';
 import { mergeAdjacentMacroEmTags } from '@core/util/searchHighlight';
 import type { EntityData, WithSearch } from '@entity';
 import type { SoupSearchPoolEntry } from './context';
@@ -61,7 +66,9 @@ export function nameFuzzySearchFilter<TEntity extends EntityData>(
   );
 }
 
-export const createSoupFreshSearch = () =>
+/** Ranks the local pool for a search; a word holding `@` also finds a
+ * channel by the address of a member other than `viewerId`. */
+export const createSoupFreshSearch = (viewerId?: string) =>
   createFreshSearch<SoupSearchPoolEntry>({
     config: {
       useViewedAt: true,
@@ -79,4 +86,31 @@ export const createSoupFreshSearch = () =>
       viewedAt: item.data.viewedAt,
       updatedAt: item.data.updatedAt,
     }),
+    getMemberAddresses: (item) =>
+      item.data.type === 'channel'
+        ? otherMemberAddresses(item.data.participantIds, viewerId)
+        : [],
   });
+
+/**
+ * The member address to show beside a channel result's name: the one a word
+ * holding `@` found it by, for a named channel whose name holds none of the
+ * typed words. A DM, or a group chat called after its people, already shows
+ * the person.
+ */
+export function shownMemberAddress(
+  entity: EntityData,
+  participantIds: readonly string[] | undefined,
+  viewerId: string | undefined,
+  query: string
+): string | undefined {
+  if (entity.type !== 'channel') return undefined;
+  if (entity.channelType === 'direct_message') return undefined;
+  if (entity.channelType === 'private' && isNamedForPeople(entity.name))
+    return undefined;
+  return memberAddressMatch(
+    entity.name,
+    otherMemberAddresses(participantIds, viewerId),
+    query
+  );
+}

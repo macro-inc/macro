@@ -18,6 +18,9 @@ vi.mock('@queries/soup/search', () => ({
     text.replaceAll('"', '').trim().length > 0,
 }));
 
+import type { ChannelEntity } from '@entity/types/entity';
+import { isSearchEntity } from '@entity/types/search';
+import type { SoupSearchPoolEntry } from './context';
 import { createSearchState, soupSearchMatchType } from './create-search-state';
 
 beforeEach(() => {
@@ -266,4 +269,64 @@ it('drops the kept rows once the field is cleared, though the next query is type
   vi.advanceTimersByTime(50);
   expect(shown()).toEqual([]);
   dispose();
+});
+
+it("lists channels a member's address finds, naming it beside a name that doesn't show the person", () => {
+  const viewer = 'macro|viewer@example.com';
+  const ana = 'macro|ana@example.com';
+  const channel = (
+    id: string,
+    name: string,
+    channelType: ChannelEntity['channelType'],
+    participantIds: string[]
+  ): SoupSearchPoolEntry => ({
+    data: {
+      type: 'channel',
+      id,
+      name,
+      ownerId: viewer,
+      channelType,
+      participantIds,
+    },
+  });
+  const pool = [
+    channel('launch', 'Launch', 'public', [viewer, ana]),
+    channel('dm', 'Ana Lima', 'direct_message', [viewer, ana]),
+    channel('group', 'Ana Lima, Bo Chen', 'private', [viewer, ana]),
+    channel('secret', 'Secret', 'private', [ana, 'macro|outsider@example.com']),
+  ];
+  const [text, setText] = createSignal('');
+  const { state, dispose } = createRoot((dispose) => ({
+    state: createSearchState({
+      surface: () => 'search',
+      text,
+      localPool: () => pool,
+      viewerId: () => viewer,
+      buildRequest: ({ query, matchType }) => ({
+        params: {},
+        body: { query, match_type: matchType },
+      }),
+    }),
+    dispose,
+  }));
+
+  setText('ana@exa');
+  vi.advanceTimersByTime(50);
+  const shown = new Map(
+    state
+      .data()
+      .map((entity) => [
+        entity.id,
+        isSearchEntity(entity) ? entity.search.memberAddress : 'none',
+      ])
+  );
+  dispose();
+
+  expect(shown).toEqual(
+    new Map([
+      ['launch', 'ana@example.com'],
+      ['dm', undefined],
+      ['group', undefined],
+    ])
+  );
 });

@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import {
+  memberAddressMatch,
+  otherMemberAddresses,
+} from './member-address-match';
+
+const VIEWER = 'macro|viewer@example.com';
+const PARTICIPANTS = [
+  VIEWER,
+  'macro|Ana@Example.com',
+  'macro|bo@example.org',
+  'bot|helper',
+];
+
+describe('otherMemberAddresses', () => {
+  it('lists the Macro members other than the viewer, lowercased', () => {
+    expect(
+      otherMemberAddresses(PARTICIPANTS, 'MACRO|Viewer@example.com')
+    ).toEqual(['ana@example.com', 'bo@example.org']);
+  });
+
+  it('lists nothing without participants or a viewer, or for a channel the viewer is not in', () => {
+    expect(otherMemberAddresses(undefined, VIEWER)).toEqual([]);
+    expect(otherMemberAddresses(PARTICIPANTS, undefined)).toEqual([]);
+    expect(otherMemberAddresses(['macro|ana@example.com'], VIEWER)).toEqual([]);
+  });
+});
+
+describe('memberAddressMatch', () => {
+  const addresses = otherMemberAddresses(PARTICIPANTS, VIEWER);
+
+  it('finds a channel by a whole, partial or mixed-case address', () => {
+    for (const query of [
+      'ana@example.com',
+      'ANA@Example.COM',
+      'ana@',
+      'na@exa',
+    ]) {
+      expect(memberAddressMatch('Launch', addresses, query)).toBe(
+        'ana@example.com'
+      );
+    }
+    expect(memberAddressMatch('Launch', addresses, '@example.org')).toBe(
+      'bo@example.org'
+    );
+  });
+
+  it('needs every other word in the name', () => {
+    expect(memberAddressMatch('Launch', addresses, 'launch bo@')).toBe(
+      'bo@example.org'
+    );
+    expect(memberAddressMatch('Launch', addresses, 'roadmap bo@')).toBe(
+      undefined
+    );
+  });
+
+  it('reads a quoted address as the address', () => {
+    expect(memberAddressMatch('Launch', addresses, '"ana@example.com"')).toBe(
+      'ana@example.com'
+    );
+  });
+
+  it('never matches the viewer, a word without @, or a name match alone', () => {
+    expect(memberAddressMatch('Launch', addresses, 'viewer@')).toBe(undefined);
+    expect(memberAddressMatch('Launch', addresses, 'example')).toBe(undefined);
+    expect(memberAddressMatch('ops@ team', addresses, 'ops@')).toBe(undefined);
+    expect(memberAddressMatch('Launch', [], 'ana@')).toBe(undefined);
+  });
+});
