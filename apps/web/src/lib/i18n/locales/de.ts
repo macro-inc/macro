@@ -1391,6 +1391,15 @@ export default {
     wheelYear: 'Jahr',
     startTime: 'Startzeit des Termins',
     endTime: 'Endzeit des Termins',
+    durationMinutes: {
+      one: '{{count}} Min.',
+      other: '{{count}} Min.',
+    },
+    durationHours: {
+      one: '{{count}} Std.',
+      other: '{{count}} Std.',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: 'bis',
     wheelHour: 'Stunde',
     wheelMinute: 'Minute',

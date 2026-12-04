@@ -1380,6 +1380,15 @@ export default {
     wheelYear: 'Jaar',
     startTime: 'begintijd van de afspraak',
     endTime: 'eindtijd van de afspraak',
+    durationMinutes: {
+      one: '{{count}} min',
+      other: '{{count}} min',
+    },
+    durationHours: {
+      one: '{{count}} u',
+      other: '{{count}} u',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: 'tot',
     wheelHour: 'Uur',
     wheelMinute: 'Minuut',

@@ -27,7 +27,11 @@ export function EndTime(props: { class?: string }) {
   const options = () => {
     const start = anchor();
     return start
-      ? endTimeOptions(splitLocalDateTime(start).time, range.timeFormat)
+      ? endTimeOptions(
+          splitLocalDateTime(start).time,
+          range.timeFormat,
+          !range.labels
+        )
       : dayTimeOptions(range.timeFormat);
   };
   const selectedId = () => {

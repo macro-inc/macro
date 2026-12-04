@@ -1280,6 +1280,13 @@ export default {
     wheelYear: '年',
     startTime: '日程开始时间',
     endTime: '日程结束时间',
+    durationMinutes: {
+      other: '{{count}}分钟',
+    },
+    durationHours: {
+      other: '{{count}}小时',
+    },
+    durationHoursMinutes: '{{hours}}{{minutes}}',
     timeRangeTo: '至',
     wheelHour: '小时',
     wheelMinute: '分钟',

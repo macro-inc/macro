@@ -1426,6 +1426,17 @@ export default {
     wheelYear: 'Année',
     startTime: 'heure de début de l’événement',
     endTime: 'heure de fin de l’événement',
+    durationMinutes: {
+      one: '{{count}} min',
+      many: '{{count}} min',
+      other: '{{count}} min',
+    },
+    durationHours: {
+      one: '{{count}} h',
+      many: '{{count}} h',
+      other: '{{count}} h',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: 'à',
     wheelHour: 'Heure',
     wheelMinute: 'Minute',

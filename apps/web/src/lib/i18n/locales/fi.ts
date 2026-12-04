@@ -1383,6 +1383,15 @@ export default {
     wheelYear: 'Vuosi',
     startTime: 'tapahtuman alkamisaika',
     endTime: 'tapahtuman päättymisaika',
+    durationMinutes: {
+      one: '{{count}} min',
+      other: '{{count}} min',
+    },
+    durationHours: {
+      one: '{{count}} t',
+      other: '{{count}} t',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: 'päättyy',
     wheelHour: 'Tunti',
     wheelMinute: 'Minuutti',

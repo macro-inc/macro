@@ -368,6 +368,11 @@ export default {
   },
   startTime: 'event start time',
   endTime: 'event end time',
+  // How long an event runs to each end time in the end-time list: compact, as
+  // in "30min", "1h" and "1h 15min".
+  durationMinutes: { other: '{{count}}min' },
+  durationHours: { other: '{{count}}h' },
+  durationHoursMinutes: '{{hours}} {{minutes}}',
   // Between an event's start and end, read out by screen readers.
   timeRangeTo: 'to',
   wheelHour: 'Hour',

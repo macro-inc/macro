@@ -1423,6 +1423,17 @@ export default {
     wheelYear: 'Ano',
     startTime: 'hora de início do evento',
     endTime: 'hora de fim do evento',
+    durationMinutes: {
+      one: '{{count}} min',
+      many: '{{count}} min',
+      other: '{{count}} min',
+    },
+    durationHours: {
+      one: '{{count}} h',
+      many: '{{count}} h',
+      other: '{{count}} h',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: 'até',
     wheelHour: 'Hora',
     wheelMinute: 'Minuto',

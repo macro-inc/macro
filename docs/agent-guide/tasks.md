@@ -478,8 +478,8 @@ this date the next full hour on its day; a due date on the day of a start with a
 time gets the hour after the start, as an event's end does. The other date keeps
 its own time, or stays a whole day. A date with a time opens to its clock times
 instead (**Set start time…** / **Set due time…**; typed times such as `3p`
-work); due times on a timed start's day show the length each gives (`1h`,
-`1h 30min`). A new start time moves a timed due date with it, keeping the
+work); due times on a timed start's day show the length each gives in the
+interface language (`1h`, `1h 30min` in English). A new start time moves a timed due date with it, keeping the
 length. Below the times, **Change day** (with the day it changes, `Thu, Nov 26`)
 moves the date to another day at the same time, **Remove time** makes it a whole
 day again, and **Clear date** clears it. A due date without a time on a timed

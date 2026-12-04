@@ -1339,6 +1339,13 @@ export default {
     wheelYear: 'Tahun',
     startTime: 'waktu mulai acara',
     endTime: 'waktu selesai acara',
+    durationMinutes: {
+      other: '{{count}} mnt',
+    },
+    durationHours: {
+      other: '{{count}} jam',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: 'sampai',
     wheelHour: 'Jam',
     wheelMinute: 'Menit',

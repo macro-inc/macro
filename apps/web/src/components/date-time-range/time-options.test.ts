@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { interfaceLanguageReady, setInterfaceLanguage } from '@app/lib/i18n';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   completedTypedTime,
   DAY_TIME_OPTIONS,
@@ -94,6 +95,32 @@ describe('formatDuration', () => {
   it('combines both units otherwise', () => {
     expect(formatDuration(75)).toBe('1h 15min');
     expect(formatDuration(1425)).toBe('23h 45min');
+  });
+});
+
+describe('durations in the interface language', () => {
+  afterEach(() => {
+    setInterfaceLanguage('en');
+  });
+
+  it.each([
+    ['de', ['15 Min.', '1 Std.', '1 Std. 15 Min.']],
+    ['ja', ['15分', '1時間', '1時間15分']],
+  ] as const)('are written in %s', async (language, expected) => {
+    setInterfaceLanguage(language);
+    await interfaceLanguageReady(10_000);
+    expect([15, 60, 75].map((minutes) => formatDuration(minutes))).toEqual(
+      expected
+    );
+    const options = endTimeOptions('09:00');
+    expect([0, 3, 4].map((index) => options[index]?.detail)).toEqual(expected);
+  });
+
+  it('stay English for a host that is not translated yet', async () => {
+    setInterfaceLanguage('de');
+    await interfaceLanguageReady(10_000);
+    expect(formatDuration(75, true)).toBe('1h 15min');
+    expect(endTimeOptions('09:00', undefined, true)[3]?.detail).toBe('1h');
   });
 });
 

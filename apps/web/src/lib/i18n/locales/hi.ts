@@ -1351,6 +1351,15 @@ export default {
     wheelYear: 'साल',
     startTime: 'इवेंट के शुरू होने का समय',
     endTime: 'इवेंट के खत्म होने का समय',
+    durationMinutes: {
+      one: '{{count}} मिनट',
+      other: '{{count}} मिनट',
+    },
+    durationHours: {
+      one: '{{count}} घंटा',
+      other: '{{count}} घंटे',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: 'से',
     wheelHour: 'घंटा',
     wheelMinute: 'मिनट',

@@ -28,7 +28,10 @@ export interface DateTimeRangeProps {
   endDisabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
-  /** Without them, each name is built from `subject` in English. */
+  /**
+   * Without them, each name is built from `subject` in English, and the end
+   * times' durations are English too.
+   */
   labels?: DateTimeRangeLabels;
   /** The locale dates are written in; the browser's when omitted. */
   locale?: string;

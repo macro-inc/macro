@@ -1330,6 +1330,13 @@ export default {
     wheelYear: '年',
     startTime: '予定の開始時刻',
     endTime: '予定の終了時刻',
+    durationMinutes: {
+      other: '{{count}}分',
+    },
+    durationHours: {
+      other: '{{count}}時間',
+    },
+    durationHoursMinutes: '{{hours}}{{minutes}}',
     timeRangeTo: 'から',
     wheelHour: '時',
     wheelMinute: '分',

@@ -1322,6 +1322,13 @@ export default {
     wheelYear: '연도',
     startTime: '일정 시작 시간',
     endTime: '일정 종료 시간',
+    durationMinutes: {
+      other: '{{count}}분',
+    },
+    durationHours: {
+      other: '{{count}}시간',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: '부터',
     wheelHour: '시',
     wheelMinute: '분',
