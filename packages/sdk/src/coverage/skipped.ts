@@ -440,6 +440,9 @@ export const storageExcluded = [
   // Legacy GET can start and ring a call; SDK starts use POST.
   'getOrCreateCall',
   'getPendingProjectsHandler',
+  // The web app's access-checked thumbnails of AI slide renders; SDK renders
+  // are the caller's static files, read by their id.
+  'getPresentationRender',
   'getProjectsHandler',
   'getRingStatus',
   // Membership-scoped channel rows used by the email Share dialog.

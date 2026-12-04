@@ -61,12 +61,14 @@ import {
   type SetContentOptions,
   writeMarkdown,
 } from './markdown';
-import type {
-  PresentationCopy,
-  PresentationEditOperation,
-  PresentationEditResult,
-  WordEditOperation,
-  WordEditOptions,
+import {
+  type PresentationCopy,
+  type PresentationEditOperation,
+  type PresentationEditResult,
+  type PresentationRender,
+  PresentationRenderImage,
+  type WordEditOperation,
+  type WordEditOptions,
 } from './office-files';
 import {
   commentOnText,
@@ -816,6 +818,49 @@ export class Document
       created,
       structureChanged,
       changedSlides,
+    };
+  }
+
+  /**
+   * Render slides of a PowerPoint (.pptx) deck as PNGs with the same engine
+   * as the editor, to check layout, overflowing or overlapping text,
+   * alignment and contrast, which {@link readPresentation} cannot show.
+   *
+   * Pass 1-based `slides` (at most 8 are rendered; omit for the first 8).
+   * One or two slides get an image each; three to eight share sheets of up
+   * to four slides in two columns, left to right then top to bottom. The
+   * images are the caller's static files.
+   *
+   * @example Look at the slides you just edited, in an agent session's ExecuteCode.
+   * ```js
+   * const { images } = await document.renderPresentation({ slides: [2, 3] });
+   * return { data: { slides: images.map((image) => image.slides) }, images };
+   * ```
+   *
+   * @write
+   */
+  async renderPresentation(
+    options: { slides?: number[] } = {},
+  ): Promise<PresentationRender> {
+    const { slideCount, images, omitted } = unwrap(
+      await this.client.storage.renderPresentation({
+        path: { document_id: this.id },
+        body: { slides: options.slides },
+      }),
+    );
+    return {
+      slideCount,
+      images: images.map(
+        (image) =>
+          new PresentationRenderImage(
+            this.client,
+            image.fileId,
+            image.width,
+            image.height,
+            image.slides,
+          ),
+      ),
+      omitted,
     };
   }
 
