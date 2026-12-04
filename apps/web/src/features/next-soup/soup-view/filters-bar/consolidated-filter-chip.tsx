@@ -56,8 +56,6 @@ export type ConsolidatedFilter = {
   searchPlaceholder?: string;
   isPopupOpen?: Accessor<boolean>;
   setPopupOpen?: (v: boolean) => void;
-  /** Keep options in their given order instead of pinning selected first. */
-  preserveOptionOrder?: boolean;
   searchFooter?: JSX.Element;
 };
 
@@ -275,7 +273,6 @@ const SearchableValueSegment = (props: {
       placement="bottom-start"
       open={open}
       onOpenChange={setOpen}
-      preserveOrder={props.filter.preserveOptionOrder}
       footer={props.filter.searchFooter}
     >
       <Combobox.Trigger

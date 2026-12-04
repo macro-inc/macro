@@ -121,6 +121,10 @@ threads, pins, recents, notifications, folders, activity.
   changed bot's current profile to the people who see it (see
   `crates/bots/README.md`), and `time_tracking`'s `task_close_consumer`,
   which releases the planned sessions of a task set to Completed or Canceled.
+- `src/server.rs` runs one ungrouped `macro.agent_mail` consumer per process
+  (`agent_mail_realtime`, from the latest offset, restarted on the consumer
+  tracker, never failing startup) and puts its fan-out in GraphQL request
+  data as `TeamAgentMailHints`, for `teamAgentMailUpdates`.
 - `README.md`: local setup (`just run_dbs`, `.env` from `.env.sample`).
 
 ## Scope

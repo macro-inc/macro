@@ -55,7 +55,7 @@ for (const surface of SURFACES) {
     await expect(grid).toHaveAttribute('aria-activedescendant', 'Budget notes');
   });
 
-  test(`keeps the search on Escape in the field and clears it from the list${surface}`, async ({
+  test(`keeps the search through every Escape, in the field and in the list${surface}`, async ({
     page,
   }) => {
     const { field, grid, rows } = await open(page, surface);
@@ -74,19 +74,25 @@ for (const surface of SURFACES) {
       await grid.focus();
     }
 
-    // A selection is the innermost level, then the search, then the tab.
+    // A selection is the innermost level; the search outlasts every Escape.
     await page.keyboard.press('j');
     await page.keyboard.press('x');
     await expect(page.getByRole('row', { selected: true })).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('row', { selected: true })).toHaveCount(0);
-    await expect(field).toHaveValue('budget');
 
     await page.keyboard.press('Escape');
-    await expect(rows).toHaveCount(5);
-    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(field).toHaveValue('budget');
+    await expect(rows).toHaveCount(3);
     await expect(page.getByTestId('tab')).toHaveText('Archived');
 
+    // The field's own button ends the search; the view's last step follows.
+    await page
+      .getByRole('button', { name: surface ? 'Clear search' : 'Close search' })
+      .click();
+    await expect(rows).toHaveCount(5);
+    await grid.focus();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('tab')).toHaveText('Inbox');
   });
@@ -121,8 +127,12 @@ test('a wide field owns the header and runs a recent search from the keyboard', 
   await expect(grid).toBeFocused();
   await expect(grid).toHaveAttribute('aria-activedescendant', 'Budget 2026');
 
-  // Clearing the search from the list gives the header back.
+  // Escape in the list keeps the search and its field; closing the field
+  // gives the header back.
   await page.keyboard.press('Escape');
+  await expect(field).toHaveValue('budget');
+  await expect(page.getByRole('button', { name: 'New' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close search' }).click();
   await expect(page.getByRole('button', { name: 'New' })).toBeVisible();
 });
 

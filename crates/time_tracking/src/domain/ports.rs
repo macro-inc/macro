@@ -332,13 +332,14 @@ pub trait PlannedSessionRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<PlannedSession>, Self::Err>> + Send;
 
     /// Up to `limit` of the person's sessions on the task, earliest start
-    /// first, then lowest id, strictly after `after`.
+    /// first, then lowest id, strictly after `after`, and ending after `from`.
     fn task_sessions(
         &self,
         task_id: &str,
         user_id: &MacroUserIdStr<'_>,
         limit: u16,
         after: Option<PlannedSessionCursor>,
+        from: Option<DateTime<Utc>>,
     ) -> impl Future<Output = Result<Vec<PlannedSession>, Self::Err>> + Send;
 
     /// Up to `limit` of the person's sessions overlapping the span on live

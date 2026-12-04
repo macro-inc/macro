@@ -1,6 +1,7 @@
 //! The copy of companies' own Stage, Owner and Revenue into pipelines
 //! (migrations 20261203164425 to 20261203180632), over real property values,
-//! pipelines made by the legacy Sales copy, and access.
+//! pipelines made by the legacy Sales copy, and access, and the deal owners a
+//! company's discussion reaches afterwards.
 #![cfg(feature = "outbound")]
 
 use databases::{
@@ -1294,4 +1295,42 @@ async fn a_team_of_ten_thousand_companies_is_copied_in_one_pass(pool: PgPool) {
         ),
         5 * COMPANIES as i64
     );
+}
+
+async fn deal_owners(pool: &PgPool, company: Uuid) -> Vec<String> {
+    use messages::domain::ports::CrmParentReader;
+    let mut owners = crm::outbound::lookup::PgCrmParentReader::new(pool.clone())
+        .company_deal_owners(company)
+        .await
+        .unwrap();
+    owners.sort();
+    owners
+}
+
+#[sqlx::test(migrations = false)]
+async fn discussions_reach_the_owners_of_the_copied_deals(pool: PgPool) {
+    let team = fixture(&pool, LEGACY_SALES_COPY).await;
+    let in_sales = company(&pool, team, false).await;
+    owner(&pool, in_sales, MEMBER).await;
+    migrate_below(&pool, DEAL_COPY).await;
+    let copied = company(&pool, team, false).await;
+    owner(&pool, copied, OWNER).await;
+    let without = company(&pool, team, false).await;
+    stage(&pool, without, StageOption::Lead).await;
+
+    migrate(&pool).await.unwrap();
+
+    assert_eq!(deal_owners(&pool, in_sales).await, [MEMBER]);
+    assert_eq!(deal_owners(&pool, copied).await, [OWNER]);
+    assert!(deal_owners(&pool, without).await.is_empty());
+
+    let (sales, _) = sales(&pool, team).await;
+    sqlx::query!(
+        "UPDATE crm_pipeline_entities SET trashed_at = now() WHERE id = $1",
+        sales
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(deal_owners(&pool, in_sales).await.is_empty());
 }
