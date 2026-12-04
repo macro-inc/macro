@@ -38,7 +38,8 @@ ACP shapes → `crates/agent_runtime_protocol`; the session entity → `crates/a
 - `auto` is a picker entry, not a model id: `AutoModelSelector` picks per turn and falls
   back to the simple model; resolve capabilities with `models::resolve`.
 - Gemini turns replay signature state (`domain/gemini_replay.rs`); missing state replays
-  unsigned. The opener never reads instructions (`opener::NOT_OPENED`).
+  unsigned. The opener skips custom agents with instructions (`opener::NOT_OPENED`), while
+  Macro's own agent (`MACRO_NEW_BOT_ID`) keeps it.
 - Skill routing ranks on the last two user messages; loaded skills live in memory
   (`SessionSkills`) and are lost on restart.
 - The egress MCP client accepts only the configured egress bases.
