@@ -211,7 +211,7 @@ test('groups drop captions to icons when a tab does not fit, and get them back',
   await expect(page.getByRole('tooltip')).toHaveCount(0);
 
   await page.mouse.move(0, 0);
-  await page.setViewportSize({ width: 560, height: 900 });
+  await page.setViewportSize({ width: 1100, height: 900 });
   // The rightmost groups collapse first.
   await expect(row.locator('[role="group"]').last()).toHaveAttribute(
     'data-collapsed',
