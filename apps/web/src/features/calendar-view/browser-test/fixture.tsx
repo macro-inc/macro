@@ -199,9 +199,23 @@ const movedEvent: CalendarEvent = {
   end: '2026-10-30T20:00:00Z',
 };
 
+// `?follow=created` opens an event this tab just created, under its local id,
+// and `window.detailsFixture.landServerCopy()` replaces it with the server's
+// copy, as a create's landing does.
+const followsCreate = params.get('follow') === 'created';
+const localCopy: CalendarEvent = {
+  ...shownEvent,
+  eventId: 'local-event-1',
+  id: JSON.stringify(['local-event-1', shownEvent.occurrenceKey]),
+};
+
 declare global {
   interface Window {
-    detailsFixture: { moveElsewhere: () => void; drawMovedChip: () => void };
+    detailsFixture: {
+      moveElsewhere: () => void;
+      drawMovedChip: () => void;
+      landServerCopy: () => void;
+    };
   }
 }
 
@@ -211,9 +225,11 @@ function Fixture() {
   let choices = 0;
   const [moved, setMoved] = createSignal(false);
   const [movedChipDrawn, setMovedChipDrawn] = createSignal(false);
+  const [serverCopy, setServerCopy] = createSignal(!followsCreate);
   window.detailsFixture = {
     moveElsewhere: () => setMoved(true),
     drawMovedChip: () => setMovedChipDrawn(true),
+    landServerCopy: () => setServerCopy(true),
   };
   const [boundary, setBoundary] = createSignal<HTMLDivElement>();
   const [anchor, setAnchor] = createSignal<HTMLButtonElement>();
@@ -309,7 +325,8 @@ function Fixture() {
             anchor={() => (movedChipDrawn() ? movedAnchor() : anchor())}
             event={() => {
               if (selection() === undefined) return undefined;
-              return moved() ? movedEvent : shownEvent;
+              if (moved()) return movedEvent;
+              return serverCopy() ? shownEvent : localCopy;
             }}
             selection={selection}
             timeFormat={() => '12-hour'}

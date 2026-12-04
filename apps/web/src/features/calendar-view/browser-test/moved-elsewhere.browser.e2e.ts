@@ -43,3 +43,31 @@ test('keeps the details and their delete confirmation open when the event moves 
     page.getByRole('status', { name: 'Preview action', includeHidden: true })
   ).toHaveText('Delete event · Preview only');
 });
+
+// A created event's details land on the server's copy once it arrives. A
+// confirmation opened before that deletes the copy they now show: the local
+// id's optimistic removal would miss the server copy's chip.
+test('deletes the server copy a created event landed on while its confirmation was open', async ({
+  page,
+}) => {
+  await page.goto('/?follow=created');
+  await page
+    .getByRole('button', { name: 'Planning review', exact: true })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Planning review' })
+    .getByRole('button', { name: 'Delete event', exact: true })
+    .click();
+  const confirm = page.getByRole('dialog', { name: 'Delete event' });
+  await expect(confirm).toBeVisible();
+
+  await page.evaluate(() => window.detailsFixture.landServerCopy());
+  await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+
+  await expect(
+    page.getByRole('status', { name: 'Preview action', includeHidden: true })
+  ).toHaveText('Delete event · Preview only');
+  expect(await page.evaluate(() => window.calendarPreview.deleted)).toEqual([
+    { eventId: 'event-1', scope: 'all' },
+  ]);
+});
