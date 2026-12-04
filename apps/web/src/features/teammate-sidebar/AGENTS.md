@@ -32,10 +32,17 @@ identity header, status, and lazy panes (Tasks, Computer, Mail, Access, Costs).
   `TeammateSidebarProvider` and frame so toggling never remounts the chat. Keep
   frame/panel/head synchronous (no lazy boundary above them); lazy-load only
   individual panes behind `PaneLoading`.
-- **Untrusted agent mail HTML:** Render opened agent mail exclusively through
-  `components/mail-body.tsx` → `@macro-inc/email-renderer` with
-  `remote: 'block'` (`core/mail-body.ts`, no Show images override; strip `cid:`
-  images). Mail and Costs endpoints are owner/admin only (`/team_agents/{agent}/…`).
+- **Untrusted agent mail & live cache:** Costs is an owner/admin read via
+  `/team_agents/{agent}/costs`; Mail reads GraphQL through the normalized cache
+  (`lib/queries/team-agents/mail.ts`: `teamAgentMailbox` rows without bodies,
+  `teamAgentMailMessage` by GraphQL `id`, returning `null` to non-owner/admins).
+  Mail has no poll except address setup (5 s / 30 s); updates arrive via
+  `teamAgentMailUpdates` opened before first read (re-reads loaded pages on
+  reconnect since the server replays nothing; `NOT_FOUND` stops it). Render
+  opened mail (`TeamAgentMail` from `lib/queries/team-agents/mail-model.ts`)
+  exclusively through `components/mail-body.tsx` → `@macro-inc/email-renderer`
+  with `remote: 'block'` (`core/mail-body.ts`, no Show images override; strip
+  `cid:` images).
 - **Live naming & task pushes:** Read teammate DM titles/placeholders via
   `useConversationName` (team agents cache), not the channel directory name.
   Tasks pane passes `hideTaskAssignees` and `hideTaskProject`, and refreshes

@@ -26,6 +26,15 @@ Folder paths, list filters, and other open splits are not included.
 PDF location links retain the selected page or annotation without unrelated
 query parameters from the surrounding view.
 
+`Cmd+F` (`Ctrl+F` off a Mac) in an open PDF opens its find bar. Closing it
+(Escape, its close button, `Cmd+F` again) gives the focus back to what had it
+when the bar opened, or to what the person clicked while it was open before
+coming back to its field. A page takes it back without the PDF moving from
+where the search left it, so `Cmd+F` and Page Down reach the PDF again; when
+that element is gone, the viewer takes it. This is the channel find
+bar's rule (`createFindBarFocus`), checked by
+`bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`.
+
 Supported file/folder/chat moves, trash,
 restore, permanent deletion, duplication, and share-policy changes use GraphQL
 mutations. Verify moving into a folder and back to root, opening the returned

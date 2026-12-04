@@ -1,3 +1,4 @@
+import { startOfDay } from 'date-fns';
 import { localDay } from './entry-days';
 
 /** What a planned session needs to be listed: its span and length. */
@@ -55,4 +56,18 @@ export function nextPlanned<T extends PlannedSpan>(
 /** Whether a session has started, the point from which it can be logged. */
 export function hasStarted(session: PlannedSpan, now: Date): boolean {
   return Date.parse(session.startsAt) <= now.getTime();
+}
+
+/**
+ * Where a task's plans start being listed: the start of the device's day, so
+ * the list holds what is still to come and today's, which can still be
+ * logged, however many older plans the task has.
+ */
+export function taskPlansFrom(now: Date): Date {
+  return startOfDay(now);
+}
+
+/** Whether a task's list from `from` holds the session. */
+export function listedFrom(session: { endsAt: string }, from: Date): boolean {
+  return Date.parse(session.endsAt) > from.getTime();
 }

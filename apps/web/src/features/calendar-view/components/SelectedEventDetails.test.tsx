@@ -6,7 +6,7 @@ import type { CalendarEvent } from '@app/features/calendar/types';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { ImperativeDialogHost } from '@ui';
-import { createSignal } from 'solid-js';
+import { batch, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SelectedEventDetails } from './SelectedEventDetails';
 
@@ -152,6 +152,62 @@ function showDetails(selected: CalendarEvent) {
   return anchor;
 }
 
+/**
+ * Shows the details on a chip, and returns `redraw`, which hands the details
+ * a new copy of the event on a new chip, as the grid does when a reread
+ * draws the event again.
+ */
+function eventChip(left: number) {
+  const chip = document.createElement('button');
+  chip.textContent = 'Event chip';
+  chip.getBoundingClientRect = () => new DOMRect(left, 200, 80, 20);
+  return chip;
+}
+
+/** Shows the event on a chip the grid can draw again, as a reread does. */
+function showDetailsOnChip(selected: CalendarEvent) {
+  const boundary = document.createElement('div');
+  // The card is also kept inside the boundary.
+  boundary.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 700);
+  Object.defineProperties(boundary, {
+    clientWidth: { value: 1000 },
+    clientHeight: { value: 700 },
+  });
+  const firstChip = eventChip(120);
+  document.body.append(boundary, firstChip);
+  const [selection, setSelection] = createSignal<CalendarEvent | undefined>(
+    selected
+  );
+  const [chip, setChip] = createSignal<HTMLElement | undefined>(firstChip);
+  render(() => (
+    <>
+      <SelectedEventDetails
+        boundary={boundary}
+        anchor={chip}
+        event={selection}
+        timeFormat={() => '12-hour'}
+        onClose={() =>
+          batch(() => {
+            setSelection(undefined);
+            setChip(undefined);
+          })
+        }
+      />
+      <ImperativeDialogHost />
+    </>
+  ));
+  const redraw = () => {
+    const next = eventChip(520);
+    chip()?.replaceWith(next);
+    batch(() => {
+      setSelection({ ...selected });
+      setChip(next);
+    });
+    return next;
+  };
+  return { redraw };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.forwardEditorOpen = false;
@@ -163,6 +219,7 @@ afterEach(() => {
   cleanup();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('desktop focus handoff', () => {
@@ -181,6 +238,29 @@ describe('desktop focus handoff', () => {
       );
       expect(document.activeElement).toBe(anchor);
     }
+  });
+
+  it('follows the event to its new chip when the calendar draws it again', async () => {
+    // jsdom lays nothing out; the card is kept inside the viewport.
+    const root = document.documentElement;
+    vi.spyOn(root, 'clientWidth', 'get').mockReturnValue(1000);
+    vi.spyOn(root, 'clientHeight', 'get').mockReturnValue(700);
+    const user = userEvent.setup();
+    const { redraw } = showDetailsOnChip(event());
+    const card = await screen.findByRole('dialog');
+    const positioner = () =>
+      card.closest<HTMLElement>('[data-popper-positioner]')?.style.transform;
+    await vi.waitFor(() => expect(positioner()).toMatch(/translate3d/));
+    const before = positioner();
+
+    const chip = redraw();
+    await vi.waitFor(() => expect(positioner()).not.toBe(before));
+
+    expect(screen.getByRole('dialog')).toBe(card);
+    await user.click(
+      screen.getByRole('button', { name: 'Close event details' })
+    );
+    expect(document.activeElement).toBe(chip);
   });
 });
 
@@ -231,6 +311,30 @@ describe.each([
       occurrenceKey: undefined,
       onRefused: expect.any(Function),
     });
+  });
+
+  it('keeps the delete confirmation open when the event is drawn again', async () => {
+    const user = userEvent.setup();
+    const { redraw } = showDetailsOnChip(
+      event({ viewerCan: { ...NO_CAPABILITIES, organize: true } })
+    );
+    await user.click(
+      await screen.findByRole('button', { name: 'Delete event' })
+    );
+    await screen.findByText('Delete “Projects discussion”?');
+
+    redraw();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.queryByText('Delete “Projects discussion”?')).toBeTruthy();
+    expect(
+      screen.queryByRole('button', {
+        name: 'Close event details',
+        hidden: true,
+      })
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(mocks.deleteEvent).toHaveBeenCalledTimes(1);
   });
 
   it('promises no notifications when deleting an event nobody else is on', async () => {

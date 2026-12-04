@@ -627,7 +627,9 @@ span, more than 24 hours or more than a year ahead each say why instead. B does
 nothing in a text field. The desktop Time popover's field reads **Log or plan
 time…**: a length logs as before, anything else is read the same way and offers
 **Plan …** rows (Enter takes the first). The viewer's planned sessions on the
-task list above the logged entries, by day and earliest first, each with a ⋯
+task from the start of today (`taskPlannedSessions(from:)`, so the next one is
+there however many older ones the task has) list above the logged entries, by
+day and earliest first, each with a ⋯
 menu (**Log it** once it has started, for whoever can edit the task, and
 **Remove**). The pill reads `1h 40m · Fri
 10am` with the next session that has not ended, `Fri 10am` beside a calendar mark
