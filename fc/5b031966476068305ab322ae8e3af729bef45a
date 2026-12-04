@@ -1,0 +1,29 @@
+docs/agent-guide/calls.md
+  s_3f593583d65e66::t_78e797d0a610eb 289-291
+crates/call/src/outbound/pg_call_repo/call_list/page.sql
+  s_3f593583d65e66::t_78e797d0a610eb 40-42
+crates/call/src/outbound/pg_call_repo/call_list/test.rs
+  s_3f593583d65e66::t_78e797d0a610eb 196-197
+crates/call/src/domain/ports.rs
+  s_3f593583d65e66::t_96adc73eb273b0 1417-1420
+crates/call/src/outbound/pg_call_repo/lifecycle.rs
+  s_3f593583d65e66::t_96adc73eb273b0 77-80
+.sqlx/query-9fdb678ca9679858861730cd0303b03b516a661fddcce38baef84f228d786a75.json
+  s_3f593583d65e66::t_197fc391292226 3,168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fc5b031966476068305ab322ae8e3af729bef45a",
+  "prompts": {},
+  "sessions": {
+    "s_3f593583d65e66": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41f1a0fd-a958-4bf1-a6cf-64041fde4c1f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
