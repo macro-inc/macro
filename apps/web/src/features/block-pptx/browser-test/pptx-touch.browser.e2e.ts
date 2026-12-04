@@ -304,4 +304,7 @@ test('editing text by touch on a narrow stage zooms in on the box', async ({
     .toBeGreaterThan(before.width * 1.5);
   // The box is in view.
   await expect(page.getByTestId('pptx-selection-end-start')).toBeInViewport();
+  // The keyboard (a shorter window) keeps the selection in view.
+  await page.setViewportSize({ width: 393, height: 420 });
+  await expect(page.getByTestId('pptx-selection-end-end')).toBeInViewport();
 });

@@ -2075,6 +2075,36 @@ export function PptxEditor() {
     host.scrollTop = STAGE_MARGIN + box.y * s - host.clientHeight * 0.25;
   };
 
+  /**
+   * When the on-screen keyboard (or anything else) shrinks the visible area
+   * while text is edited by touch, scrolls the caret back into view.
+   */
+  const keepCaretInView = () => {
+    const caret = overlay().caret ?? touchSelectionEnds()?.end;
+    if (!pan.touching() || !caret || !stageHost || !stage) return;
+    const stageBox = stage.getBoundingClientRect();
+    const hostBox = stageHost.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const bottom = Math.min(
+      hostBox.bottom,
+      viewport ? viewport.offsetTop + viewport.height : window.innerHeight
+    );
+    const y = stageBox.top + caret[1].y * scale();
+    const margin = 24;
+    if (y > bottom - margin) stageHost.scrollTop += y - (bottom - margin);
+    else if (y < hostBox.top + margin)
+      stageHost.scrollTop -= hostBox.top + margin - y;
+  };
+  onMount(() => {
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', keepCaretInView);
+    window.addEventListener('resize', keepCaretInView);
+    onCleanup(() => {
+      viewport?.removeEventListener('resize', keepCaretInView);
+      window.removeEventListener('resize', keepCaretInView);
+    });
+  });
+
   // Keep the hidden input next to the caret so IME candidate windows appear there.
   const inputPosition = () => {
     const caret = overlay().caret;
