@@ -1077,4 +1077,16 @@ export default {
     confirmNewTime: 'Confirmar nueva hora',
     keepCurrentTime: 'Mantener hora actual',
   },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} más',
+      many: '+{{count}} más',
+      other: '+{{count}} más',
+    },
+    showMoreEvents: {
+      one: 'Mostrar {{count}} evento más',
+      many: 'Mostrar {{count}} eventos más',
+      other: 'Mostrar {{count}} eventos más',
+    },
+  },
 } satisfies PartialDictionary;

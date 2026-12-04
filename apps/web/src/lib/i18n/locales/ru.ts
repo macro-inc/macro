@@ -1106,4 +1106,18 @@ export default {
     confirmNewTime: 'Подтвердить новое время',
     keepCurrentTime: 'Оставить текущее время',
   },
+  calendar: {
+    moreEvents: {
+      one: 'Ещё {{count}}',
+      few: 'Ещё {{count}}',
+      many: 'Ещё {{count}}',
+      other: 'Ещё {{count}}',
+    },
+    showMoreEvents: {
+      one: 'Показать ещё {{count}} событие',
+      few: 'Показать ещё {{count}} события',
+      many: 'Показать ещё {{count}} событий',
+      other: 'Показать ещё {{count}} события',
+    },
+  },
 } satisfies PartialDictionary;

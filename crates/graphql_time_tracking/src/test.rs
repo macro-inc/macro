@@ -85,6 +85,7 @@ fn timer() -> RunningTimer {
         id: TIMER.parse().unwrap(),
         task_id: TASK.to_string(),
         started_at: noon() - chrono::TimeDelta::hours(9),
+        planned_session_id: None,
     }
 }
 
@@ -100,6 +101,8 @@ struct Script {
     listed: Option<TimeEntryPageRequest>,
     delete: Option<Refusal>,
     start_over_limit: bool,
+    /// The start the last `startTimer` received.
+    started: Option<StartTimer>,
     sessions: Vec<PlannedSession>,
     /// The session page request the last list received.
     listed_sessions: Option<PlannedSessionPageRequest>,
@@ -232,6 +235,14 @@ impl PlannedSessionService for ScriptedService {
             total_minutes: 30,
         })
     }
+
+    async fn release_task_sessions(
+        &self,
+        _: &str,
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<usize, TimeTrackingError> {
+        Err(TimeTrackingError::Conflict("not scripted"))
+    }
 }
 
 #[derive(Clone, Default)]
@@ -311,9 +322,10 @@ impl TimeTrackingService for ScriptedService {
     async fn start_timer(
         &self,
         _: &TaskEditReceipt,
-        _: StartTimer,
+        start: StartTimer,
     ) -> Result<StartedTimer, TimeTrackingError> {
-        let script = self.0.lock().unwrap();
+        let mut script = self.0.lock().unwrap();
+        script.started = Some(start);
         match (&script.timer, script.start_over_limit) {
             (Some(running), true) => Err(TimeTrackingError::TimerOverLimit(running.clone())),
             _ => Err(TimeTrackingError::Conflict("not scripted")),
@@ -330,6 +342,7 @@ impl TimeTrackingService for ScriptedService {
             .timer
             .take()
             .filter(|timer| timer.id == stop.timer_id);
+        let replaced_session_id = stopped.as_ref().and_then(|timer| timer.planned_session_id);
         Ok(StoppedTimer {
             logged: stopped.map(|timer| LoggedTime {
                 entry: TimeEntry {
@@ -339,6 +352,7 @@ impl TimeTrackingService for ScriptedService {
                 },
                 total_minutes: 540,
             }),
+            replaced_session_id,
         })
     }
 
@@ -779,6 +793,79 @@ async fn the_viewers_time_tracking_is_one_record_that_a_stop_clears() {
         discarded.data,
         value!({ "discardTimer": { "timeTracking": { "runningTimer": null } } })
     );
+}
+
+#[tokio::test]
+async fn a_timer_started_from_a_session_names_it_until_the_stop_replaces_it() {
+    let service = ScriptedService::default();
+    service.0.lock().unwrap().timer = Some(RunningTimer {
+        planned_session_id: Some(SESSION.parse().unwrap()),
+        ..timer()
+    });
+
+    let read = execute(
+        &service,
+        AUTHOR,
+        "{ timeTracking { runningTimer { id plannedSessionId } } }",
+    )
+    .await;
+    let stopped = execute(
+        &service,
+        AUTHOR,
+        r#"mutation { stopTimer(input: { timerId: "0196a000-0000-7000-8000-0000000000f1" }) {
+            entry { id }
+            replacedSessionId
+        } }"#,
+    )
+    .await;
+
+    assert_eq!(
+        read.data,
+        value!({ "timeTracking": { "runningTimer": { "id": TIMER, "plannedSessionId": SESSION } } })
+    );
+    assert!(stopped.errors.is_empty(), "{:?}", stopped.errors);
+    assert_eq!(
+        stopped.data,
+        value!({ "stopTimer": { "entry": { "id": TIMER }, "replacedSessionId": SESSION } })
+    );
+}
+
+#[tokio::test]
+async fn a_start_passes_the_session_it_works_from_and_refuses_a_malformed_one() {
+    let service = ScriptedService::default();
+
+    execute(
+        &service,
+        AUTHOR,
+        r#"mutation { startTimer(input: {
+            id: "0196a000-0000-7000-8000-0000000000f2",
+            taskId: "00000000-0000-0000-0000-0000000000a1",
+            plannedSessionId: "0196a000-0000-7000-8000-0000000000c1",
+        }) { timeTracking { id } } }"#,
+    )
+    .await;
+    let received = service.0.lock().unwrap().started.take();
+    let malformed = execute(
+        &service,
+        AUTHOR,
+        r#"mutation { startTimer(input: {
+            id: "0196a000-0000-7000-8000-0000000000f2",
+            taskId: "00000000-0000-0000-0000-0000000000a1",
+            plannedSessionId: "tomorrow",
+        }) { timeTracking { id } } }"#,
+    )
+    .await;
+
+    assert_eq!(
+        received.and_then(|start| start.planned_session_id),
+        Some(SESSION.parse().unwrap())
+    );
+    assert!(
+        malformed.errors[0].message.contains("plannedSessionId"),
+        "{:?}",
+        malformed.errors
+    );
+    assert_eq!(service.0.lock().unwrap().started, None);
 }
 
 #[tokio::test]

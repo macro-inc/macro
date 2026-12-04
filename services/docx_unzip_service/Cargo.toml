@@ -11,6 +11,14 @@ aws-sdk-lambda = { workspace = true }
 macro_aws_config = { path = "../../crates/macro_aws_config", features = ["s3"] }
 aws-sdk-sqs = { workspace = true }
 aws_lambda_events = { workspace = true, features = ["s3"] }
+bots = { path = "../../crates/bots", default-features = false, features = ["outbound"] }
+cfb = { workspace = true }
+documents = { path = "../../crates/documents", default-features = false, features = [
+  "outbound",
+  "ports",
+] }
+entity_registry = { path = "../../crates/entity_registry/entity_registry" }
+entity_registry_db_utils = { path = "../../crates/entity_registry/entity_registry_db_utils" }
 futures = { workspace = true }
 lambda_client = { path = "../../crates/lambda_client" }
 lambda_runtime = { workspace = true }

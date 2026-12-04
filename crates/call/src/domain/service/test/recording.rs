@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicBool;
 use tokio::sync::Notify;
 
 struct FakeRecordingStorage {
+    expected_key: &'static str,
     chunks: Option<Vec<Vec<u8>>>,
 }
 
@@ -17,7 +18,7 @@ impl RecordingStorage for FakeRecordingStorage {
         &self,
         recording_key: &str,
     ) -> anyhow::Result<Option<RecordingDownload>> {
-        assert_eq!(recording_key, "recording.mp4");
+        assert_eq!(recording_key, self.expected_key);
         Ok(self.chunks.as_ref().map(|chunks| RecordingDownload {
             content_type: "video/mp4".to_string(),
             content_length: chunks.iter().map(|chunk| chunk.len() as u64).sum(),
@@ -46,7 +47,14 @@ fn recording_service(key: Option<&str>, chunks: Option<Vec<Vec<u8>>>) -> impl Ca
     let mut record = call_record_for_mutation();
     record.channel_id = None;
     record.recording_key = key.map(str::to_string);
+    service_for(record, "recording.mp4", chunks)
+}
 
+fn service_for(
+    record: CallRecord,
+    expected_key: &'static str,
+    chunks: Option<Vec<Vec<u8>>>,
+) -> impl CallService {
     let mut repo = MockCallRepository::new();
     repo.expect_get_call_record_by_call_id()
         .times(1)
@@ -61,7 +69,10 @@ fn recording_service(key: Option<&str>, chunks: Option<Vec<Vec<u8>>>) -> impl Ca
         StubConnectionService,
         NoOpEntityAccessService,
         StubNotificationIngress,
-        FakeRecordingStorage { chunks },
+        FakeRecordingStorage {
+            expected_key,
+            chunks,
+        },
         "wss://example.com",
     );
     service
@@ -146,7 +157,7 @@ async fn a_recorded_call_starts_its_recorder_and_transcription() {
     let mut repo = MockCallRepository::new();
     repo.expect_attach_meeting_recording()
         .times(1)
-        .returning(|_, _| Box::pin(async { Ok(true) }));
+        .returning(|_, _, _| Box::pin(async { Ok(true) }));
     let active = call.clone();
     repo.expect_get_call_by_id()
         .times(1)
@@ -728,7 +739,7 @@ async fn first_agent_with(state: Option<CallRecordingState>) -> (usize, usize) {
     });
     // The recorder of part 0 starts too, but a stop refuses to attach it.
     repo.expect_attach_meeting_recording()
-        .returning(|_, _| Box::pin(async { Ok(false) }));
+        .returning(|_, _, _| Box::pin(async { Ok(false) }));
     let dispatched = Arc::new(AtomicUsize::new(0));
     let stopped = Arc::new(AtomicUsize::new(0));
     let mut rtc = MockCallRtcClient::new();
@@ -868,7 +879,7 @@ async fn ingest_after_stop(ended_at: Option<DateTime<Utc>>) -> usize {
     let stored = Arc::new(AtomicUsize::new(0));
     let counter = stored.clone();
     repo.expect_create_transcript_segment()
-        .returning(move |_, _, _| {
+        .returning(move |_, _, _, _| {
             counter.fetch_add(1, Ordering::SeqCst);
             Box::pin(async { Ok(()) })
         });
@@ -958,7 +969,7 @@ async fn a_call_whose_recording_stopped_is_still_summarized_from_its_transcript(
         .returning(|_| Box::pin(async { Ok(Some(stopped_summarized_record())) }));
     repo.expect_insert_call_summary()
         .times(1)
-        .returning(|_, _| Box::pin(async { Ok(true) }));
+        .returning(|_, _, _| Box::pin(async { Ok(true) }));
     repo.expect_set_custom_name_if_null()
         .returning(|_, _| Box::pin(async { Ok(true) }));
     let summarizer = StubCallSummarizer::new(
@@ -1887,7 +1898,7 @@ async fn ingest_into(state: CallRecordingState, said_from: DateTime<Utc>) -> usi
     let stored = Arc::new(AtomicUsize::new(0));
     let counter = stored.clone();
     repo.expect_create_transcript_segment()
-        .returning(move |_, _, _| {
+        .returning(move |_, _, _, _| {
             counter.fetch_add(1, Ordering::SeqCst);
             Box::pin(async { Ok(()) })
         });
@@ -1937,8 +1948,8 @@ async fn a_later_part_finishing_after_the_call_ended_says_the_recording_is_ready
             })
         });
     // Part 1's recorder is not the call's own (part 0's).
-    repo.expect_get_call_record_by_egress_id()
-        .returning(|_| Box::pin(async { Ok(None) }));
+    repo.expect_set_recording_key_by_egress_id()
+        .returning(|_, _| Box::pin(async { Ok(None) }));
     repo.expect_set_active_call_recording_key()
         .returning(|_, _| Box::pin(async { Ok(false) }));
     let service: BaseWebhookCallService<StubConnectionService> = CallServiceImpl::new(
@@ -2140,7 +2151,7 @@ async fn the_summary_of_a_resumed_recording_covers_every_part() {
         .return_once(move |_| Box::pin(async move { Ok(Some(record)) }));
     repo.expect_insert_call_summary()
         .times(1)
-        .returning(|_, _| Box::pin(async { Ok(true) }));
+        .returning(|_, _, _| Box::pin(async { Ok(true) }));
     repo.expect_set_custom_name_if_null()
         .returning(|_, _| Box::pin(async { Ok(true) }));
     let summarizer = KeepingSummarizer::default();

@@ -135,7 +135,10 @@ export const type = (
 /**
  * Pastes the clipboard into a field: how a password or a one-time code from
  * the vault goes into a login form. Copy it first (copySecret or
- * copySecretCode); the clipboard holds it for one paste.
+ * copySecretCode); the clipboard holds it for one paste or 20 seconds. A
+ * paste that left the field as it was fails with `nothing_pasted:`: copy
+ * it again, then paste at once (a second failure means the page refuses
+ * pastes there).
  */
 export const pasteInto = (needs: Needs, target: Target): Promise<Stepped> =>
   needs.browser.step({ kind: 'paste', target });

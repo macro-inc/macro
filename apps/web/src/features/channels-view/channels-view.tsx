@@ -32,7 +32,7 @@ import {
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
-import { useIsAuthenticated } from '@core/context/user';
+import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazy } from '@core/util/lazy';
@@ -202,9 +202,11 @@ function DesktopChannelsRail(props: {
   const listChannels = props.localChannels;
   const { sectionsEnabled } = useChannelsView();
   const [searchQuery, setSearchQuery] = createSignal('');
+  const userId = useUserId();
   const searchSource = createChannelSearchSource({
     additionalLocalChannels: listChannels,
     text: searchQuery,
+    viewerId: userId,
     enabled: () => props.searchOpen && !sectionsEnabled(),
     scope: () => 'search',
     source: () => props.sources.search,
@@ -214,6 +216,7 @@ function DesktopChannelsRail(props: {
     text: searchQuery,
     recent: () => props.sources.search,
     localChannels: listChannels,
+    viewerId: userId,
   });
   return (
     <ChannelsRail
