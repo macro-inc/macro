@@ -2,8 +2,21 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const fixture = '/src/features/scheduling/browser-test/index.html';
 
-/** The app's font stacks, from `--font-sans` in `index.css`. */
-const FONTS = ['var(--font-sans)', 'var(--font-serif)', 'var(--font-mono)'];
+/**
+ * The app's fonts, swapped in for `--font-sans`, which the app's text uses:
+ * its own stack (Inter here), the serif and mono stacks, and the system
+ * fallback. `face` is the web font the case must have loaded.
+ */
+const FONTS = [
+  { name: 'sans', stack: undefined, face: 'Inter Variable' },
+  {
+    name: 'serif',
+    stack: 'var(--font-serif)',
+    face: 'Playfair Display Variable',
+  },
+  { name: 'mono', stack: 'var(--font-mono)', face: 'Roboto Mono Variable' },
+  { name: 'system', stack: 'sans-serif', face: undefined },
+] as const;
 
 /** Opens the editor for a new link, or for the fixture's existing one. */
 async function openEditor(page: Page, link: 'new' | 'existing') {
@@ -22,10 +35,19 @@ async function openEditor(page: Page, link: 'new' | 'existing') {
   await expect(page.getByLabel('Duration minutes')).toBeVisible();
 }
 
-const setFont = (page: Page, font: string) =>
-  page.evaluate((stack) => {
-    document.documentElement.style.setProperty('--font-sans', stack);
+async function useFont(page: Page, font: (typeof FONTS)[number]) {
+  const loaded = await page.evaluate(async ({ stack, face }) => {
+    const root = document.documentElement.style;
+    if (stack) root.setProperty('--font-sans', stack);
+    else root.removeProperty('--font-sans');
+    if (!face) return true;
+    const spec = `16px "${face}"`;
+    await document.fonts.load(spec, '0123456789');
+    await document.fonts.ready;
+    return document.fonts.check(spec, '0123456789');
   }, font);
+  expect(loaded, `${font.face} loaded`).toBe(true);
+}
 
 /** The box shows every digit of its value: nothing scrolls out of view. */
 async function expectShown(box: Locator, what: string) {
@@ -42,17 +64,20 @@ async function expectShown(box: Locator, what: string) {
 /** Each duration box fits its value, and three typed digits, in every font. */
 async function expectDurationFits(page: Page) {
   for (const font of FONTS) {
-    await setFont(page, font);
+    await useFont(page, font);
     for (const part of ['minutes', 'hours']) {
       const box = page.getByLabel(`Duration ${part}`);
+      const what = `${part} in ${font.name}`;
       const saved = await box.inputValue();
-      await expectShown(box, `${part} in ${font}`);
+      await expectShown(box, what);
       for (const digits of ['480', '999', '888']) {
         await box.fill(digits);
-        await expectShown(box, `${part} in ${font}`);
+        await expect(box).toHaveValue(digits);
+        await expectShown(box, what);
       }
       await box.fill(saved);
       await box.blur();
+      await expect(box).toHaveValue(saved);
     }
   }
 }
@@ -83,14 +108,22 @@ test.describe('phone', () => {
     }) => {
       await openEditor(page, link);
       await expectDurationFits(page);
-      const group = await page
+      const layout = await page
         .getByLabel('Duration minutes')
-        .evaluate(
-          (input) =>
-            input.closest('[data-slot="button-group"]')?.getBoundingClientRect()
-              .right
-        );
-      expect(group).toBeLessThanOrEqual(390);
+        .evaluate((input) => {
+          const group = input
+            .closest('[data-slot="button-group"]')
+            ?.getBoundingClientRect();
+          const row = input
+            .closest('[data-booking-slider-row]')
+            ?.getBoundingClientRect();
+          return {
+            viewport: window.innerWidth,
+            overflow: group && row ? group.right - row.right : undefined,
+          };
+        });
+      expect(layout.viewport).toBe(390);
+      expect(layout.overflow).toBeLessThanOrEqual(0);
     });
   }
 });

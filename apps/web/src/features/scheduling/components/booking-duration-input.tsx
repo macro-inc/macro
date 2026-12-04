@@ -68,9 +68,9 @@ export function BookingDurationInput(props: {
                 aria-invalid={props.error ? true : undefined}
                 aria-describedby={props.error ? props.errorId : undefined}
                 class="box-content flex-none px-1.5 text-right text-base tabular-nums sm:text-sm"
-                // `ch` is the width of a zero; other digits can be a hair wider.
+                // `ch` measures a plain zero; tabular digits are wider in some fonts (Inter).
                 style={{
-                  width: `calc(${Math.max(3, String(value(part)).length)}ch + 1px)`,
+                  width: `calc(${Math.max(3, String(value(part)).length)} * (1ch + 0.1em))`,
                 }}
                 onFocus={(event) =>
                   setEditing({
