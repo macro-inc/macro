@@ -42,10 +42,11 @@ commits the new search in place without being activated or focused.
 
 ## Fix
 
-`openSuggestion` asks `paneShowing` whether a split already shows For you. If
-one does, it opens from the thread's split without `preferNewSplit`, so the
+`openSuggestion` follows search results' rule: it asks `paneShowing` whether
+a split other than the one the open starts in shows For you. If one does, and
+not on touch, it opens from the thread's split without `preferNewSplit`, so the
 claim always yields to For you, which carries the suggestion and comes up, and
-passes `focusShownPane` so that split takes the keyboard, as search results do.
+passes `focusShownPane` so that split takes the keyboard.
 
 ## How it was found
 

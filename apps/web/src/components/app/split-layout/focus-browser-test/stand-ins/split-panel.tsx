@@ -132,7 +132,8 @@ export function SplitPanel(props: {
               openSuggestion(
                 layout,
                 { id: `suggestion-${++opened}`, status: 'open' },
-                globalSplitManager()
+                globalSplitManager(),
+                props.handle
               )
             }
             onRewrite={() => {}}

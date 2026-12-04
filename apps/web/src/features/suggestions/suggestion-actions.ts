@@ -7,9 +7,11 @@ import { projectHostedContent } from '@app/features/projects/project-content';
 import type { SerializedSearchParams } from '@app/lib/split-router';
 import type {
   SplitContent,
+  SplitHandle,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getItemPreview } from '@queries/preview/preview';
 import { isAccessiblePreviewItem } from '@queries/preview/types';
@@ -100,27 +102,33 @@ export function createItemOpener(
 
 /**
  * Opens For you with `suggestion` shown first, on Today or, once it is done,
- * on Done: Today lists only what still waits or runs. A For you split already
- * open is brought up from the split the open starts in, so the router's claim
- * yields to it, carrying the suggestion, and it takes the keyboard; asking for
- * a new split would update it without bringing it up or giving it the keyboard.
+ * on Done: Today lists only what still waits or runs. As search results do, a
+ * For you that another split shows is brought up from the split the open
+ * starts in (`splitHandle`, or the active one), so the router's claim yields
+ * to it, carrying the suggestion, and it takes the keyboard; asking for a new
+ * split would update it without bringing it up or giving it the keyboard.
+ * Stacked panes on touch keep opening For you as before.
  */
 export function openSuggestion(
   layout: Pick<SplitManager, 'openWithSplit'>,
   suggestion: Pick<Suggestion, 'id' | 'status'>,
-  splits: Pick<SplitManager, 'paneShowing'> | undefined
+  splits: Pick<SplitManager, 'paneShowing' | 'activeSplit'> | undefined,
+  splitHandle?: SplitHandle
 ) {
   const search: SerializedSearchParams =
     suggestion.status === 'done'
       ? { view: ['done'], suggestion: [suggestion.id] }
       : { suggestion: [suggestion.id] };
   const forYou: SplitContent = { type: 'component', id: 'for-you' };
-  const shown = splits?.paneShowing(forYou) !== undefined;
+  const openedFrom = splitHandle ?? splits?.activeSplit();
+  const yieldsToShown =
+    !isTouchDevice() &&
+    splits?.paneShowing(forYou, openedFrom?.id) !== undefined;
 
   layout.openWithSplit(forYou, {
     activate: true,
-    preferNewSplit: !shown,
-    focusShownPane: shown,
+    preferNewSplit: !yieldsToShown,
+    focusShownPane: yieldsToShown,
     search: { [forYouSearch.namespace]: search },
   });
 }
