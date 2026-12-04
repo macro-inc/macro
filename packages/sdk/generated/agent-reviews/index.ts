@@ -186,7 +186,24 @@ export type CrmLoss =
 /**  People linked to a deal; a Macro pipeline entry tracks its company only. */
 "deal_people" |
 /**  A deal in a stage the source archived; it is imported without a stage. */
-"archived_stage";
+"archived_stage" |
+/**
+ *  A logged email, note or meeting the source returned no body for; its
+ *  note says so.
+ */
+"activity_without_body" |
+/**  A logged activity with attached files; the files stay in the source. */
+"activity_attachments" |
+/**
+ *  A logged activity filed under a contact or company the import does
+ *  not hold (archived, unreadable or left out); its note names it.
+ */
+"activity_unresolved_links" |
+/**
+ *  A logged activity whose body is longer than a note keeps; the rest
+ *  stays in the source.
+ */
+"activity_body_shortened";
 
 /**  How many records lost one thing. */
 export type CrmLossCount = {
@@ -206,6 +223,8 @@ export type CrmReport = {
 	contacts: number,
 	/**  Deals, each becoming an entry in its pipeline. */
 	deals: number,
+	/**  Logged emails, notes and meetings, each becoming a CRM note. */
+	activities?: number,
 	/**  Source owners named by the planned records. */
 	owners: number,
 	/**  Of those, owners matched to a team member by email. */
@@ -399,6 +418,12 @@ export type ImportKind =
 "hubspot_contact" |
 /**  A HubSpot deal. */
 "hubspot_deal" |
+/**  A HubSpot logged email. */
+"hubspot_email" |
+/**  A HubSpot note. */
+"hubspot_note" |
+/**  A HubSpot meeting. */
+"hubspot_meeting" |
 /**  Attio's deal stages, as one pipeline. */
 "attio_pipeline" |
 /**  An Attio company. */

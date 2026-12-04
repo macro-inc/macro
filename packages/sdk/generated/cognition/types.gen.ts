@@ -707,7 +707,7 @@ export type CreateChatRequest = {
  * counted on the review card and in the final report. The serialized names
  * are stored on ledger rows: never rename one.
  */
-export type CrmLoss = 'owner_not_member' | 'deal_without_company' | 'deal_without_pipeline' | 'extra_company_links' | 'domain_rejected' | 'unsupported_currency' | 'additional_domains' | 'company_owner' | 'merged_company' | 'merged_contact' | 'contact_without_company' | 'deal_people' | 'archived_stage';
+export type CrmLoss = 'owner_not_member' | 'deal_without_company' | 'deal_without_pipeline' | 'extra_company_links' | 'domain_rejected' | 'unsupported_currency' | 'additional_domains' | 'company_owner' | 'merged_company' | 'merged_contact' | 'contact_without_company' | 'deal_people' | 'archived_stage' | 'activity_without_body' | 'activity_attachments' | 'activity_unresolved_links' | 'activity_body_shortened';
 
 /**
  * How many records lost one thing.
@@ -727,6 +727,10 @@ export type CrmLossCount = {
  * What a CRM plan (HubSpot or Attio) holds, for the review card.
  */
 export type CrmReport = {
+    /**
+     * Logged emails, notes and meetings, each becoming a CRM note.
+     */
+    activities?: number;
     /**
      * Records already in Macro from an earlier import, left as they are.
      */
@@ -1273,7 +1277,7 @@ export type ImportEntity = {
  * kinds; a Notion database and a Notion page, or a Linear project and a
  * Linear issue, are tracked and deduplicated separately.
  */
-export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal' | 'attio_pipeline' | 'attio_company' | 'attio_person' | 'attio_deal' | 'asana_task' | 'asana_project' | 'clickup_workspace' | 'clickup_space' | 'clickup_folder' | 'clickup_list' | 'clickup_task';
+export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal' | 'hubspot_email' | 'hubspot_note' | 'hubspot_meeting' | 'attio_pipeline' | 'attio_company' | 'attio_person' | 'attio_deal' | 'asana_task' | 'asana_project' | 'clickup_workspace' | 'clickup_space' | 'clickup_folder' | 'clickup_list' | 'clickup_task';
 
 /**
  * Body for importing one Notion page.

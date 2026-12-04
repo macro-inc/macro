@@ -27,4 +27,8 @@ export const CrmLoss = {
   contact_without_company: 'contact_without_company',
   deal_people: 'deal_people',
   archived_stage: 'archived_stage',
+  activity_without_body: 'activity_without_body',
+  activity_attachments: 'activity_attachments',
+  activity_unresolved_links: 'activity_unresolved_links',
+  activity_body_shortened: 'activity_body_shortened',
 } as const;

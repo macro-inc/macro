@@ -11,6 +11,11 @@ import type { CrmLossCount } from './crmLossCount';
  */
 export interface CrmReport {
   /**
+   * Logged emails, notes and meetings, each becoming a CRM note.
+   * @minimum 0
+   */
+  activities?: number;
+  /**
    * Records already in Macro from an earlier import, left as they are.
    * @minimum 0
    */

@@ -108,6 +108,13 @@ export function decodePlanEntries(
           .with('hubspot_company', 'attio_company', () => 'company' as const)
           .with('hubspot_contact', 'attio_person', () => 'contact' as const)
           .with('hubspot_deal', 'attio_deal', () => 'deal' as const)
+          // A logged email, note or meeting becomes one CRM note.
+          .with(
+            'hubspot_email',
+            'hubspot_note',
+            'hubspot_meeting',
+            () => 'note' as const
+          )
           .with(
             'page',
             'database',
