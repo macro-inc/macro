@@ -237,12 +237,14 @@ export const firstMessage = ({
   channel,
   placed,
   note,
+  recent = '',
 }: {
   readonly briefing: string;
   readonly callId: string;
   readonly channel?: string;
   readonly placed?: PlacedCall;
   readonly note?: string;
+  readonly recent?: string;
 }): string => {
   const where =
     channel === undefined
@@ -259,7 +261,7 @@ export const firstMessage = ({
               : fill(placedAsker, { asker: placed.asker }),
           opening: placed.opening,
         })}`;
-  return `${loaded}\n\nYou just joined call ${callId}${where}.${why}${note === undefined ? '' : ` ${note}`} Reply with exactly: ready`;
+  return `${loaded}${recent === '' ? '' : `\n\n${recent}`}\n\nYou just joined call ${callId}${where}.${why}${note === undefined ? '' : ` ${note}`} Reply with exactly: ready`;
 };
 
 /** What the brain is told when the agent joined a call nobody asked it to. */
@@ -485,6 +487,8 @@ export type BrainNeeds = {
   readonly placed?: PlacedCall;
   /** Added to the first message, e.g. that nobody asked the agent here. */
   readonly note?: string;
+  /** The conversation's recent messages, for the first message; empty when none. */
+  readonly recent?: () => Promise<string>;
   /** Who is speaking, from the room. */
   readonly speaker?: () => Speaker | undefined;
   readonly share?: CallShare;
@@ -664,6 +668,7 @@ export const piBrain = (
     channel,
     placed,
     note,
+    recent,
     speaker,
     share,
     emit,
@@ -706,12 +711,15 @@ export const piBrain = (
 
   return {
     start: async () => {
-      const [brief, charterText, identityText, env] = await Promise.all([
-        loadBriefing(),
-        charter(),
-        identity(),
-        environment(),
-      ]);
+      const [brief, charterText, identityText, env, conversation] =
+        await Promise.all([
+          loadBriefing(),
+          charter(),
+          identity(),
+          environment(),
+          // Never holds up the call: a slow or failed read is no messages.
+          recent?.().catch(() => '') ?? Promise.resolve(''),
+        ]);
       const { model, thinking } = config.roles.call;
       const callWake = wakeId();
       const cwd = config.root;
@@ -788,7 +796,14 @@ export const piBrain = (
       });
       const began = elapsed();
       const warm = turns.ask(
-        firstMessage({ briefing: brief, callId, channel, placed, note }),
+        firstMessage({
+          briefing: brief,
+          callId,
+          channel,
+          placed,
+          note,
+          recent: conversation,
+        }),
         0
       );
       warming = true;

@@ -351,6 +351,13 @@ pub(crate) struct ApiContext {
     pub team_agents_service: Arc<TeamAgentsServiceType>,
     /// Team admins' read-only view of an agent teammate's mail and costs.
     pub team_agent_oversight: Arc<TeamAgentOversightType>,
+    /// The address shown beside each account's name: an agent teammate's
+    /// mailbox address, never its placeholder.
+    pub shown_emails: Arc<
+        crate::domain::shown_emails::ShownEmails<
+            agent_mailbox::outbound::pg::PgAgentMailboxRepository,
+        >,
+    >,
     /// AI allowances, credits, and overage
     pub ai_billing_service: Arc<AiBillingServiceType>,
     pub ai_payment_gateway: Arc<ai_billing::outbound::StripePaymentGateway>,

@@ -180,7 +180,10 @@ someone's call. Held: on a call that protects it (the owner's, or an order).
 | any other live call     | 9     | skip | skip | skip |
 
 `join` seats the agent. `move` leaves what it's in, saying why, and seats it
-once it's out. `tell` is the busy line, once per call, and it waits. `wait`
+once it's out. `tell` is the busy line, once per call, and it waits; the
+caller is then owed a follow-up (`state/run/calls/follow-up/<id>.json`,
+`followUps`): once the agent is free, a call still on is joined, and one that
+ended first gets `followUpLine` where the busy line went, once. `wait`
 waits and nobody's told. `skip` isn't its. "owner calling" is one it hasn't
 answered: after a clean exit that call is a "person calling", or a ghost of
 it would pull the agent out forever.
@@ -210,8 +213,14 @@ per person and call stands. A verdict is good only for the call it was on
 when the verdict was made.
 
 **Someone wants a call placed.** `placeRules`, in order: `reason`, `self`,
-`members`, `no-call`, `already`, `owner-order`, `nobody-asked`, `channel`,
-`third-party`, `limit`, `call-back`. The owner's order rings anyone; anyone
+`members`, `no-call`, `already`, `chain`, `agent-limit`, `owner-order`,
+`teammate`, `nobody-asked`, `channel`, `third-party`, `limit`, `call-back`.
+Another teammate (an agent account, `isAgent` in Macro) may be called on the
+agent's own work, without anyone asking (`teammate`), at most 10 such calls a
+day and once an hour each (`agent-limit`); never within an hour of being
+called by another agent (`chain`, from `state/memory/calls/called-by-agent`,
+written when an agent-only call answers), so a call from A can't make B call
+C. The owner's order rings anyone; anyone
 else may only ask to be called back themselves, within limits (once an hour,
 three times a day), so the agent can't be used to ring a third person or to
 harass someone. Allowed means queued in the ledger, and the "placed call"
@@ -378,6 +387,16 @@ A write that blocks the call's one JS thread is silence at the far end.
   8 s (`rejoinDelay`); after a clean exit it waits 15 s.
 - The agent leaves as soon as the last human goes (1.5 s, for a reconnect
   blip), 60 s if nobody came, and a call it placed after the 40 s ring.
+
+## The call's conversation
+
+A channel's or DM's call belongs to that conversation (`conversation.ts`).
+The brain's first message carries its messages from the last 30 minutes, by
+display name, the agent's own as "You", newest kept within 4,000 characters;
+the read runs beside the briefing and never holds up the call. While the call
+runs, the join reads the conversation every 5 s (`chatPollMs`), and each new
+message reaches the brain's next turn as a context line marked "(in the
+chat)" (`Addressing.noted`). So "I just sent you X" works.
 
 ## Placing calls
 

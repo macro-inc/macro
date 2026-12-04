@@ -56,6 +56,8 @@ import {
 import { laterContext } from './capabilities/later/context.ts';
 import type { LaterContext } from './capabilities/later/index.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
+import { listeningContext } from './capabilities/listening/context.ts';
+import { listeningCapabilities } from './capabilities/listening/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
 import { mcpContext } from './capabilities/mcp/context.ts';
@@ -63,6 +65,9 @@ import { mcpCapabilities } from './capabilities/mcp/index.ts';
 import { memoryCapabilities } from './capabilities/memory/index.ts';
 import { migrationsContext } from './capabilities/migrations/context.ts';
 import { migrationsCapabilities } from './capabilities/migrations/index.ts';
+import { patchesSection } from './capabilities/patches/boot.ts';
+import { patchesContext } from './capabilities/patches/context.ts';
+import { patchesCapabilities } from './capabilities/patches/index.ts';
 import {
   type PeopleContext,
   peopleContext,
@@ -123,8 +128,10 @@ import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
+import { listeningHandlers } from './events/handlers/listening.ts';
 import { mailboxHandlers } from './events/handlers/mailbox.ts';
 import { migrationsHandlers } from './events/handlers/migrations.ts';
+import { patchesHandlers } from './events/handlers/patches.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { restoredHandlers } from './events/handlers/restored.ts';
@@ -137,6 +144,7 @@ import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 import { credentialsSources } from './events/sources/credentials.ts';
+import { listeningSources } from './events/sources/listening.ts';
 import { mailboxSources } from './events/sources/mailbox.ts';
 import { screenSources } from './events/sources/screen.ts';
 
@@ -196,9 +204,14 @@ export const assistant = (
     versions: { runtime: packageJson.version },
     id: () => crypto.randomUUID(),
   });
+  // The agent's patches to its libraries, as this boot's launcher laid them.
+  const patches = patchesContext(base);
   // Other areas hand the heartbeat their snapshot sections and prune rules here.
   const heartbeat = heartbeatContext(base, {
-    sections: [async () => settingsSection(base.config.unknownSettings)],
+    sections: [
+      async () => settingsSection(base.config.unknownSettings),
+      async () => patchesSection(await patches.decorations.patches.booted()),
+    ],
     // Two weeks of failures and wakes, then one line a day each.
     prune: rollupRules({
       failures: failuresAt(base.state, base.join),
@@ -268,6 +281,8 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser, sideRun);
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
+  const listening = listeningContext(base);
+  const listeningEvents = listeningSources(listening.decorations);
   const mailbox = mailboxContext(base);
   const mcp = mcpContext(base);
   // Answers to brain migrations are committed under the same git lock.
@@ -385,6 +400,7 @@ export const assistant = (
     .use(failureHandlers({ version: packageJson.version }))
     .use(booted)
     .use(lifecycleHandlers(booted))
+    .use(patches)
     .decorate({ commits })
     // The runtime's `ended(run)` port: every wake's line, and a job's run cost.
     .decorate({
@@ -417,6 +433,8 @@ export const assistant = (
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
     .use(self)
+    .use(patchesCapabilities)
+    .use(patchesHandlers(booted))
     .use(selfCapabilities)
     .use(selfHandlers(scheduled))
     .use(heartbeatHandlers(scheduled, heartbeat))
@@ -440,6 +458,10 @@ export const assistant = (
     .use(credentialsEvents)
     .use(credentialsCapabilities)
     .use(credentialsHandlers(credentialsEvents))
+    .use(listening)
+    .use(listeningEvents)
+    .use(listeningCapabilities)
+    .use(listeningHandlers(listeningEvents))
     .use(mailbox)
     .use(mailboxEvents)
     .use(mailboxCapabilities)
