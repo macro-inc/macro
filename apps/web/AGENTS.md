@@ -876,6 +876,10 @@ or Monday: a backend-free regression over the real grid, since Month's header
 dates are FullCalendar's UTC weekday markers rather than local dates:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts weekday-headers.browser.e2e.ts`.
 
+The hidden all-day label in Week and Day never widens the hour gutter, so a
+long translation of it (French, Italian) leaves the days their width:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts hour-gutter.browser.e2e.ts`.
+
 A click on empty grid time that closes an open calendar menu only closes it,
 and the next click creates: a backend-free regression over a selectable week,
 with the real New menu (its trigger stubbed) and color picker, which are
@@ -913,7 +917,10 @@ Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
 states, and the controls that show the rest of a long list and hide it again,
-by mouse and keyboard, in the same suite.
+by mouse and keyboard, in the same suite. Agenda's rows, the phone Month
+grid and its day sheet speak it whole (`agenda.browser.e2e.ts`, over their
+real components), while the composer, not translated yet, keeps its All day toggle
+in English beside its other labels (`composer.browser.e2e.ts`).
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
