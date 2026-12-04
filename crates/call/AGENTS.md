@@ -35,6 +35,10 @@ never in HTTP handlers.
   identities are `bot|<uuid>`; webhooks never write bot attendance.
 - Sharing edits from a scoped agent session are refused (`refuse_sharing`);
   new sharing fields join it.
+- A channel-less call is standalone (never team-shared) unless imported
+  (`CallRecord::imported`, `team_shareable`, `list_reach`). Imports are not in
+  `call_records`, so call search (`get_accessible_call_ids` and search
+  backfill) omits them; making imports searchable requires updating both.
 - `GET /call/{channel_id}` is the legacy get-or-create; new callers use
   `POST /call/{channel_id}` and `POST /call/record/{call_id}/join` (never
   creates). Accept bodyless joins sent with a JSON content type.
