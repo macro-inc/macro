@@ -1,5 +1,6 @@
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
 import { FloatingInputLoader } from '@core/component/FloatingInputLoader';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
 import type { EmailMessageAction } from '../../email-message/components/message-actions';
 import { isPersonalMessage } from '../../email-message/core/is-personal-message';
@@ -9,6 +10,7 @@ import { DraftReplyPreview } from '../components/draft-reply-preview';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
 import { draftPreviewText } from '../core/draft-preview';
+import { discardReplyDraft } from '../primitives/discard-reply-draft';
 import {
   offersReplyAll,
   openEmailReplyComposerForMessage,
@@ -78,6 +80,24 @@ export function MessageContainer(props: MessageContainerProps) {
     isTouchDevice() && context.permissions().canReply
       ? draftChild()
       : undefined;
+
+  const [deletingDraft, setDeletingDraft] = createSignal(false);
+  const deleteTouchDraft = async () => {
+    const draft = touchDraft();
+    const messageId = props.message.db_id;
+    if (!draft || !messageId || deletingDraft()) return;
+    setDeletingDraft(true);
+    await discardReplyDraft(
+      {
+        drafts: compose.drafts,
+        notices: compose.notices,
+        forget: context.drafts.deleteDraftForMessage,
+      },
+      messageId,
+      draft
+    );
+    setDeletingDraft(false);
+  };
 
   // Without one, Draft reply takes that place on the last message, as it ends
   // the desktop Reply… bar there.
@@ -201,6 +221,10 @@ export function MessageContainer(props: MessageContainerProps) {
               <div class="px-4">
                 <DraftReplyPreview
                   text={draftPreviewText(draft())}
+                  deleting={deletingDraft()}
+                  onDelete={() =>
+                    fireAndForget(deleteTouchDraft(), 'email-thread')
+                  }
                   onOpen={() => {
                     const messageId = props.message.db_id;
                     if (messageId)

@@ -14,6 +14,8 @@ export default {
   draftReplyFailed: 'Failed to draft a reply',
   draftReplyRetry: 'Try again',
   draftReplyExists: 'This thread already has a draft',
+  // The trash on a saved reply's card in a thread on touch.
+  deleteDraft: 'Delete draft',
   // The subject above an open thread, cut to three lines.
   showFullSubject: 'Show full subject',
   showLess: 'Show less',
