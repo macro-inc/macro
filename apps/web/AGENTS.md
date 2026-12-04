@@ -396,7 +396,11 @@ hotkeys (`screen-stage.test.tsx`).
 One document open in two desktop tabs has a backend-free browser regression over
 the real router, tab manager, split layout, and orchestrator: each tab mounts its
 own instance and keeps its own state, and reopening within a tab reuses it. The
-same suite checks that a menu's Open in new tab opens a new active tab:
+same suite checks that a menu's Open in new tab opens a new active tab, and
+that closing tabs frees their documents' DOM after a forced garbage collection
+(`closed-tab-memory.browser.e2e.ts`; its documents mount solid-query's mutation
+hooks, whose cache listeners the patched `@tanstack/solid-query` runs untracked
+so one view's computations never list another's memos as sources):
 `bunx playwright test --config src/components/app/tab-layout/browser-test/playwright.config.ts`.
 
 Desktop app switches open the requested list in the target split when the
