@@ -415,6 +415,8 @@ use model::user::{
                         team_agents::domain::models::PortraitBackground,
                         team_agents::domain::activity::Activity,
                         team_agents::domain::activity::ActivityKind,
+                        team_agents::domain::activity::DmActivity,
+                        team_agents::domain::tasks_changed::DmTasksChanged,
                         team_agents::domain::models::CreateTeamAgent,
                         team_agents::domain::models::UpdateTeamAgent,
                         team_agents::domain::voice::AgentVoice,
