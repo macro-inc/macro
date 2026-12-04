@@ -46,6 +46,9 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
         host.setDrag(undefined);
       },
     });
+  // Only a card that opens floating animates in; docking or lifting it later
+  // must not replay the entrance.
+  const opensFloating = !docked();
   onMount(() => {
     // Let the creation menu finish its focus handoff before focusing the editor.
     const openingFrame = requestAnimationFrame(() => {
@@ -82,11 +85,11 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
         </Show>
         {/* Local menus must escape the card; the editor body owns scrolling. */}
         <Popover.Content
-          data-calendar-composer-surface
           ref={content}
           class="portal-scope menu-surface z-modal flex min-h-0 flex-col overflow-visible outline-none"
           classList={{
-            'rounded-3xl shadow-lg': !docked(),
+            'menu-open-animation': opensFloating,
+            'rounded-3xl': !docked(),
             'rounded-none border-r border-edge shadow-none': docked(),
           }}
           style={{
