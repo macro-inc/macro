@@ -15,6 +15,8 @@ fn purged_wire_shape_carries_audience_routing() {
         InitiativeTopicEvent::Purged {
             initiative_id: InitiativeId::from_uuid(Uuid::nil()),
             audience_user_ids: vec![user("macro|owner@example.com")],
+            folder_id: None,
+            parent_folder_id: None,
         },
     );
 
@@ -49,6 +51,8 @@ fn purged_published_before_audience_routing_decodes_empty() {
         InitiativeTopicEvent::Purged {
             initiative_id: InitiativeId::from_uuid(Uuid::nil()),
             audience_user_ids: Vec::new(),
+            folder_id: None,
+            parent_folder_id: None,
         }
     );
 }
@@ -70,6 +74,9 @@ mod access {
             }),
             occurred_at: "2026-11-13T00:00:00Z".parse().unwrap(),
             lost_access: vec![user("macro|former@example.com")],
+            folder_id: None,
+            parent_folder_id: None,
+            previous_parent_folder_id: None,
         }
     }
 
@@ -141,6 +148,8 @@ mod access {
                 user("macro|owner@example.com"),
                 user("macro|viewer@example.com"),
             ],
+            folder_id: None,
+            parent_folder_id: None,
         };
         let public = public(&event);
 
@@ -167,6 +176,8 @@ mod access {
         let event = InitiativeTopicEvent::Purged {
             initiative_id: initiative_id(),
             audience_user_ids: Vec::new(),
+            folder_id: None,
+            parent_folder_id: None,
         };
         assert!(matches!(event.access().unwrap(), Access::Internal { .. }));
     }

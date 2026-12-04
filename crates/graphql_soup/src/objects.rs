@@ -1224,12 +1224,25 @@ impl<E: SoupEntityEdges> GraphqlSoupInitiative<E> {
         GraphqlEntityMetadata {
             owner_id: Some(self.0.owner_id.principal_id()),
             owner_type: Some(self.0.owner_id.owner_type().into()),
-            parent: None,
+            parent: self
+                .0
+                .parent_folder_id
+                .map(|id| graphql_entity(model_entity::EntityType::Project, id)),
             created_at: Some(self.0.created_at.to_rfc3339()),
             updated_at: Some(self.0.updated_at.to_rfc3339()),
             viewed_at: self.0.viewed_at.map(|ts| ts.to_rfc3339()),
             deleted_at: None,
         }
+    }
+
+    /// Backing Drive folder identifier storing files and subfolders for this project.
+    async fn folder_id(&self) -> Option<ID> {
+        self.0.folder_id.map(|id| ID(id.to_string()))
+    }
+
+    /// Immediate parent Drive folder identifier when this project is nested in Drive.
+    async fn parent_folder_id(&self) -> Option<ID> {
+        self.0.parent_folder_id.map(|id| ID(id.to_string()))
     }
 
     /// Always null: project descriptions are collaborative surfaces (#7193),
@@ -2046,6 +2059,16 @@ where
     /// The identifier of the parent.
     async fn parent_id(&self) -> Option<ID> {
         self.0.parent_id.map(|id| ID(id.to_string()))
+    }
+
+    /// Linked user-facing project (initiative) identifier when this folder backs a project.
+    async fn initiative_id(&self) -> Option<ID> {
+        self.0.initiative_id.map(|id| ID(id.to_string()))
+    }
+
+    /// Entity-owned icon and color overrides, populated from the linked project for backing folders.
+    async fn appearance(&self) -> Option<Json<model_entity::EntityAppearance>> {
+        self.0.appearance.clone().map(Json)
     }
 
     /// The created timestamp in RFC 3339 format.

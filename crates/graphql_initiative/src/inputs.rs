@@ -44,6 +44,8 @@ pub struct CreateInitiativeInput {
     pub share_with_team: Option<bool>,
     /// Initial property values, set in the same create; a rejected value fails it.
     pub property_values: Option<Vec<InitialPropertyValueInput>>,
+    /// Optional parent Drive folder to nest this project inside upon creation.
+    pub parent_folder_id: Option<ID>,
 }
 
 /// One property value set when an initiative is created.
@@ -78,7 +80,10 @@ impl TryFrom<CreateInitiativeInput> for CreateInitiativeRequest {
                     })
                 })
                 .collect::<async_graphql::Result<_>>()?,
-            parent_folder_id: None,
+            parent_folder_id: value
+                .parent_folder_id
+                .map(|id| parse_id(id, "parentFolderId"))
+                .transpose()?,
         })
     }
 }
@@ -199,16 +204,25 @@ pub struct UpdateInitiativeInput {
     pub member_ids: Option<Vec<String>>,
     /// Sharing patch, authorized by the domain service.
     pub share_permission: Option<InitiativeSharePermissionInput>,
+    /// Parent Drive folder update: omit to leave unchanged, pass null to move to Drive root, or pass a folder ID to nest.
+    pub parent_folder_id: MaybeUndefined<ID>,
 }
 
-impl From<UpdateInitiativeInput> for UpdateInitiativeRequest {
-    fn from(value: UpdateInitiativeInput) -> Self {
-        Self {
+impl TryFrom<UpdateInitiativeInput> for UpdateInitiativeRequest {
+    type Error = async_graphql::Error;
+
+    fn try_from(value: UpdateInitiativeInput) -> async_graphql::Result<Self> {
+        let parent_folder_id = match value.parent_folder_id {
+            MaybeUndefined::Undefined => None,
+            MaybeUndefined::Null => Some(None),
+            MaybeUndefined::Value(id) => Some(Some(parse_id(id, "parentFolderId")?)),
+        };
+        Ok(Self {
             name: value.name,
             member_ids: value.member_ids,
             share_permission: value.share_permission.map(Into::into),
-            parent_folder_id: None,
-        }
+            parent_folder_id,
+        })
     }
 }
 

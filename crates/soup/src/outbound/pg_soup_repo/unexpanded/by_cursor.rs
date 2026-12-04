@@ -82,7 +82,8 @@ pub async fn unexpanded_generic_cursor_soup(
                     THEN false
                     ELSE NULL
                 END as "is_completed",
-                d."deletedAt"::timestamptz as "deleted_at"
+                d."deletedAt"::timestamptz as "deleted_at",
+                NULL::uuid as "initiative_id"
             FROM "Document" d
             LEFT JOIN document_sub_type dt ON dt.document_id = d.id
             LEFT JOIN entity_properties ep_status
@@ -141,7 +142,8 @@ pub async fn unexpanded_generic_cursor_soup(
                     ELSE c."updatedAt"
                 END::timestamptz as "sort_ts!",
                 NULL as "is_completed",
-                c."deletedAt"::timestamptz as "deleted_at"
+                c."deletedAt"::timestamptz as "deleted_at",
+                NULL::uuid as "initiative_id"
             FROM "Chat" c
             INNER JOIN UserAccessibleItems uai
                 ON uai.item_id = c.id
@@ -164,7 +166,7 @@ pub async fn unexpanded_generic_cursor_soup(
                 NULL as "branched_from_version_id",
                 NULL as "document_family_id",
                 NULL as "file_type",
-                NULL::jsonb as "appearance",
+                i.appearance as "appearance",
                 p."createdAt"::timestamptz as "created_at!",
                 p."updatedAt"::timestamptz as "updated_at!",
                 p."parentId" as "project_id",
@@ -180,8 +182,10 @@ pub async fn unexpanded_generic_cursor_soup(
                     ELSE p."updatedAt"
                 END::timestamptz as "sort_ts!",
                 NULL as "is_completed",
-                p."deletedAt"::timestamptz as "deleted_at"
+                p."deletedAt"::timestamptz as "deleted_at",
+                p.initiative_id as "initiative_id"
             FROM "Project" p
+            LEFT JOIN initiative i ON i.id = p.initiative_id
             INNER JOIN UserAccessibleItems uai
                 ON uai.item_id = p.id
                 AND uai.item_type = 'project'
