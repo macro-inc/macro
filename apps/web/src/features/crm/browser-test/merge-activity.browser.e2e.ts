@@ -94,7 +94,9 @@ for (const device of DEVICES) {
       await page.route('https://**', (route) => route.abort());
       await page.route('**/__macro_dev/**', (route) => route.abort());
       await page.goto('/src/features/crm/browser-test/merge-activity.html');
-      const row = page.locator('[data-activity-action="record-merged"]');
+      const row = page
+        .getByRole('region', { name: 'Activity', exact: true })
+        .locator('[data-activity-action="record-merged"]');
       await expect(row).toContainText(
         'merged Robin Okafor (r.okafor.namesake@mail.example.com) into this',
         { timeout: 30_000 }
@@ -129,6 +131,34 @@ for (const device of DEVICES) {
       ).toBe(false);
       await page.screenshot({
         path: test.info().outputPath('merge-activity.png'),
+      });
+    });
+
+    test('the Activity screen names the CRM person or company each row is on', async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const screen = page.getByRole('region', {
+        name: 'Activity screen',
+        exact: true,
+      });
+      const change = screen
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'Expected Story Points' });
+      await expect(change.getByText('Sam Rivera')).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(change.getByText('on', { exact: true })).toBeVisible();
+      const merge = screen.locator('[data-activity-action="record-merged"]');
+      await expect(merge).toContainText('merged Old Co');
+      await expect(merge.getByText('into', { exact: true })).toBeVisible();
+      await expect(merge.getByText('Acme')).toBeVisible();
+      await expect(merge).not.toContainText('into this');
+      await page.screenshot({
+        path: test.info().outputPath('screen-names-records.png'),
       });
     });
 

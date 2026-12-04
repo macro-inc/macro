@@ -8,8 +8,12 @@ import {
   ActivityContextProvider,
 } from '../../activity/context/activity-context';
 import { collapseRuns } from '../../activity/core/collapse-runs';
-import type { ActivityEvent } from '../../activity/core/event';
+import type {
+  ActivityDisplayEntityType,
+  ActivityEvent,
+} from '../../activity/core/event';
 import { createOptionsBelow } from '../../activity/primitives/options-below';
+import { decodeEntityType } from '../../activity/queries/decode';
 import { ActivityTimelineRow } from '../../activity/views/activity-timeline-row';
 import { ReadyActivityList } from '../../activity/views/entity-activity-section';
 import { applyTheme } from '../../theme/utils/themeUtils';
@@ -19,9 +23,14 @@ import { applyTheme } from '../../theme/utils/themeUtils';
 // tells them apart, two changes to a property with a long name, four picks
 // that leave a multi-select with four long options, and one option added to
 // another. Below it, the property changes as the full Activity screen lists
-// them, on a wider line that names the person, then the same screen in a
-// narrow split, then as an AI tool card lists them, without the actor.
+// them, on a wider line that names the person, with a merge into a company
+// that names the company, then the same screen in a narrow split, then as an
+// AI tool card lists them, without the actor. The records come in as the
+// service sends them, so the screen names them only if it reads their types.
 applyTheme('Macro Light');
+
+const person = decodeEntityType('CRM_CONTACT');
+const company = decodeEntityType('CRM_COMPANY');
 document.documentElement.dataset.touchDevice = String(
   matchMedia('(pointer: coarse)').matches
 );
@@ -30,7 +39,7 @@ const merge: ActivityEvent = {
   id: 'event-merge',
   actorId: 'user-a',
   entityId: 'contact-kept',
-  entityType: 'user',
+  entityType: person,
   occurredAt: new Date(Date.now() - 60_000).toISOString(),
   action: {
     kind: 'record-merged',
@@ -50,12 +59,25 @@ const merge: ActivityEvent = {
   },
 };
 
+const companyMerge: ActivityEvent = {
+  id: 'event-company-merge',
+  actorId: 'user-a',
+  entityId: 'company-kept',
+  entityType: company,
+  occurredAt: new Date(Date.now() - 240_000).toISOString(),
+  action: {
+    kind: 'record-merged',
+    merged: [{ id: 'company-old', name: 'Old Co' }],
+    dropped: [],
+  },
+};
+
 const pointsChange = (id: string, value: number, ago: number) =>
   ({
     id,
     actorId: 'user-a',
     entityId: 'contact-kept',
-    entityType: 'user',
+    entityType: person,
     occurredAt: new Date(Date.now() - ago).toISOString(),
     action: {
       kind: 'property-changed',
@@ -80,7 +102,7 @@ const regionsPick = (picked: number) =>
     id: `event-regions-${picked}`,
     actorId: 'user-a',
     entityId: 'contact-kept',
-    entityType: 'user',
+    entityType: person,
     occurredAt: new Date(Date.now() - 40_000 + picked * 1_000).toISOString(),
     action: {
       kind: 'property-changed',
@@ -102,7 +124,7 @@ const tagAdded = {
   id: 'event-tags',
   actorId: 'user-a',
   entityId: 'contact-kept',
-  entityType: 'user',
+  entityType: person,
   occurredAt: new Date(Date.now() - 20_000).toISOString(),
   action: {
     kind: 'property-changed',
@@ -122,7 +144,7 @@ const stagePick = (stage: number, ago: number) =>
     id: `event-stage-${stage}`,
     actorId: 'user-a',
     entityId: 'contact-kept',
-    entityType: 'user',
+    entityType: person,
     occurredAt: new Date(Date.now() - ago).toISOString(),
     action: {
       kind: 'property-changed',
@@ -146,14 +168,19 @@ const NAMES: Record<string, string> = {
   tags: 'Tags',
 };
 
+const RECORD_NAMES: Partial<Record<ActivityDisplayEntityType, string>> = {
+  CONTACT: 'Sam Rivera',
+  COMPANY: 'Acme',
+};
+
 const context: ActivityContext = {
   graphql: () => ({}) as Client,
   currentUserId: () => 'user-a',
   displayName: () => () => undefined,
   botName: () => () => undefined,
   entityTypeShown: () => true,
-  entityDisplay: () => ({
-    name: () => 'Sam Rivera',
+  entityDisplay: (_, entityType) => ({
+    name: () => RECORD_NAMES[entityType()] ?? 'Unknown',
     icon: () => null,
     isLoading: () => false,
     blockOrFileType: () => null,
@@ -181,6 +208,7 @@ const screenEntries = () =>
     stagePick(1, 61_000),
     pointsChange('event-points-2', 3, 120_000),
     pointsChange('event-points-1', 2, 180_000),
+    companyMerge,
   ]);
 
 function ScreenFeed(props: { label: string; class: string }) {
