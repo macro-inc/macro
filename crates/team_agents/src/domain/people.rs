@@ -15,7 +15,11 @@
 //! answer never says whether a teammate exists.
 //!
 //! A computer that sleeps is never woken for this: the answer says it is
-//! asleep.
+//! asleep. Only a `Ready`/`AwaitingAgent` computer is read; a hibernated one
+//! reads `Paused` here (the roster's `hibernated_at`). Hibernation can start
+//! after that read, so the reader also asks the fleet's awake set before it
+//! execs, and treats an exec the fleet refuses as not running as
+//! [`ReadFailure::ComputerOff`]: both answer asleep, with no error.
 
 use std::future::Future;
 

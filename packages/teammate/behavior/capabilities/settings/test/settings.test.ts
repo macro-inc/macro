@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test';
 import type { MemoryDisk } from '../../../../testing/disk.ts';
-import { passthrough } from '../../../agent/trace.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { join, memoryDisk } from '../../../context/test/fakes.ts';
 import type { Git } from '../../heartbeat/repository.ts';
 import type { OwnProfileChange } from '../../profile/context.ts';
-import { behaviorSettingsPorts, voiceSettingPorts } from '../context.ts';
+import {
+  behaviorSettingsPorts,
+  tracedBehaviorSettings,
+  voiceSettingPorts,
+} from '../context.ts';
 import { changeSetting, mySettings } from '../index.ts';
 import { readBehavior } from '../registry.ts';
 
@@ -273,6 +277,7 @@ test('a file that is not valid reads as defaults, keeping the values that are, a
       reportUnansweredMail: true,
       typingKeyDelayMs: 30,
     },
+    invalid: ['greetOnJoin'],
     problem: 'config/behavior.json: greetOnJoin not valid, used the default',
   });
   const garbled = await read({ '/agent/config/behavior.json': 'not json' });
@@ -460,4 +465,54 @@ test("a remote's main never fetched reads the checkout's voice, and says so", as
   expect(read.problem).toBe(
     "config/voice.json: refs/remotes/origin/main hasn't been fetched, read the checkout's copy, which a voice change reaches only at the next pull"
   );
+});
+
+test('a value that is not valid is recorded on the read span of whoever reads the settings', async () => {
+  const spans: {
+    name: string;
+    attributes: Record<string, string | number | boolean>;
+    failed?: string;
+  }[] = [];
+  const trace: Trace = (name, run) => {
+    const span: (typeof spans)[number] = { name, attributes: {} };
+    spans.push(span);
+    return run({
+      set: (key, value) => {
+        span.attributes[key] = value;
+      },
+      traceparent: () => undefined,
+      fail: (category) => {
+        span.failed = category;
+      },
+    });
+  };
+  const settingsIn = (text: string) =>
+    tracedBehaviorSettings(
+      behaviorSettingsPorts({
+        disk: memoryDisk({ '/agent/config/behavior.json': text }),
+        root: '/agent',
+        join,
+      }),
+      trace
+    );
+
+  expect(
+    (await settingsIn('{ "showTyping": "off", "typingKeyDelayMs": -1 }').read())
+      .settings
+  ).toMatchObject({ showTyping: true, typingKeyDelayMs: 30 });
+  await settingsIn('{ "showTyping": false }').read();
+  expect(spans).toEqual([
+    {
+      name: 'agent.settings.behavior_read',
+      attributes: {
+        'agent.settings.problem': true,
+        'agent.settings.invalid': 'showTyping,typingKeyDelayMs',
+      },
+      failed: 'settings_invalid',
+    },
+    {
+      name: 'agent.settings.behavior_read',
+      attributes: { 'agent.settings.problem': false },
+    },
+  ]);
 });
