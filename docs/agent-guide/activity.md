@@ -68,8 +68,8 @@ connector line (the line stops at day headers) and never wraps: a long entity na
 with an ellipsis, and the full name is in the mention's hover preview. Consecutive same-actor,
 same-entity, same-action events within a day read as one line with a count (`You edited Doc X
 5 times · 2h`; property changes read the net change, `changed Status from A to C on Doc X · 3
-changes · 2h`; a change to several options shows the first option and a `+N` count), so the row
-count is lower than the event count (`[data-activity-run-size]`
+changes · 2h`; a change to several options shows one option, the one added or removed when
+there is one, and a `+N` count), so the row count is lower than the event count (`[data-activity-run-size]`
 carries the fold size). The whole page is one virtualized list: only rows near the viewport
 are in the DOM, and scrolling near the bottom fetches the next page automatically (a
 `Loading…` tail appears while it lands). If a page fails, the tail reads `Couldn't load more.`
