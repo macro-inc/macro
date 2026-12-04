@@ -1,8 +1,13 @@
 //! Typed payment-card values.
+use nom::Parser;
+use nom::branch::alt;
+use nom::character::complete::{char, digit1, one_of, space0, space1};
+use nom::combinator::{all_consuming, map_res, verify};
+use nom::sequence::delimited;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
-use super::Error;
+use super::{Error, SecretValues};
 
 // Deliberately not `Debug`: it is stored with the card's other values in the provider.
 /// Card expiry: the last month the card can be used.
@@ -16,6 +21,79 @@ pub struct CardExpiry {
     /// Month of the year, 1 for January.
     #[schema(value_type = u8, minimum = 1, maximum = 12)]
     pub month: ExpiryMonth,
+}
+
+impl CardExpiry {
+    /// Label of the custom field a card kept its expiry in, as free text,
+    /// before `cardExpiry` existed. Both the web form and the importers wrote it.
+    pub const LEGACY_FIELD_LABEL: &str = "Expires";
+
+    /// Read a card saved before `cardExpiry`: move the first `Expires` field
+    /// that reads as a month and year into `card_expiry`. A value that doesn't
+    /// read stays an ordinary custom field, for the person to see and fix. The
+    /// card's next save stores the typed form. Does nothing once `card_expiry`
+    /// is set.
+    pub fn adopt_legacy(values: &mut SecretValues) {
+        if values.card_expiry.is_some() {
+            return;
+        }
+
+        let legacy = values
+            .fields
+            .iter()
+            .enumerate()
+            .find_map(|(position, field)| {
+                let labelled = field
+                    .label
+                    .trim()
+                    .eq_ignore_ascii_case(Self::LEGACY_FIELD_LABEL);
+                labelled
+                    .then(|| Self::parse_legacy(&field.value.0))
+                    .flatten()
+                    .map(|expiry| (position, expiry))
+            });
+
+        if let Some((position, expiry)) = legacy {
+            values.fields.remove(position);
+            values.card_expiry = Some(expiry);
+        }
+    }
+
+    /// A free-text expiry as people and exporters write it: `MM/YY`,
+    /// `MM/YYYY` (also with `-`, `.` or spaces between, and a one-digit
+    /// month), or `YYYY-MM`. A two-digit year is in the 2000s.
+    pub fn parse_legacy(text: &str) -> Option<Self> {
+        let separator = alt((
+            delimited(space0, one_of("/-."), space0).map(|_| ()),
+            space1.map(|_| ()),
+        ));
+        let month_first = (
+            digits(1..=2),
+            separator,
+            alt((digits(4..=4), digits(2..=2).map(|year| year + 2000))),
+        )
+            .map(|(month, (), year)| (year, month));
+        let year_first =
+            (digits(4..=4), char('-'), digits(1..=2)).map(|(year, _, month)| (year, month));
+
+        let (_, (year, month)) = all_consuming(alt((year_first, month_first)))
+            .parse(text.trim())
+            .ok()?;
+        Some(Self {
+            year: ExpiryYear::try_from(year).ok()?,
+            month: ExpiryMonth::try_from(u8::try_from(month).ok()?).ok()?,
+        })
+    }
+}
+
+/// A run of ASCII digits whose length is in `lengths`, as a number.
+fn digits<'a>(
+    lengths: std::ops::RangeInclusive<usize>,
+) -> impl Parser<&'a str, Output = u16, Error = nom::error::Error<&'a str>> {
+    map_res(
+        verify(digit1, move |run: &str| lengths.contains(&run.len())),
+        str::parse::<u16>,
+    )
 }
 
 /// A month of the year, 1 to 12.

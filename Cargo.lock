@@ -16223,6 +16223,7 @@ dependencies = [
  "macro_db_migrator",
  "macro_user_id",
  "model_user",
+ "nom 8.0.0",
  "openbao_client",
  "opentelemetry",
  "opentelemetry-otlp",
