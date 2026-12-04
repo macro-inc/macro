@@ -19,6 +19,7 @@ fn persisted_row_metadata_survives_property_enrichment() {
         owner_id: OWNER.to_owned(),
         bot_id: BOT_ID,
         harness: "cursor".to_owned(),
+        model: "gpt-5.5".to_owned(),
         repo_url: Some("https://github.com/macro/macro".to_owned()),
         repo_branch: Some("main".to_owned()),
         working_branch: Some("cursor/fix-rows".to_owned()),
@@ -43,6 +44,7 @@ fn persisted_row_metadata_survives_property_enrichment() {
         panic!("expected an agent session");
     };
     assert_eq!(session.harness, "cursor");
+    assert_eq!(session.model.as_deref(), Some("gpt-5.5"));
     assert_eq!(
         session.repo_url.as_deref(),
         Some("https://github.com/macro/macro")
@@ -64,6 +66,40 @@ fn persisted_row_metadata_survives_property_enrichment() {
         "unknown PR state stays unknown"
     );
     assert_eq!(session.extra, "properties");
+}
+
+#[test]
+fn a_blank_model_reads_as_none() {
+    let created_at = "2026-01-01T00:00:00Z".parse().unwrap();
+    let item = row_to_item(AgentSessionRow {
+        id: Uuid::now_v7(),
+        name: "No model".to_owned(),
+        owner_id: OWNER.to_owned(),
+        bot_id: BOT_ID,
+        harness: "claude-code".to_owned(),
+        model: " ".to_owned(),
+        repo_url: None,
+        repo_branch: None,
+        working_branch: None,
+        pull_request_url: None,
+        turn_state: None,
+        thread_id: None,
+        source: "user".to_owned(),
+        visibility: "listed".to_owned(),
+        owner_follows: false,
+        archived_by: None,
+        archived_at: None,
+        status: "no_messages".to_owned(),
+        status_event_name: None,
+        created_at,
+        modified_at: created_at,
+        viewed_at: None,
+    })
+    .expect("valid persisted session");
+    let SoupItem::AgentSession(session) = item else {
+        panic!("expected an agent session");
+    };
+    assert_eq!(session.model, None);
 }
 
 struct Fixture {
@@ -212,6 +248,11 @@ async fn runtime_branch_without_a_pr_is_listed_only_for_authorized_viewers(
     assert_eq!(session.id, fixture.shared);
     assert_eq!(session.working_branch.as_deref(), Some("cursor/no-pr"));
     assert_eq!(session.pull_request_url, None);
+    assert_eq!(
+        session.model.as_deref(),
+        Some("model"),
+        "the list reads the model"
+    );
     assert!(
         cursor_soup(
             &pool,

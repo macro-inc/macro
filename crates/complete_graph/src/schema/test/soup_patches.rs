@@ -617,6 +617,7 @@ async fn pr_and_linked_session_updates_serialize_current_metadata() {
             owner_id: model_owner::Owner::from_principal_str(VALID_USER_ID).unwrap(),
             bot_id: Uuid::now_v7(),
             harness: "claude".into(),
+            model: None,
             repo_url: None,
             repo_branch: None,
             pull_request_url: Some("https://github.com/macro/app/pull/7".into()),

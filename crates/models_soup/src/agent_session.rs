@@ -66,6 +66,10 @@ pub struct SoupAgentSession<T = ()> {
     /// The runtime snapshotted when the session was created.
     pub harness: String,
 
+    /// The model the session runs on, as its runtime last reported it. `None`
+    /// when the runtime names none.
+    pub model: Option<String>,
+
     /// The repository the session works with, when one was selected.
     pub repo_url: Option<String>,
 

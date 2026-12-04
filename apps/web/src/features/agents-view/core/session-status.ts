@@ -7,7 +7,11 @@ export type SessionStatus =
   | 'unread'
   | 'failed';
 
-/** Waiting rows use an unread mark; the section heading carries the waiting state. */
+/**
+ * Rows under Waiting on you use an unread mark, since the section heading
+ * carries the waiting state; a waiting row anywhere else shows the waiting
+ * glyph itself.
+ */
 export function sessionRowStatus(
   state: ConversationState,
   failed: boolean,
@@ -15,6 +19,7 @@ export function sessionRowStatus(
   waiting: boolean
 ): SessionStatus {
   if (waiting) return 'unread';
+  if (state === 'waiting') return 'waiting';
   if (state === 'working' || state === 'starting') return 'working';
   if (failed) return 'failed';
   if (unread) return 'unread';

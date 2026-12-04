@@ -57790,6 +57790,12 @@ export const getItemsSoupResponse = zod
                         'The runtime snapshotted when the session was created.'
                       ),
                     id: zod.uuid().describe('The agent session uuid'),
+                    model: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The model the session runs on, as its runtime last reported it. `None`\nwhen the runtime names none.'
+                      ),
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
@@ -63944,6 +63950,12 @@ export const postItemsSoupResponse = zod
                         'The runtime snapshotted when the session was created.'
                       ),
                     id: zod.uuid().describe('The agent session uuid'),
+                    model: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The model the session runs on, as its runtime last reported it. `None`\nwhen the runtime names none.'
+                      ),
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
@@ -69426,6 +69438,12 @@ export const postItemsSoupAstResponse = zod
                         'The runtime snapshotted when the session was created.'
                       ),
                     id: zod.uuid().describe('The agent session uuid'),
+                    model: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The model the session runs on, as its runtime last reported it. `None`\nwhen the runtime names none.'
+                      ),
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
@@ -75496,6 +75514,12 @@ export const postItemsSoupAstGroupedResponse = zod
                               'The runtime snapshotted when the session was created.'
                             ),
                           id: zod.uuid().describe('The agent session uuid'),
+                          model: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'The model the session runs on, as its runtime last reported it. `None`\nwhen the runtime names none.'
+                            ),
                           name: zod
                             .string()
                             .describe('The user-facing name of the session'),
@@ -80964,6 +80988,12 @@ export const postItemsSoupAstGroupedResponse = zod
                               'The runtime snapshotted when the session was created.'
                             ),
                           id: zod.uuid().describe('The agent session uuid'),
+                          model: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'The model the session runs on, as its runtime last reported it. `None`\nwhen the runtime names none.'
+                            ),
                           name: zod
                             .string()
                             .describe('The user-facing name of the session'),

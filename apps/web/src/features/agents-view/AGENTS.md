@@ -32,8 +32,8 @@ The Agents workspace owns conversation navigation, the agent roster, and new-cha
 
 - Scope `agents-view.css` rules with `:where(.agents-scope)`, and give every container that renders them (`.agents-view`, `.agents-view-portal`) the `agents-scope` class: a multi-class `:where()` or a `… *` rule makes every element in the app walk to the root on each restyle (see the web guide's whole-page restyle section).
 - Use the unified selector for Home, new chats, inline and standalone sessions, universal-input AI drafts, and routine agent/model targets; keep old picker components unwired for reference and preserve each host's preference and mutation ownership.
-- Keep `components/AgentsSidebar.tsx`, `AgentSessionRow.tsx`, and `views/AgentSessionListItem.tsx` for reference and Home consumers.
-- Preserve Home row geometry and activity rendering when extracting shared behavior.
+- `components/AgentsSidebar.tsx` is the wide touch Agents sidebar; its rows (`AgentSessionRow.tsx`, `views/AgentSessionListItem.tsx`) also serve desktop Home and the Condensed notification inbox.
+- Keep those rows to one line like the Agents list: the `SessionStatusGlyph` leads while a session works, waits or has failed, the agent's mark (`agentSessionMark`) once it is done, unread is a trailing dot that a hover action replaces in place, and a coding session's PR or branch trails as `ConversationCodeLink`, or the code details sheet in a touch list (`touchList`); never add an activity or repository line under the title.
 - Reuse Soup entity actions and session archive mutations; do not add another action or cache path.
 - Fetch PR metadata only for an open preview, never eagerly for every conversation row.
 - Show phone conversation and archive totals only after the shared query is exhausted; never present a loaded-page count as a total.

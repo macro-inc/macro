@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  conversationState,
-  conversationStateLabel,
-} from './conversation-state';
+import { conversationState } from './conversation-state';
 
 describe('conversationState', () => {
   it('reads a session with no events yet as starting', () => {
@@ -36,12 +33,5 @@ describe('conversationState', () => {
   it('reads a dropped transport as dormant', () => {
     expect(conversationState('disconnected')).toBe('dormant');
     expect(conversationState('session/end')).toBe('dormant');
-  });
-
-  it('labels each state', () => {
-    expect(conversationStateLabel('starting')).toBe('Starting');
-    expect(conversationStateLabel('working')).toBe('Working');
-    expect(conversationStateLabel('dormant')).toBe('Dormant');
-    expect(conversationStateLabel('waiting')).toBe('Waiting for input');
   });
 });

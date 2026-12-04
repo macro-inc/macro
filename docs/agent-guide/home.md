@@ -158,14 +158,17 @@ Items in the 256px desktop rail use single-line pills with 16px icons: profile p
 DMs and model logos for AI chats (Claude sunburst or ChatGPT knot). Other items
 use the same glyphs as entity rows elsewhere: document file-type and
 task/snippet/skill variants, hashes for channels, read/unread envelopes or
-calendar invites for email, sparkles for agents, folders for folders, the
+calendar invites for email, status glyphs or the agent's logo for agents, folders for folders, the
 project stack for task projects, and alarms for reminders. Pull requests retain open, merged, and closed status glyphs and
 colors; unknown foreign sources use the generic file icon.
-New agent-session rows always use a sparkle in the left slot, including while
-working. A coding session adds a second line with repository, captured working
-branch (when available), and PR number/status. Non-coding sessions stay on one
-line. Their timestamps and unread dots stay visible. Missing repository metadata
-is omitted.
+Agent-session rows are one line, like the Agents list's. While a session works,
+waits on you or has failed, the left slot is its status glyph (working dots, the
+waiting-on-you ring, the five-dot ×); once it is done, it is the logo of the
+agent that ran it (Claude, Codex, Cursor, or Macro's own), and unread is the
+trailing accent dot other Home rows use. A coding session ends with its PR glyph,
+a link to GitHub in the PR's status color, or its branch glyph; hovering either
+opens the PR or branch preview card. The age shows on hover. No activity or
+repository line is added under the title.
 A session a person starts is their own work from the moment its row commits,
 before its sandbox boots: Home lists it on every signed-in device within a
 couple of seconds of sending, without waiting for the first reply. Sessions
@@ -197,8 +200,7 @@ Recent and Agents without a prompt, and for nobody else until they prompt it.
 Verify by assigning an agent to a task and checking the session appears in
 your Agents list before you open it.
 
-The Agents workspace uses a single left dot for activity and unread state in
-place of the sparkle. Clicking a session row in Home or the Agents sidebar
+Clicking a session row in Home or the Agents sidebar
 clears the row's loaded unread dot immediately; a failed read write restores
 it. The opened session also marks its notifications read after the viewing
 delay, including notifications arriving while that session remains active.

@@ -11,13 +11,17 @@ import {
 import { usePullRequestByGithubKeyQuery } from '@queries/storage/pr-mention';
 import { createSignal, Show } from 'solid-js';
 import { BranchPreview } from '../../../components/branch-preview/branch-preview';
+import { pullRequestStatusLabel } from '../../../components/session-code-icon/pull-request-status';
 import { SessionCodeIcon } from '../../../components/session-code-icon/session-code-icon';
 import type { ConversationActions } from '../../../context/conversation-actions';
 import type { SessionCodeDetails } from '../../../core/session-code-details';
 
 export function ConversationCodeLink(props: {
   details: SessionCodeDetails;
-  actions: ConversationActions;
+  actions: Pick<
+    ConversationActions,
+    'openPullRequest' | 'openBranch' | 'copyBranch'
+  >;
   onPreviewChange?: (open: boolean) => void;
   onOpenRow?: (event: MouseEvent) => void;
 }) {
@@ -74,6 +78,7 @@ export function ConversationCodeLink(props: {
               aria-label={t('agentWork.openPullRequest', {
                 number: pr().number,
               })}
+              aria-description={pullRequestStatusLabel(pr().status)}
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();

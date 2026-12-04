@@ -1,38 +1,58 @@
-import { TextShimmer } from '@app/features/block-agent/ui';
-import { useSessionActivity } from '@core/agent-session/session-activity';
+import { t } from '@app/lib/i18n';
+import { agentSessionMark } from '@core/component/agentSessionMark';
 import { openExternalUrl } from '@core/util/url';
 import type { AgentSessionEntity } from '@entity';
-import FilledSparkleIcon from '@icon/system/fill/sparkle-fill.svg?component-solid';
 import RoutineIcon from '@icon/system/regular/clock-clockwise.svg';
-import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import { children, type JSX, Show } from 'solid-js';
-import { AgentSessionCodeDetails } from '../components/AgentSessionCodeDetails';
-import {
-  AgentSessionRow,
-  AgentSessionStatusIndicator,
-} from '../components/AgentSessionRow';
+import { children, type JSX, Match, Show, Switch } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
+import { AgentSessionRow } from '../components/AgentSessionRow';
+import { SessionStatusGlyph } from '../components/session-status-glyph/session-status-glyph';
 import { kindForHarness, modeForKind, systemBotKind } from '../core/agent-kind';
 import { conversationState } from '../core/conversation-state';
 import { compactAge } from '../core/format-age';
 import type { AgentsMode } from '../core/mode';
 import { conversationTimestamp } from '../core/recent-conversations';
+import { sessionRowStatus } from '../core/session-status';
 import { conversationCodeDetails } from '../queries/conversation-code-details';
+import { CodeDetailsContent } from './shared/code-details-drawer/content';
+import { CodeDetailsRoot } from './shared/code-details-drawer/root';
+import { CodeDetailsTrigger } from './shared/code-details-drawer/trigger';
+import { ConversationCodeLink } from './shared/conversation-code-link/conversation-code-link';
+import { copyBranchName } from './shared/conversation-code-link/copy-branch-name';
 
 type Props = {
   entity: AgentSessionEntity;
-  surface: 'home' | 'agents';
   /** The row button's id, for a list that points at its focused row. */
   domId?: string;
   active?: boolean;
   focused?: boolean;
   unread?: boolean;
   mode?: AgentsMode;
+  /**
+   * A list used by touch, where nothing shows on hover: the age always shows,
+   * and a coding session's PR or branch opens in a sheet from a tap instead
+   * of a card beside the row.
+   */
+  touchList?: boolean;
   onOpen?: (event: MouseEvent) => void;
-  /** Takes the unread dot's place on hover, as a notification's Mark done. */
+  /** Shown at the row's end on hover, as a notification's Mark done. */
   hoverAction?: JSX.Element;
 };
 
-/** Persisted list metadata stays fresh through the session update events. */
+// PRs open on GitHub from these rows, not in the PR split.
+const CODE_ACTIONS = {
+  openPullRequest: (pr: { url: string }) => openExternalUrl(pr.url),
+  openBranch: openExternalUrl,
+  copyBranch: copyBranchName,
+};
+
+/**
+ * One line, as in the Agents list. While a session works, waits on you or
+ * has failed, its status glyph leads; once it is done, the mark of the agent
+ * that ran it (Claude, Codex, Cursor, Macro) does, and unread is the trailing
+ * dot other Home rows use. Persisted list metadata stays fresh through the
+ * session update events.
+ */
 export function AgentSessionListItem(props: Props) {
   const mode = () =>
     props.entity.harness
@@ -42,59 +62,43 @@ export function AgentSessionListItem(props: Props) {
   const state = () =>
     conversationState(props.entity.status, props.entity.turnState);
   const failed = () => props.entity.turnState === 'failed';
+  const status = () => sessionRowStatus(state(), failed(), false, false);
+  const mark = () => agentSessionMark(props.entity);
   const hoverAction = children(() => props.hoverAction);
-  const activity = useSessionActivity(() => props.entity.id);
-  const summary = () => (state() === 'working' ? activity() : undefined);
-  const details = () =>
-    mode() === 'code' ? conversationCodeDetails(props.entity) : undefined;
-
-  const hideLeading = () => props.surface === 'agents';
-  const codeStatusIndicator = () =>
-    props.surface === 'agents' && mode() === 'code' ? (
-      <AgentSessionStatusIndicator
-        state={state()}
-        unread={props.unread}
-        failed={failed()}
-      />
-    ) : undefined;
-  const workStatusIndicator = () =>
-    props.surface === 'agents' && (mode() !== 'code' || !details()) ? (
-      <AgentSessionStatusIndicator
-        state={state()}
-        unread={props.unread}
-        failed={failed()}
-      />
-    ) : undefined;
+  const details = () => {
+    if (mode() !== 'code') return undefined;
+    const code = conversationCodeDetails(props.entity);
+    return code?.pullRequest || code?.branch ? code : undefined;
+  };
 
   return (
     <AgentSessionRow
       id={props.entity.id}
       domId={props.domId}
-      title={props.entity.name || 'Untitled conversation'}
+      title={props.entity.name || t('agentWork.untitledConversation')}
       kind={mode()}
       state={state()}
       failed={failed()}
       active={props.active}
       focused={props.focused}
+      showAge={props.touchList}
       unread={props.unread}
-      hideLeading={hideLeading()}
       onOpen={props.onOpen}
       hoverAction={hoverAction()}
       timestamp={compactAge(conversationTimestamp(props.entity))}
       leading={
         <Show
-          when={props.surface === 'home'}
+          when={status() !== 'idle'}
           fallback={
-            <AgentSessionStatusIndicator
-              state={state()}
-              unread={props.unread}
-              failed={failed()}
+            <Dynamic
+              component={mark().Icon}
+              data-agent-session-mark
+              aria-hidden="true"
+              class={`size-4 ${mark().class}`}
             />
           }
         >
-          <Show when={mode() === 'code'} fallback={<SparkleIcon />}>
-            <FilledSparkleIcon />
-          </Show>
+          <SessionStatusGlyph state={status()} />
         </Show>
       }
       trailing={
@@ -102,45 +106,35 @@ export function AgentSessionListItem(props: Props) {
           <Show when={props.entity.source === 'routine'}>
             <RoutineIcon
               aria-hidden={false}
-              aria-label="Routine run"
-              class="size-3.5 shrink-0 text-ink-extra-muted"
+              aria-label={t('agentWork.routineRun')}
+              class="pointer-events-none relative size-3.5 shrink-0 text-ink-extra-muted"
             />
           </Show>
-          <Show when={props.surface === 'home' && (props.unread || failed())}>
-            <span
-              aria-label={props.unread ? 'Unread' : 'Last turn failed'}
-              class="size-1.5 shrink-0 rounded-full"
-              classList={{
-                'bg-failure': failed(),
-                'bg-accent': !failed(),
-                'group-hover/agent-session:hidden': Boolean(hoverAction()),
-              }}
-            />
+          <Show when={details()}>
+            {(code) => (
+              <Switch>
+                <Match when={props.touchList}>
+                  <CodeDetailsRoot details={code()} actions={CODE_ACTIONS}>
+                    <span class="relative flex shrink-0">
+                      <CodeDetailsTrigger class="size-11" />
+                    </span>
+                    <CodeDetailsContent />
+                  </CodeDetailsRoot>
+                </Match>
+                <Match when={true}>
+                  <span class="pointer-events-auto relative flex size-4 shrink-0 items-center justify-center">
+                    <ConversationCodeLink
+                      details={code()}
+                      actions={CODE_ACTIONS}
+                      onOpenRow={props.onOpen}
+                    />
+                  </span>
+                </Match>
+              </Switch>
+            )}
           </Show>
-          {workStatusIndicator()}
         </>
       }
-    >
-      <Show when={summary()}>
-        {(summary) => (
-          <span class="block min-w-0 truncate text-xs text-ink-extra-muted">
-            <TextShimmer text={summary()} active />
-          </span>
-        )}
-      </Show>
-      <Show when={details()}>
-        {(details) => (
-          <AgentSessionCodeDetails
-            details={details()}
-            statusIndicator={codeStatusIndicator()}
-            onOpenPullRequest={() => {
-              // PRs open on GitHub for now, not in the PR split.
-              const url = details().pullRequest?.url;
-              if (url) openExternalUrl(url);
-            }}
-          />
-        )}
-      </Show>
-    </AgentSessionRow>
+    />
   );
 }

@@ -2167,8 +2167,8 @@ the live line of the group the turn is in. The line carries no count (the
 server drops a trailing "(N)" the model adds), and nothing stands beside it;
 the caret still opens the calls, and a settled group reads **Used N tools**.
 It also replaces the
-open activity line of an agent reply in a channel, and shows under a working
-session's row in the Agents list. It is
+open activity line of an agent reply in a channel; list rows show only their
+status glyph. It is
 throttled per turn (every 4s for the first 10 lines, then every 15s, at most
 120), never stored, and cleared when the turn ends; a surface opened mid-turn
 shows its usual label until the next line arrives. Sessions owned by no person
@@ -2410,9 +2410,9 @@ The pane does not create PRs or generate their descriptions.
 
 ### Failed session rows
 
-A failed agent turn shows a red five-dot × in the redesigned desktop Agents
-list, including after reloading. Home and the legacy phone list keep their red
-status dot. Open the row to read the existing transcript error. Starting another
+A failed agent turn shows a red five-dot × in the Agents list on every device,
+on desktop Home and in the Condensed notification inbox, including after
+reloading. Open the row to read the existing transcript error. Starting another
 turn clears the failure indicator; unread state remains independent.
 
 ### Live development previews

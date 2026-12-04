@@ -3093,6 +3093,7 @@ export * from './soupAgentSessionSoupPropertiesFieldAllOf';
 export * from './soupAgentSessionSoupPropertiesFieldAllOfTwo';
 export * from './soupAgentSessionSoupPropertiesFieldAllOfTwoArchivedAt';
 export * from './soupAgentSessionSoupPropertiesFieldAllOfTwoArchivedBy';
+export * from './soupAgentSessionSoupPropertiesFieldAllOfTwoModel';
 export * from './soupAgentSessionSoupPropertiesFieldAllOfTwoPullRequestId';
 export * from './soupAgentSessionSoupPropertiesFieldAllOfTwoPullRequestState';
 export * from './soupAgentSessionSoupPropertiesFieldAllOfTwoPullRequestUrl';

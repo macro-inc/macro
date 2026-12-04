@@ -533,10 +533,6 @@ pub struct GraphqlEntityMetadata {
         desc = "How this entity reached the current viewer: the most direct of their grants on it."
     )
 )]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a page holds a few hundred entities, resolved and dropped per request; boxing the channel variant would save little"
-)]
 pub enum GraphqlSoupEntity<E: SoupEntityEdges> {
     /// Document entity.
     Document(GraphqlSoupDocument<E>),
@@ -1892,6 +1888,12 @@ where
     /// The runtime snapshotted when the session was created.
     async fn harness(&self) -> &str {
         &self.0.harness
+    }
+
+    /// The model the session runs on, as its runtime last reported it. Null
+    /// when the runtime names none.
+    async fn model(&self) -> Option<&str> {
+        self.0.model.as_deref()
     }
 
     /// The repository the session works with, when one was selected.

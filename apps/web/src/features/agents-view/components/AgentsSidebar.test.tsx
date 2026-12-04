@@ -72,6 +72,11 @@ vi.mock('@entity', () => ({
   MaybeEntityRow: (props: { children: JSX.Element }) => props.children,
 }));
 vi.mock('@entity/utils/filter', () => ({ unreadFilterFn: unreadFilter }));
+// A PR's preview card is fetched only while it is open; no test opens one.
+vi.mock('@queries/storage/pr-mention', () => ({
+  usePullRequestByGithubKeyQuery: () => ({ isSuccess: false }),
+  usePrMentionQuery: () => ({ data: undefined, isSuccess: false }),
+}));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({ mutedEntities: () => [] }),
 }));
@@ -94,6 +99,15 @@ vi.mock('@core/user', () => ({
 let motionStyles: HTMLStyleElement;
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  // jsdom has none; a touch row's code details sheet measures itself.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   // Menu actions run once the menu has closed, after its exit animation.
   motionStyles = document.createElement('style');
   motionStyles.textContent =
@@ -103,6 +117,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   motionStyles.remove();
   localStorage.clear();
   unreadFilter.mockReturnValue(false);
@@ -261,7 +276,9 @@ describe('mixed Agents sidebar', () => {
       await screen.findByRole('button', { name: /Old spike/ })
     ).toBeTruthy();
     const chat = screen.getByRole('button', { name: /Plan launch/ });
-    expect(chat.getAttribute('data-kind')).toBe('chat');
+    expect(chat.closest('[data-kind]')?.getAttribute('data-kind')).toBe('chat');
+    // A legacy chat has no session state to describe.
+    expect(chat.getAttribute('aria-description')).toBeNull();
     expect(chat.getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('button', { name: /Fix build/ })).toBeTruthy();
     fireEvent.click(chat);
@@ -584,16 +601,16 @@ describe('Open PRs sidebar section', () => {
     });
     expect(screen.getByRole('button', { name: 'Open PRs 2' })).toBeTruthy();
     expect(
-      within(section)
-        .getAllByRole('button')
-        .map((row) => row.getAttribute('aria-label'))
+      Array.from(
+        section.querySelectorAll('[data-agent-session-row] > button')
+      ).map((row) => row.getAttribute('aria-label'))
     ).toEqual(['Add tests', 'Fix build']);
-    expect(within(section).getByText('#42')).toBeTruthy();
+    // Rows on this touch list open their PR in a sheet.
     expect(
-      within(section).getAllByText('macro-inc/macro · fix/build')
+      within(section).getAllByRole('button', { name: 'Pull request details' })
     ).toHaveLength(2);
     expect(
-      section.querySelectorAll('[data-agent-status-indicator]')
+      section.querySelectorAll('.session-status-glyph[data-state="working"]')
     ).toHaveLength(2);
     expect(
       within(section)
@@ -715,28 +732,44 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     return { open, view, setEntity };
   }
 
-  it('shows saved working branch and reactive PR state without taking over session navigation', () => {
+  // Home's PR is a link with a hover card; the touch sidebar's opens a sheet.
+  const pullRequest = () =>
+    surface === 'home'
+      ? screen.getByLabelText('Open pull request #42')
+      : screen.getByRole('button', { name: 'Pull request details' });
+  const leading = (view: ReturnType<typeof setup>['view']) =>
+    view.container.querySelector(
+      '[data-agent-session-row] [data-view-sidebar-icon]'
+    );
+  // The status glyph while a session is busy, `mark` once it is done.
+  const glyph = (view: ReturnType<typeof setup>['view']) =>
+    leading(view)?.querySelector('[data-agent-session-mark]')
+      ? 'mark'
+      : leading(view)
+          ?.querySelector('.session-status-glyph')
+          ?.getAttribute('data-state');
+
+  it('keeps a coding session to one line with its PR beside it, which does not take over navigation', () => {
     const { open, view, setEntity } = setup();
     const session = screen.getByRole('button', { name: 'Fix build' });
-    expect(screen.getByText('macro-inc/macro · fix/build')).toBeTruthy();
-    expect(screen.queryByText('main')).toBeNull();
+    expect(screen.queryByText('macro-inc/macro · fix/build')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Branch details' })).toBeTruthy();
     expect(screen.queryByRole('link')).toBeNull();
     setEntity({
       ...conversation,
       pullRequestUrl: 'https://github.com/macro-inc/macro/pull/42',
       pullRequestState: 'open',
     });
-    const pr = screen.getByRole('link', {
-      name: 'Open pull request #42, Open on GitHub',
-    });
-    expect(pr.getAttribute('href')).toBe(
-      'https://github.com/macro-inc/macro/pull/42'
-    );
-    expect(pr.closest('button')).toBeNull();
+    const pr = pullRequest();
+    if (surface === 'home')
+      expect(pr.getAttribute('href')).toBe(
+        'https://github.com/macro-inc/macro/pull/42'
+      );
+    // Its status is in words too, not only in the glyph's color.
+    expect(pr.getAttribute('aria-description')).toBe('Open');
+    expect(pr.closest('[data-agent-session-row] > button')).toBeNull();
     expect(view.container.querySelector('[data-kind="code"]')).toBeTruthy();
-    expect(screen.getByText('#42')).toBeTruthy();
-    expect(screen.queryByText('Open')).toBeNull();
-    fireEvent.mouseDown(pr, { button: 0, detail: 1 });
+    expect(screen.queryByText('#42')).toBeNull();
     fireEvent.click(pr);
     expect(open).not.toHaveBeenCalled();
     fireEvent.click(session, { shiftKey: true });
@@ -746,22 +779,9 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
         ? open.mock.calls[0][0].shiftKey
         : open.mock.calls[0][1];
     expect(newSplit).toBe(true);
-    setEntity({
-      ...conversation,
-      pullRequestUrl: 'https://github.com/macro-inc/macro/pull/42',
-      pullRequestState: 'merged',
-    });
-    expect(
-      screen.getByRole('link', {
-        name: 'Open pull request #42, Merged on GitHub',
-      })
-    ).toBeTruthy();
-    expect(screen.getByText('#42')).toBeTruthy();
-    expect(screen.queryByText('Merged')).toBeNull();
-    expect(screen.queryByText('Open')).toBeNull();
   });
 
-  it('keeps non-coding agents to one line even if unrelated coding metadata exists', () => {
+  it('keeps non-coding agents free of coding metadata', () => {
     const { open, view, setEntity } = setup();
     setEntity({
       ...conversation,
@@ -771,148 +791,74 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     fireEvent.click(screen.getByRole('button', { name: 'Fix build' }));
     expect(open).toHaveBeenCalledOnce();
     expect(view.container.querySelector('[data-kind="chat"]')).toBeTruthy();
-    expect(
-      view.container.querySelector('[data-agent-code-details]')
-    ).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Branch details' })).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
-  it('grows a second line only while there is something to show on it', () => {
+  it('never grows a second line for live activity', () => {
     const { view, setEntity } = setup();
     // The activity store outlives the test; leave no line behind on failure.
     onTestFinished(() => publishSessionActivity('coding-session', null));
-    const row = () =>
-      view.container.querySelector('[data-agent-session-row="coding-session"]');
-    const twoLines = () => row()?.classList.contains('min-h-12');
-    setEntity({ ...conversation, harness: 'in-memory', turnState: 'idle' });
-    expect(row()).toBeTruthy();
-    expect(twoLines()).toBe(false);
-
     setEntity({ ...conversation, harness: 'in-memory', turnState: 'running' });
     publishSessionActivity('coding-session', 'Searching your workspace');
-    // The shimmer draws its text in two stacked layers.
-    expect(screen.getAllByText('Searching your workspace')).not.toHaveLength(0);
-    expect(twoLines()).toBe(true);
-
-    publishSessionActivity('coding-session', null);
     expect(screen.queryAllByText('Searching your workspace')).toHaveLength(0);
-    expect(twoLines()).toBe(false);
+    expect(glyph(view)).toBe('working');
   });
 
-  it('keeps Home sparkles stable while Agents reflects persisted activity', () => {
+  it('leads with the status while busy and the agent mark once done, with unread trailing', () => {
     const { view, setEntity } = setup();
-    const icon = () =>
-      view.container.querySelector(
-        '[data-agent-session-row] [data-view-sidebar-icon]'
-      );
-    if (surface === 'home') {
-      expect(icon()?.querySelector('svg') !== null).toBe(true);
-    } else {
-      expect(icon()).toBeNull();
-    }
-    expect(
-      view.container.querySelector('[data-agent-status-indicator]')
-    ).toBeNull();
+    const unreadDot = () => screen.queryByLabelText('Unread');
+    expect(glyph(view)).toBe('mark');
     setEntity({ ...conversation, turnState: 'running' });
     expect(
       screen
         .getByRole('button', { name: 'Fix build' })
         .getAttribute('aria-description')
     ).toBe('Working');
-    if (surface === 'home') {
-      expect(icon()?.querySelector('svg') !== null).toBe(true);
-    }
-    expect(
-      view.container.querySelector('[data-agent-status-indicator]') !== null
-    ).toBe(surface === 'sidebar');
+    expect(glyph(view)).toBe('working');
     setEntity({ ...conversation, turnState: 'blocked' });
     expect(
       screen
         .getByRole('button', { name: 'Fix build' })
         .getAttribute('aria-description')
     ).toBe('Waiting for input');
+    expect(glyph(view)).toBe('waiting');
+    setEntity({ ...conversation, turnState: 'failed' });
+    expect(glyph(view)).toBe('failed');
+    unreadFilter.mockReturnValue(true);
     setEntity({ ...conversation, turnState: 'idle' });
-    expect(
-      view.container.querySelector('[data-agent-status-indicator]')
-    ).toBeNull();
-  });
-
-  it('hides the leading icon slot in the sidebar for a tighter row', () => {
-    if (surface !== 'sidebar') return;
-    const { view } = setup();
-    const row = view.container.querySelector('[data-agent-session-row]');
-    expect(row?.querySelector('[data-view-sidebar-icon]')).toBeNull();
+    expect(glyph(view)).toBe('mark');
+    expect(unreadDot()).not.toBeNull();
+    expect(unreadDot()?.closest('[data-view-sidebar-icon]')).toBeNull();
+    unreadFilter.mockReturnValue(false);
+    setEntity({ ...conversation, turnState: 'idle' });
+    expect(glyph(view)).toBe('mark');
+    expect(unreadDot()).toBeNull();
   });
 
   it('does not claim an unsynced PR is open', () => {
-    const { setEntity } = setup();
+    const { view, setEntity } = setup();
     setEntity({
       ...conversation,
       pullRequestUrl: 'https://github.com/macro-inc/macro/pull/42',
     });
-    expect(
-      screen.getByRole('link', { name: 'Open pull request #42 on GitHub' })
-    ).toBeTruthy();
-    expect(screen.queryByText('Open')).toBeNull();
+    expect(pullRequest().getAttribute('aria-description')).toBeNull();
+    expect(view.container.querySelector('.text-success')).toBeNull();
   });
 
-  it('does not substitute a label or starting branch for missing repository metadata', () => {
+  it('shows no code glyph without branch or PR metadata', () => {
     const { view, setEntity } = setup();
     setEntity({
       ...conversation,
       repoUrl: undefined,
       workingBranch: undefined,
     });
-    expect(screen.queryByText('Coding agent')).toBeNull();
     expect(screen.queryByText('main')).toBeNull();
-    expect(
-      view.container.querySelector('[data-agent-code-details]')
-    ).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Branch details' })).toBeNull();
     expect(view.container.querySelector('[data-kind="code"]')).toBeTruthy();
   });
 
-  it('combines unread and activity in the Agents dot while Home keeps its trailing unread dot', () => {
-    unreadFilter.mockReturnValue(true);
-    const { view, setEntity } = setup();
-    const dot = () => screen.getByLabelText('Unread');
-    const isInCodeDetails = () => !!dot().closest('[data-agent-code-details]');
-    const isTrailing = () =>
-      !dot().closest('[data-view-sidebar-icon]') &&
-      !dot().closest('[data-agent-code-details]');
-    expect(dot().classList.contains('motion-safe:animate-pulse')).toBe(false);
-
-    for (const turnState of ['running', 'blocked', 'idle']) {
-      setEntity({ ...conversation, turnState });
-      expect(screen.getAllByLabelText('Unread')).toHaveLength(1);
-      expect(
-        view.container.querySelectorAll('[data-agent-status-indicator]')
-      ).toHaveLength(surface === 'sidebar' ? 1 : 0);
-      if (surface === 'sidebar') {
-        expect(isInCodeDetails()).toBe(true);
-      } else {
-        expect(isTrailing()).toBe(true);
-      }
-      expect(dot().classList.contains('motion-safe:animate-pulse')).toBe(
-        surface === 'sidebar' && turnState === 'running'
-      );
-      expect(dot().classList.contains('bg-warning')).toBe(
-        surface === 'sidebar' && turnState === 'blocked'
-      );
-    }
-
-    unreadFilter.mockReturnValue(false);
-    setEntity({ ...conversation, turnState: 'running' });
-    expect(screen.queryByLabelText('Unread')).toBeNull();
-    expect(
-      view.container.querySelectorAll('[data-agent-status-indicator]')
-    ).toHaveLength(surface === 'sidebar' ? 1 : 0);
-    setEntity({ ...conversation, turnState: 'idle' });
-    expect(
-      view.container.querySelector('[data-agent-status-indicator]')
-    ).toBeNull();
-  });
-
-  it('opens a synced PR on GitHub without activating its session', () => {
+  it('opens a synced PR without activating its session', async () => {
     const { setEntity, open } = setup();
     setEntity({
       ...conversation,
@@ -921,16 +867,34 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
       pullRequestState: 'merged',
     });
     openWithSplit.mockClear();
-    fireEvent.click(
-      screen.getByRole('link', {
-        name: 'Open pull request #42, Merged on GitHub',
-      })
-    );
+    openExternalUrl.mockClear();
+    fireEvent.click(pullRequest());
     expect(open).not.toHaveBeenCalled();
+    expect(openWithSplit).not.toHaveBeenCalled();
+    if (surface === 'home') {
+      expect(openExternalUrl).toHaveBeenLastCalledWith(
+        'https://github.com/macro-inc/macro/pull/42'
+      );
+      return;
+    }
+    // On touch a tap opens the PR's sheet, so a tap meant for the row's edge
+    // never leaves for GitHub; the sheet's own button does.
+    expect(openExternalUrl).not.toHaveBeenCalled();
+    const sheet = await screen.findByRole('dialog', {
+      name: 'Pull request details',
+    });
+    const openOnGithub = within(sheet).getByRole('button', {
+      name: 'Open pull request #42',
+    });
+    // A press in the sheet stays in it: the row's context menu doesn't open.
+    fireEvent.pointerDown(openOnGithub);
+    fireEvent.contextMenu(openOnGithub);
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(openOnGithub);
     expect(openExternalUrl).toHaveBeenLastCalledWith(
       'https://github.com/macro-inc/macro/pull/42'
     );
-    expect(openWithSplit).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
   });
 });
 

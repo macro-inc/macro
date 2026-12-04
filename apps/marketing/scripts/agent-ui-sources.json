@@ -108,7 +108,7 @@
       "blob": "b07f73d6959413e1fd51f00b1b6f8c67b8726500"
     },
     {
-      "path": "apps/web/src/features/agents-view/components/AgentSessionCodeDetails.tsx",
+      "path": "apps/web/src/features/agents-view/views/shared/conversation-code-link/conversation-code-link.tsx",
       "consumer": "WorkspaceSidebar.tsx",
       "blob": "38430aaa662dd1d28b401935884159ec2a7ced98"
     },

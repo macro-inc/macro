@@ -21753,6 +21753,11 @@ export type SoupAgentSessionSoupPropertiesField = {
      */
     id: string;
     /**
+     * The model the session runs on, as its runtime last reported it. `None`
+     * when the runtime names none.
+     */
+    model?: string | null;
+    /**
      * The user-facing name of the session
      */
     name: string;

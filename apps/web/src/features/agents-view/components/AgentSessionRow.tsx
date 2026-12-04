@@ -1,22 +1,21 @@
 import { ViewSidebar } from '@app/components/view-shell';
+import { formatLocale, t } from '@app/lib/i18n';
 import { cn, pressHandlers } from '@ui';
 import { children, type JSX, Show } from 'solid-js';
-import {
-  type ConversationState,
-  conversationStateLabel,
-} from '../core/conversation-state';
+import type { ConversationState } from '../core/conversation-state';
 
-/** Shared row geometry; the host supplies the Home icon or Agents status. */
+/** One line: status glyph, title, then the age and trailing marks. */
 export function AgentSessionRow(props: {
   id: string;
   /** The row button's id, for a list that points at its focused row. */
   domId?: string;
   title: string;
   kind: 'chat' | 'code';
-  state: ConversationState;
+  /** An agent session's state; a legacy chat has none. */
+  state?: ConversationState;
   leading: JSX.Element;
   trailing?: JSX.Element;
-  /** Shown at the row's end on hover, above the row's own button. */
+  /** Takes the unread dot's place on hover, above the row's own button. */
   hoverAction?: JSX.Element;
   timestamp: string;
   unread?: boolean;
@@ -24,29 +23,43 @@ export function AgentSessionRow(props: {
   active?: boolean;
   /** The list's keyboard focus, which is not DOM focus. */
   focused?: boolean;
-  /** When true, hides the leading icon slot to save horizontal space. */
-  hideLeading?: boolean;
-  children?: JSX.Element;
+  /** Show the age without hover, for a list used by touch. */
+  showAge?: boolean;
   onOpen?: (event: MouseEvent) => void;
 }) {
-  const metadata = children(() => props.children);
-  // A closed <Show> resolves to an empty slot, not to no child, so count only
-  // what renders: otherwise a row with nothing under its title is drawn two
-  // lines tall with a blank second line.
-  const hasMetadata = () =>
-    metadata
-      .toArray()
-      .some((node) => node != null && node !== false && node !== '');
   const hoverAction = children(() => props.hoverAction);
+  const description = () => {
+    const labels: string[] = [];
+    if (props.failed) labels.push(t('agentWork.rowFailed'));
+    else if (props.state === 'working' || props.state === 'starting')
+      labels.push(t('agentWork.rowWorking'));
+    else if (props.state === 'waiting') labels.push(t('agentWork.rowWaiting'));
+    if (props.unread) labels.push(t('agentWork.rowUnread'));
+    if (labels.length === 0) return undefined;
+    return new Intl.ListFormat(formatLocale(), {
+      style: 'short',
+      type: 'unit',
+    }).format(labels);
+  };
+  const unreadDot = (hideOnHover: boolean) => (
+    <Show when={props.unread}>
+      <span
+        aria-label={t('agentWork.rowUnread')}
+        class={cn(
+          'pointer-events-none relative size-1.5 shrink-0 rounded-full bg-accent',
+          hideOnHover &&
+            'group-focus-within/agent-session:hidden group-hover/agent-session:hidden'
+        )}
+      />
+    </Show>
+  );
   return (
     <ViewSidebar.Item
       as="div"
       active={props.active}
       class={cn(
         'group/agent-session relative text-ink',
-        props.focused && !props.active && 'not-touch:bg-hover',
-        hasMetadata() && 'h-auto min-h-12 items-start py-1.5 touch:h-auto',
-        props.hideLeading && 'pl-3'
+        props.focused && !props.active && 'not-touch:bg-hover'
       )}
       data-agent-session-row={props.id}
       data-kind={props.kind}
@@ -57,70 +70,38 @@ export function AgentSessionRow(props: {
         type="button"
         class="absolute inset-0 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-accent"
         aria-label={props.title}
-        aria-description={[
-          props.failed
-            ? 'Last turn failed'
-            : conversationStateLabel(props.state),
-          props.unread ? 'Unread' : undefined,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
+        aria-description={description()}
         aria-current={props.active ? 'page' : undefined}
         {...pressHandlers((event) => props.onOpen?.(event))}
       />
-      <Show when={!props.hideLeading}>
-        <ViewSidebar.Icon class="pointer-events-none relative text-ink-muted">
-          {props.leading}
-        </ViewSidebar.Icon>
-      </Show>
-      <span class="pointer-events-none relative min-w-0 flex-1">
-        <span class="flex min-w-0 items-center gap-2">
-          <span class="min-w-0 flex-1 truncate">{props.title}</span>
-          <span class="shrink-0 text-xs text-ink-extra-muted tabular-nums">
-            {props.timestamp}
-          </span>
-          {props.trailing}
-        </span>
-        {metadata()}
+      <ViewSidebar.Icon class="pointer-events-none relative text-ink-muted">
+        {props.leading}
+      </ViewSidebar.Icon>
+      <span class="pointer-events-none relative min-w-0 flex-1 truncate font-normal">
+        {props.title}
       </span>
-      <Show when={hoverAction()}>
-        <span class="relative hidden shrink-0 group-hover/agent-session:flex">
-          {hoverAction()}
+      <span
+        data-agent-session-age
+        class={cn(
+          'pointer-events-none relative hidden shrink-0 text-xs text-ink-extra-muted tabular-nums group-focus-within/agent-session:block group-hover/agent-session:block',
+          props.showAge && 'block',
+          // A list's keyboard focus shows the age as hover does.
+          props.focused && 'not-touch:block'
+        )}
+      >
+        {props.timestamp}
+      </span>
+      {props.trailing}
+      <Show when={hoverAction()} fallback={unreadDot(false)}>
+        {/* One slot for both, so nothing moves as the row is hovered. The
+            action stays in the tab order, shown while focused. */}
+        <span class="relative flex size-5 shrink-0 items-center justify-center">
+          {unreadDot(true)}
+          <span class="invisible absolute inset-0 flex items-center justify-center group-focus-within/agent-session:visible group-hover/agent-session:visible">
+            {hoverAction()}
+          </span>
         </span>
       </Show>
     </ViewSidebar.Item>
-  );
-}
-
-/** One dot combines turn failure, activity, and unread state. */
-export function AgentSessionStatusIndicator(props: {
-  state: ConversationState;
-  unread?: boolean;
-  failed?: boolean;
-}) {
-  return (
-    <Show
-      when={
-        props.state === 'starting' ||
-        props.state === 'working' ||
-        props.state === 'waiting' ||
-        props.failed ||
-        props.unread
-      }
-    >
-      <span
-        data-agent-status-indicator
-        aria-label={props.unread ? 'Unread' : undefined}
-        class={cn(
-          'size-1.5 shrink-0 rounded-full',
-          props.failed && 'bg-failure',
-          !props.failed &&
-            (props.state === 'waiting' ? 'bg-warning' : 'bg-accent'),
-          !props.failed &&
-            (props.state === 'starting' || props.state === 'working') &&
-            'motion-safe:animate-pulse'
-        )}
-      />
-    </Show>
   );
 }

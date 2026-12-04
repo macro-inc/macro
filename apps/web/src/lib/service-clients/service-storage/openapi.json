@@ -68698,6 +68698,10 @@
                 "format": "uuid",
                 "description": "The agent session uuid"
               },
+              "model": {
+                "type": ["string", "null"],
+                "description": "The model the session runs on, as its runtime last reported it. `None`\nwhen the runtime names none."
+              },
               "name": {
                 "type": "string",
                 "description": "The user-facing name of the session"
