@@ -3685,10 +3685,6 @@ export type ListConnectorsErrors = {
     401: string;
     500: ErrorResponse;
     /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
-    /**
      * A provider the connections go through is down; try again in a few minutes
      */
     503: UpstreamErrorResponse;
@@ -3717,10 +3713,6 @@ export type AddConnectorServerErrors = {
      */
     403: ErrorResponse;
     500: ErrorResponse;
-    /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
     /**
      * A provider the connections go through is down; try again in a few minutes
      */
@@ -3758,10 +3750,6 @@ export type BrowseConnectorCatalogData = {
 export type BrowseConnectorCatalogErrors = {
     401: string;
     500: ErrorResponse;
-    /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
     /**
      * A provider the connections go through is down; try again in a few minutes
      */
@@ -3802,10 +3790,6 @@ export type RemoveConnectorErrors = {
     404: ErrorResponse;
     500: ErrorResponse;
     /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
-    /**
      * A provider the connections go through is down; try again in a few minutes
      */
     503: UpstreamErrorResponse;
@@ -3844,10 +3828,6 @@ export type UpdateConnectorErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
-    /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
     /**
      * A provider the connections go through is down; try again in a few minutes
      */
@@ -3891,10 +3871,6 @@ export type CompleteConnectorConnectErrors = {
     404: ErrorResponse;
     500: ErrorResponse;
     /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
-    /**
      * A provider the connections go through is down; try again in a few minutes
      */
     503: UpstreamErrorResponse;
@@ -3933,10 +3909,6 @@ export type StartConnectorConnectErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
-    /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
     /**
      * A provider the connections go through is down; try again in a few minutes
      */
@@ -5007,10 +4979,6 @@ export type ListManagedConnectorsErrors = {
     404: ErrorResponse;
     500: ErrorResponse;
     /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
-    /**
      * A provider the connections go through is down; try again in a few minutes
      */
     503: UpstreamErrorResponse;
@@ -5045,10 +5013,6 @@ export type AddManagedConnectorServerErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
-    /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
     /**
      * A provider the connections go through is down; try again in a few minutes
      */
@@ -5093,10 +5057,6 @@ export type RemoveManagedConnectorErrors = {
     404: ErrorResponse;
     500: ErrorResponse;
     /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
-    /**
      * A provider the connections go through is down; try again in a few minutes
      */
     503: UpstreamErrorResponse;
@@ -5139,10 +5099,6 @@ export type UpdateManagedConnectorErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
-    /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
     /**
      * A provider the connections go through is down; try again in a few minutes
      */
@@ -5190,10 +5146,6 @@ export type CompleteManagedConnectorConnectErrors = {
     404: ErrorResponse;
     500: ErrorResponse;
     /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
-    /**
      * A provider the connections go through is down; try again in a few minutes
      */
     503: UpstreamErrorResponse;
@@ -5236,10 +5188,6 @@ export type StartManagedConnectorConnectErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
-    /**
-     * A provider the connections go through answered with something unusable
-     */
-    502: UpstreamErrorResponse;
     /**
      * A provider the connections go through is down; try again in a few minutes
      */

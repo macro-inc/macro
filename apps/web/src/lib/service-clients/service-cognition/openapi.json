@@ -1141,16 +1141,6 @@
               }
             }
           },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
-                }
-              }
-            }
-          },
           "503": {
             "description": "A provider the connections go through is down; try again in a few minutes",
             "content": {
@@ -1224,16 +1214,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -1314,16 +1294,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -1416,16 +1386,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -1530,16 +1490,6 @@
               }
             }
           },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
-                }
-              }
-            }
-          },
           "503": {
             "description": "A provider the connections go through is down; try again in a few minutes",
             "content": {
@@ -1639,16 +1589,6 @@
               }
             }
           },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
-                }
-              }
-            }
-          },
           "503": {
             "description": "A provider the connections go through is down; try again in a few minutes",
             "content": {
@@ -1744,16 +1684,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -3416,16 +3346,6 @@
               }
             }
           },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
-                }
-              }
-            }
-          },
           "503": {
             "description": "A provider the connections go through is down; try again in a few minutes",
             "content": {
@@ -3520,16 +3440,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -3631,16 +3541,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -3754,16 +3654,6 @@
               }
             }
           },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
-                }
-              }
-            }
-          },
           "503": {
             "description": "A provider the connections go through is down; try again in a few minutes",
             "content": {
@@ -3872,16 +3762,6 @@
               }
             }
           },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
-                }
-              }
-            }
-          },
           "503": {
             "description": "A provider the connections go through is down; try again in a few minutes",
             "content": {
@@ -3986,16 +3866,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "A provider the connections go through answered with something unusable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
