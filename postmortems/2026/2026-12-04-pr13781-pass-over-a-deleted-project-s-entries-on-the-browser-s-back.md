@@ -51,10 +51,10 @@ tab in `sessionStorage`. The browser, Solid Router and memory adapters pass
 over a landed entry that shows one, in the same direction the pane's own Back
 goes. For the session, a removal's rule also catches entries that no pane
 holds any more. If Back finds nothing before a removed first entry, that
-entry shows where Back started from. Under `HashRouter`, the adapter reads the
-landed state from the window, recognises Forward by the landed entry's index,
-and checks the entry Back reached when it moved onto the same hash without an
-event. The split layout passes one predicate per removal across splits, so
+entry shows where Back started from. The Solid Router adapter does this only
+in path mode: under `HashRouter` (the desktop and mobile apps) Back and
+Forward behave as before, since those apps go back through the panes' own
+histories, which already pass over removed entries. The split layout passes one predicate per removal across splits, so
 email triage doesn't push a deleted project's rule out of the cap.
 
 ## How it was found
@@ -62,16 +62,19 @@ email triage doesn't push a deleted project's rule out of the cap.
 Reproduced on dev from the task report with a throwaway project: Overview, then
 Tasks, delete from the title menu, then browser Back opened the project as
 unavailable. An independent review of the fix found the stranded first entry,
-hash-mode Forward and same-hash Back, rules that were never registered or got
-pushed out, and a check that read a lagging location, all before merge.
+rules that were never registered or got pushed out, and a check that read a
+lagging location, all before merge. A review of a hash-mode pass-over found
+that it changed every Back and Forward in the native apps, so hash mode was
+left as it was.
 
 ## Prevention
 
-Split router tests cover the browser, Solid Router (path and hash mode) and
-memory adapters passing over forgotten entries on Back and Forward, after a
-reload, past the first entry, at a first entry with nothing before it, and
-through the whole router, including entries no pane holds. Each fails without
-its change. The layout's one predicate per removal isn't unit tested: the
+Split router tests cover the browser, Solid Router and memory adapters
+passing over forgotten entries on Back and Forward, after a reload, past the
+first entry, at a first entry with nothing before it, and through the whole
+router, including entries no pane holds. Each fails without its change. Hash
+mode's Back, Forward and Forward held by a guard are tested to behave as on
+main. The layout's one predicate per removal isn't unit tested: the
 rule count only shows after hundreds of removals through a mocked layout. The
 README's "Removed entries" section states the contract.
 

@@ -20,9 +20,8 @@ export function createFakeSolidRouter(
   /** Host paths after the current entry, as if the user had gone back. */
   ahead: readonly string[] = [],
   /**
-   * Like `HashRouter`: no state after Back or Forward, before-leave listeners
-   * hear of Forward by the path it landed on, and `navigate(delta)` asks them
-   * as `history.go` does.
+   * Like `HashRouter`: no state after Back or Forward, and before-leave
+   * listeners hear of Forward by the path it landed on.
    */
   options: { hash?: boolean } = {}
 ) {
@@ -82,10 +81,7 @@ export function createFakeSolidRouter(
     calls.push([to, options]);
 
     if (typeof to === 'number') {
-      queueMicrotask(() => {
-        if (!hashRouter) traverse(to);
-        else if (entries[index + to]) pop(to);
-      });
+      queueMicrotask(() => traverse(to));
       return;
     }
 

@@ -56,9 +56,8 @@ export type SolidRouterHistoryOptions = {
   /** The host path a Back or Forward landed on; defaults to `window.location`. */
   landedPath?: () => string;
   /**
-   * The history state of the entry the host is on, read in hash mode, where
-   * `HashRouter` leaves it out of `location` after Back and Forward; defaults
-   * to `window.history.state`.
+   * The history state of the entry the host is on now, which `location` lags
+   * behind while a route transition runs; defaults to `window.history.state`.
    */
   landedState?: () => unknown;
   /** Where entries the router removed are remembered for the tab; defaults to `sessionStorage`. */
@@ -107,16 +106,13 @@ export function createSolidRouterHistory(
     options.storage ?? sessionStorageOf(window)
   );
   const passing = createPassOver();
+  // The native apps' Back and Forward go through the panes' own histories, so
+  // `HashRouter`'s traversals keep their behavior.
+  const passesOver = options.mode !== 'hash';
 
   const hasListeners = () => listeners.items().length > 0;
   const landedState = options.landedState ?? (() => window.history.state);
-  const landedPath = options.landedPath ?? (() => windowPath(options.mode));
-  const hostState = () => {
-    const state = untrack(() => location.state);
-    if (state != null || options.mode !== 'hash') return state;
-
-    return landedState();
-  };
+  const hostState = () => untrack(() => location.state);
   const ownSlice = () => readSlice(hostState());
 
   const toMount = (path: string) =>
@@ -210,23 +206,16 @@ export function createSolidRouterHistory(
     const previous = last;
     if (landed) furthest = Math.max(furthest, landed.index);
 
-    if (landed && forgotten.shows(next)) {
-      const landedAt = landedPath();
+    if (passesOver && landed && forgotten.shows(next)) {
       passing.passOver(landed, previous.index, furthest, {
         go: (delta) => navigate(delta),
         replace: () => navigateTo(previous.location, previous.index, true),
         unheard: (back) => {
           // The window, not `location`, which lags while a route transition runs.
           const stillThere = readSlice(landedState())?.index === landed.index;
-          if (stillThere) {
-            if (back) navigateTo(previous.location, landed.index, true);
-            return;
+          if (back && stillThere) {
+            navigateTo(previous.location, landed.index, true);
           }
-
-          // `HashRouter` hears nothing between two entries with the same hash.
-          const movedUnheard =
-            options.mode === 'hash' && landedPath() === landedAt;
-          if (movedUnheard) reportChange();
         },
       });
       return;
@@ -272,6 +261,8 @@ export function createSolidRouterHistory(
     // Unobserved, a revert's landing would never be seen.
     settleReverts();
   };
+
+  const landedPath = options.landedPath ?? (() => windowPath(options.mode));
 
   /** Leaving the router's routes; a write still queued would pull the host back in. */
   const leave = (
@@ -320,15 +311,6 @@ export function createSolidRouterHistory(
     fireAndForget(settleIntercept(verdict, event), 'split-router');
   };
 
-  /** `HashRouter` asks about Forward with the path it landed on, not a delta; the entry it landed on tells. */
-  const traversedForward = () => {
-    if (options.mode !== 'hash') return false;
-
-    const landed = readSlice(landedState());
-
-    return landed !== undefined && landed.index !== last.index;
-  };
-
   const interceptLeave = (
     handler: InterceptHandler,
     event: SolidBeforeLeaveEvent
@@ -337,7 +319,7 @@ export function createSolidRouterHistory(
     if (ignored) return;
 
     const { to } = event;
-    if (typeof to === 'number' || traversedForward()) {
+    if (typeof to === 'number') {
       interceptTraversal(handler, event);
       return;
     }
@@ -384,8 +366,7 @@ export function createSolidRouterHistory(
       ? (handler) => listenBeforeLeave(beforeLeave, handler)
       : undefined,
 
-    forget: forgotten.add,
-    skip: forgotten.skip,
+    ...(passesOver && { forget: forgotten.add, skip: forgotten.skip }),
   };
 }
 
