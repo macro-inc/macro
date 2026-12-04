@@ -914,7 +914,6 @@ export default {
     findATime: '편한 시간 찾기',
     chooseMeeting: '회의 선택',
     noEvents: '지금 예약할 수 있는 일정이 없습니다.',
-    minutes: { other: '{{count}}분' },
     macroCall: 'Macro 통화',
     videoMeeting: '화상 회의',
     meeting: '회의',

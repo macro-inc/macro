@@ -1003,12 +1003,6 @@ export default {
     findATime: 'Znajdź czas na spotkanie',
     chooseMeeting: 'Wybierz spotkanie',
     noEvents: 'Obecnie nie ma wydarzeń do zarezerwowania.',
-    minutes: {
-      one: '{{count}} minuta',
-      few: '{{count}} minuty',
-      many: '{{count}} minut',
-      other: '{{count}} minuty',
-    },
     macroCall: 'Rozmowa w Macro',
     videoMeeting: 'Spotkanie wideo',
     meeting: 'Spotkanie',

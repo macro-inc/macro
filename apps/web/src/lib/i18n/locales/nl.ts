@@ -949,7 +949,6 @@ export default {
     findATime: 'Vind een moment om te praten',
     chooseMeeting: 'Kies een afspraak',
     noEvents: 'Er zijn nu geen afspraken om te boeken.',
-    minutes: { one: '{{count}} minuut', other: '{{count}} minuten' },
     macroCall: 'Macro-gesprek',
     videoMeeting: 'Videogesprek',
     meeting: 'Afspraak',

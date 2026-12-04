@@ -919,7 +919,6 @@ export default {
     findATime: 'Tìm thời gian gặp nhau',
     chooseMeeting: 'Chọn cuộc họp',
     noEvents: 'Hiện không có sự kiện nào để đặt lịch.',
-    minutes: { other: '{{count}} phút' },
     macroCall: 'Cuộc gọi Macro',
     videoMeeting: 'Họp video',
     meeting: 'Cuộc họp',

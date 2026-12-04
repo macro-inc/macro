@@ -1008,12 +1008,6 @@ export default {
     findATime: 'Найдите время для встречи',
     chooseMeeting: 'Выберите встречу',
     noEvents: 'Сейчас нет событий для записи.',
-    minutes: {
-      one: '{{count}} минута',
-      few: '{{count}} минуты',
-      many: '{{count}} минут',
-      other: '{{count}} минуты',
-    },
     macroCall: 'Звонок в Macro',
     videoMeeting: 'Видеовстреча',
     meeting: 'Встреча',

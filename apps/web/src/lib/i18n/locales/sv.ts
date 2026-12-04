@@ -948,7 +948,6 @@ export default {
     findATime: 'Hitta en tid att träffas',
     chooseMeeting: 'Välj ett möte',
     noEvents: 'Det finns inga bokningsbara händelser just nu.',
-    minutes: { one: '{{count}} minut', other: '{{count}} minuter' },
     macroCall: 'Macro-samtal',
     videoMeeting: 'Videomöte',
     meeting: 'Möte',

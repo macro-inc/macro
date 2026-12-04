@@ -958,7 +958,6 @@ export default {
     findATime: 'Termin finden',
     chooseMeeting: 'Meeting auswählen',
     noEvents: 'Derzeit sind keine Termine buchbar.',
-    minutes: { one: '{{count}} Minute', other: '{{count}} Minuten' },
     macroCall: 'Macro-Anruf',
     videoMeeting: 'Videomeeting',
     meeting: 'Meeting',

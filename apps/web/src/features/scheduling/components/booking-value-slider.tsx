@@ -20,6 +20,11 @@ export function BookingValueSlider(props: {
   sliderStep?: number;
   unit: string;
   units?: readonly BookingValueUnit[];
+  /**
+   * Writes a value for its labels, in place of the units' wording: `narrow`
+   * for what shows, `long` for what a screen reader reads.
+   */
+  format?: (value: number, unitDisplay: 'narrow' | 'long') => string;
   minLabel?: string;
   maxLabel?: string;
   zeroLabel?: string;
@@ -64,24 +69,20 @@ export function BookingValueSlider(props: {
     props.units ?? [
       { id: props.unit, label: props.unit, short: props.unit, factor: 1 },
     ];
-  const describe = (value: number) => describeBookingValue(value, units());
+  const describe = (value: number, unitDisplay: 'narrow' | 'long' = 'narrow') =>
+    props.format?.(value, unitDisplay) ?? describeBookingValue(value, units());
   const overflow = () => props.value > max();
   const maxLabel = () =>
     props.maxLabel ?? `${describe(max())}${max() < props.max ? '+' : ''}`;
-  const valueLabel = () => {
-    if (overflow()) return `${describe(max())}+`;
+  const valueLabel = (unitDisplay: 'narrow' | 'long' = 'narrow') => {
+    if (overflow()) return `${describe(max(), unitDisplay)}+`;
     if (props.value === 0 && props.minLabel) return props.minLabel;
-    if (
-      props.unit === 'min' &&
-      props.value >= 60 &&
-      units().some((unit) => unit.factor === 60)
-    ) {
-      const hours = Math.floor(props.value / 60);
-      const minutes = props.value % 60;
-      return `${hours} ${hours === 1 ? 'hour' : 'hours'}${minutes ? ` ${minutes} ${minutes === 1 ? 'min' : 'mins'}` : ''}`;
-    }
-    return describe(props.value);
+    return describe(props.value, unitDisplay);
   };
+  const spokenValue = () =>
+    overflow()
+      ? `${valueLabel('long')}, exact value ${describe(props.value, 'long')}`
+      : valueLabel('long');
   const sliderMinimum = () =>
     Math.floor(props.min / (props.sliderStep ?? 1)) * (props.sliderStep ?? 1);
   const update = (value: number) => {
@@ -127,11 +128,7 @@ export function BookingValueSlider(props: {
       step={fine() ? 1 : (props.sliderStep ?? 1)}
       disabled={props.disabled}
       validationState={props.error ? 'invalid' : 'valid'}
-      getValueLabel={() =>
-        overflow()
-          ? `${valueLabel()}, exact value ${describe(props.value)}`
-          : valueLabel()
-      }
+      getValueLabel={spokenValue}
       class="gap-2"
       onPointerMove={movePointer}
       onPointerUp={finishDrag}
@@ -198,11 +195,7 @@ export function BookingValueSlider(props: {
               aria-valuemin={props.min}
               aria-valuemax={max()}
               aria-valuenow={bounded()}
-              aria-valuetext={
-                overflow()
-                  ? `${valueLabel()}, exact value ${describe(props.value)}`
-                  : valueLabel()
-              }
+              aria-valuetext={spokenValue()}
               aria-invalid={props.error ? true : undefined}
               aria-disabled={props.disabled ? true : undefined}
               aria-describedby={props.error ? errorId : undefined}

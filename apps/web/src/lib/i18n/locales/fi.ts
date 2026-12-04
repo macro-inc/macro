@@ -949,7 +949,6 @@ export default {
     findATime: 'Etsi sopiva tapaamisaika',
     chooseMeeting: 'Valitse kokous',
     noEvents: 'Varattavia tapahtumia ei ole juuri nyt.',
-    minutes: { one: '{{count}} minuutti', other: '{{count}} minuuttia' },
     macroCall: 'Macro-puhelu',
     videoMeeting: 'Videokokous',
     meeting: 'Kokous',

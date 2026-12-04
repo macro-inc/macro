@@ -903,7 +903,6 @@ export default {
     findATime: '找個時間交流',
     chooseMeeting: '選擇會議',
     noEvents: '目前沒有可預約的活動。',
-    minutes: { other: '{{count}} 分鐘' },
     macroCall: 'Macro 通話',
     videoMeeting: '視訊會議',
     meeting: '會議',
