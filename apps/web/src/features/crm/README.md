@@ -38,7 +38,9 @@ changes, so a mailbox linked in place (native OAuth) shows without a reload.
 Keep owner-scoped email privacy controls, excluded-thread lists, and email mentions
 available after CRM viewing access is revoked. The context always supplies the plain
 email mention; privacy settings and the thread menu never require CRM record data.
-Run the root CRM browser config for its immediate fixtures; the archive and privacy
+Run the root CRM browser config for its immediate fixtures. It builds the
+database-sql wasm the board fixture runs, and loads the board once before the
+tests so a cold dev server doesn't eat into their waits. The archive and privacy
 suites have separate configs and fixture servers in their own directories.
 
 ```text
