@@ -3,16 +3,14 @@
 Read-side access checks for any entity (documents, chats, projects, CRM, calls, threads
 and more), proven by a typed `EntityAccessReceipt`. One of the most depended-on backend
 crates: check callers before changing a signature. Writing grants →
-`crates/entity_access_management`; raw `entity_access` queries →
-`crates/entity_access_db_utils`.
+`crates/entity_access_management`; raw `entity_access` queries → `crates/entity_access_db_utils`.
 
 ## Recipes
 
 - New entity kind: `AccessRepository` method (one `get_<entity>_access` per kind) →
   `src/domain/service.rs` → `src/outbound/pg_access_repo.rs`. If its users are exactly
   its `entity_access` grants, list it in `GRANT_AUDIENCE_KINDS` for bulk lookups.
-- Debug a grant:
-  `cargo run -p entity_access --bin explain_access --features explain_binary`.
+- Debug a grant: `cargo run -p entity_access --bin explain_access --features explain_binary`.
 
 ## Checks
 
@@ -21,6 +19,8 @@ crates: check callers before changing a signature. Writing grants →
 ## Gotchas
 
 - Downstream code takes an `EntityAccessReceipt<R>`, never a raw boolean or level.
+- Event routines use `generate_relationship_access_receipt` (`PublicLinks::Ignore`):
+  public links and unjoined public channels grant nothing there.
 - Every batched check must answer each id exactly as its single-entity check does; change
   their SQL together and extend the comparison test (documents
   `pg_access_repo/test/documents_access.rs`, threads
