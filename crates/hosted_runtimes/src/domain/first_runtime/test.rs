@@ -66,7 +66,7 @@ async fn a_new_computer_installs_the_default_channels_target_from_the_catalog() 
     let channels = FakeReleaseChannels::default();
     let name = default_channel(&channels).await;
     channels
-        .set_target(&name, &Version::new(4, 0, 5), now())
+        .set_target(&name, None, &Version::new(4, 0, 5), now())
         .await
         .unwrap();
 
