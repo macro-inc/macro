@@ -14,7 +14,7 @@ import {
 } from '../../context/user-id.ts';
 import { mention } from '../later/task-text.ts';
 import { finished, mayPlace, type Target } from './arbiter.ts';
-import { elapsed, placePrefix } from './config.ts';
+import { elapsed, placedLedgerId } from './config.ts';
 import type { IdList, Ledger } from './ledger.ts';
 import type { CallApi } from './macro.ts';
 import type {
@@ -118,9 +118,10 @@ export const pendingPlaced = (rows: readonly PlaceRow[]): readonly Placed[] => {
 export const placedFor = (
   rows: readonly PlaceRow[],
   callId: string
-): Placed | null =>
-  pendingPlaced(rows).find(({ id }) => `${placePrefix}${id}` === callId) ??
-  null;
+): Placed | null => {
+  const ledgerId = placedLedgerId(callId);
+  return pendingPlaced(rows).find(({ id }) => id === ledgerId) ?? null;
+};
 
 /** Its first words when they answer: the reason is already written, so it isn't the brain's to say. */
 export const openingLine = (name: string, reason: string): string =>
