@@ -9,6 +9,7 @@ crates:
   - "docs"
 paths:
   - "apps/docs/product/search.mdx"
+  - "apps/web/src/features/command/mobile/search-starters.test.ts"
   - "apps/web/src/features/next-soup/core/search-operators.test.ts"
   - "apps/web/src/features/next-soup/core/search-operators.ts"
   - "apps/web/src/features/next-soup/soup-view/empty-states.test.tsx"
