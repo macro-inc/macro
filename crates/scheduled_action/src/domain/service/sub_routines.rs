@@ -173,6 +173,7 @@ where
             Err(error) => match error.downcast_ref::<ActionPolicyError>() {
                 Some(ActionPolicyError::TooManySubRoutines) => "refused_cap",
                 Some(ActionPolicyError::RoutineLimitReached(_)) => "refused_limit",
+                Some(ActionPolicyError::NulCharacter(_)) => "refused_nul",
                 _ => "failed",
             },
         };

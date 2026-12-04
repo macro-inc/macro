@@ -2702,9 +2702,19 @@ export type TeamAgentMail = {
      */
     from: string;
     /**
+     * HTML body, sanitized, when the provider has one. Untrusted HTML:
+     * render it only through the email renderer with remote images blocked.
+     */
+    htmlBody?: string | null;
+    /**
      * The provider's id.
      */
     id: string;
+    /**
+     * [`Self::html_body`] without the quoted thread, so the renderer can
+     * fold it. Untrusted HTML, like `html_body`.
+     */
+    replylessHtmlBody?: string | null;
     /**
      * Subject line.
      */
@@ -3245,6 +3255,13 @@ export type UserLinkResponse = {
 };
 
 export type UserName = {
+    /**
+     * The address to show and copy for this account. A person's is the
+     * email their id carries; an agent teammate's is its mailbox address,
+     * and it has none until its mailbox is made. Never an address under
+     * `.invalid`, the placeholder an agent teammate's account is made with.
+     */
+    email?: string | null;
     first_name?: string | null;
     id: string;
     /**

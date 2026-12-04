@@ -230,6 +230,8 @@ export interface SoupViewContextValues {
   featuredIds: Accessor<string[]>;
   /** Search's other matching chats, waiting behind one row under its best matches. */
   moreChatCount: Accessor<number>;
+  /** Those chats once that row lists them in place, until they fold again. */
+  shownChatIds: Accessor<string[]>;
   /**
    * Gives the view what typed operator names reach; the Search field, the
    * only place they are typed, provides it while it is mounted.
@@ -244,6 +246,7 @@ export interface SoupViewContextValues {
   /** Gives the view the Search field's focus, while the field is mounted. */
   provideSearchFieldFocus: (focus: (() => void) | undefined) => void;
   showMoreChats: () => void;
+  hideMoreChats: () => void;
   items: Accessor<SoupEntity[]>;
   rows: Accessor<SoupRow[]>;
   isSearchServiceLoading: Accessor<boolean>;
@@ -1246,10 +1249,12 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   const itemsSource = () => soupItemsSource;
 
   const [chatsShownFor, setChatsShownFor] = createSignal<string>();
+  // A search narrowed to one kind lists every chat, so nothing folds.
+  const chatsNarrowed = () =>
+    soup.predicates.orIds().some((id) => id in SEARCH_INDEX_SEEDS) ||
+    operatorFilters()?.indexes?.length === 1;
   const chatsFolded = () =>
-    chatsShownFor() !== search.localSearchText() &&
-    !soup.predicates.orIds().some((id) => id in SEARCH_INDEX_SEEDS) &&
-    operatorFilters()?.indexes?.length !== 1;
+    chatsShownFor() !== search.localSearchText() && !chatsNarrowed();
 
   const featuredRows = ENABLE_FEATURED_SEARCH_RESULTS
     ? (() => {
@@ -1600,6 +1605,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       return {
         ...featureSearchResults(entities, search.featuredIds()),
         moreChats: [],
+        shownChats: [],
       };
     const shown = new Set(entities.map((entity) => entity.id));
     const ranked = rankBestMatches(
@@ -1615,6 +1621,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           ranked.others
         ),
         moreChats: [],
+        shownChats: chatsNarrowed() ? [] : ranked.moreChats,
       };
     return {
       ...featureSearchResults(
@@ -1624,10 +1631,17 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         ranked.others
       ),
       moreChats: ranked.moreChats,
+      shownChats: [],
     };
   });
   const moreChatCount = () => featuredSearch()?.moreChats.length ?? 0;
+  const shownChatIds = createMemo(
+    () => featuredSearch()?.shownChats ?? [],
+    [],
+    { equals: arrayEquals }
+  );
   const showMoreChats = () => setChatsShownFor(search.localSearchText());
+  const hideMoreChats = () => setChatsShownFor(undefined);
 
   const entities = () => featuredSearch()?.entities ?? baseEntities();
   const featuredIds = createMemo(
@@ -2095,11 +2109,13 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     setSearchPaused,
     featuredIds,
     moreChatCount,
+    shownChatIds,
     provideOperatorLookup,
     searchOperatorLookup: () => operatorLookup()?.(),
     focusSearchField: () => searchFieldFocus?.(),
     provideSearchFieldFocus,
     showMoreChats,
+    hideMoreChats,
     isSearchServiceLoading: () =>
       search.isSearchServiceLoading() || readsOnWithoutRows(),
     isLocalSearchSettling: search.isLocalSearchSettling,

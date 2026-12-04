@@ -208,6 +208,49 @@ async fn the_same_key_updates_the_sub_routine_instead_of_adding_another() {
 }
 
 #[tokio::test]
+async fn a_run_creating_a_sub_routine_that_holds_a_nul_is_told_where_it_is() {
+    let service = service(false);
+    let parent = top_level(&service, "parent").await;
+    start_run(&service, &parent, PARENT_RUN);
+    let existing = create(&service, "Digest 1", from_code(&parent), Some("digest-1"))
+        .await
+        .unwrap()
+        .into_action();
+    // The source a run's code built, where an escape became U+0000 itself.
+    let input = ActionConfiguration {
+        name: "Digest 1".into(),
+        task: json!({ "steps": [{
+            "type": "code",
+            "title": "Post the digest",
+            "source": "const clean = (s: string) => s.replace(/[\u{0}-\\u001f]/g, '');",
+        }] }),
+        ..configuration(false)
+    };
+
+    for key in [None, Some("digest-1")] {
+        let refused = service
+            .create_action_from(
+                &user_principal(),
+                input.clone(),
+                from_code(&parent),
+                key.map(|key| SubRoutineKey::new(key).unwrap()),
+            )
+            .await;
+        assert_policy(
+            refused,
+            ActionPolicyError::NulCharacter("the code of step 1".into()),
+        );
+    }
+    // Nothing new, and the keyed one as it was.
+    assert_eq!(stored_actions(&service).len(), 2);
+    assert_eq!(stored(&service, existing.id.unwrap()).task, existing.task);
+    assert!(matches!(
+        SubRoutineKey::new("digest-\u{0}1"),
+        Err(ActionPolicyError::NulCharacter(_))
+    ));
+}
+
+#[tokio::test]
 async fn a_key_outside_a_routines_run_is_refused() {
     let service = service(false);
 
@@ -1190,6 +1233,60 @@ async fn a_spawn_names_what_it_got_wrong_and_only_a_run_may_spawn() {
             "{error:?}"
         );
         assert_eq!(error.to_string(), message);
+    }
+    let children = service
+        .get_actions(user(), true, ListScope::ChildrenOf(parent.id.unwrap()))
+        .await
+        .unwrap();
+    assert!(children.is_empty());
+}
+
+#[tokio::test]
+async fn a_nul_in_a_definition_or_a_spawns_inputs_is_refused_and_saves_nothing() {
+    let checker = Arc::new(crate::domain::code_check::test::Checker::default());
+    let (service, repo) = checking_service(checker);
+    let mut nul = check_replies();
+    nul["steps"][0]["source"] = json!("const clean = (s: string) => s.replace(/[\u{0}]/g, '');");
+    assert_policy(
+        service
+            .create_action(&user_principal(), defining(json!([nul.clone()])))
+            .await,
+        ActionPolicyError::NulCharacter("the code of step 1 of sub-routine `check_replies`".into()),
+    );
+    assert!(repo.actions.lock().unwrap().is_empty());
+
+    let parent = service
+        .create_action(&user_principal(), defining(json!([check_replies()])))
+        .await
+        .unwrap();
+    assert_policy(
+        service
+            .update_action(
+                edit_receipt(parent.id.unwrap()),
+                update(defining(json!([nul]))),
+                Requester::Person,
+            )
+            .await,
+        ActionPolicyError::NulCharacter("the code of step 1 of sub-routine `check_replies`".into()),
+    );
+    assert_eq!(stored_in(&repo, parent.id.unwrap()).task, parent.task);
+
+    start_run_in(&repo, &parent, PARENT_RUN);
+    for key in [None, Some("t1")] {
+        assert_policy(
+            service
+                .spawn_sub_routine(
+                    &user_principal(),
+                    spawn_request(json!({
+                        "subRoutine": "check_replies",
+                        "inputs": { "threadId": "t\u{0}1" },
+                        "key": key,
+                    })),
+                    from_code(&parent),
+                )
+                .await,
+            ActionPolicyError::NulCharacter("input `threadId`".into()),
+        );
     }
     let children = service
         .get_actions(user(), true, ListScope::ChildrenOf(parent.id.unwrap()))

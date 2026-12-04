@@ -387,3 +387,45 @@ fn upgraded_office_keys_reject_other_extensions() {
         assert!(DocumentKey::from_s3_key(&key).is_err(), "{key}");
     }
 }
+
+#[test]
+fn original_docx_keys_build_and_parse() {
+    for (principal, owner) in owners() {
+        let key = build_original_docx_key(&owner, DOCUMENT_ID);
+        assert_eq!(key, format!("{principal}/{DOCUMENT_ID}/original.docx"));
+
+        let parsed = DocumentKey::from_s3_key(&key).unwrap();
+        assert_eq!(
+            parsed,
+            DocumentKey::OriginalDocx {
+                owner_segment: principal.to_string(),
+                document_id: DOCUMENT_ID.to_string(),
+            }
+        );
+        assert!(parsed.is_original_docx());
+        assert!(!parsed.is_versioned());
+        assert_eq!(parsed.document_id(), Some(DOCUMENT_ID));
+        assert_eq!(parsed.owner_segment(), Some(principal));
+        assert_eq!(parsed.version_id_string(), None);
+        assert_eq!(parsed.to_key(), key);
+    }
+}
+
+/// Deleting a document removes every object under its prefix (document
+/// storage's delete worker), so the kept original goes with it.
+#[test]
+fn an_original_docx_is_under_its_document_prefix() {
+    for (_, owner) in owners() {
+        let prefix = build_cloud_storage_bucket_document_prefix(&owner, DOCUMENT_ID);
+        assert!(build_original_docx_key(&owner, DOCUMENT_ID).starts_with(&prefix));
+        assert!(!build_original_docx_key(&owner, "other-document").starts_with(&prefix));
+    }
+}
+
+#[test]
+fn only_an_original_docx_tail_parses_as_one() {
+    for tail in ["original.doc", "original.pdf", "original", "original.DOCX"] {
+        let key = format!("{USER_PRINCIPAL}/{DOCUMENT_ID}/{tail}");
+        assert!(DocumentKey::from_s3_key(&key).is_err(), "{key}");
+    }
+}

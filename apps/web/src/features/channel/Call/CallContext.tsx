@@ -1,4 +1,6 @@
 import { analytics } from '@app/lib/analytics';
+import { t } from '@app/lib/i18n';
+import { toast } from '@core/component/Toast/Toast';
 import { loadedChannel, useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import {
@@ -513,6 +515,7 @@ export type CallState = {
 type CallRecordingState = Pick<
   ReturnType<typeof createCallRecording>,
   | 'status'
+  | 'pending'
   | 'canStop'
   | 'stop'
   | 'markStopped'
@@ -1922,6 +1925,7 @@ function createCallState() {
     resumeCallRecording,
     onStopped: recordingConsent.stopped,
     onResumed: askConsentAgainOnResume,
+    onResumeFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
   });
   const callSession: CallSessionController = {
     ...mediaSession,
@@ -2139,6 +2143,7 @@ function createCallState() {
     setSharedWithTeam,
     recording: {
       status: callRecording.status,
+      pending: callRecording.pending,
       canStop: callRecording.canStop,
       stop: callRecording.stop,
       markStopped: callRecording.markStopped,
