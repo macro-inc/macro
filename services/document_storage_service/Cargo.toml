@@ -175,6 +175,7 @@ graphql_soup = { path = "../../crates/graphql_soup" }
 graphql_crm = { path = "../../crates/graphql_crm" }
 graphql_initiative = { path = "../../crates/graphql_initiative" }
 graphql_team_agent_mail = { path = "../../crates/graphql_team_agent_mail" }
+graphql_passwords = { path = "../../crates/graphql_passwords" }
 graphql_time_tracking = { path = "../../crates/graphql_time_tracking" }
 graphql_databases = { path = "../../crates/graphql_databases" }
 
