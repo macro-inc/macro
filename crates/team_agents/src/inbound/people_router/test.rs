@@ -182,6 +182,21 @@ async fn a_program_is_passed_on_as_one() {
 }
 
 #[tokio::test]
+async fn an_internal_service_acting_for_the_owner_is_no_person() {
+    let (status, _, _, viewers) = get(
+        true,
+        &list_uri(),
+        &[
+            (macro_authorization::INTERNAL_API_KEY_HEADER, "test-internal-key"),
+            (macro_authorization::INTERNAL_MACRO_USER_ID_HEADER, OWNER),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(viewers, [Viewer::Program]);
+}
+
+#[tokio::test]
 async fn refusals_are_not_found_and_say_nothing_more() {
     let (status, cache, body, _) = get(false, &list_uri(), &[SIGNED_IN]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

@@ -18,7 +18,7 @@ use axum::{
 };
 use macro_authorization::{
     AccountHolderOrInternal, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState, is_program_run,
+    MacroAuthorizationState, UserOrInternalAuthorization, UserOrInternalCaller, is_program_run,
 };
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -215,12 +215,16 @@ fn answered<A: Serialize>(span: &tracing::Span, outcome: Outcome, answer: &A) ->
         .into_response()
 }
 
-/// Who asks: a person, or a program acting for them.
-fn viewer(caller: &macro_authorization::MacroUserAuthentication, headers: &HeaderMap) -> Viewer {
-    if is_program_run(caller.attribution(), headers) {
+/// Who asks: a person with their own credential, or a program acting for
+/// them. An internal service acting for the owner is no person here:
+/// nothing internal reads this, so it is refused like a program.
+fn viewer(caller: &UserOrInternalAuthorization, headers: &HeaderMap) -> Viewer {
+    let program = caller.caller == UserOrInternalCaller::Internal
+        || is_program_run(caller.user.attribution(), headers);
+    if program {
         Viewer::Program
     } else {
-        Viewer::Person(caller.macro_user_id.clone())
+        Viewer::Person(caller.user.macro_user_id.clone())
     }
 }
 
@@ -257,7 +261,7 @@ where
         let Ok(agent) = MacroUserIdStr::parse_from_str(&path.agent_user_id) else {
             return refusal(&span, StatusCode::NOT_FOUND, "not_found");
         };
-        let viewer = viewer(&caller.authorization.user, &headers);
+        let viewer = viewer(&caller.authorization, &headers);
         match state.service.list(viewer, &agent.into_owned()).await {
             Ok(answer) => answered(&span, Outcome::from(&answer), &answer),
             Err(error) => failed(&span, error),
@@ -303,7 +307,7 @@ where
         let Ok(key) = PersonKey::parse(&path.person_key) else {
             return refusal(&span, StatusCode::BAD_REQUEST, "invalid_input");
         };
-        let viewer = viewer(&caller.authorization.user, &headers);
+        let viewer = viewer(&caller.authorization, &headers);
         match state.service.card(viewer, &agent.into_owned(), &key).await {
             Ok(answer) => answered(&span, Outcome::from(&answer), &answer),
             Err(error) => failed(&span, error),
