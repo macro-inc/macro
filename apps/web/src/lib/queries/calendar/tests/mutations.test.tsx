@@ -894,19 +894,13 @@ describe('useCreateCalendarEventMutation before the local cache answers', () => 
     createCalendarEventMock.mockReturnValue(answer.promise);
     const viewport = watchViewportA();
     const create = renderHook(() => useCreateCalendarEventMutation());
-    const accepted = vi.fn();
 
-    const saved = create.mutateAsync({ ...standup(), onAccepted: accepted });
+    const saved = create.mutateAsync(standup());
     await vi.waitFor(() => expect(createCalendarEventMock).toHaveBeenCalled());
     const [localId] = standupIds(viewportA);
     expect(localId).toBeDefined();
     expect(standupIds(viewportB)).toEqual([localId]);
     expect(isCalendarEventCreating(localId!)).toBe(true);
-    expect(accepted.mock.calls[0]?.[0]).toMatchObject({
-      id: localId,
-      title: 'Standup',
-      calendarId: 'primary',
-    });
 
     const serverCopy = standaloneItem();
     serverCopy.event.id = 'server-1';
@@ -922,12 +916,15 @@ describe('useCreateCalendarEventMutation before the local cache answers', () => 
     viewport.unsubscribe();
   });
 
-  it('takes the new event off every week when the provider refuses it', async () => {
+  it('takes the new event off every week when the provider refuses it, leaving the composer to its caller', async () => {
     const answer = deferredResult();
     createCalendarEventMock.mockReturnValue(answer.promise);
     const create = renderHook(() => useCreateCalendarEventMutation());
+    // The editor closes on `onAccepted`; a refused REST create must leave
+    // what was typed open to save again.
+    const accepted = vi.fn();
 
-    const saved = create.mutateAsync(standup());
+    const saved = create.mutateAsync({ ...standup(), onAccepted: accepted });
     await vi.waitFor(() => expect(standupIds(viewportA)).toHaveLength(1));
     const [localId] = standupIds(viewportA);
 
@@ -936,6 +933,7 @@ describe('useCreateCalendarEventMutation before the local cache answers', () => 
     expect(standupIds(viewportA)).toEqual([]);
     expect(standupIds(viewportB)).toEqual([]);
     expect(isCalendarEventCreating(localId!)).toBe(false);
+    expect(accepted).not.toHaveBeenCalled();
   });
 
   it('sends a write on the new event to the provider’s id once it has one, and none before', async () => {

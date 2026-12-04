@@ -1041,8 +1041,8 @@ export function serverIssuedEventId(eventId: string): string | undefined {
 export type CreateCalendarEventArgs = CreateCalendarEventRequest & {
   /**
    * Runs with the event, and the occurrence it starts with, under its local
-   * id once the create is saved locally and queued, or sent over REST with
-   * `calendar` given, before the server answers.
+   * id once the create is saved locally and queued, before the server
+   * answers. Never runs over REST.
    */
   onAccepted?: (
     event: CalendarEventEntity,
@@ -1095,21 +1095,19 @@ async function createCalendarEvent(
         return created.event;
       }
       const {
-        onAccepted,
+        onAccepted: _accepted,
         onRefused: _refused,
         calendar: _calendar,
         ...request
       } = args;
       started = startRestCreate(args);
-      if (started) {
+      if (started)
         shown = showLocalCreate(
           span,
           started.event,
           started.occurrence,
           account
         );
-        onAccepted?.(started.event, started.occurrence);
-      }
       const created = await throwOnErr(() =>
         emailClient.createCalendarEvent(request)
       );
