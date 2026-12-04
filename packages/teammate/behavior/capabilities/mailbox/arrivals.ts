@@ -40,13 +40,20 @@ export type MailLedger = {
   readonly done: (messageId: string) => Promise<void>;
   /** Whether a turn for it is running in this process. */
   readonly claimed: (messageId: string) => boolean;
-  /** The handled ids and the catch-up cursor. */
+  /**
+   * The handled ids and the catch-up cursor, and whether the ledger was
+   * ever written: a catch-up ran, or a message was handled.
+   */
   readonly read: () => Promise<{
     readonly ids: ReadonlySet<string>;
     readonly cursor: string | undefined;
+    readonly started: boolean;
   }>;
-  /** Moves the catch-up cursor. */
-  readonly advance: (cursor: string) => Promise<void>;
+  /**
+   * Moves the catch-up cursor; with none (Macro had nothing yet), it marks
+   * the ledger started, so the next catch-up reads from the start.
+   */
+  readonly advance: (cursor: string | undefined) => Promise<void>;
 };
 
 /** The ledger, in one JSON file: the newest {@link handledKept} ids, and the cursor. */
@@ -73,7 +80,11 @@ export const mailLedger = ({
   const read: MailLedger['read'] = async () => {
     await writing;
     const stored = await readJson(disk, file, Stored);
-    return { ids: new Set(stored?.ids ?? []), cursor: stored?.cursor };
+    return {
+      ids: new Set(stored?.ids ?? []),
+      cursor: stored?.cursor,
+      started: stored !== undefined,
+    };
   };
   return {
     claim: async (messageId) => {
@@ -111,10 +122,12 @@ export const mailLedger = ({
  * process that stopped) is read again by the next catch-up, and its claim
  * keeps that to one turn.
  *
- * With no cursor yet (a first start, or one whose state was lost), what
+ * With no ledger yet (a first start, or one whose state was lost), what
  * Macro kept is up to a week of mail: likely handled already by a process
  * whose state is gone, and stale for a first wake. The cursor is set to its
- * end and none of it wakes the agent; it can still read it.
+ * end and none of it wakes the agent; it can still read it. The ledger is
+ * written even when Macro kept nothing, so mail that arrives before the next
+ * reopen is caught up, not taken for that old mail.
  */
 export const catchUp = async ({
   arrivals,
@@ -123,8 +136,8 @@ export const catchUp = async ({
   readonly arrivals: MailArrivals;
   readonly ledger: Pick<MailLedger, 'read' | 'advance' | 'claimed'>;
 }): Promise<readonly Arrival[]> => {
-  const { ids, cursor } = await ledger.read();
-  const fresh = cursor === undefined;
+  const { ids, cursor, started } = await ledger.read();
+  const fresh = !started;
   const found: Arrival[] = [];
   let after = cursor;
   let handledUpTo = cursor;
@@ -142,8 +155,7 @@ export const catchUp = async ({
     }
     if (page.length < arrivalsPage) break;
   }
-  if (handledUpTo !== undefined && handledUpTo !== cursor)
-    await ledger.advance(handledUpTo);
+  if (fresh || handledUpTo !== cursor) await ledger.advance(handledUpTo);
   return found;
 };
 

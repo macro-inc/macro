@@ -318,6 +318,18 @@ test('the first catch-up ever wakes for none of what Macro kept, and resumes aft
   });
 });
 
+test('after an empty first catch-up, mail recorded while the stream was down wakes at the next reopen', async () => {
+  const disk = memoryDisk();
+  const ledger = mailLedger({ file: ledgerFile, disk });
+  const all: Recorded[] = [];
+  const { arrivals } = macroArrivals(all);
+  expect(await catchUp({ arrivals, ledger })).toEqual([]);
+
+  // The stream drops; two messages arrive before it reopens.
+  all.push(...recorded(2));
+  expect(ids(await catchUp({ arrivals, ledger }))).toEqual(['m1', 'm2']);
+});
+
 test('mail Macro recorded wakes once from the catch-up on a reopen, and its event afterwards wakes nothing more', async () => {
   const disk = memoryDisk({
     [ledgerFile]: JSON.stringify({ ids: ['m1'], cursor: 'e1' }),
