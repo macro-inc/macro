@@ -941,6 +941,7 @@ export default {
     backToMacro: 'Tillbaka till Macro',
     brandLabel: 'Macro Schemaläggning',
     brandProduct: 'Schemaläggning',
+    language: 'Språk',
     schedulingByMacro: 'Schemaläggning från Macro',
     pageLoading: 'Läser in bokningssidan…',
     pageUnavailable: 'Den här bokningssidan är inte tillgänglig.',

@@ -19,7 +19,7 @@ import { ledgerPorts } from './context/ledgers.ts';
 import { cliPath, running, signal, startJoin } from './context/processes.ts';
 import { connectRoom, publishScreen } from './context/rooms.ts';
 import { shareContext } from './context/share.ts';
-import { type VoiceNeeds, voicePorts } from './context/voice.ts';
+import { finishedCalls, type VoiceNeeds, voicePorts } from './context/voice.ts';
 import { idList, ledger } from './ledger.ts';
 import { sdkCalls } from './macro.ts';
 import { askerLine, openingLine, pendingPlaced } from './place.ts';
@@ -118,6 +118,7 @@ export const callsContext = (
       weigh: ledgers.weigh,
       topic: ledgers.callTopic,
       hangUp: ledgers.hungUp.add,
+      finished: finishedCalls(base),
       // Every decision with its reason, where `callReport`'s reader and a person can find it.
       log: (entry) =>
         disk
