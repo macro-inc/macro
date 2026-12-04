@@ -11,6 +11,7 @@ mod hook;
 mod model;
 mod stream;
 /// Structured output via prompted JSON generation.
+pub mod auto_model;
 pub mod structured_output;
 mod system_prompt;
 mod telemetry;
