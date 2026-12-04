@@ -84,6 +84,7 @@ pub struct CaretStop {
 
 /// One laid-out line.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LineBox {
     /// Paragraph index.
     pub paragraph: usize,
@@ -93,6 +94,12 @@ pub struct LineBox {
     pub baseline: f32,
     /// Bottom of the line.
     pub bottom: f32,
+    /// Top of the text itself: the highest ascent of the line's fonts above
+    /// its baseline. Selections and the caret span the text, as in
+    /// PowerPoint, not the line box (whose spacing sits above the text).
+    pub text_top: f32,
+    /// Bottom of the text itself: the deepest descent below the baseline.
+    pub text_bottom: f32,
     /// Caret stops from the first character to just after the last.
     pub stops: Vec<CaretStop>,
 }
@@ -508,12 +515,22 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             } else {
                 y0 + top
             };
+            let baseline = line_top + l.ascent;
+            let (text_top, text_bottom) = text_extent(
+                fonts,
+                para,
+                &items[l.line.start..l.line.end],
+                baseline,
+                params,
+            );
             let geo = LineGeometry {
                 x_base: li + col_off + block_off,
                 avail,
-                baseline: line_top + l.ascent,
+                baseline,
                 top: line_top,
                 bottom: line_top + l.height,
+                text_top,
+                text_bottom,
                 align: math::display_align(para).unwrap_or(para.props.align),
             };
             emit_line(&mut out, fonts, para, *pi, items, &l.line, &geo);
@@ -864,6 +881,39 @@ fn line_extent(
     (asc, desc)
 }
 
+/// The top and bottom of a line's text: its fonts' own ascent and descent
+/// around the baseline (raised or lowered for superscripts and subscripts).
+/// An empty line takes them from the paragraph's end formatting.
+fn text_extent(
+    fonts: &FontDb,
+    para: &Paragraph,
+    items: &[Item],
+    baseline: f32,
+    params: LayoutParams,
+) -> (f32, f32) {
+    let mut top = f32::INFINITY;
+    let mut bottom = f32::NEG_INFINITY;
+    for it in items {
+        let Some(choice) = it.choice else { continue };
+        let m = fonts.metrics(choice.face);
+        let base = baseline - it.shift;
+        top = top.min(base - m.ascent * it.size);
+        bottom = bottom.max(base + m.descent * it.size);
+    }
+    if top.is_finite() && bottom.is_finite() {
+        return (top, bottom);
+    }
+    let p = &para.end_props;
+    let size = p.size * params.font_scale;
+    fonts.select(&p.latin, p.bold, p.italic).map_or(
+        (baseline - size, baseline + size * (LINE_HEIGHT_FACTOR - 1.0)),
+        |c| {
+            let m = fonts.metrics(c.face);
+            (baseline - m.ascent * size, baseline + m.descent * size)
+        },
+    )
+}
+
 /// Where a line lands in the text rectangle.
 struct LineGeometry {
     x_base: f32,
@@ -871,6 +921,8 @@ struct LineGeometry {
     baseline: f32,
     top: f32,
     bottom: f32,
+    text_top: f32,
+    text_bottom: f32,
     /// Horizontal alignment (the paragraph's, or its display equation's).
     align: Align,
 }
@@ -1093,6 +1145,8 @@ fn emit_line(
         top: g.top,
         baseline: g.baseline,
         bottom: g.bottom,
+        text_top: g.text_top,
+        text_bottom: g.text_bottom,
         stops,
     });
 }
