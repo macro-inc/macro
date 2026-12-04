@@ -183,7 +183,9 @@ impl PresentationService {
         if ops.is_empty() || ops.len() > MAX_OPERATIONS {
             return Err(PresentationError::BatchSize.into());
         }
-        let saved = self.apply_and_save(&receipt.entity().entity_id, ops).await?;
+        let saved = self
+            .apply_and_save(&receipt.entity().entity_id, ops)
+            .await?;
         Ok(saved.outcome)
     }
 

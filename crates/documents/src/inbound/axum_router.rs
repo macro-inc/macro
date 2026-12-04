@@ -502,10 +502,9 @@ where
         )
         .route(
             "/{document_id}/presentation/file",
-            axum::routing::put(presentation::save_presentation_file_handler::<T, Svc, Auth>)
-                .layer(axum::extract::DefaultBodyLimit::max(
-                    presentation::MAX_SAVE_BYTES,
-                )),
+            axum::routing::put(presentation::save_presentation_file_handler::<T, Svc, Auth>).layer(
+                axum::extract::DefaultBodyLimit::max(presentation::MAX_SAVE_BYTES),
+            ),
         )
         .route(
             "/{document_id}/word",

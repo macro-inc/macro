@@ -594,7 +594,12 @@ async fn an_edit_gives_up_when_the_deck_keeps_changing() {
     let files = MemoryFiles::with(DECK);
     let (their_slide, their_shape) = second_slide_text_shape(DECK);
     for n in 0..MAX_EDIT_ATTEMPTS {
-        files.save_between(with_text(DECK, their_slide, their_shape, &format!("Save {n}")));
+        files.save_between(with_text(
+            DECK,
+            their_slide,
+            their_shape,
+            &format!("Save {n}"),
+        ));
     }
     let service = PresentationService::new(files.clone());
     let (slide, shape) = first_text_shape(DECK);

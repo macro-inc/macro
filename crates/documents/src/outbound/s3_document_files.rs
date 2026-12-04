@@ -11,9 +11,9 @@ use crate::domain::photoshop::PhotoshopFiles;
 use crate::domain::presentation::{PresentationFiles, PresentationWrite, StoredPresentation};
 use crate::domain::word_document::WordDocumentFiles;
 use anyhow::Context;
-use macro_db_client::document::ConditionalSave;
 use aws_sdk_s3::primitives::ByteStream;
 use futures::{StreamExt, TryStreamExt};
+use macro_db_client::document::ConditionalSave;
 use model::document::FileType;
 use pptx_engine::zip::{WriteData, Writer};
 use s3_key::build_cloud_storage_bucket_document_key;
@@ -62,7 +62,10 @@ impl S3DocumentFiles {
         expected: &[FileType],
         kind: &str,
     ) -> anyhow::Result<Vec<u8>> {
-        Ok(self.read_latest_version(document_id, expected, kind).await?.0)
+        Ok(self
+            .read_latest_version(document_id, expected, kind)
+            .await?
+            .0)
     }
 
     /// [`Self::read_latest`] with the version id it read.
@@ -151,9 +154,10 @@ impl PresentationFiles for S3DocumentFiles {
         bytes: Vec<u8>,
         expected: i64,
     ) -> anyhow::Result<PresentationWrite> {
-        let saved = macro_db_client::document::save_document_if_latest(&self.db, document_id, expected)
-            .await
-            .context("recording the new version")?;
+        let saved =
+            macro_db_client::document::save_document_if_latest(&self.db, document_id, expected)
+                .await
+                .context("recording the new version")?;
         let (version, owner) = match saved {
             ConditionalSave::Saved {
                 document_version_id,

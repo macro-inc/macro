@@ -359,7 +359,10 @@ async fn save_stores_a_deck_based_on_the_latest_version() {
 
     let (status, body) = send(
         &router,
-        put_deck(&format!("/{DECK_ID}/presentation/file?expectedVersion=1"), DECK),
+        put_deck(
+            &format!("/{DECK_ID}/presentation/file?expectedVersion=1"),
+            DECK,
+        ),
     )
     .await;
 
@@ -374,7 +377,10 @@ async fn save_refuses_a_deck_based_on_an_older_version() {
 
     let (status, body) = send(
         &router,
-        put_deck(&format!("/{DECK_ID}/presentation/file?expectedVersion=1"), DECK),
+        put_deck(
+            &format!("/{DECK_ID}/presentation/file?expectedVersion=1"),
+            DECK,
+        ),
     )
     .await;
 
@@ -391,7 +397,10 @@ async fn save_refuses_documents_that_are_not_decks() {
 
     let (status, _) = send(
         &router,
-        put_deck(&format!("/{DECK_ID}/presentation/file?expectedVersion=1"), DECK),
+        put_deck(
+            &format!("/{DECK_ID}/presentation/file?expectedVersion=1"),
+            DECK,
+        ),
     )
     .await;
 

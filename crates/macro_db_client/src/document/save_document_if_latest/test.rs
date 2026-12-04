@@ -14,7 +14,8 @@ async fn saves_on_top_of_the_latest_version(pool: Pool<Postgres>) -> anyhow::Res
     };
     let document = crate::document::get_basic_document(&pool, "document-one").await?;
     assert_eq!(owner, document.owner);
-    let (latest, _) = crate::document::get_latest_document_version_id(&pool, "document-one").await?;
+    let (latest, _) =
+        crate::document::get_latest_document_version_id(&pool, "document-one").await?;
     assert_eq!(latest, document_version_id);
     Ok(())
 }
