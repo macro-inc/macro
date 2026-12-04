@@ -45,7 +45,6 @@ macro_authorization_inbound = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false, optional = true}
 macro_event_broker_inbound = { workspace = true, optional = true }
 properties_core = {workspace = true, default-features = false}
-system_properties_core = {workspace = true, default-features = false}
 databases_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
