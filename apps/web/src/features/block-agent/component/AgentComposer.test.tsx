@@ -58,6 +58,7 @@ const mocks = vi.hoisted(() => ({
     | undefined,
   capabilities: () => ({ configOptions: [] as SelectSessionConfigOption[] }),
   queued: undefined as QueuedPromptsProps | undefined,
+  approvals: () => [] as { approvalId: string; serverSlug: string }[],
   queueEntries: (): { actionId: string; kind: string; prompt?: string }[] => [
     { actionId: 'queued-1', kind: 'prompt', prompt: 'Queued request' },
   ],
@@ -97,7 +98,7 @@ vi.mock('../context/AgentSessionContext', () => ({
     displayName: (id: string) => id,
     userId: () => 'viewer',
     interactions: { pending: () => [], canAnswer: () => false },
-    toolApprovals: { pending: () => [] },
+    toolApprovals: { pending: () => mocks.approvals() },
     issue: mocks.issue,
     selectModel: mocks.selectModel,
     loadFailed: () => false,
@@ -121,7 +122,7 @@ vi.mock('../context/AgentSessionContext', () => ({
 vi.mock('../ui', () => ({
   AgentInput: (props: AgentInputProps) => {
     mocks.input = props;
-    return <div>{props.modelControl}</div>;
+    return <div data-testid="input">{props.modelControl}</div>;
   },
   QueuedPrompts: (props: QueuedPromptsProps) => {
     mocks.queued = props;
@@ -145,6 +146,11 @@ vi.mock('@app/features/agents-view/model-selector', async (importOriginal) => {
 });
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
 vi.mock('./PermissionRequest', () => ({ PermissionRequest: () => null }));
+vi.mock('./ToolApprovalRequest', () => ({
+  ToolApprovalRequest: (props: { request: { approvalId: string } }) => (
+    <div data-testid={`approval-${props.request.approvalId}`} />
+  ),
+}));
 // AI usage reads the billing summary; it has its own browser coverage.
 vi.mock('@app/features/usage/chat-usage', () => ({
   createChatUsage: () => ({ meter: () => null, notice: () => null }),
@@ -159,6 +165,7 @@ beforeEach(() => {
   mocks.capabilityTarget = undefined;
   mocks.capabilities = () => ({ configOptions: [] });
   mocks.session = () => ({ canEdit: false });
+  mocks.approvals = () => [];
   mocks.queueEntries = () => [
     { actionId: 'queued-1', kind: 'prompt', prompt: 'Queued request' },
   ];
@@ -166,6 +173,20 @@ beforeEach(() => {
   setPreferredSpeed('priority');
 });
 afterEach(cleanup);
+
+it('docks a permission hold right above the input, after other held calls', () => {
+  mocks.approvals = () => [
+    { approvalId: 'hold', serverSlug: 'macro-sdk' },
+    { approvalId: 'linear', serverSlug: 'linear' },
+  ];
+  const { getByTestId } = render(() => <AgentComposer />);
+  const hold = getByTestId('approval-hold').parentElement;
+  const linear = getByTestId('approval-linear').parentElement;
+  // The host's 8px gap is the only space between the hold and the input.
+  expect(hold?.nextElementSibling).toBe(getByTestId('input'));
+  expect(hold?.classList.contains('mb-2')).toBe(false);
+  expect(linear?.nextElementSibling).toBe(hold);
+});
 
 it('passes opening context to the composer without issuing it', () => {
   render(() => <AgentComposer />);

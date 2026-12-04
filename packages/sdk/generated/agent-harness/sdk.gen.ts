@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AddConnectedMcpServerData, AddConnectedMcpServerErrors, AddConnectedMcpServerResponses, AgentSessionsForPullRequestData, AgentSessionsForPullRequestErrors, AgentSessionsForPullRequestResponses, AgentSessionsForPullRequestsData, AgentSessionsForPullRequestsErrors, AgentSessionsForPullRequestsResponses, AnswerAgentSessionToolApprovalData, AnswerAgentSessionToolApprovalErrors, AnswerAgentSessionToolApprovalResponses, CallConnectedAppToolData, CallConnectedAppToolErrors, CallConnectedAppToolResponses, CallOwnConnectedAppToolData, CallOwnConnectedAppToolErrors, CallOwnConnectedAppToolResponses, ChooseAgentModeData, ChooseAgentModeErrors, ChooseAgentModeResponses, ClassifyData, ClassifyErrors, ClassifyResponses, ClaudeSignOutData, ClaudeSignOutErrors, ClaudeSignOutResponses, CompleteClaudeSignInData, CompleteClaudeSignInErrors, CompleteClaudeSignInResponses, ControlAgentSessionData, ControlAgentSessionErrors, ControlAgentSessionResponses, CreateAgentSessionData, CreateAgentSessionErrors, CreateAgentSessionResponses, CreateComputerScreenTicketData, CreateComputerScreenTicketErrors, CreateComputerScreenTicketResponses, CreateSessionReviewData, CreateSessionReviewErrors, CreateSessionReviewResponses, DecideSessionReviewData, DecideSessionReviewErrors, DecideSessionReviewResponses, DeleteAgentSessionData, DeleteAgentSessionErrors, DeleteAgentSessionResponses, DiscoverAgentCapabilitiesHandlerData, DiscoverAgentCapabilitiesHandlerErrors, DiscoverAgentCapabilitiesHandlerResponses, DiscoverConnectedAppsData, DiscoverConnectedAppsErrors, DiscoverConnectedAppsResponses, EditQueuedActionData, EditQueuedActionErrors, EditQueuedActionResponses, ExtractData, ExtractErrors, ExtractResponses, GetAgentAutoArchivePreferencesData, GetAgentAutoArchivePreferencesErrors, GetAgentAutoArchivePreferencesResponses, GetAgentCodingPreferencesData, GetAgentCodingPreferencesErrors, GetAgentCodingPreferencesResponses, GetAgentSandboxSizeData, GetAgentSandboxSizeErrors, GetAgentSandboxSizeResponses, GetAgentSessionActivityData, GetAgentSessionActivityErrors, GetAgentSessionActivityResponses, GetAgentSessionAutoArchiveData, GetAgentSessionAutoArchiveErrors, GetAgentSessionAutoArchiveResponses, GetAgentSessionChangesData, GetAgentSessionChangesErrors, GetAgentSessionChangesPatchData, GetAgentSessionChangesPatchErrors, GetAgentSessionChangesPatchResponses, GetAgentSessionChangesResponses, GetAgentSessionData, GetAgentSessionErrors, GetAgentSessionFoldedLogData, GetAgentSessionFoldedLogErrors, GetAgentSessionFoldedLogResponses, GetAgentSessionLogData, GetAgentSessionLogErrors, GetAgentSessionLogResponses, GetAgentSessionPermissionsData, GetAgentSessionPermissionsErrors, GetAgentSessionPermissionsResponses, GetAgentSessionQueueData, GetAgentSessionQueueErrors, GetAgentSessionQueueResponses, GetAgentSessionResponses, GetAgentVoiceSampleData, GetAgentVoiceSampleErrors, GetAgentVoiceSampleResponses, GetAgentVoicesData, GetAgentVoicesErrors, GetAgentVoicesResponses, GetClaudeModeData, GetClaudeModeErrors, GetClaudeModeResponses, GetCodeExecutionData, GetCodeExecutionErrors, GetCodeExecutionResponses, GetOwnTeamAgentBrowserNetworkData, GetOwnTeamAgentBrowserNetworkErrors, GetOwnTeamAgentBrowserNetworkResponses, GetSessionReviewData, GetSessionReviewErrors, GetSessionReviewResponses, LinkAgentSessionPullRequestData, LinkAgentSessionPullRequestErrors, LinkAgentSessionPullRequestResponses, LinkAgentSessionTaskData, LinkAgentSessionTaskErrors, LinkAgentSessionTaskResponses, ListAgentConversationsData, ListAgentConversationsErrors, ListAgentConversationsResponses, ListAgentRepositoriesData, ListAgentRepositoriesErrors, ListAgentRepositoriesResponses, ListAgentRepositoryBranchesData, ListAgentRepositoryBranchesErrors, ListAgentRepositoryBranchesResponses, ListAgentSessionPullRequestsData, ListAgentSessionPullRequestsErrors, ListAgentSessionPullRequestsResponses, ListAgentSessionUpdatesData, ListAgentSessionUpdatesErrors, ListAgentSessionUpdatesResponses, ListCodingAgentsData, ListCodingAgentsErrors, ListCodingAgentsResponses, ListConnectedAppToolsData, ListConnectedAppToolsErrors, ListConnectedAppToolsResponses, ListExecutionConnectedAppsData, ListExecutionConnectedAppsErrors, ListExecutionConnectedAppsResponses, ListExecutionReviewsData, ListExecutionReviewsErrors, ListExecutionReviewsResponses, ListOwnConnectedAppsData, ListOwnConnectedAppsErrors, ListOwnConnectedAppsResponses, ListOwnConnectedAppToolsData, ListOwnConnectedAppToolsErrors, ListOwnConnectedAppToolsResponses, ListTeamAgentBrowserNetworkEventsData, ListTeamAgentBrowserNetworkEventsErrors, ListTeamAgentBrowserNetworkEventsResponses, LoadAgentModelsHandlerData, LoadAgentModelsHandlerErrors, LoadAgentModelsHandlerResponses, OpenInAppData, OpenInAppErrors, OpenInAppResponses, PresentSessionViewData, PresentSessionViewErrors, PresentSessionViewResponses, PreviewAgentSessionsData, PreviewAgentSessionsErrors, PreviewAgentSessionsResponses, PutAgentAutoArchivePreferencesData, PutAgentAutoArchivePreferencesErrors, PutAgentAutoArchivePreferencesResponses, PutAgentCodingPreferencesData, PutAgentCodingPreferencesErrors, PutAgentCodingPreferencesResponses, PutAgentSandboxSizeData, PutAgentSandboxSizeErrors, PutAgentSandboxSizeResponses, PutAgentSessionAutoArchiveData, PutAgentSessionAutoArchiveErrors, PutAgentSessionAutoArchiveResponses, PutAgentSessionSandboxSizeData, PutAgentSessionSandboxSizeErrors, PutAgentSessionSandboxSizeResponses, RefreshAgentSessionChangesData, RefreshAgentSessionChangesErrors, RefreshAgentSessionChangesResponses, RemoveQueuedActionData, RemoveQueuedActionErrors, RemoveQueuedActionResponses, RenameAgentSessionData, RenameAgentSessionErrors, RenameAgentSessionResponses, RenewOwnTeamAgentBrowserProxyData, RenewOwnTeamAgentBrowserProxyErrors, RenewOwnTeamAgentBrowserProxyResponses, ReportAgentSessionAppConnectedData, ReportAgentSessionAppConnectedErrors, ReportAgentSessionAppConnectedResponses, ReportOwnTeamAgentBrowserProxyFailedData, ReportOwnTeamAgentBrowserProxyFailedErrors, ReportOwnTeamAgentBrowserProxyFailedResponses, RetryAgentConversationTurnData, RetryAgentConversationTurnErrors, RetryAgentConversationTurnResponses, SearchConnectedAppToolsData, SearchConnectedAppToolsErrors, SearchConnectedAppToolsResponses, SearchOwnConnectedAppToolsData, SearchOwnConnectedAppToolsErrors, SearchOwnConnectedAppToolsResponses, SetAgentNextWakeData, SetAgentNextWakeErrors, SetAgentNextWakeResponses, SetAgentSessionArchivedData, SetAgentSessionArchivedErrors, SetAgentSessionArchivedResponses, StartClaudeSignInData, StartClaudeSignInErrors, StartClaudeSignInResponses, StartFreshAgentConversationData, StartFreshAgentConversationErrors, StartFreshAgentConversationResponses, SteerQueuedActionData, SteerQueuedActionErrors, SteerQueuedActionResponses, UnlinkAgentSessionPullRequestData, UnlinkAgentSessionPullRequestErrors, UnlinkAgentSessionPullRequestResponses, UpdateAgentSessionPermissionsData, UpdateAgentSessionPermissionsErrors, UpdateAgentSessionPermissionsResponses, WarmAgentSessionHandlerData, WarmAgentSessionHandlerResponses } from './types.gen.js';
+import type { AddConnectedMcpServerData, AddConnectedMcpServerErrors, AddConnectedMcpServerResponses, AgentSessionsForPullRequestData, AgentSessionsForPullRequestErrors, AgentSessionsForPullRequestResponses, AgentSessionsForPullRequestsData, AgentSessionsForPullRequestsErrors, AgentSessionsForPullRequestsResponses, AnswerAgentSessionToolApprovalData, AnswerAgentSessionToolApprovalErrors, AnswerAgentSessionToolApprovalResponses, CallConnectedAppToolData, CallConnectedAppToolErrors, CallConnectedAppToolResponses, CallOwnConnectedAppToolData, CallOwnConnectedAppToolErrors, CallOwnConnectedAppToolResponses, ChooseAgentModeData, ChooseAgentModeErrors, ChooseAgentModeResponses, ClassifyData, ClassifyErrors, ClassifyResponses, ClaudeSignOutData, ClaudeSignOutErrors, ClaudeSignOutResponses, CompleteClaudeSignInData, CompleteClaudeSignInErrors, CompleteClaudeSignInResponses, ControlAgentSessionData, ControlAgentSessionErrors, ControlAgentSessionResponses, CreateAgentSessionData, CreateAgentSessionErrors, CreateAgentSessionResponses, CreateComputerScreenTicketData, CreateComputerScreenTicketErrors, CreateComputerScreenTicketResponses, CreateSessionReviewData, CreateSessionReviewErrors, CreateSessionReviewResponses, DecideSessionReviewData, DecideSessionReviewErrors, DecideSessionReviewResponses, DeleteAgentSessionData, DeleteAgentSessionErrors, DeleteAgentSessionResponses, DetachAgentToolPermissionsData, DetachAgentToolPermissionsErrors, DetachAgentToolPermissionsResponses, DiscoverAgentCapabilitiesHandlerData, DiscoverAgentCapabilitiesHandlerErrors, DiscoverAgentCapabilitiesHandlerResponses, DiscoverConnectedAppsData, DiscoverConnectedAppsErrors, DiscoverConnectedAppsResponses, EditQueuedActionData, EditQueuedActionErrors, EditQueuedActionResponses, ExtractData, ExtractErrors, ExtractResponses, GetAgentAutoArchivePreferencesData, GetAgentAutoArchivePreferencesErrors, GetAgentAutoArchivePreferencesResponses, GetAgentCodingPreferencesData, GetAgentCodingPreferencesErrors, GetAgentCodingPreferencesResponses, GetAgentSandboxSizeData, GetAgentSandboxSizeErrors, GetAgentSandboxSizeResponses, GetAgentSessionActivityData, GetAgentSessionActivityErrors, GetAgentSessionActivityResponses, GetAgentSessionAutoArchiveData, GetAgentSessionAutoArchiveErrors, GetAgentSessionAutoArchiveResponses, GetAgentSessionChangesData, GetAgentSessionChangesErrors, GetAgentSessionChangesPatchData, GetAgentSessionChangesPatchErrors, GetAgentSessionChangesPatchResponses, GetAgentSessionChangesResponses, GetAgentSessionData, GetAgentSessionErrors, GetAgentSessionFoldedLogData, GetAgentSessionFoldedLogErrors, GetAgentSessionFoldedLogResponses, GetAgentSessionLogData, GetAgentSessionLogErrors, GetAgentSessionLogResponses, GetAgentSessionPermissionsData, GetAgentSessionPermissionsErrors, GetAgentSessionPermissionsResponses, GetAgentSessionQueueData, GetAgentSessionQueueErrors, GetAgentSessionQueueResponses, GetAgentSessionResponses, GetAgentSessionToolPermissionsData, GetAgentSessionToolPermissionsErrors, GetAgentSessionToolPermissionsResponses, GetAgentToolPermissionCatalogData, GetAgentToolPermissionCatalogErrors, GetAgentToolPermissionCatalogResponses, GetAgentToolPermissionPolicyData, GetAgentToolPermissionPolicyErrors, GetAgentToolPermissionPolicyResponses, GetAgentToolPermissionsData, GetAgentToolPermissionsErrors, GetAgentToolPermissionSourcesData, GetAgentToolPermissionSourcesErrors, GetAgentToolPermissionSourcesResponses, GetAgentToolPermissionsResponses, GetAgentVoiceSampleData, GetAgentVoiceSampleErrors, GetAgentVoiceSampleResponses, GetAgentVoicesData, GetAgentVoicesErrors, GetAgentVoicesResponses, GetClaudeModeData, GetClaudeModeErrors, GetClaudeModeResponses, GetCodeExecutionData, GetCodeExecutionErrors, GetCodeExecutionResponses, GetOwnTeamAgentBrowserNetworkData, GetOwnTeamAgentBrowserNetworkErrors, GetOwnTeamAgentBrowserNetworkResponses, GetSessionReviewData, GetSessionReviewErrors, GetSessionReviewResponses, GetTeamToolPermissionsData, GetTeamToolPermissionsErrors, GetTeamToolPermissionsResponses, LinkAgentSessionPullRequestData, LinkAgentSessionPullRequestErrors, LinkAgentSessionPullRequestResponses, LinkAgentSessionTaskData, LinkAgentSessionTaskErrors, LinkAgentSessionTaskResponses, ListAgentConversationsData, ListAgentConversationsErrors, ListAgentConversationsResponses, ListAgentRepositoriesData, ListAgentRepositoriesErrors, ListAgentRepositoriesResponses, ListAgentRepositoryBranchesData, ListAgentRepositoryBranchesErrors, ListAgentRepositoryBranchesResponses, ListAgentSessionPullRequestsData, ListAgentSessionPullRequestsErrors, ListAgentSessionPullRequestsResponses, ListAgentSessionUpdatesData, ListAgentSessionUpdatesErrors, ListAgentSessionUpdatesResponses, ListCodingAgentsData, ListCodingAgentsErrors, ListCodingAgentsResponses, ListConnectedAppToolsData, ListConnectedAppToolsErrors, ListConnectedAppToolsResponses, ListExecutionConnectedAppsData, ListExecutionConnectedAppsErrors, ListExecutionConnectedAppsResponses, ListExecutionReviewsData, ListExecutionReviewsErrors, ListExecutionReviewsResponses, ListOwnConnectedAppsData, ListOwnConnectedAppsErrors, ListOwnConnectedAppsResponses, ListOwnConnectedAppToolsData, ListOwnConnectedAppToolsErrors, ListOwnConnectedAppToolsResponses, ListTeamAgentBrowserNetworkEventsData, ListTeamAgentBrowserNetworkEventsErrors, ListTeamAgentBrowserNetworkEventsResponses, LoadAgentModelsHandlerData, LoadAgentModelsHandlerErrors, LoadAgentModelsHandlerResponses, OpenInAppData, OpenInAppErrors, OpenInAppResponses, PresentSessionViewData, PresentSessionViewErrors, PresentSessionViewResponses, PreviewAgentSessionsData, PreviewAgentSessionsErrors, PreviewAgentSessionsResponses, PutAgentAutoArchivePreferencesData, PutAgentAutoArchivePreferencesErrors, PutAgentAutoArchivePreferencesResponses, PutAgentCodingPreferencesData, PutAgentCodingPreferencesErrors, PutAgentCodingPreferencesResponses, PutAgentSandboxSizeData, PutAgentSandboxSizeErrors, PutAgentSandboxSizeResponses, PutAgentSessionAutoArchiveData, PutAgentSessionAutoArchiveErrors, PutAgentSessionAutoArchiveResponses, PutAgentSessionSandboxSizeData, PutAgentSessionSandboxSizeErrors, PutAgentSessionSandboxSizeResponses, RefreshAgentSessionChangesData, RefreshAgentSessionChangesErrors, RefreshAgentSessionChangesResponses, RemoveQueuedActionData, RemoveQueuedActionErrors, RemoveQueuedActionResponses, RenameAgentSessionData, RenameAgentSessionErrors, RenameAgentSessionResponses, RenewOwnTeamAgentBrowserProxyData, RenewOwnTeamAgentBrowserProxyErrors, RenewOwnTeamAgentBrowserProxyResponses, ReportAgentSessionAppConnectedData, ReportAgentSessionAppConnectedErrors, ReportAgentSessionAppConnectedResponses, ReportOwnTeamAgentBrowserProxyFailedData, ReportOwnTeamAgentBrowserProxyFailedErrors, ReportOwnTeamAgentBrowserProxyFailedResponses, ResetAgentToolPermissionsData, ResetAgentToolPermissionsErrors, ResetAgentToolPermissionsResponses, ResetTeamToolPermissionsData, ResetTeamToolPermissionsErrors, ResetTeamToolPermissionsResponses, RetryAgentConversationTurnData, RetryAgentConversationTurnErrors, RetryAgentConversationTurnResponses, SearchConnectedAppToolsData, SearchConnectedAppToolsErrors, SearchConnectedAppToolsResponses, SearchOwnConnectedAppToolsData, SearchOwnConnectedAppToolsErrors, SearchOwnConnectedAppToolsResponses, SetAgentNextWakeData, SetAgentNextWakeErrors, SetAgentNextWakeResponses, SetAgentSessionArchivedData, SetAgentSessionArchivedErrors, SetAgentSessionArchivedResponses, SetAgentToolPermissionsData, SetAgentToolPermissionsErrors, SetAgentToolPermissionsResponses, SetAgentToolPermissionsSourceData, SetAgentToolPermissionsSourceErrors, SetAgentToolPermissionsSourceResponses, SetTeamToolPermissionsData, SetTeamToolPermissionsErrors, SetTeamToolPermissionsResponses, StartClaudeSignInData, StartClaudeSignInErrors, StartClaudeSignInResponses, StartFreshAgentConversationData, StartFreshAgentConversationErrors, StartFreshAgentConversationResponses, SteerQueuedActionData, SteerQueuedActionErrors, SteerQueuedActionResponses, TightenAgentToolPermissionsData, TightenAgentToolPermissionsErrors, TightenAgentToolPermissionsResponses, UnlinkAgentSessionPullRequestData, UnlinkAgentSessionPullRequestErrors, UnlinkAgentSessionPullRequestResponses, UpdateAgentSessionPermissionsData, UpdateAgentSessionPermissionsErrors, UpdateAgentSessionPermissionsResponses, WarmAgentSessionHandlerData, WarmAgentSessionHandlerResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -725,6 +725,15 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
+     * The tool permissions that apply in a session: its agent's (for a built-in
+     * persona, the session owner's) and the agent's restrictions on itself for
+     * this session (`sessionRules`).
+     */
+    public getAgentSessionToolPermissions<ThrowOnError extends boolean = false>(options: Options<GetAgentSessionToolPermissionsData, ThrowOnError>): RequestResult<GetAgentSessionToolPermissionsResponses, GetAgentSessionToolPermissionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<GetAgentSessionToolPermissionsResponses, GetAgentSessionToolPermissionsErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/tool-permissions', ...options });
+    }
+
+    /**
      * Open an item in a new pane of the app tab the person who prompted the
      * running turn typed in. Only a running execution of the session's current
      * turn may send, as the account it acts as.
@@ -746,6 +755,152 @@ export class Sdk extends HeyApiClient {
     public presentSessionView<ThrowOnError extends boolean = false>(options: Options<PresentSessionViewData, ThrowOnError>): RequestResult<PresentSessionViewResponses, PresentSessionViewErrors, ThrowOnError> {
         return (options.client ?? this.client).post<PresentSessionViewResponses, PresentSessionViewErrors, ThrowOnError>({
             url: '/agent-sessions/{session_id}/views',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Every group, action and SDK operation an agent permission can name.
+     */
+    public getAgentToolPermissionCatalog<ThrowOnError extends boolean = false>(options?: Options<GetAgentToolPermissionCatalogData, ThrowOnError>): RequestResult<GetAgentToolPermissionCatalogResponses, GetAgentToolPermissionCatalogErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<GetAgentToolPermissionCatalogResponses, GetAgentToolPermissionCatalogErrors, ThrowOnError>({ url: '/agent-tool-permissions/catalog', ...options });
+    }
+
+    /**
+     * A policy by id, read only: the caller's own Macro policy, or an agent's
+     * they may edit. The form shows it before the agent that will follow it
+     * exists.
+     */
+    public getAgentToolPermissionPolicy<ThrowOnError extends boolean = false>(options: Options<GetAgentToolPermissionPolicyData, ThrowOnError>): RequestResult<GetAgentToolPermissionPolicyResponses, GetAgentToolPermissionPolicyErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<GetAgentToolPermissionPolicyResponses, GetAgentToolPermissionPolicyErrors, ThrowOnError>({ url: '/agent-tool-permissions/policies/{policy_id}', ...options });
+    }
+
+    /**
+     * The policies an agent may follow, for the picker: the caller's own Macro
+     * first (private agents only), then agents. With `agentId`, those it can't
+     * follow say why (`unavailable`) and the one it follows is `current`.
+     */
+    public getAgentToolPermissionSources<ThrowOnError extends boolean = false>(options?: Options<GetAgentToolPermissionSourcesData, ThrowOnError>): RequestResult<GetAgentToolPermissionSourcesResponses, GetAgentToolPermissionSourcesErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<GetAgentToolPermissionSourcesResponses, GetAgentToolPermissionSourcesErrors, ThrowOnError>({ url: '/agent-tool-permissions/sources', ...options });
+    }
+
+    /**
+     * Reset a team's default tool permissions so everything is always allowed
+     * for the agents following it. Only a team admin or owner signed in to
+     * Macro.
+     */
+    public resetTeamToolPermissions<ThrowOnError extends boolean = false>(options: Options<ResetTeamToolPermissionsData, ThrowOnError>): RequestResult<ResetTeamToolPermissionsResponses, ResetTeamToolPermissionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<ResetTeamToolPermissionsResponses, ResetTeamToolPermissionsErrors, ThrowOnError>({ url: '/agent-tool-permissions/teams/{team_id}', ...options });
+    }
+
+    /**
+     * A team's default tool permissions: what its agents follow unless they
+     * pick another source. Its members read them.
+     */
+    public getTeamToolPermissions<ThrowOnError extends boolean = false>(options: Options<GetTeamToolPermissionsData, ThrowOnError>): RequestResult<GetTeamToolPermissionsResponses, GetTeamToolPermissionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<GetTeamToolPermissionsResponses, GetTeamToolPermissionsErrors, ThrowOnError>({ url: '/agent-tool-permissions/teams/{team_id}', ...options });
+    }
+
+    /**
+     * Change a team's default tool permissions in either direction, as `PUT
+     * /agents/{agent_id}/tool-permissions` does for an agent. Only a team admin
+     * or owner signed in to Macro; every agent following it takes the change
+     * on its next call.
+     */
+    public setTeamToolPermissions<ThrowOnError extends boolean = false>(options: Options<SetTeamToolPermissionsData, ThrowOnError>): RequestResult<SetTeamToolPermissionsResponses, SetTeamToolPermissionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<SetTeamToolPermissionsResponses, SetTeamToolPermissionsErrors, ThrowOnError>({
+            url: '/agent-tool-permissions/teams/{team_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Reset an agent's tool permissions so everything is always allowed. Only a
+     * person signed in to Macro who may edit the agent.
+     */
+    public resetAgentToolPermissions<ThrowOnError extends boolean = false>(options: Options<ResetAgentToolPermissionsData, ThrowOnError>): RequestResult<ResetAgentToolPermissionsResponses, ResetAgentToolPermissionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<ResetAgentToolPermissionsResponses, ResetAgentToolPermissionsErrors, ThrowOnError>({ url: '/agents/{agent_id}/tool-permissions', ...options });
+    }
+
+    /**
+     * An agent's tool permissions: its own when the caller may edit it or is the
+     * agent, the caller's own settings for a built-in persona.
+     */
+    public getAgentToolPermissions<ThrowOnError extends boolean = false>(options: Options<GetAgentToolPermissionsData, ThrowOnError>): RequestResult<GetAgentToolPermissionsResponses, GetAgentToolPermissionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<GetAgentToolPermissionsResponses, GetAgentToolPermissionsErrors, ThrowOnError>({ url: '/agents/{agent_id}/tool-permissions', ...options });
+    }
+
+    /**
+     * Change an agent's tool permissions in either direction: an action's
+     * default (`always` removes it), an entity's exception to it (any state is
+     * kept, `always` included; `null` follows the default again) or one
+     * operation. Only a person signed in to Macro who may edit the agent; for a
+     * built-in persona, the caller's own settings.
+     */
+    public setAgentToolPermissions<ThrowOnError extends boolean = false>(options: Options<SetAgentToolPermissionsData, ThrowOnError>): RequestResult<SetAgentToolPermissionsResponses, SetAgentToolPermissionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<SetAgentToolPermissionsResponses, SetAgentToolPermissionsErrors, ThrowOnError>({
+            url: '/agents/{agent_id}/tool-permissions',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Make an agent own its settings again: they become what it resolves to
+     * now (session restrictions and approvals aside), its own restrictions
+     * kept, with `changes` applied on top, all in one transaction. Only a
+     * person signed in to Macro who may edit the agent.
+     */
+    public detachAgentToolPermissions<ThrowOnError extends boolean = false>(options: Options<DetachAgentToolPermissionsData, ThrowOnError>): RequestResult<DetachAgentToolPermissionsResponses, DetachAgentToolPermissionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<DetachAgentToolPermissionsResponses, DetachAgentToolPermissionsErrors, ThrowOnError>({
+            url: '/agents/{agent_id}/tool-permissions/detach',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Make an agent follow another policy (its source): the source's settings
+     * apply on the agent's next call, and its own rows only restrict them. An
+     * agent that owned its settings loses the ones a person made; its
+     * restrictions on itself stay. Only a person signed in to Macro who may
+     * edit the agent; following grants nothing over the source.
+     */
+    public setAgentToolPermissionsSource<ThrowOnError extends boolean = false>(options: Options<SetAgentToolPermissionsSourceData, ThrowOnError>): RequestResult<SetAgentToolPermissionsSourceResponses, SetAgentToolPermissionsSourceErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<SetAgentToolPermissionsSourceResponses, SetAgentToolPermissionsSourceErrors, ThrowOnError>({
+            url: '/agents/{agent_id}/tool-permissions/source',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Make an agent's tool permissions stricter. An agent may call this on
+     * itself; it is saved to the agent when the person it acts for may edit
+     * it, else to the current session only. Refused when anything would become
+     * more permissive: an operation, a default, or an entity's action no
+     * operation has yet.
+     */
+    public tightenAgentToolPermissions<ThrowOnError extends boolean = false>(options: Options<TightenAgentToolPermissionsData, ThrowOnError>): RequestResult<TightenAgentToolPermissionsResponses, TightenAgentToolPermissionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<TightenAgentToolPermissionsResponses, TightenAgentToolPermissionsErrors, ThrowOnError>({
+            url: '/agents/{agent_id}/tool-permissions/tighten',
             ...options,
             headers: {
                 'Content-Type': 'application/json',

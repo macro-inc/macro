@@ -79,6 +79,7 @@ impl Drop for LiveAgent {
 pub struct InMemAgentManager {
     engine: Arc<dyn TurnEngine>,
     funding: SessionFunding,
+    code_mode_kinds: Arc<dyn agent_code_mode::domain::CodeModeKinds>,
     model_access: Arc<dyn crate::domain::model_access::InMemModelAccess>,
     frames: Arc<dyn FrameSource>,
     gemini_replays: Option<Arc<dyn GeminiReplayStore>>,
@@ -107,6 +108,7 @@ impl InMemAgentManager {
             engine,
             model_access,
             funding: SessionFunding::unconfigured(),
+            code_mode_kinds: Arc::new(agent_code_mode::domain::TypeScriptOnly),
             frames,
             gemini_replays: None,
             mcp,
@@ -130,6 +132,17 @@ impl InMemAgentManager {
     #[must_use]
     pub fn with_gemini_replays(mut self, replays: Arc<dyn GeminiReplayStore>) -> Self {
         self.gemini_replays = Some(replays);
+        self
+    }
+
+    /// Resolve each turn's code-mode kind with `kinds`. Without this, every
+    /// turn is TypeScript.
+    #[must_use]
+    pub fn with_code_mode_kinds(
+        mut self,
+        kinds: Arc<dyn agent_code_mode::domain::CodeModeKinds>,
+    ) -> Self {
+        self.code_mode_kinds = kinds;
         self
     }
 
@@ -233,6 +246,7 @@ impl InMemAgentManager {
             delivery: facts.delivery,
             engine: Arc::clone(&self.engine),
             funding: self.funding.clone(),
+            code_mode_kinds: Arc::clone(&self.code_mode_kinds),
             model_access: Arc::clone(&self.model_access),
             gemini_replays: self.gemini_replays.clone(),
             store: Arc::clone(&self.store),

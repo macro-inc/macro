@@ -43,6 +43,8 @@ fn request(timeout_ms: u64) -> ExecuteRequest {
     ExecuteRequest {
         source: "return 42;".into(),
         timeout_ms,
+        language: Language::Javascript,
+        module: None,
     }
 }
 
@@ -71,7 +73,9 @@ async fn validates_before_admission_and_bounds_queue() {
         service.execute(
             ExecuteRequest {
                 source: " ".into(),
-                timeout_ms: 1
+                timeout_ms: 1,
+                language: Language::Javascript,
+                module: None,
             },
             RunEnvironment::default()
         ),
@@ -263,6 +267,8 @@ async fn a_program_with_type_errors_never_runs() {
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms: 10_000,
+                    language: Language::Javascript,
+                    module: None,
                 },
                 RunEnvironment {
                     session_id: Some(uuid::Uuid::now_v7()),
@@ -389,6 +395,46 @@ async fn an_unattended_program_runs_without_another_check() {
     assert!(checker.checked.lock().unwrap().is_empty());
 }
 
+/// JS tools programs aren't TypeScript: their run parses and analyzes them,
+/// so the type checker never sees one, before or at the run.
+#[tokio::test]
+async fn a_js_tools_program_is_never_type_checked() {
+    let runner = Arc::new(Echoes(AtomicUsize::new(0)));
+    let checker = Arc::new(Answers {
+        answer: || Err(CheckError::Internal),
+        checked: Default::default(),
+    });
+    let service =
+        ExecutionService::new(runner.clone(), checker.clone(), Limits::default()).unwrap();
+    let request = ExecuteRequest {
+        source: "return await tools.storage.get_document({ path: { id: \"d\" } })".into(),
+        timeout_ms: 10_000,
+        language: Language::JsTools,
+        module: None,
+    };
+    assert!(
+        service
+            .precheck(&request, ContextShape::default(), CancellationToken::new())
+            .await
+            .is_ok()
+    );
+    let outcome = finish(
+        service
+            .execute(
+                request,
+                RunEnvironment {
+                    allowed_operations: Some(Vec::new()),
+                    ..RunEnvironment::default()
+                },
+            )
+            .unwrap(),
+    )
+    .await;
+    assert!(matches!(outcome, Outcome::Succeeded { .. }), "{outcome:?}");
+    assert_eq!(runner.0.load(Ordering::SeqCst), 1);
+    assert!(checker.checked.lock().unwrap().is_empty());
+}
+
 #[test]
 fn every_operation_gets_at_least_one_call() {
     assert!(matches!(
@@ -401,11 +447,16 @@ fn every_operation_gets_at_least_one_call() {
     ));
 }
 
+/// The failure a TypeScript program's diagnostics end its run with.
+fn program_errors(diagnostics: &[Diagnostic], shape: ContextShape) -> ExecutionFailure {
+    type_errors(Checked::Program { source: "", shape }, diagnostics)
+}
+
 /// A member the SDK type doesn't have comes back with the members it has, so
 /// the model can fix the call without reading the type first.
 #[test]
 fn a_missing_sdk_member_lists_what_the_type_has() {
-    let failure = type_errors(&[Diagnostic {
+    let failure = program_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2339 [ERROR]: Property 'documents' does not exist on type 'SearchNamespace'.\n  const [doc] = await macro.search.documents('Q4 plan');\n                                   ~~~~~~~~~\n    at main.ts:3:36".into(),
     }], IN_SESSION);
@@ -418,7 +469,7 @@ fn a_missing_sdk_member_lists_what_the_type_has() {
         failure.message
     );
     // The checker's own suggestion is enough.
-    let suggested = type_errors(&[Diagnostic {
+    let suggested = program_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2551 [ERROR]: Property 'pag' does not exist on type 'SearchNamespace'. Did you mean 'page'?\n    at main.ts:3:36".into(),
     }], IN_SESSION);
@@ -429,7 +480,7 @@ fn a_missing_sdk_member_lists_what_the_type_has() {
 /// does, since the checker names only the type.
 #[test]
 fn a_string_outside_an_sdk_union_lists_the_values_it_takes() {
-    let failure = type_errors(&[Diagnostic {
+    let failure = program_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2322 [ERROR]: Type '\"channelMessage\"' is not assignable to type 'SearchType'.\n    const p = await macro.search.page(q, {types: ['channelMessage']});\n                                                  ~~~~~~~~~~~~~~~~\n    at main.ts:5:51".into(),
     }], IN_SESSION);
@@ -440,7 +491,7 @@ fn a_string_outside_an_sdk_union_lists_the_values_it_takes() {
         "{}",
         failure.message
     );
-    let argument = type_errors(&[Diagnostic {
+    let argument = program_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2345 [ERROR]: Argument of type '\"up\"' is not assignable to parameter of type 'SortDirection'.\n    at main.ts:2:9".into(),
     }], IN_SESSION);
@@ -452,7 +503,7 @@ fn a_string_outside_an_sdk_union_lists_the_values_it_takes() {
         argument.message
     );
     // A type that isn't a union of strings gets no hint.
-    let object = type_errors(&[Diagnostic {
+    let object = program_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2322 [ERROR]: Type '\"page\"' is not assignable to type 'SearchNamespace'.\n    at main.ts:2:9".into(),
     }], IN_SESSION);
@@ -470,7 +521,7 @@ const IN_SESSION: ContextShape = ContextShape {
 /// type uses it without importing it. Each gets the line that fixes it.
 #[test]
 fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
-    let script = type_errors(&[Diagnostic {
+    let script = program_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2304 [ERROR]: Cannot find name 'macro'.\nconst task = macro.tasks.byId(id);\n             ~~~~~\n    at main.ts:2:14".into(),
     }], IN_SESSION);
@@ -481,7 +532,7 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
         "{}",
         script.message
     );
-    let execution = type_errors(
+    let execution = program_errors(
         &[Diagnostic {
             file: Some("main.ts".into()),
             message: "TS2304 [ERROR]: Cannot find name 'execution'.\n    at main.ts:3:40".into(),
@@ -495,7 +546,7 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
         "{}",
         execution.message
     );
-    let sdk_type = type_errors(&[Diagnostic {
+    let sdk_type = program_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2304 [ERROR]: Cannot find name 'Channel'.\n  const channels: Channel[] = [];\n                  ~~~~~~~\n    at main.ts:9:19".into(),
     }], IN_SESSION);
@@ -507,7 +558,7 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
         sdk_type.message
     );
     // A class is a value too, so it takes a plain import.
-    let class = type_errors(
+    let class = program_errors(
         &[Diagnostic {
             file: Some("main.ts".into()),
             message: "TS2304 [ERROR]: Cannot find name 'Macro'.\n    at main.ts:2:15".into(),
@@ -522,7 +573,7 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
         class.message
     );
     // Outside a session's code executions, `main` gets no `execution`.
-    let outside = type_errors(
+    let outside = program_errors(
         &[Diagnostic {
             file: Some("main.ts".into()),
             message: "TS2304 [ERROR]: Cannot find name 'execution'.\n    at main.ts:3:40".into(),
@@ -537,7 +588,7 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
         outside.message
     );
     // A name that is neither gets no hint.
-    let other = type_errors(
+    let other = program_errors(
         &[Diagnostic {
             file: Some("main.ts".into()),
             message: "TS2304 [ERROR]: Cannot find name 'nope'.\n    at main.ts:1:1".into(),
@@ -683,6 +734,8 @@ async fn a_program_that_turns_checking_off_is_refused() {
             &ExecuteRequest {
                 source: "// @ts-nocheck\nexport async function main() { return {data: 1}; }".into(),
                 timeout_ms: 10_000,
+                language: Language::Javascript,
+                module: None,
             },
             ContextShape::default(),
             CancellationToken::new(),
@@ -694,4 +747,115 @@ async fn a_program_that_turns_checking_off_is_refused() {
     assert_eq!(error.code, FailureCode::Compile);
     assert!(error.message.contains("@ts-nocheck"), "{}", error.message);
     assert!(checker.checked.lock().unwrap().is_empty());
+}
+
+fn with_module(module: &str) -> ExecuteRequest {
+    ExecuteRequest {
+        source: "return await call(\"render\", 1)".into(),
+        timeout_ms: 10_000,
+        language: Language::JsTools,
+        module: Some(module.into()),
+    }
+}
+
+#[test]
+fn only_a_js_tools_program_takes_a_module_within_the_source_limit() {
+    let service = ExecutionService::new(
+        Arc::new(Echoes(AtomicUsize::new(0))),
+        Arc::new(Passes),
+        Limits::default(),
+    )
+    .unwrap();
+    let typescript = ExecuteRequest {
+        language: Language::Javascript,
+        ..with_module("export const x = 1;")
+    };
+    for refused in [
+        typescript,
+        with_module("  "),
+        with_module(&"x".repeat(64 * 1024 + 1)),
+    ] {
+        assert!(matches!(
+            service.execute(refused, RunEnvironment::default()),
+            Err(AdmissionError::InvalidModule)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn a_module_with_type_errors_never_runs_and_is_checked_without_the_sdk() {
+    let runner = Arc::new(Echoes(AtomicUsize::new(0)));
+    let checker = Arc::new(Answers {
+        answer: || {
+            Ok(vec![Diagnostic {
+                file: Some("module.ts".into()),
+                message: "TS2322 [ERROR]: Type 'string' is not assignable to type 'number'.\n    at module.ts:1:14".into(),
+            }])
+        },
+        checked: Default::default(),
+    });
+    let service =
+        ExecutionService::new(runner.clone(), checker.clone(), Limits::default()).unwrap();
+    let module = "export const x: number = 'one';\n";
+    let outcome = finish(
+        service
+            .execute(with_module(module), RunEnvironment::default())
+            .unwrap(),
+    )
+    .await;
+    let Outcome::Failed { error } = outcome else {
+        panic!("expected a failure, got {outcome:?}");
+    };
+    assert_eq!(error.code, FailureCode::Compile);
+    assert!(
+        error
+            .message
+            .starts_with("The program wasn't run: its module doesn't type-check."),
+        "{}",
+        error.message
+    );
+    assert_eq!(runner.0.load(Ordering::SeqCst), 0);
+    let checked = checker.checked.lock().unwrap();
+    let (files, declarations, imports) = &checked[0];
+    assert_eq!(
+        files,
+        &vec![SourceFile {
+            name: "module.ts".into(),
+            source: module.into(),
+        }]
+    );
+    assert_eq!(declarations, "export {};\n");
+    assert_eq!(*imports, ProgramImports::Handlebars);
+}
+
+#[tokio::test]
+async fn a_prechecked_module_is_not_checked_again_and_a_lone_dialect_program_is_not_checked() {
+    let runner = Arc::new(Echoes(AtomicUsize::new(0)));
+    let checker = Arc::new(Answers {
+        answer: || Ok(Vec::new()),
+        checked: Default::default(),
+    });
+    let service =
+        ExecutionService::new(runner.clone(), checker.clone(), Limits::default()).unwrap();
+    let request = with_module("export const x = 1;\n");
+    service
+        .precheck(&request, ContextShape::default(), CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(checker.checked.lock().unwrap().len(), 1);
+    let outcome = finish(service.execute(request, RunEnvironment::default()).unwrap()).await;
+    assert!(matches!(outcome, Outcome::Succeeded { .. }), "{outcome:?}");
+    assert_eq!(checker.checked.lock().unwrap().len(), 1);
+    let alone = ExecuteRequest {
+        module: None,
+        ..with_module("")
+    };
+    service
+        .precheck(&alone, ContextShape::default(), CancellationToken::new())
+        .await
+        .unwrap();
+    let outcome = finish(service.execute(alone, RunEnvironment::default()).unwrap()).await;
+    assert!(matches!(outcome, Outcome::Succeeded { .. }), "{outcome:?}");
+    assert_eq!(checker.checked.lock().unwrap().len(), 1);
+    assert_eq!(runner.0.load(Ordering::SeqCst), 2);
 }

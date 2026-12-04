@@ -5,7 +5,9 @@ use super::{
 };
 use ai_toolset::ToolCaller;
 use async_trait::async_trait;
-use code_execution::domain::{ContextShape, ExecuteRequest, ProgramExecutor, RunEnvironment};
+use code_execution::domain::{
+    ContextShape, ExecuteRequest, Language, ProgramExecutor, RunEnvironment,
+};
 use macro_user_id::user_id::MacroUserIdStr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -157,9 +159,18 @@ impl UserCodeMode for UserCodeModeService {
                 tracing::field::display(revision.execution_id),
             );
         }
+        // A user run is a TypeScript module; JS tools programs run only in
+        // an agent session, where the permission gate checks them.
+        if request.language != Language::Javascript || request.module.is_some() {
+            return Err(CodeModeError::Invalid(
+                "This ExecuteCode runs TypeScript modules only; nothing ran.".into(),
+            ));
+        }
         let request = ExecuteRequest {
             source: self.module(user, request.program).await?,
             timeout_ms: request.timeout_ms,
+            language: Language::Javascript,
+            module: None,
         };
         span.record("source_bytes", request.source.len());
         validate_request(&request)?;

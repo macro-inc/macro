@@ -6,9 +6,9 @@ export const isExecutionId = (value: string) =>
   /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value);
 
 /**
- * The program a call sent and, when the agent chose one, the requested
- * execution ID. A call that revised an earlier program sent only edits, so it
- * has no `source`.
+ * The program a call sent (its source and, for a JS tools program, its
+ * module) and, when the agent chose one, the requested execution ID. A call
+ * that revised an earlier program sent only edits, so it has no `source`.
  */
 export function codeExecutionInput(part: MessagePart) {
   const input =
@@ -31,19 +31,30 @@ export function codeExecutionInput(part: MessagePart) {
     isExecutionId(input.execution_id)
       ? input.execution_id
       : undefined;
-  return { executionId: requested, source };
+  const module =
+    'module' in input && typeof input.module === 'string'
+      ? input.module
+      : undefined;
+  return { executionId: requested, source, module };
 }
 
 /**
  * Whether a saved record is this call's. A call that sent its program must
- * match it, so a rejected duplicate ID never shows another program's results.
- * A revising call sent only edits, so its record counts only under the ID the
- * server's receipt reported.
+ * match it, module included, so a rejected duplicate ID never shows another
+ * program's results. A revising call sent only edits, so its record counts
+ * only under the ID the server's receipt reported.
  */
-export function isCallRecord(part: MessagePart, recordSource: string) {
+export function isCallRecord(
+  part: MessagePart,
+  record: { source: string; module?: string | null }
+) {
   const input = codeExecutionInput(part);
   if (!input) return false;
-  if (input.source !== undefined) return recordSource === input.source;
+  if (input.source !== undefined)
+    return (
+      record.source === input.source &&
+      (record.module ?? undefined) === input.module
+    );
   return codeExecutionReceipt(part) !== undefined;
 }
 

@@ -28,10 +28,11 @@ export function useCodeExecutionRecord(
     return part().status === 'pending' ? undefined : requestedExecutionId();
   };
   const query = useAgentCodeExecutionQuery(sessionId, executionId);
-  const source = () => codeExecutionInput(part())?.source;
+  const program = () => codeExecutionInput(part());
+  const source = () => program()?.source;
   // A rejected duplicate ID must not display the previous program's results.
   const record = () =>
-    query.isSuccess && isCallRecord(part(), query.data.source)
+    query.isSuccess && isCallRecord(part(), query.data)
       ? query.data
       : undefined;
   const error = () => {
@@ -61,6 +62,7 @@ export function useCodeExecutionRecord(
     executionId,
     query,
     source,
+    program,
     record,
     error,
     ended,

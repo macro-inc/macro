@@ -92,6 +92,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     updates: Router,
     auto_archive: Router,
     tool_approvals: Router,
+    agent_tool_permissions: Router,
     app_connections: Router,
     teammates: Router,
     code_executions: Router,
@@ -158,6 +159,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             updates: Router::new(),
             auto_archive: Router::new(),
             tool_approvals: Router::new(),
+            agent_tool_permissions: Router::new(),
             app_connections: Router::new(),
             teammates: Router::new(),
             code_executions: Router::new(),
@@ -317,6 +319,12 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the routes answering tool calls held for the owner's approval.
     pub fn with_tool_approvals(mut self, router: Router) -> Self {
         self.tool_approvals = router;
+        self
+    }
+
+    /// Attach agents' and sessions' tool permissions (`agent_permissions`).
+    pub fn with_agent_tool_permissions(mut self, router: Router) -> Self {
+        self.agent_tool_permissions = router;
         self
     }
 
@@ -494,6 +502,7 @@ where
         .merge(states.runtime_operations)
         .merge(states.mode_choice)
         .merge(states.conversations)
+        .merge(states.agent_tool_permissions)
         .merge(states.teammates)
         .nest("/universal_input", states.universal_input)
         .nest("/runtime", runtime_gateway_router(states.gateway))

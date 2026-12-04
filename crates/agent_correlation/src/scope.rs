@@ -31,7 +31,8 @@ pub enum SessionScope {
 /// (which resume it), its tool approvals and review decisions, running or
 /// rewriting a chat's tool call (a chat message's tools are refused by its
 /// route), agents, bots and the computers they run on, which act later, their
-/// credentials and their screens. A run that sends nothing makes none of them.
+/// credentials, their screens and their tool permissions (an agent restricting
+/// itself is not among them). A run that sends nothing makes none of them.
 const SENDS: &[(&str, &str)] = &[
     ("POST", "/email/messages"),
     ("POST", "/email/send-confirmed"),
@@ -100,6 +101,12 @@ const SENDS: &[(&str, &str)] = &[
     ("PATCH", "/agents/{id}"),
     ("PUT", "/agents/{id}/api-key"),
     ("DELETE", "/agents/{id}/api-key"),
+    ("PUT", "/agents/{id}/tool-permissions"),
+    ("DELETE", "/agents/{id}/tool-permissions"),
+    ("PUT", "/agents/{id}/tool-permissions/source"),
+    ("POST", "/agents/{id}/tool-permissions/detach"),
+    ("PUT", "/agent-tool-permissions/teams/{id}"),
+    ("DELETE", "/agent-tool-permissions/teams/{id}"),
     ("POST", "/bots"),
     ("PATCH", "/bots/{id}"),
     ("DELETE", "/bots/{id}"),

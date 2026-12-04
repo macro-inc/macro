@@ -107,6 +107,8 @@ fn request() -> ProgramRequest {
     ProgramRequest {
         program: Program::Source("export async function main() { return {data: 42}; }".into()),
         timeout_ms: 30_000,
+        language: code_execution::domain::Language::Javascript,
+        module: None,
     }
 }
 
@@ -180,10 +182,14 @@ async fn invalid_requests_are_rejected_before_minting_a_credential() {
         ProgramRequest {
             program: Program::Source(" ".into()),
             timeout_ms: 1000,
+            language: code_execution::domain::Language::Javascript,
+            module: None,
         },
         ProgramRequest {
             program: Program::Source("export async function main() {}".into()),
             timeout_ms: 30_001,
+            language: code_execution::domain::Language::Javascript,
+            module: None,
         },
     ] {
         assert!(matches!(
@@ -293,6 +299,8 @@ fn revise(execution: ExecutionId, old_text: &str, new_text: &str) -> ProgramRequ
             .unwrap(),
         ),
         timeout_ms: 30_000,
+        language: code_execution::domain::Language::Javascript,
+        module: None,
     }
 }
 

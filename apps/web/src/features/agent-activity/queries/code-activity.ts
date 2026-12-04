@@ -50,9 +50,7 @@ export function createCodeActivityRows(
       const query = queries[index];
       const record = query && !query.isPending ? query.data : undefined;
       const activity =
-        record && isCallRecord(call.part, record.source)
-          ? record.activity
-          : undefined;
+        record && isCallRecord(call.part, record) ? record.activity : undefined;
       if (!activity?.length) return;
       replacements.set(
         call.id,
@@ -64,7 +62,10 @@ export function createCodeActivityRows(
             item.status === 'unknown' ||
             (item.status === 'running' && reply()?.stop !== null)
               ? 'interrupted'
-              : item.status,
+              : // A request the permission gate refused never ran.
+                item.status === 'refused'
+                ? 'failed'
+                : item.status,
         }))
       );
     });

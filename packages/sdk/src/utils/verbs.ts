@@ -54,20 +54,20 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getAgentAutoArchivePreferences getAgentCodingPreferences getAgentSandboxSize getAgentSession
       getAgentSessionAutoArchive getAgentSessionChanges getAgentSessionChangesPatch getCodeExecution
       getAgentSessionLog getAgentSessionFoldedLog getAgentSessionPermissions getSessionReview
-      getAgentVoiceSample
+      getAgentToolPermissions getAgentSessionToolPermissions getAgentVoiceSample
     `,
     listed: `
       listAgentConversations listAgentRepositories listAgentRepositoryBranches
       agentSessionsForPullRequest getAgentSessionActivity listExecutionConnectedApps
       listConnectedAppTools listExecutionReviews listAgentSessionPullRequests getAgentSessionQueue
-      listAgentSessionUpdates listCodingAgents getAgentVoices
+      listAgentSessionUpdates listCodingAgents getAgentVoices getAgentToolPermissionCatalog
     `,
     searched: 'discoverConnectedApps searchConnectedAppTools',
     created: 'createAgentSession createSessionReview',
     edited: `
       putAgentAutoArchivePreferences putAgentCodingPreferences putAgentSandboxSize chooseAgentMode
       putAgentSessionAutoArchive updateAgentSessionPermissions editQueuedAction
-      putAgentSessionSandboxSize setAgentNextWake
+      putAgentSessionSandboxSize setAgentNextWake tightenAgentToolPermissions
     `,
     renamed: 'renameAgentSession',
     archived: 'setAgentSessionArchived',
