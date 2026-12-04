@@ -8,7 +8,7 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
 - `context/calendar-navigation-context.tsx` + `core/page-range.ts`: ranges and
   navigation; `hooks/use-calendar-occurrence-data.ts`: occurrence reads.
 - `primitives/create-calendar-composer.ts` + `components/composer/parts/`: one
-  composer model for desktop, agent and phone.
+  composer model for desktop, agent and phone; see `docs/agent-guide/calendar.md` for preview and call-default behavior.
 
 ## Gotchas
 
@@ -40,14 +40,6 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
 - Seed async defaults only into untouched drafts. Calendar/Settings → Calendar use
   the interface language (`utils/time-format.ts`); untranslated hosts (`inEnglishWhen`/
   `InEnglish`), `formatDuration` (no `labels`), and `formatClockTime` (no locale, incl. `time-options.ts`) stay English.
-
-- Project composer time edits separately from saved occurrences; preserve the mounted
-  editor across periods and views, and remeasure the replacement chip before moving its anchor.
-- Persist only explicit reusable call choices per user; existing events and explicit drafts
-  win, while unsupported generated defaults fall back without rewriting the saved preference.
-- Open Add guests directly with search focused; keep guest permissions in one checkmarked
-  menu with the existing permission dependencies and inline phone choices.
-- Keep the desktop composer header natural-height, without a header/body gap or body top inset.
 
 ## Checks
 

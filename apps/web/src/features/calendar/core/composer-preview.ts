@@ -1,5 +1,6 @@
 import {
   type CalendarEvent,
+  type CalendarSource,
   DEFAULT_CALENDAR_SOURCE,
   DEFAULT_GUEST_POLICY,
   NO_VIEWER_CAPABILITIES,
@@ -13,6 +14,7 @@ export interface CalendarComposerPreview {
   allDay: boolean;
   title: string;
   calendarId?: string;
+  calendar?: CalendarSource;
   color: string;
 }
 
@@ -33,8 +35,15 @@ export function projectComposerPreview(
   original: CalendarEvent | undefined
 ): CalendarEvent[] {
   if (!preview) return events;
+  const source =
+    preview.calendar ??
+    (preview.calendarId === undefined ||
+    preview.calendarId === original?.calendar.id
+      ? original?.calendar
+      : undefined) ??
+    DEFAULT_CALENDAR_SOURCE;
   const calendar = {
-    ...(original?.calendar ?? DEFAULT_CALENDAR_SOURCE),
+    ...source,
     id:
       preview.calendarId ?? original?.calendar.id ?? DEFAULT_CALENDAR_SOURCE.id,
     color: preview.color,

@@ -93,6 +93,7 @@ describe('keepUnchangedEvents', () => {
 describe('composer preview projection', () => {
   it('moves only the edited occurrence and restores cached values when closed', () => {
     const original = event('a', 'A');
+    original.calendar.hasPickedColor = true;
     original.visibleCalendars = [original.calendar];
     const other = event('b', 'B');
     const cached = [original, other];
@@ -105,6 +106,12 @@ describe('composer preview projection', () => {
         title: 'Draft',
         color: 'blue',
         calendarId: 'second-calendar',
+        calendar: {
+          id: 'second-calendar',
+          name: 'Second',
+          color: 'blue',
+          hasPickedColor: false,
+        },
       },
       original
     );
@@ -123,6 +130,8 @@ describe('composer preview projection', () => {
       color: 'blue',
     });
     expect(original.visibleCalendars).toEqual([original.calendar]);
+    expect(projected[1].calendar.hasPickedColor).toBe(false);
+    expect(original.calendar.hasPickedColor).toBe(true);
     expect(projected[1].attendees).toBe(original.attendees);
     expect(original.start).toBe('2026-11-02T09:00:00Z');
     expect(projectComposerPreview(cached, undefined, original)).toBe(cached);

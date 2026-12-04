@@ -232,6 +232,7 @@ export function useEventEditor(props: UseEventEditorProps) {
           // The composer shows this swatch: use the color every other surface
           // shows, whichever copy of the event was opened.
           color: sourceById().get(calendarId)?.color ?? event.calendar.color,
+          source: sourceById().get(calendarId),
           defaultReminders: reminderCalendar?.defaultReminders,
           isPrimary: calendar?.isPrimary ?? event.calendar.isPrimary,
         },
@@ -247,6 +248,7 @@ export function useEventEditor(props: UseEventEditorProps) {
       accountLabel: calendar.emailAddress,
       color:
         sourceById().get(calendar.id)?.color ?? DEFAULT_CALENDAR_SOURCE.color,
+      source: sourceById().get(calendar.id),
       defaultReminders: calendar.defaultReminders,
       isPrimary: calendar.isPrimary,
     }));
