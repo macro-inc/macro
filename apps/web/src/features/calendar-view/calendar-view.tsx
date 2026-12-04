@@ -217,7 +217,11 @@ export function CalendarView(props: CalendarViewProps) {
         return;
       }
     }
-    if (eventId) markEventRead(eventId);
+    // Details that follow a move, which can come from another device while
+    // nobody looks, name the event they marked read when they opened.
+    const followedMove =
+      landedOccurrenceKey !== undefined && search.eventId === next;
+    if (eventId && !followedMove) markEventRead(eventId);
     // Inline, a dismissed popover is not a destination change: the host's
     // selection still names this event, and clearing it would make the next
     // request for the same event a navigation.

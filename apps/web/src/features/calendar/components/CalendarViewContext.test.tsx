@@ -742,7 +742,6 @@ describe('details opened on an event another tab or device moves', () => {
 
   afterEach(() => {
     cleanup();
-    setPreferences('hiddenSourceIds', []);
   });
 
   it('follow a standalone event to its new time and chip, and name where it went', () => {
@@ -781,17 +780,62 @@ describe('details opened on an event another tab or device moves', () => {
     expect(view().selectedEvent()).toBeUndefined();
   });
 
-  it('close when the event moved onto a hidden calendar', () => {
-    setPreferences('hiddenSourceIds', ['calendar-2']);
+  it('close for a changed occurrence of a series, which carries no rule', () => {
+    const { view } = renderContexts();
+    view().selectEvent(
+      { ...before, recurrenceId: FROM },
+      document.createElement('a')
+    );
+
+    view().refreshSelectedEventFromPage(page(after), true);
+
+    expect(view().selectedEvent()).toBeUndefined();
+  });
+
+  it('close when the event became a series elsewhere', () => {
     const { view } = renderContexts();
     view().selectEvent(before, document.createElement('a'));
 
     view().refreshSelectedEventFromPage(
-      page({ ...after, sourceCalendarIds: ['calendar-2'] }),
+      page(occurrence(TO, ['RRULE:FREQ=WEEKLY'])),
       true
     );
 
     expect(view().selectedEvent()).toBeUndefined();
+  });
+
+  it('close when the page draws the event more than once', () => {
+    const { view } = renderContexts();
+    view().selectEvent(before, document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(
+      page(after, occurrence('2026-11-30T15:00:00+00:00')),
+      true
+    );
+
+    expect(view().selectedEvent()).toBeUndefined();
+  });
+
+  it('close a teammate’s card rather than follow it', () => {
+    const teammate = {
+      ...before,
+      teamProjection: { ownerId: 'member', kind: 'busy' as const },
+    };
+    const { view } = renderContexts();
+    view().selectEvent(teammate, document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(page(after), true);
+
+    expect(view().selectedEvent()).toBeUndefined();
+  });
+
+  it('leave a list selection on what its list shows', () => {
+    const { view } = renderContexts();
+    view().selectEvent(before, document.createElement('button'), 'agenda');
+
+    view().refreshSelectedEventFromPage(page(after), true);
+
+    expect(view().selectedEvent()).toBe(before);
   });
 });
 

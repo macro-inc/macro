@@ -775,6 +775,29 @@ describe('the URL of details that followed a moved event', () => {
     expect(mocks.setSearch).not.toHaveBeenCalled();
   });
 
+  it('leaves the event’s notifications as the opening left them', () => {
+    mocks.searchEventId = 'event';
+    openCalendar();
+    mocks.focusEvent('event');
+    mocks.markRead.mockClear();
+
+    mocks.focusEvent('event', '2026-11-29T16:00:00+00:00');
+
+    expect(mocks.markRead).not.toHaveBeenCalled();
+  });
+
+  it('marks a created event read when its details land on the server’s copy', () => {
+    openCalendar();
+    mocks.focusEvent(undefined);
+
+    mocks.focusEvent('server-event', '2026-11-29T16:00:00+00:00');
+
+    expect(mocks.markRead).toHaveBeenCalledExactlyOnceWith(
+      mocks.notificationSource,
+      { type: 'calendar_event', id: 'server-event' }
+    );
+  });
+
   it('keeps a link’s locator for the occurrence it still names', () => {
     mocks.searchEventId = 'event';
     mocks.searchOccurrenceKey = FROM;

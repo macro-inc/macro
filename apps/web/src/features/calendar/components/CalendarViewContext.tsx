@@ -432,15 +432,16 @@ export const [CalendarViewContextProvider, useCalendarView] =
           followedEvent(selection.following(), eventsById);
         const event = landed ? undefined : eventsById.get(selected.id);
         // Only a current page can say where the event went, as only one
-        // can say it is gone.
+        // can say it is gone; a list reads its own, possibly newer, copy.
         const moved =
-          landed || event || !rangeIsCurrent
+          landed || event || !rangeIsCurrent || selection.origin() !== 'grid'
             ? undefined
             : movedElsewhere(selected, eventsById);
         const landOn = (next: CalendarEvent) => {
-          if (isCalendarEventVisible(next, isSourceVisible))
-            selection.land(next, chipFor?.(next.id));
+          const visible = isCalendarEventVisible(next, isSourceVisible);
+          if (visible) selection.land(next, chipFor?.(next.id));
           else closeEventDetails();
+          return visible;
         };
         if (landed) {
           landOn(landed);
@@ -462,8 +463,8 @@ export const [CalendarViewContextProvider, useCalendarView] =
           // stay open until the move's answer names what replaced it.
           return;
         } else if (moved) {
-          recordPageOutcome('followed_elsewhere', moved.eventId);
-          landOn(moved);
+          if (landOn(moved))
+            recordPageOutcome('followed_elsewhere', moved.eventId);
         } else if (
           (rangeIsCurrent || selected.teamProjection) &&
           selection.origin() === 'grid'
@@ -481,8 +482,8 @@ export const [CalendarViewContextProvider, useCalendarView] =
               eventId: selected.eventId,
               occurrenceKey: selected.occurrenceKey,
             });
+            recordPageOutcome('closed_gone', selected.eventId);
           }
-          recordPageOutcome('closed_gone', selected.eventId);
           closeEventDetails();
         }
       };
