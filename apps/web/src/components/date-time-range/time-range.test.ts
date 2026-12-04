@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  addClockMinutes,
   dateTimeRangeValue,
   moveAllDayRange,
   moveTimedRange,
@@ -161,6 +162,17 @@ describe('moving the start', () => {
       start: '2030-03-10T01:30',
       end: '2030-03-10T04:00',
     });
+  });
+
+  it('counts minutes in the zone the value is written in', () => {
+    process.env.TZ = 'Europe/London';
+    expect(addClockMinutes('2030-03-31T00:55', 5, 'America/New_York')).toBe(
+      '2030-03-31T01:00'
+    );
+    expect(addClockMinutes('2030-03-10T01:55', 5, 'America/New_York')).toBe(
+      '2030-03-10T03:00'
+    );
+    expect(addClockMinutes('', 5, 'America/New_York')).toBeUndefined();
   });
 });
 

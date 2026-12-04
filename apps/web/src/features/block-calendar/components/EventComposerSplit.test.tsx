@@ -154,6 +154,15 @@ vi.mock(
             >
               Wheel the start to 4:00
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                controller.setRange('2030-03-31T00:55', '2030-03-31T01:00');
+                composer.when.chooseWheelTime('end', '01:30');
+              }}
+            >
+              Wheel the end to 1:30
+            </button>
             <output aria-label="End">{controller.state().end}</output>
             <button type="button" onClick={() => composer.when.open('when')}>
               Open the date picker
@@ -462,6 +471,23 @@ describe("a new event's zone, known only after it opened", () => {
 
     expect(screen.getByLabelText('Start').textContent).toBe('2030-03-31T04:00');
     expect(screen.getByLabelText('End').textContent).toBe('2030-03-31T06:30');
+  });
+
+  it("measures the end wheel's shortest event in the person's zone", async () => {
+    render(() => <EventComposerSplit initialValues={OPENED} />);
+    zoneArrives('America/New_York');
+    await waitFor(() =>
+      expect(screen.getByLabelText('Time zone').textContent).toBe(
+        'America/New_York'
+      )
+    );
+
+    // Five minutes after 00:55 is 01:00 in New York; London skips to 02:00.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Wheel the end to 1:30' })
+    );
+
+    expect(screen.getByLabelText('End').textContent).toBe('2030-03-31T01:30');
   });
 
   it("stays in the device's zone when the person's zone could not be read", async () => {

@@ -117,6 +117,24 @@ function clockMoment(value: string, timeZone: string | undefined): Date {
 }
 
 /**
+ * The `YYYY-MM-DDTHH:mm` value `minutes` after `value`, counted in `timeZone`
+ * (the device's when omitted), or `undefined` when `value` doesn't parse.
+ */
+export function addClockMinutes(
+  value: string,
+  minutes: number,
+  timeZone?: string
+): string | undefined {
+  const moment = clockMoment(value, timeZone);
+  if (!isValid(moment)) return undefined;
+  const next = addMinutes(moment, minutes);
+  return format(
+    timeZone ? TZDateMini.tz(timeZone, next) : next,
+    DATETIME_VALUE
+  );
+}
+
+/**
  * Moves a timed range's end with its start, keeping the duration, as Google
  * Calendar does. A range with no positive duration (incomplete, or already
  * ending before it starts) keeps its end, since there is nothing to keep.
@@ -129,20 +147,17 @@ export function moveTimedRange<Range extends { start: string; end: string }>(
   nextStart: string,
   timeZone?: string
 ): Range {
-  const start = clockMoment(nextStart, timeZone);
   const duration = differenceInMinutes(
     clockMoment(range.end, timeZone),
     clockMoment(range.start, timeZone)
   );
-  if (!isValid(start) || !Number.isFinite(duration) || duration <= 0) {
-    return { ...range, start: nextStart };
-  }
-  const end = addMinutes(start, duration);
-  return {
-    ...range,
-    start: nextStart,
-    end: format(timeZone ? TZDateMini.tz(timeZone, end) : end, DATETIME_VALUE),
-  };
+  const end =
+    Number.isFinite(duration) && duration > 0
+      ? addClockMinutes(nextStart, duration, timeZone)
+      : undefined;
+  return end === undefined
+    ? { ...range, start: nextStart }
+    : { ...range, start: nextStart, end };
 }
 
 /**

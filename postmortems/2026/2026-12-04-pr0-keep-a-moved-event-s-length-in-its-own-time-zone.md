@@ -25,19 +25,23 @@ the person's own zone), moving the start, by typing it or turning its wheel,
 could change the event's length. If the event spanned a daylight-saving change
 on the device's clock but not in its own zone, it grew or shrank. A 2.5-hour
 New York event on a London device on the day London's clocks went forward
-became 1.5 hours when its start moved to the next day.
+became 1.5 hours when its start moved to the next day. The end wheel's
+shortest allowed event was counted on the device's clock too, so turning the
+end just after a start the device's clocks skip pushed the end an hour out.
 
 ## Root cause
 
 `moveTimedRange`, the shared helper that carries the end along with the start,
 measured the length with `parseISO`, which reads the composer's clock times on
-the device's clock. The composer writes them in its own zone (#12769), so the
+the device's clock, and the When model added its wheel step to the start the
+same way. The composer writes them in its own zone (#12769), so the
 helper measured another span than the one the person sees.
 
 ## Fix
 
 `moveTimedRange` takes the zone its values are written in and measures the
-length and places the new end there. The event form's `setStart` passes the
+length and places the new end there, through a new `addClockMinutes` that
+counts minutes in that zone; the end wheel's shortest event uses it too. The event form's `setStart` passes the
 form's clock zone (`clockTimeZone`, from #13815), and the composer's When model
 passes the composer's zone for its wheels. Without a zone the helper reads the
 device's clock, as before.
@@ -52,8 +56,8 @@ the composer's zone.
 `time-range.test.ts` moves a New York range on a London device across
 London's change and across New York's own; the event form controller test
 moves the start with the clock in New York; `EventComposerSplit.test.tsx`
-turns the start wheel of a draft in the person's zone. All three fail without
-the fix.
+turns the start wheel, and the end wheel just after a start London skips, of
+a draft in the person's zone. All of them fail without the fix.
 
 ## Prior art
 
