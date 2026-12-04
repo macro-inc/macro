@@ -15,7 +15,6 @@ aws-sdk-kms = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 entity_kind = { workspace = true }
 macro_auth = { workspace = true }
-macro_authorization_core = { workspace = true, default-features = false }
 macro_env = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }

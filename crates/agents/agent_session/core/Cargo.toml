@@ -34,7 +34,6 @@ chrono = { workspace = true }
 dashmap = { workspace = true }
 entity_access_core = { workspace = true, default-features = false  }
 feature_flags_core = { workspace = true, optional = true }
-futures = { workspace = true }
 genai_telemetry = { workspace = true }
 harness_id = { workspace = true }
 jev_classifier_core = { workspace = true, optional = true }

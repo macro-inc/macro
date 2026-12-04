@@ -46,8 +46,6 @@ system_properties_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
-channels_outbound = { workspace = true }
-macro_db_migrator = { workspace = true }
 search_service_core = { workspace = true, default-features = false, features = ["test-utils"] }
 search_service_outbound = {workspace = true, default-features = false}
 async-trait = {workspace = true}

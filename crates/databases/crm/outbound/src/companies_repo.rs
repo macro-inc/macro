@@ -37,9 +37,8 @@ use crm_core::{
     model::{
         CrmAddressStatus, CrmBlockedDomain, CrmCompany, CrmCompanyContactsPage,
         CrmCompanyContactsQuery, CrmCompanyForSoup, CrmCompanySummary, CrmCompanyWithContacts,
-        CrmContact, CrmContactDetail, CrmDomain, CrmDomainStatus, CrmError, CrmPermissionRole,
-        CrmScopePrecheck, CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome,
-        DomainMetadata, TeamStage,
+        CrmContact, CrmContactDetail, CrmDomain, CrmDomainStatus, CrmError, CrmScopePrecheck,
+        CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome, DomainMetadata, TeamStage,
     },
     stages::{DefaultStageStore, TeamSettingsStore},
 };

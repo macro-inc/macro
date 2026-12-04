@@ -222,18 +222,19 @@ deny = [
   { crate = "tracing-subscriber", wrappers = [
     "agent_loop",                # GenAI span tests
     "agent_egress",              # Connected-app exchange span tests only (dev-dependency)
-    "agent_git",                 # Repo create span tests only (dev-dependency)
+    "agent_git_cli",             # Repo create span tests only (dev-dependency)
     "agent_harness",             # Warm-claim and handshake span tests
     "agent_harness_service",     # Code-execution trace parenting tests only (dev-dependency)
     "agent_inmem",               # GenAI trace propagation tests
     "agent_session_core",             # GenAI span tests
+    "agent_session_inbound",     # Session route trace-context tests only (dev-dependency)
     "agent_tools",                  # Import writer no-email/no-tag trace tests only (dev-dependency)
     "ai_billing_outbound",                # Background usage span propagation tests only
     "ai_toolset",                # GenAI span tests
     "authentication_service",    # Session-code and token redaction span tests only (dev-dependency)
     "calendar_events",           # Calendar refresh span tests only (dev-dependency)
     "calendar_service",          # HTTP server span export tests only (dev-dependency)
-    "channels",                  # Dev logging only
+    "channels_inbound",          # Dev logging only
     "code_execution_outbound",   # Deno exit span field tests only (dev-dependency)
     "connectors_outbound",       # Pipedream proxy span redaction tests only (dev-dependency)
     "crm",                       # Import telemetry no-source-text tests only (dev-dependency)
@@ -241,10 +242,11 @@ deny = [
     "contacts_inbound",          # Worker-round trace and no-email span tests only (dev-dependency)
     "contacts_outbound",         # Queue trace tests only (dev-dependency)
     "convert_service",           # process_message span status tests only (dev-dependency)
-    "cursor_cloud_agents",       # Standalone ACP binary logging; stdout is the protocol, so macro_entrypoint cannot own it
-    "dictation",                 # Metadata tracing and content-redaction tests only
+    "cursor_cloud_agents_cli",   # Standalone ACP binary logging; stdout is the protocol, so macro_entrypoint cannot own it
+    "dictation_inbound",         # Metadata tracing and content-redaction tests only
     "document_storage_service",  # GraphQL telemetry span and log tests only (dev-dependency)
-    "documents",                 # Dev logging only
+    "documents_cli",             # Dev logging only
+    "documents_core",            # Import-create no-user span tests only (dev-dependency)
     "email",                     # Dev logging only
     "email_api_client_outbound", # Outlook transport span tests only
     "email_db_client",           # Purge phase span tests only
@@ -264,7 +266,7 @@ deny = [
     "harnessd",                  # stdout is the harnessd protocol channel and the computer has no OTLP agent; standalone stderr logging, like macrod
     "hosted_runtimes",           # Provisioning span propagation tests only (dev-dependency)
     "project_core",                   # initiative.read span field tests only (dev-dependency)
-    "import",                    # Route span no-email tests only (dev-dependency)
+    "import_outbound",           # Import repository span tests only (dev-dependency)
     "import_notion_outbound",             # Notion request span and content-leak tests only (dev-dependency)
     "lambda_runtime_api_client", # External crate allowed to use tracing-subscriber
     "lexical_client",            # Refused-answer body redaction tests only (dev-dependency)
@@ -279,7 +281,7 @@ deny = [
     "notification_outbound",     # Call-push trace propagation and baggage-redaction tests only
     "notification_sandbox",      # This is not production code its just tooling
     "opentelemetry-appender-tracing", # OpenTelemetry tracing-to-OTLP log bridge requires tracing-subscriber
-    "folder",                    # Dev logging only
+    "folder_inbound",            # Dev logging only
     "passwords_core",                 # Provider credential-redaction tests only (dev-dependency)
     "passwords_outbound",                 # Provider credential-redaction tests only (dev-dependency)
     "rootcause-tracing",         # External rootcause integration requires tracing-subscriber
@@ -315,6 +317,7 @@ deny = [
     "scheduled_action_core",     # Span tests of `scheduled_action` (dev-dependency and its test-utils feature)
     "universal_input_core",      # Span tests of `universal_input` (dev-dependency and its test-utils feature)
     "webhook_core",              # Span tests of `webhook` (dev-dependency)
+    "backend_integration_tests", # Cross-service span tests only (dev-dependency)
   ], reason = "Use macro_entrypoint for tracing setup in workspace crates" },
 ]
 

@@ -340,8 +340,8 @@ members = [
   "crates/graphql/graphql_initiative",
   "crates/graphql/graphql_notification",
   "crates/graphql/graphql_notification_inbox",
-  "crates/graphql/graphql_permission",
   "crates/graphql/graphql_passwords",
+  "crates/graphql/graphql_permission",
   "crates/graphql/graphql_properties",
   "crates/graphql/graphql_registered_work",
   "crates/graphql/graphql_scheduled_action",
@@ -1228,15 +1228,15 @@ graphql_favorite = { path = "crates/graphql/graphql_favorite" }
 graphql_initiative = { path = "crates/graphql/graphql_initiative" }
 graphql_notification = { path = "crates/graphql/graphql_notification" }
 graphql_notification_inbox = { path = "crates/graphql/graphql_notification_inbox" }
+graphql_passwords = { path = "crates/graphql/graphql_passwords" }
 graphql_permission = { path = "crates/graphql/graphql_permission" }
 graphql_properties = { path = "crates/graphql/graphql_properties" }
 graphql_registered_work = { path = "crates/graphql/graphql_registered_work" }
 graphql_scheduled_action = { path = "crates/graphql/graphql_scheduled_action" }
 graphql_soup = { path = "crates/graphql/graphql_soup" }
 graphql_soup_filter_input = { path = "crates/graphql/graphql_soup_filter_input" }
-graphql_time_tracking = { path = "crates/graphql/graphql_time_tracking" }
-graphql_passwords = { path = "crates/graphql/graphql_passwords" }
 graphql_team_agent_mail = { path = "crates/graphql/graphql_team_agent_mail" }
+graphql_time_tracking = { path = "crates/graphql/graphql_time_tracking" }
 graphql_work_feed = { path = "crates/graphql/graphql_work_feed" }
 grouping_types = { path = "crates/types/grouping_types" }
 gtm_invite_core = { path = "crates/accounts/gtm_invite/core", default-features = false }
@@ -1260,14 +1260,14 @@ import_attio_core = { path = "crates/integrations/import_attio/core", default-fe
 import_attio_outbound = { path = "crates/integrations/import_attio/outbound", default-features = false }
 import_clickup = { path = "crates/integrations/import_clickup" }
 import_core = { path = "crates/integrations/import/core", default-features = false }
+import_drive_core = { path = "crates/integrations/import_drive/core", default-features = false }
+import_drive_outbound = { path = "crates/integrations/import_drive/outbound", default-features = false }
 import_hubspot_core = { path = "crates/integrations/import_hubspot/core", default-features = false }
 import_hubspot_outbound = { path = "crates/integrations/import_hubspot/outbound", default-features = false }
 import_inbound = { path = "crates/integrations/import/inbound", default-features = false }
 import_jira = { path = "crates/integrations/import_jira" }
 import_linear = { path = "crates/integrations/import_linear" }
 import_notion_core = { path = "crates/integrations/import_notion/core", default-features = false }
-import_drive_core = { path = "crates/integrations/import_drive/core", default-features = false }
-import_drive_outbound = { path = "crates/integrations/import_drive/outbound", default-features = false }
 import_notion_outbound = { path = "crates/integrations/import_notion/outbound", default-features = false }
 import_outbound = { path = "crates/integrations/import/outbound", default-features = false }
 import_tracker_core = { path = "crates/integrations/import_tracker/core", default-features = false }
@@ -1407,8 +1407,8 @@ search_service_core = { path = "crates/search/search_service/core", default-feat
 search_service_inbound = { path = "crates/search/search_service/inbound", default-features = false }
 search_service_outbound = { path = "crates/search/search_service/outbound", default-features = false }
 search_types = { path = "crates/search/search_types" }
-secretsmanager_client = { path = "crates/aws/secretsmanager_client" }
 secret_masking = { path = "crates/platform/secret_masking" }
+secretsmanager_client = { path = "crates/aws/secretsmanager_client" }
 serde_utils = { path = "crates/platform/serde_utils" }
 service_urls = { path = "crates/service_urls/service_urls" }
 ses_client = { path = "crates/aws/ses_client" }

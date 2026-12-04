@@ -33,4 +33,6 @@ agent_session_core = {workspace = true, default-features = false}
 
 [package.metadata.cargo-shear]
 # Linked only to turn on `ai_admission/http`, which gives `AiAdmissionError` its `IntoResponse`.
-ignored = ["ai_admission"]
+# `tracing-subscriber` is used by the shared `tests/support/span_capture.rs`,
+# which the tests include by path.
+ignored = ["ai_admission", "tracing-subscriber"]

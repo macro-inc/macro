@@ -53,3 +53,7 @@ macro_db_migrator = { workspace = true }
 strum = { workspace = true }
 tokio = { workspace = true }
 agent_runtime_protocol_core = {workspace = true, default-features = false}
+
+[package.metadata.cargo-shear]
+# Used by the shared `tests/support/span_capture.rs`, which the tests include by path.
+ignored = ["tracing-subscriber"]

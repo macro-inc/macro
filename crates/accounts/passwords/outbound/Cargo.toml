@@ -9,7 +9,6 @@ workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_credentials = { workspace = true }
 agent_wake = { workspace = true }
 async-trait = { workspace = true }
-base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 jsonwebtoken = { workspace = true }
 lru = { workspace = true }

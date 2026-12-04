@@ -75,8 +75,7 @@ pub struct PlannedSession {
 
 /// A planned session a stopped timer's entry replaced, as it stood: what
 /// Undo on that switch sends back to plan it again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReplacedSession {
     /// The session's id.

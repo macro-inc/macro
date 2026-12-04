@@ -1,13 +1,15 @@
 use super::*;
 use crate::api::search::simple::test_support::UnreachableChannelNames;
-use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use channels_core::channel_names::{
+    ChannelNameMatch, ChannelNamePattern, ChannelNameSearch, ChannelNames, ChannelNamesFuture,
+};
 use search_cursor_types::SearchCursorOption;
 
 /// Organization channels no longer exist, so an `org_id` filter matches no
 /// channel. The search returns without consulting the channel names port.
 #[tokio::test]
 async fn org_filter_matches_no_channel_names() {
-    let user_id = MacroUserId::parse_from_str("macro|member@test.com")
+    let user_id = MacroUserId::parse_from_str("macro|member@example.com")
         .unwrap()
         .lowercase();
     let filters = ChannelFilters {
@@ -63,23 +65,56 @@ async fn the_name_search_span_leaves_out_the_words_and_the_searcher() {
     }));
 }
 
+/// Records the name searches it is asked for and matches nothing.
+#[derive(Default)]
+struct RecordingChannelNames(std::sync::Mutex<Vec<Vec<ChannelNamePattern>>>);
+
+impl ChannelNames for RecordingChannelNames {
+    type Err = sqlx::Error;
+
+    fn batch_resolve_channel_names<'a>(
+        &'a self,
+        _: &'a [sqlx::types::Uuid],
+        _: macro_user_id::user_id::MacroUserIdStr<'a>,
+    ) -> ChannelNamesFuture<'a, std::collections::HashMap<sqlx::types::Uuid, String>, Self::Err>
+    {
+        Box::pin(async { Ok(std::collections::HashMap::new()) })
+    }
+
+    fn resolve_channel_name_for_viewers<'a>(
+        &'a self,
+        _: sqlx::types::Uuid,
+        _: &'a [macro_user_id::user_id::MacroUserIdStr<'a>],
+    ) -> ChannelNamesFuture<
+        'a,
+        std::collections::HashMap<macro_user_id::user_id::MacroUserIdStr<'static>, String>,
+        Self::Err,
+    > {
+        Box::pin(async { Ok(std::collections::HashMap::new()) })
+    }
+
+    fn match_channel_names<'a>(
+        &'a self,
+        search: ChannelNameSearch<'a>,
+    ) -> ChannelNamesFuture<'a, Vec<ChannelNameMatch>, Self::Err> {
+        self.0.lock().unwrap().push(search.patterns.to_vec());
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
 /// The Search field sends a quoted query as typed, quotes and all, with exact
-/// matching: the quotes are left out, so the whole address finds the channels
-/// the viewer shares with that member, and none they aren't in.
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../../../outbound/fixtures",
-        scripts("operator_names")
-    )
-)]
-async fn a_quoted_address_finds_the_channels_shared_with_that_member(pool: sqlx::PgPool) {
+/// matching: the quotes are left out, so the whole address is what the channel
+/// names port matches members by. Which channels that address then finds is
+/// `channels_outbound::channel_name`'s to test.
+#[tokio::test]
+async fn a_quoted_address_is_searched_without_its_quotes() {
     let viewer = MacroUserId::parse_from_str("macro|viewer@example.com")
         .unwrap()
         .lowercase();
+    let names = RecordingChannelNames::default();
 
-    let (hits, _) = search_names(
-        &channels_outbound::channel_name::PgChannelNames::new(pool.clone()),
+    search_names(
+        &names,
         &viewer,
         &ChannelFilters::default(),
         r#""ana@example.com""#.to_string(),
@@ -90,19 +125,21 @@ async fn a_quoted_address_finds_the_channels_shared_with_that_member(pool: sqlx:
     )
     .await
     .unwrap();
-    let mut found: Vec<String> = hits
-        .into_iter()
-        .map(|hit| hit.entity_id.to_string())
-        .collect();
-    found.sort();
 
-    assert_eq!(
-        found,
-        [
-            "d4000000-0000-0000-0000-000000000005",
-            "d4000000-0000-0000-0000-000000000007",
-            "d4000000-0000-0000-0000-000000000008",
-        ],
-        "the DM and both groups with Ana, not Ana's Launch, which the viewer is not in"
+    let searches = names.0.lock().unwrap();
+    let [patterns] = searches.as_slice() else {
+        panic!("one name search, got {searches:?}");
+    };
+    let [pattern] = patterns.as_slice() else {
+        panic!("one pattern for the one quoted term, got {patterns:?}");
+    };
+    let address = pattern
+        .member_address
+        .as_deref()
+        .expect("an address term matches members");
+    assert!(address.contains("ana@example.com"), "{address}");
+    assert!(
+        !address.contains('"') && !pattern.name.contains('"'),
+        "{pattern:?}"
     );
 }
