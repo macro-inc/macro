@@ -36,8 +36,13 @@ export type MailLedger = {
    * for it is already running.
    */
   readonly claim: (messageId: string) => Promise<boolean>;
-  /** Records a claimed message as handled, however its turn ended. */
+  /** Records a claimed message as handled. */
   readonly done: (messageId: string) => Promise<void>;
+  /**
+   * Gives a claimed message back unhandled: its turn left it in silence,
+   * so the next catch-up takes it again.
+   */
+  readonly release: (messageId: string) => void;
   /** Whether a turn for it is running in this process. */
   readonly claimed: (messageId: string) => boolean;
   /**
@@ -107,6 +112,9 @@ export const mailLedger = ({
       } finally {
         running.delete(messageId);
       }
+    },
+    release: (messageId) => {
+      running.delete(messageId);
     },
     claimed: (messageId) => running.has(messageId),
     read,
