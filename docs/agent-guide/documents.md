@@ -3217,6 +3217,10 @@ updates live and shows each collaborator's caret with their name
   document.** Any other error answer, such as a 500, fails the open at once.
   The `docx.original.wait` span counts dropped attempts
   (`docx.export.dropped_count`) and `docx.sync.exists` its retries.
+- A Word document whose original is gone (the export answers 404, as for one
+  uploaded before originals were kept once the upload bucket has expired it)
+  says **The original file is no longer available. Upload it again.**, as its
+  **Download** does.
 - Once a DOCX's content is `failed` with a reason (a password-protected or
   damaged upload), the editor no longer opens it: the `write` block's load
   reads the location fresh, past its caches, beside its open context and
