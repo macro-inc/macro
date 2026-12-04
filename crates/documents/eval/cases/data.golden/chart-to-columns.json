@@ -1,15 +1,24 @@
 {
-  "model": "hand-written",
+  "model": "google/gemini-4-hydrogen",
   "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "slides": [
+          2
+        ],
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
     {
       "tool": "EditPresentation",
       "input": {
         "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
         "operations": [
           {
-            "op": "setChartType",
             "slide": 257,
             "shape": 3,
+            "op": "setChartType",
             "kind": "column"
           }
         ]

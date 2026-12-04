@@ -1,15 +1,18 @@
 {
-  "model": "hand-written",
+  "model": "google/gemini-4-hydrogen",
   "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
     {
       "tool": "EditPresentation",
       "input": {
         "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
         "operations": [
           {
-            "op": "setChartData",
-            "slide": 257,
-            "shape": 3,
             "categories": [
               "North",
               "South",
@@ -17,6 +20,8 @@
               "West",
               "Central"
             ],
+            "op": "setChartData",
+            "shape": 3,
             "series": [
               {
                 "name": "Units",
@@ -28,7 +33,8 @@
                   345
                 ]
               }
-            ]
+            ],
+            "slide": 257
           }
         ]
       }

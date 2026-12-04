@@ -47,3 +47,4 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   stored through `RenderedImageStore` as `presentation-{id}-…` and read back
   only by that prefix, so `GET /{id}/presentation/renders/{file_id}` serves
   that deck's renders alone.
+- Presentation tools run over `PresentationToolHost`; keep behaviour in the tools.

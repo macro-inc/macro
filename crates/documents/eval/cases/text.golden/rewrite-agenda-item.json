@@ -1,18 +1,26 @@
 {
-  "model": "hand-written",
+  "model": "google/gemini-4-hydrogen",
   "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
     {
       "tool": "EditPresentation",
       "input": {
-        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
         "operations": [
           {
-            "op": "setText",
+            "op": "replaceText",
             "slide": 257,
-            "shape": 3,
-            "text": "Highlights\nFinancial results\nSegment performance\nFY2025 outlook\nAppendix: reconciliations"
+            "matchCase": true,
+            "find": "Outlook",
+            "wholeWord": true,
+            "replace": "FY2025 outlook"
           }
-        ]
+        ],
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
       }
     }
   ]
