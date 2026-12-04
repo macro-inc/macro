@@ -129,7 +129,6 @@ export default {
   searchAllDrive: 'Search all of Drive',
   clearSearch: 'Clear search',
   clearAllFilters: 'Clear all',
-  filterFiles: 'Filter files',
   activeFilterRemove: 'Remove {{label}} filter',
   filterTypeLabel: 'Type',
   filterTypeDatabase: 'Database',

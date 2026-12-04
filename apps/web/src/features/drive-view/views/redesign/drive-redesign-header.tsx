@@ -58,7 +58,7 @@ export function DriveRedesignHeader(props: {
   });
 
   let focusSearchFn: (() => void) | undefined;
-  const [filterMenuOpen, setFilterMenuOpen] = createSignal(false);
+  let openFilterFn: (() => boolean) | undefined;
   // A narrow pane (the desktop window has no minimum width) hides List, Grid
   // and Sort, then the Browse and All files tabs, rather than push New and
   // Search past the header's edge. Each comes back once there is room.
@@ -163,8 +163,7 @@ export function DriveRedesignHeader(props: {
       description: t('drive.viewOptions'),
       run: () => {
         if (!showFilters()) return false;
-        setFilterMenuOpen(true);
-        return true;
+        return openFilterFn?.() ?? false;
       },
     },
   });
@@ -461,8 +460,9 @@ export function DriveRedesignHeader(props: {
 
       <Show when={showFilters()}>
         <DriveDesktopFilterBar
-          filterOpen={filterMenuOpen()}
-          onFilterOpenChange={setFilterMenuOpen}
+          registerOpenFilter={(open) => {
+            openFilterFn = open;
+          }}
         />
       </Show>
     </>
