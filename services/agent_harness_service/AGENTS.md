@@ -34,9 +34,7 @@ tables here.
   task role reads only `agent-runtime-bundles/*`. Keep it and
   `TeammateRuntimeBucketUrl`, which enrollments carry, naming one bucket.
 - `src/runtime_operations.rs` serves `POST /internal/admin` (only
-  `TEAMMATES_OPERATOR_KEY`; audited in `teammates_admin_audit`; areas set with
-  `with_<area>`, e.g. `hosts` over `PgComputerRepo`, `computers` over the
-  operator; the old move, retry and redeliver routes are gone) beside the
+  `TEAMMATES_OPERATOR_KEY`; audited in `teammates_admin_audit`) beside the
   release-channel and runtime-update routes (internal key); answers never carry
   the bundle's presigned URL. The operator runs the fixed guest helper as root (Firecracker
   mTLS, or `docker exec -u 0` locally).
