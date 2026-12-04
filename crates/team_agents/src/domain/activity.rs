@@ -129,6 +129,15 @@ pub struct Activity {
     pub kind: ActivityKind,
     /// When the line was written.
     pub at: DateTime<Utc>,
+    /// Until when the agent listens to its computer's sound, while a
+    /// listening session runs: every viewer shows it listening until then.
+    /// An agent that stops reporting stops showing as listening on its own.
+    #[serde(
+        rename = "listeningUntil",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub listening_until: Option<DateTime<Utc>>,
 }
 
 /// An agent's changed line, as every replica hears it.
@@ -152,6 +161,8 @@ pub struct ActivityReport {
     pub line: Option<ActivityLine>,
     /// Whether a wake is running.
     pub kind: ActivityKind,
+    /// The end of the listening session running now, if one is.
+    pub listening_until: Option<DateTime<Utc>>,
 }
 
 /// Who sees the agent's line.
@@ -234,13 +245,15 @@ pub trait ActivityStore: Send + Sync + 'static {
     /// Storage failure.
     type Err: std::error::Error + Send + Sync + 'static;
 
-    /// Store the agent's line and kind unless they are what is stored, and
-    /// tell every replica. The stored activity when it changed.
+    /// Store the agent's line, kind and listening session unless they are
+    /// what is stored, and tell every replica. The stored activity when it
+    /// changed.
     fn write(
         &self,
         agent: &MacroUserIdStr<'_>,
         line: &ActivityLine,
         kind: ActivityKind,
+        listening_until: Option<DateTime<Utc>>,
     ) -> impl Future<Output = Result<Option<Activity>, Self::Err>> + Send;
 
     /// The agent's last line, if it ever wrote one.
@@ -257,18 +270,11 @@ pub trait ActivityChanges: Send + Sync + 'static {
     fn subscribe(&self) -> tokio::sync::broadcast::Receiver<ActivityEvent>;
 }
 
-/// Who watches the agent, and how to reach them.
-pub trait ActivityAudience: Send + Sync + 'static {
+/// The agent's 1:1 direct messages and who has each open: the people a
+/// teammate's live updates (its line, its tasks) reach.
+pub trait DirectMessageViewers: Send + Sync + 'static {
     /// Lookup or delivery failure.
     type Err: std::error::Error + Send + Sync + 'static;
-
-    /// Whether someone has the screen of the team's computer that runs the
-    /// agent open.
-    fn screen_watched(
-        &self,
-        team_id: Uuid,
-        agent: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// The agent's 1:1 direct messages (it and one other member), a bounded
     /// number of them. The reports keep the answer for
@@ -283,6 +289,17 @@ pub trait ActivityAudience: Send + Sync + 'static {
         &self,
         channel: Uuid,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
+}
+
+/// Who watches the agent, and how to reach them.
+pub trait ActivityAudience: DirectMessageViewers {
+    /// Whether someone has the screen of the team's computer that runs the
+    /// agent open.
+    fn screen_watched(
+        &self,
+        team_id: Uuid,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Push the changed line to every direct message's viewers, in one
     /// call.
@@ -323,7 +340,7 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
         let changed = match &report.line {
             Some(line) => self
                 .store
-                .write(agent, line, report.kind)
+                .write(agent, line, report.kind, report.listening_until)
                 .await
                 .map_err(internal)?,
             None => None,
@@ -350,15 +367,7 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
             .map_err(internal)?;
         let channels = self.direct_messages(agent).await?;
 
-        let lookups: Vec<_> = channels
-            .iter()
-            .map(|channel| self.viewers_besides(*channel, agent))
-            .collect();
-        let viewed: Vec<(Uuid, Option<Vec<MacroUserIdStr<'static>>>)> =
-            futures::stream::iter(lookups)
-                .buffer_unordered(VIEWER_LOOKUPS_IN_FLIGHT)
-                .collect()
-                .await;
+        let viewed = viewed_direct_messages(&self.audience, &channels, agent).await;
 
         let mut reported = Reported {
             watching: Watching { screen, dm: false },
@@ -438,29 +447,44 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
         );
         Ok(channels)
     }
+}
 
-    /// The direct message's viewers, the agent itself left out; `None` when
-    /// they couldn't be read, which counts the direct message as unwatched:
-    /// one failing channel never fails the report.
-    async fn viewers_besides(
-        &self,
-        channel: Uuid,
-        agent: &MacroUserIdStr<'_>,
-    ) -> (Uuid, Option<Vec<MacroUserIdStr<'static>>>) {
-        let viewers = match self.audience.viewers(channel).await {
-            Ok(viewers) => Some(
-                viewers
-                    .into_iter()
-                    .filter(|viewer| viewer != agent)
-                    .collect(),
-            ),
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not read a direct message's viewers");
-                None
-            }
-        };
-        (channel, viewers)
-    }
+/// Each direct message's viewers, the agent itself left out, a few looked up
+/// at once; `None` when they couldn't be read, which counts the direct
+/// message as unwatched: one failing channel never fails the caller.
+pub(crate) async fn viewed_direct_messages<Audience: DirectMessageViewers>(
+    audience: &Audience,
+    channels: &[Uuid],
+    agent: &MacroUserIdStr<'_>,
+) -> Vec<(Uuid, Option<Vec<MacroUserIdStr<'static>>>)> {
+    let lookups: Vec<_> = channels
+        .iter()
+        .map(|channel| viewers_besides(audience, *channel, agent))
+        .collect();
+    futures::stream::iter(lookups)
+        .buffer_unordered(VIEWER_LOOKUPS_IN_FLIGHT)
+        .collect()
+        .await
+}
+
+async fn viewers_besides<Audience: DirectMessageViewers>(
+    audience: &Audience,
+    channel: Uuid,
+    agent: &MacroUserIdStr<'_>,
+) -> (Uuid, Option<Vec<MacroUserIdStr<'static>>>) {
+    let viewers = match audience.viewers(channel).await {
+        Ok(viewers) => Some(
+            viewers
+                .into_iter()
+                .filter(|viewer| viewer != agent)
+                .collect(),
+        ),
+        Err(error) => {
+            tracing::warn!(error = ?error, "could not read a direct message's viewers");
+            None
+        }
+    };
+    (channel, viewers)
 }
 
 /// The agent's entry in `kept` if it is younger than `fresh_for`.

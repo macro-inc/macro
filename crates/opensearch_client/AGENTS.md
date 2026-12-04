@@ -238,6 +238,13 @@ projects.
   non-ASCII letter, which `pattern` would split into looser ASCII pieces. A
   hit matched only there takes its `links` highlight as its content snippet
   (`parse_highlight_hit`), as `source_names` stands in for a calendar name.
+  `pattern` keeps `_` inside a word, so the upsert writes each `_` of a link
+  as U+FF3F, which it splits at (`channels::link_for_index`), and a `links`
+  snippet turns it back (`link_as_written`): `wiki/Solar_System` is `solar`,
+  `system`. `link_query` splits a term at `_` too, and a term with `_` inside
+  a word also matches the word whole, as links written before hold it. The
+  indexer ends a URL at fullwidth punctuation, so no link holds U+FF3F as
+  written.
   `tests/content_search/channel_links.rs` checks it against a real index.
 - A word a minus leaves out (`UnifiedSearchArgs::excluded_terms`) is a
   `must_not` of exactly the query it would run as one of the index's terms

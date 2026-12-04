@@ -22,6 +22,14 @@ export default {
   recent: 'Recent',
   settings: 'Settings',
 
+  // A view's own navigation: the sidebar toggle, and back to the list
+  showSidebar: 'Show sidebar',
+  hideSidebar: 'Hide sidebar',
+  showNavigation: 'Show navigation',
+  hideNavigation: 'Hide navigation',
+  sidebar: 'Sidebar',
+  backToList: 'Back',
+
   // Go-to shortcuts
   goTo: 'Go to {{label}}',
   goToPage: 'Go to page',

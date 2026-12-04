@@ -103,8 +103,8 @@ export function SchedulingHost(props: ParentProps) {
         createSource: createSchedulingSource,
         link: schedulingLink,
         openTeamSettings: () => settings.openSettings('Team'),
-        copyLink: async (profile, slug) => {
-          if (!(await copyBookingLink(profile, slug)))
+        copyLink: async (profile, slug, options) => {
+          if (!(await copyBookingLink(profile, slug, options)))
             throw new Error('Could not copy booking link');
         },
       }}

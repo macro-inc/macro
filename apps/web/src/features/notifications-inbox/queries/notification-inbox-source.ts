@@ -360,6 +360,7 @@ export function createNotificationInboxSource(
   });
 
   const rows = createMemo(() => {
+    if (options.scope().rowTypes.length === 0) return [];
     if (query.data === undefined) return undefined;
     const running = clears.running();
     const ending = settling();
@@ -609,11 +610,11 @@ export function createNotificationInboxSource(
   return {
     rows,
     isLoading: () => enabled() && query.isLoading && !query.data,
-    error: () => query.error ?? undefined,
+    error: () => (enabled() ? (query.error ?? undefined) : undefined),
     hasMore: () => enabled() && query.hasNextPage && !query.error,
     isLoadingMore: () => query.isFetchingNextPage,
     loadMore: async () => {
-      if (!query.hasNextPage || query.isFetchingNextPage) return;
+      if (!enabled() || !query.hasNextPage || query.isFetchingNextPage) return;
       await query.fetchNextPage();
     },
     refresh: live.refetch,

@@ -162,3 +162,46 @@ fn digest_drops_a_bodys_blank_lines() {
     // One between the two lines, one in the footer.
     assert_eq!(html.matches("<br />").count(), 2, "{html}");
 }
+
+#[test]
+fn digest_previews_replies_and_attachment_only_messages() {
+    // As the digest reads them: stored metadata, which the queue serialized.
+    let reply: NotifEvent = serde_json::from_value(serde_json::json!({
+        "tag": "channel_message_reply",
+        "content": {
+            "threadId": "t1",
+            "messageId": "m2",
+            "userId": "macro|reply.sender@example.com",
+            "messageContent": "<m-reply-target>{\"parent\":{\"type\":\"channel\",\"id\":\"c1\"},\"targetMessageId\":\"m1\",\"targetThreadId\":\"m1\",\"displayText\":\"Can someone check the deploy?\",\"senderId\":\"macro|someone@example.com\"}</m-reply-target>\n\nOn it, rolling back now",
+            "hasAttachments": false,
+            "channelType": "team",
+            "channelName": "eng",
+        },
+    }))
+    .unwrap();
+    let image: NotifEvent = serde_json::from_value(serde_json::json!({
+        "tag": "channel_message_send",
+        "content": {
+            "sender": "macro|image.sender@example.com",
+            "messageContent": "",
+            "messageId": "m3",
+            "hasAttachments": true,
+            "channelType": "team",
+            "channelName": "eng",
+        },
+    }))
+    .unwrap();
+
+    for (event, body) in [
+        (reply, "On it, rolling back now"),
+        (image, "Sent an attachment"),
+    ] {
+        let html = render_one(NotifPreview {
+            created_at: Utc::now(),
+            title: event.format_title(None).unwrap(),
+            body: event.format_body(None).unwrap(),
+        });
+        assert!(html.contains(&format!("{body} </p>")), "{html}");
+        assert!(!html.contains("m-reply-target"), "{html}");
+    }
+}

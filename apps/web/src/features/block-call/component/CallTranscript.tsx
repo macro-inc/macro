@@ -1,4 +1,4 @@
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { guestDisplayName, isCallGuestId } from '@channel/Call/call-identity';
 import { CallWaveform } from '@channel/Call/components/CallWaveform';
 import { Message } from '@channel/Message';
@@ -14,6 +14,7 @@ import type { CallRecordTranscriptSegment } from '@service-storage/generated/sch
 import { Avatar, Button, Tooltip } from '@ui';
 import { createContext, For, type JSX, Show, useContext } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import type { RecordingGap } from '../core/recording-parts';
 import {
   createTranscriptScroll,
   type TranscriptFollow,
@@ -39,6 +40,8 @@ type TranscriptRootProps = {
   emptyText?: string;
   /** Says where the recording ended, after the timeline. */
   endText?: string;
+  /** Where the owner stopped and then resumed the recording. */
+  gaps?: RecordingGap[];
   children: JSX.Element;
 };
 type TranscriptContextValue = {
@@ -106,6 +109,9 @@ function TranscriptContent() {
         </Show>
         <For each={timeline()}>
           {(item) => {
+            if (item.kind === 'gap') {
+              return <RecordingPaused gap={item.gap} />;
+            }
             if (item.kind === 'chat') {
               return (
                 <Message.Root
@@ -319,3 +325,27 @@ export const CallTranscript = {
   Scrollbar: TranscriptScrollbar,
   Sync: TranscriptSync,
 };
+
+/** Marks where the owner stopped the recording until they resumed it. */
+function RecordingPaused(props: { gap: RecordingGap }) {
+  const time = (ms: number) =>
+    new Intl.DateTimeFormat(formatLocale(), { timeStyle: 'short' }).format(
+      new Date(ms)
+    );
+  return (
+    <div
+      data-call-recording-gap
+      role="separator"
+      class="flex items-center gap-3 px-3 py-3 text-xs text-ink-muted"
+    >
+      <span aria-hidden="true" class="h-px flex-1 bg-edge-divider" />
+      <span>
+        {t('calls.detailRecordingPaused', {
+          from: time(props.gap.fromMs),
+          to: time(props.gap.toMs),
+        })}
+      </span>
+      <span aria-hidden="true" class="h-px flex-1 bg-edge-divider" />
+    </div>
+  );
+}

@@ -11,6 +11,8 @@ specifications are captured locally and normalized before progenitor generation.
 - `spec/patch.py`: the only endpoint allowlist and wire-schema fixes.
 - `regen.sh`: pinned progenitor generator; never edit generated output directly.
 - `src/client.rs`: generated API calls, namespace sessions and secret boundaries.
+- `src/client/setup.rs`: the scoped provisioner's team setup reads and
+  create-only writes (parent token, explicit namespace; numbers sent as strings).
 - `src/error.rs`: typed causes and sensitive error-envelope retention.
 
 ## Boundaries
@@ -33,7 +35,11 @@ provide the same lifetime guarantees as application-owned zeroizing secret types
 
 - Raw root/team OpenAPI differ; retain both verbatim and normalize deterministically.
 - Preserve server error messages only as `SecretString`; no raw error sources.
-- Only the exact CAS mismatch error is `CasMismatch`; other 400s are rejections.
+- Only the exact CAS mismatch error is `CasMismatch`; other 400s are rejections,
+  except OpenBao's race messages on enable (`already in use`: `PathInUse`) and
+  namespace creation (`being created or deleted`: `NamespaceBusy`).
+- The captures predate `macro-provisioner`; its login is the lifecycle mount's
+  operation published at its own path (`PUBLISHED_PATHS` in `spec/patch.py`).
 - Namespace DELETE acknowledgement requires a later parent-scoped GET 404.
 - No redirect, transport retry, environment token or root token at runtime.
 - Regeneration compiles a temporary Cargo workspace; acquire the project build slot.

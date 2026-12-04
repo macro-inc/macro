@@ -52,6 +52,7 @@ test-utils = ["dep:mockall", "agent_fold/test-utils"]
 activity = { path = "../activity", default-features = false }
 ai_billing = { path = "../ai_billing", optional = true }
 lazy-regex = { workspace = true }
+secret_masking = { path = "../secret_masking" }
 ai_toolset = { path = "../ai_toolset", optional = true }
 async-trait = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
@@ -93,7 +94,6 @@ macro_authorization = { path = "../macro_authorization", default-features = fals
 macro_user_id = { path = "../macro_user_id" }
 utoipa = { workspace = true, optional = true }
 rootcause = { workspace = true }
-futures = { workspace = true }
 reqwest = { workspace = true, optional = true }
 macro_tower_layers = { path = "../macro_tower_layers", optional = true }
 uuid = { workspace = true }

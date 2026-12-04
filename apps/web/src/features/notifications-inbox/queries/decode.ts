@@ -119,8 +119,8 @@ const toGraphqlRowTypes = (type: InboxRowType): NotificationInboxRowType[] => {
 };
 
 /**
- * Encode the explicit selection unless no categories are selected. Only that
- * unfiltered scope includes kinds introduced by a newer server.
+ * Select all uses the unfiltered scope, including newer server kinds. Explicit
+ * selections name their kinds; the source pauses reads for an empty selection.
  */
 export function encodeInboxScope(
   scope: InboxScope

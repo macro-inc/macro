@@ -42,6 +42,8 @@ version_b=$(printf 'b%.0s' {1..40})
 version_c=$(printf 'c%.0s' {1..40})
 version_d=$(printf 'd%.0s' {1..40})
 version_e=$(printf 'e%.0s' {1..40})
+version_f=$(printf 'f%.0s' {1..40})
+version_g=$(printf '9%.0s' {1..40})
 work="$base/archive"
 mkdir -p "$work/node_modules/@macro-inc/muppet/"{host,core}
 cp "$base/docker/host/maintenance.ts" "$work/node_modules/@macro-inc/muppet/host/"
@@ -54,12 +56,12 @@ package() {
     docker exec -i "$fixture" "$bin/zstd" -q -c >"$base/docker/archive"
   digest=$(sha256sum "$base/docker/archive" | cut -d' ' -f1)
 }
-submit() {
+submit() { # [bucket=<origin>] submit <version> <digest>
   local output transport=0
-  output=$(printf '{"version":"%s","digest":"%s","url":"https://fixture.s3.amazonaws.com/agent-runtime-bundles/%s/runtime.tar.zst?X-Amz-Signature=fixture"}\n' "$1" "$2" "$1" |
+  output=$(printf '{"version":"%s","digest":"%s","url":"%s/agent-runtime-bundles/%s/runtime.tar.zst?X-Amz-Signature=fixture"}\n' "$1" "$2" "${bucket:-https://fixture.s3.amazonaws.com}" "$1" |
     docker exec -i "$fixture" "$bin/bash" -lc '/opt/fixture/bin/update submit') || transport=$?
   printf '%s\n' "$output"
-  if [[ $output =~ macro-agent-runtime-result=([0123])$ ]]; then
+  if [[ $output =~ macro-agent-runtime-result=([012356])$ ]]; then
     return "${BASH_REMATCH[1]}"
   fi
   if (( transport == 0 )); then return 4; fi
@@ -90,7 +92,7 @@ guest 'runuser -u macro -- mkdir -p /home/macro/agent/workspace/state; runuser -
 echo 'Refuse untrusted revision values and nonregular receipts'
 guest 'cp /home/macro/agent/state/last-good /opt/fixture/last-good
 echo --not-a-revision > /home/macro/agent/state/last-good'
-expect_exit 1 submit "$version_d" "$digest"
+expect_exit 6 submit "$version_d" "$digest"
 guest 'cat /opt/fixture/last-good > /home/macro/agent/state/last-good
 mv /run/macro-agent-runtime/receipts/ready /opt/fixture/ready
 mkfifo /run/macro-agent-runtime/receipts/ready'
@@ -108,6 +110,7 @@ git config --file "$config" filter.fixture.required true
 printf "cli.ts filter=fixture\n" > /home/macro/agent/workspace/.gitattributes'
 expect_exit 0 submit "$version_a" "$digest"
 guest 'test ! -e /home/macro/.fixture/checkout-config-invoked'
+guest 'test "$(cat /opt/fixture/curl-proto)" = =https'
 guest "test \"\$(readlink /home/.macro-agent-runtime/current)\" = '$version_a'"
 guest 'config=/home/macro/agent/workspace/.git/config
 git config --file "$config" --unset core.fsmonitor
@@ -118,6 +121,40 @@ rm /home/macro/agent/workspace/.gitattributes
 wait_until 'jq -e ".runtime == \"image\"" /run/macro-agent-runtime/receipts/ready' >/dev/null
 baseline=$(guest 'systemctl show -P InvocationID macro-agent')
 
+echo 'Bundles download only from the recorded runtime bucket'
+for other in https://other.s3.amazonaws.com http://fixture.s3.amazonaws.com \
+  https://fixture.s3.amazonaws.com:8443 https://fixture.s3.amazonaws.com/prefix; do
+  bucket=$other expect_exit 1 submit "$version_g" "$digest"
+done
+assert_unchanged "$baseline"
+
+echo 'A computer enrolled before enrollments named a bucket keeps the deployed one'
+guest 'mv /opt/fixture/runtime-bucket-url /opt/fixture/runtime-bucket-url.enrolled'
+expect_exit 1 submit "$version_g" "$digest"
+assert_unchanged "$baseline"
+guest 'mv /opt/fixture/runtime-bucket-url.enrolled /opt/fixture/runtime-bucket-url'
+
+echo "A local stack's LocalStack bucket is fetched over http, and only it"
+guest 'echo http://localstack:4566/local-teammate-runtime > /opt/fixture/runtime-bucket-url'
+bucket=https://localstack:4566/local-teammate-runtime expect_exit 1 submit "$version_g" "$digest"
+expect_exit 1 submit "$version_g" "$digest"
+assert_unchanged "$baseline"
+bucket=http://localstack:4566/local-teammate-runtime expect_exit 0 submit "$version_g" "$digest"
+guest 'test "$(cat /opt/fixture/curl-proto)" = =http'
+guest "test \"\$(readlink /home/.macro-agent-runtime/current)\" = '$version_g'"
+guest 'echo https://fixture.s3.amazonaws.com > /opt/fixture/runtime-bucket-url
+/opt/fixture/bin/update restore-image'
+wait_until 'jq -e ".runtime == \"image\"" /run/macro-agent-runtime/receipts/ready' >/dev/null
+baseline=$(guest 'systemctl show -P InvocationID macro-agent')
+
+echo "A request for the image's own pinned release is already ready"
+guest "echo '$version_e:$digest' > /opt/fixture/image/identity"
+guest 'rm -f /opt/fixture/curl-proto'
+expect_exit 0 submit "$version_e" "$digest"
+assert_unchanged "$baseline"
+guest 'test ! -e /opt/fixture/curl-proto && test ! -e /home/.macro-agent-runtime/current'
+guest 'rm /opt/fixture/image/identity'
+
 echo 'Digest mismatch leaves the active invocation alone'
 expect_exit 1 submit "$version_c" "$(printf 0%.0s {1..64})"
 assert_unchanged "$baseline"
@@ -125,7 +162,7 @@ assert_unchanged "$baseline"
 echo 'Incompatible behavior refuses the update before fencing'
 echo '{"apiLevel":3}' >"$work/node_modules/@macro-inc/muppet/package.json"
 package
-expect_exit 1 submit "$version_e" "$digest"
+expect_exit 6 submit "$version_e" "$digest"
 assert_unchanged "$baseline"
 echo '{"apiLevel":4}' >"$work/node_modules/@macro-inc/muppet/package.json"
 package
@@ -133,7 +170,7 @@ package
 echo 'Active work timeout releases the fence without a restart'
 guest 'echo busy >> /home/macro/.fixture/events'
 wait_until 'grep -q "delivering busy" /home/macro/.fixture/log'
-expect_exit 1 submit "$version_a" "$digest"
+expect_exit 5 submit "$version_a" "$digest"
 assert_unchanged "$baseline"
 guest 'test ! -e /run/macro-agent-runtime/fence && test ! -e /home/.macro-agent-runtime/current'
 

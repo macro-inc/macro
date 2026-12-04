@@ -17,6 +17,9 @@ enum Serve {
     /// The first 10 bytes of the signed artifact, then the connection closes
     /// before the declared length.
     Cut,
+    /// A feed whose only build is for another platform, as the Windows app
+    /// finds while Windows releases are unpublished.
+    OtherPlatform,
 }
 
 struct Run {
@@ -54,11 +57,21 @@ async fn check_again(
     let signature = include_str!("test/fixtures/update.txt.sig")
         .trim()
         .to_string();
-    let manifest = serde_json::json!({
-        "version": version,
+    let build = serde_json::json!({
         "url": format!("http://{address}/artifact"),
         "signature": signature,
-    })
+    });
+    let manifest = match serve {
+        Serve::OtherPlatform => serde_json::json!({
+            "version": version,
+            "platforms": { "other-os-x86_64": build },
+        }),
+        Serve::Signed | Serve::SignedWhole | Serve::Tampered | Serve::Cut => serde_json::json!({
+            "version": version,
+            "url": build["url"],
+            "signature": build["signature"],
+        }),
+    }
     .to_string();
     let artifact_requests = Arc::new(Mutex::new(Vec::new()));
     let requests = artifact_requests.clone();
@@ -87,7 +100,7 @@ async fn check_again(
                         ARTIFACT.len(),
                         &ARTIFACT[start..]
                     ),
-                    Serve::Signed | Serve::SignedWhole => format!(
+                    Serve::Signed | Serve::SignedWhole | Serve::OtherPlatform => format!(
                         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{ARTIFACT}",
                         ARTIFACT.len()
                     ),
@@ -471,6 +484,58 @@ async fn older_releases_are_not_downloaded_and_clear_saved_downloads() {
     for name in [COMPLETE, PARTIAL, RECORD] {
         assert!(!directory.path().join(name).exists(), "{name} kept");
     }
+}
+
+#[tokio::test]
+async fn a_feed_without_this_platform_offers_nothing() {
+    // The updater refuses a feed without this platform before comparing
+    // versions, so an app on the feed's own version must stay up to date too.
+    for version in ["1.0.0", "99.0.0"] {
+        let directory = tempfile::tempdir().unwrap();
+        let run = check_fixture(directory.path(), version, Serve::OtherPlatform).await;
+        assert!(matches!(run.result, Ok(true)), "{:?}", run.result);
+        assert_eq!(run.status, Status::Idle);
+        assert_eq!(run.outcomes, [Outcome::PlatformMissing]);
+        assert!(run.artifact_requests.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_saved_partial_download_is_kept_when_the_feed_drops_this_platform() {
+    let directory = tempfile::tempdir().unwrap();
+    // The next launch, after a download that was cut off.
+    check_fixture(directory.path(), "99.0.0", Serve::Cut).await;
+    assert!(directory.path().join(PARTIAL).exists());
+
+    let run = check_fixture(directory.path(), "99.0.0", Serve::OtherPlatform).await;
+    assert!(matches!(run.result, Ok(true)), "{:?}", run.result);
+    assert_eq!(run.status, Status::Idle);
+    assert_eq!(run.outcomes, [Outcome::PlatformMissing]);
+    assert!(directory.path().join(PARTIAL).exists());
+}
+
+#[tokio::test]
+async fn a_ready_update_stays_ready_when_the_feed_drops_this_platform() {
+    let directory = tempfile::tempdir().unwrap();
+    let coordinator = Coordinator::new(true, "1.0.0".into());
+    check_again(&coordinator, directory.path(), "99.0.0", Serve::Signed).await;
+
+    let run = check_again(
+        &coordinator,
+        directory.path(),
+        "100.0.0",
+        Serve::OtherPlatform,
+    )
+    .await;
+    assert!(matches!(run.result, Ok(true)), "{:?}", run.result);
+    assert_eq!(
+        run.status,
+        Status::Ready {
+            version: "99.0.0".into()
+        }
+    );
+    assert_eq!(run.outcomes, [Outcome::PlatformMissing]);
+    assert!(directory.path().join(COMPLETE).exists());
 }
 
 #[test]

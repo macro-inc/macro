@@ -32,6 +32,8 @@ export type PageFacts = {
   readonly markers: readonly string[];
   /** A picture or slider puzzle in a captcha-named element of the page itself, if any. */
   readonly puzzle?: Puzzle;
+  /** The browser's `navigator.userAgent`: an Enterprise solve through the agent's exit sends it. */
+  readonly userAgent?: string;
 };
 
 /**

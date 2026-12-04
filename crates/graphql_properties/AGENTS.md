@@ -23,6 +23,9 @@ edge.
 - `src/mutations.rs`: `PropertiesMutationRoot` — setting/clearing a property
   value on an entity. The composed Soup mutation uses the same option-delta
   writer and selects the entire parent through the Soup edge.
+  `setEntityProperty.timeZone`, the writer's IANA zone, reaches only the
+  start-on-or-before-due rule (`SetPropertyValue::Date.time_zone`); REST
+  takes none.
 - `src/catalog.rs`: `PropertyCatalogMutationRoot` — creating and deleting
   definitions, adding/updating/deleting their options, and provisioning,
   promoting and merging tags. Each mutation makes the same properties-service

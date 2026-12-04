@@ -66,6 +66,7 @@ describe('nextEvent', () => {
       driveId: 'd1',
       driver: { name: 'Alex Rivera' },
       note: 'Signed you in to the bank; carry on.',
+      takenAt: record.takenAt,
       at: '2026-12-01T12:05:00Z',
     });
     expect(

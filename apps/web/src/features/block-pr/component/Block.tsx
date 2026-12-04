@@ -17,7 +17,11 @@ import { PrSidePanelSections } from './sidepanel/PrSidePanelSections';
 export default function PrBlock() {
   const foreignEntityId = useBlockId();
   const detail = usePrDetail(() => foreignEntityId);
-  const actions = createPrActions(detail.data, confirmMergePullRequest);
+  const actions = createPrActions(
+    detail.data,
+    confirmMergePullRequest,
+    detail.mergeability
+  );
   const githubUrl = () => {
     const data = detail.data();
     return data ? (data.pullRequest.url ?? prHtmlUrl(data.prRef)) : undefined;

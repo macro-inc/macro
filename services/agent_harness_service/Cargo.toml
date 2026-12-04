@@ -125,7 +125,7 @@ agent_credentials = { path = "../../crates/agent_credentials", features = ["post
 computer_wake_client = { path = "../../crates/computer_wake_client" }
 teammate_work_log = { path = "../../crates/teammate_work_log", features = ["outbound"] }
 teammate_billing = { path = "../../crates/teammate_billing", features = ["outbound"] }
-hosted_runtimes = { path = "../../crates/hosted_runtimes", default-features = false, features = ["outbound", "ports"] }
+hosted_runtimes = { path = "../../crates/hosted_runtimes", default-features = false, features = ["inbound", "outbound", "ports"] }
 http = { workspace = true }
 http-body-util = { workspace = true }
 image_generation = { path = "../../crates/image_generation", features = ["axum"] }
@@ -133,6 +133,7 @@ import = { path = "../../crates/import" }
 import_notion = { path = "../../crates/import_notion" }
 import_linear = { path = "../../crates/import_linear" }
 import_clickup = { path = "../../crates/import_clickup" }
+import_drive = { path = "../../crates/import_drive" }
 import_hubspot = { path = "../../crates/import_hubspot" }
 import_attio = { path = "../../crates/import_attio" }
 import_jira = { path = "../../crates/import_jira" }

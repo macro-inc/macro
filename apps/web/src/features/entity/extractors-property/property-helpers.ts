@@ -4,12 +4,10 @@ import {
   SYSTEM_PROPERTY_IDS,
 } from '@property/constants';
 import type { Property, PropertyOption, ValueType } from '@property/types';
+import { readStoredDate } from '@property/utils/whole-day';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { timeRangeFromInstants } from '../../database/core/cell-date-range';
-import {
-  COMPANY_STAGE_OPTIONS,
-  TASK_STATUS_OPTIONS,
-} from '../utils/task-properties';
+import { TASK_STATUS_OPTIONS } from '../utils/task-properties';
 
 const EPOCH_ZERO = new Date(0);
 
@@ -78,17 +76,6 @@ const SYSTEM_PROPERTY_OPTIONS: Record<string, PropertyOption[]> = {
       updated_at: EPOCH_ZERO.toISOString(),
     },
   ],
-  [SYSTEM_PROPERTY_IDS.STAGE]: COMPANY_STAGE_OPTIONS.map(
-    ({ value, label }, displayOrder) => ({
-      id: value,
-      property_definition_id: SYSTEM_PROPERTY_IDS.STAGE,
-      value: { type: 'string', value: label },
-      display_order: displayOrder,
-      color: null,
-      created_at: EPOCH_ZERO.toISOString(),
-      updated_at: EPOCH_ZERO.toISOString(),
-    })
-  ),
 };
 
 /**
@@ -224,13 +211,16 @@ export function soupPropertyToProperty(soupProperty: SoupProperty): Property {
           dateVal &&
           (typeof dateVal === 'string' || typeof dateVal === 'number')
         ) {
+          const hasTime =
+            'has_time' in propertyValue && propertyValue.has_time === true;
           return {
             ...baseProperty,
             valueType: 'DATE',
-            value: new Date(dateVal),
-            ...('has_time' in propertyValue && propertyValue.has_time
-              ? { hasTime: true }
-              : {}),
+            value:
+              typeof dateVal === 'string'
+                ? readStoredDate(dateVal, hasTime)
+                : new Date(dateVal),
+            ...(hasTime ? { hasTime: true } : {}),
           };
         }
       }
@@ -301,55 +291,6 @@ function _soupPropertiesToProperties(
   soupProperties: SoupProperty[]
 ): Property[] {
   return soupProperties.map(soupPropertyToProperty);
-}
-
-/** Definition stubs for the builtin CRM company properties. */
-const COMPANY_DEFAULT_PROPERTY_DEFS = [
-  {
-    id: SYSTEM_PROPERTY_IDS.STAGE,
-    displayName: 'Stage',
-    dataType: 'SELECT_STRING',
-    specificEntityType: undefined,
-  },
-  {
-    id: SYSTEM_PROPERTY_IDS.COMPANY_OWNER,
-    displayName: 'Owner',
-    dataType: 'ENTITY',
-    specificEntityType: 'USER',
-  },
-  {
-    id: SYSTEM_PROPERTY_IDS.REVENUE,
-    displayName: 'Revenue',
-    dataType: 'NUMBER',
-    specificEntityType: undefined,
-  },
-] as const;
-
-/**
- * Build placeholder `Property` values for the builtin CRM company
- * properties (Stage / Owner / Revenue). Companies are auto-created from
- * synced email, so most have no `entity_properties` rows yet — these
- * stubs let the panel and list render (and edit) the defaults before a
- * value ever gets saved. Setting a value upserts the real row.
- */
-export function buildCompanyDefaultProperties(): Property[] {
-  return COMPANY_DEFAULT_PROPERTY_DEFS.map((def) =>
-    soupPropertyToProperty({
-      id: def.id,
-      definition: {
-        id: def.id,
-        display_name: def.displayName,
-        data_type: def.dataType,
-        is_metadata: false,
-        is_multi_select: false,
-        is_system: true,
-        owner: { scope: 'system' },
-        specific_entity_type: def.specificEntityType ?? null,
-        created_at: EPOCH_ZERO.toISOString(),
-        updated_at: EPOCH_ZERO.toISOString(),
-      },
-    })
-  );
 }
 
 /**

@@ -100,9 +100,6 @@ export function CostsPane(props: { agent: TeamAgent }) {
                     </ol>
                   </section>
                 </Show>
-                <p class="text-xs text-ink-muted">
-                  {t('teammateSidebar.costsNote')}
-                </p>
               </div>
             );
           }}

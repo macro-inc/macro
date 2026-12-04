@@ -1,3 +1,4 @@
+import { EntityPropertiesSection } from '@app/features/property/side-panel/properties/EntityPropertiesSection';
 import { TraceFlow, usePending } from '@app/observability/flow';
 import { SidePanel } from '@components/app/side-panel';
 import { createOpenTracker } from '@core/internal/open-tracker';
@@ -14,6 +15,7 @@ import {
 import { CompanyDiscussionSection } from '../company-discussion-section';
 import { CrmAccessFallback } from '../components/access-denied';
 import { CrmListSkeleton } from '../components/list-state';
+import { RecordLayout } from '../components/record-layout';
 import { RecordOverview } from '../components/record-overview';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmContact as CompanyContact } from '../core/contact';
@@ -27,15 +29,15 @@ import { CompanyContactsSection } from './company-contacts-section';
 import { CompanyEmailsSection } from './company-emails-section';
 import { CompanyHeader } from './company-header';
 import { CompanyListsSection } from './company-list-membership';
-import { CompanyPropertiesSection } from './company-properties-section';
 import { CompanySharingSection } from './company-sharing-section';
+import { CompanyRecentEmails } from './recent-emails';
 import {
   RecordCallsSection,
   RecordFilesSection,
   RecordReferencesSection,
 } from './record-associations';
 import { RecordDetailsSection } from './record-details-section';
-import { useCompanyQuery } from './use-crm';
+import { useCompanyQuery, useCrmPermissions } from './use-crm';
 
 /**
  * Root of the company detail view, laid out like a project: the host's top
@@ -50,6 +52,7 @@ type CompanyProps = {
   headerToggle?: boolean;
   onOpenContact?: (contact: CompanyContact) => void;
   onOpenPipeline?: (pipelineId: string) => void;
+  onShowEmails?: () => void;
   /** Shows the company `companyId` was merged into, under its own id. */
   onMerged?: (survivorId: string) => void;
 };
@@ -89,6 +92,7 @@ function CompanyContent(props: CompanyProps) {
     }))
   );
   const listsEnabled = context.listsEnabled();
+  const { canEditCrm } = useCrmPermissions();
   const { company, query } = useCompanyQuery(() => props.companyId);
   usePending('crm.record', () => query.isLoading);
   // Its sections read by the shown id, which a merged company no longer has.
@@ -124,11 +128,7 @@ function CompanyContent(props: CompanyProps) {
   );
 
   return (
-    <SidePanel.Layout
-      headerToggle={props.headerToggle}
-      floating
-      defaultOpen={false}
-    >
+    <RecordLayout headerToggle={props.headerToggle}>
       <div class="flex size-full min-h-0 min-w-0 flex-col">
         <div class="min-h-0 min-w-0 flex-1">
           <Switch>
@@ -138,6 +138,10 @@ function CompanyContent(props: CompanyProps) {
                 <context.PipelineEntries
                   record={{ type: 'company', id: props.companyId }}
                   onOpenPipeline={props.onOpenPipeline}
+                />
+                <CompanyRecentEmails
+                  company={company()}
+                  onViewAll={props.onShowEmails}
                 />
                 <CompanyDiscussionSection
                   companyId={props.companyId}
@@ -191,8 +195,10 @@ function CompanyContent(props: CompanyProps) {
         order={RECORD_PANEL_ORDER.properties}
         defaultOpen
         render={(renderSection) => (
-          <CompanyPropertiesSection
-            companyId={props.companyId}
+          <EntityPropertiesSection
+            entityId={props.companyId}
+            entityType="COMPANY"
+            canEdit={canEditCrm()}
             renderSection={renderSection}
           />
         )}
@@ -222,6 +228,6 @@ function CompanyContent(props: CompanyProps) {
       >
         <RecordReferencesSection scope={scope()} />
       </SidePanel.Section>
-    </SidePanel.Layout>
+    </RecordLayout>
   );
 }

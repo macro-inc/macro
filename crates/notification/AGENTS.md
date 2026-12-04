@@ -38,6 +38,19 @@ through the same service.
   inside muted sections. A kind change or reset also deletes the channel's
   legacy mentions-only row, which these settings replace. Independent of mute
   and snooze.
+- `domain/agent_session_settings.rs` + `outbound/agent_session_settings.rs`:
+  a user's own per-session choice of which agent session notifications they
+  receive (`AgentSessionNotificationKind`: `agent_session_settled`,
+  `agent_session_waiting_for_input`, and `ping` when the ping links to the
+  session), stored as the kinds turned off in
+  `user_agent_session_notification_setting`; a session with everything on
+  keeps no row. A write is only for a session the user can see
+  (`AgentSessionVisibility` port); any other answers `UnknownSession`, as a
+  missing one does. Ingress drops a recipient whose setting turns the kind off
+  (`ExclusionReason::DisabledForAgentSession`); it only narrows, since the
+  account-level type preference and mute are separate exclusions. A tool
+  approval request is a `agent_session_waiting_for_input` notification, so it
+  follows that kind.
 - `domain/section_settings.rs` + `outbound/section_settings.rs`: a user's own
   settings for Chat sidebar sections (`ChannelSection`: a custom section by
   `channel_label` id, or Favorites, Direct messages, Team channels), stored in

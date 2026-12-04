@@ -83,7 +83,9 @@ const dashboard = new datadog.Dashboard('queue-alerts', {
   ],
 });
 
-// Datadog only: CloudWatch dimensions can't be filtered by name pattern.
+// No hand-written Grafana copy. Its shadow rule (`datadog/queues.nix` in the
+// Grafana provisioning) finds the prod dead-letter queues with a CloudWatch
+// search for queue names holding both `dlq` and `prod`.
 prodMonitor('sqs-dlq-inflow', {
   title: 'Messages landing in a prod dead-letter queue',
   service: 'sqs',
@@ -123,8 +125,9 @@ prodMonitor('sqs-work-queue-age', {
   runbook: 'docs/runbooks/queues.md#backlog',
 });
 
-// Datadog only, and not a work queue: the daily removal sweep backs it up for
-// hours, which the work-queue thresholds would page on every morning.
+// No hand-written Grafana copy (its shadow rule is in `datadog/queues.nix`),
+// and not a work queue: the daily removal sweep backs it up for hours, which
+// the work-queue thresholds would page on every morning.
 prodMonitor('sqs-link-maintenance-age', {
   title: 'Link maintenance queue falling behind',
   service: 'email-service',
@@ -138,7 +141,9 @@ prodMonitor('sqs-link-maintenance-age', {
   runbook: 'docs/runbooks/queues.md#backlog',
 });
 
-// Datadog only: Grafana alerting has no anomaly detection.
+// No hand-written Grafana copy. Its shadow rule (`datadog/queues.nix` in the
+// Grafana provisioning) is a band around the mean of the 24 hours before the
+// alert window, in place of Datadog's anomaly model.
 prodMonitor('sqs-email-backfill-backlog-anomaly', {
   title: 'Email backfill backlog growing abnormally',
   service: 'email-service',
@@ -157,8 +162,10 @@ prodMonitor('sqs-email-backfill-backlog-anomaly', {
   runbook: 'docs/runbooks/queues.md#backlog',
 });
 
-// Datadog only: Grafana's CloudWatch rules list dimension values exactly, and
-// the consumer groups and topics change with the code.
+// No hand-written Grafana copy: those list CloudWatch dimension values
+// exactly, and the consumer groups and topics change with the code. Its shadow
+// rule (`datadog/queues.nix` in the Grafana provisioning) finds them with a
+// CloudWatch search.
 prodMonitor('kafka-consumer-lag-high', {
   title: 'Kafka consumer far behind',
   service: 'kafka',
@@ -171,6 +178,9 @@ prodMonitor('kafka-consumer-lag-high', {
   runbook: 'docs/runbooks/queues.md#kafka-consumer-lag',
 });
 
+// No hand-written Grafana copy, as for the lag monitor above; its shadow rule
+// is in `datadog/queues.nix`.
+//
 // Every healthy group's lag falls under 100 within a day, bursts included, so
 // one floor fits every group and topic. A group stalled since its lag was last
 // under the floor fires a day after passing it: on a topic that gets 100

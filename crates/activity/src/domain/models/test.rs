@@ -131,6 +131,30 @@ fn every_action_maps_to_stable_columns() {
                 }],
             })),
         ),
+        (
+            Action::AgentRequested(AgentRequest {
+                request_id: Uuid::from_u128(1),
+                agent_user_id: user("macro|agent@example.com"),
+                kind: AgentRequestKind::Credential {
+                    need: AgentCredentialNeed::Login,
+                    host: Some("billing.example.com".into()),
+                },
+                purpose: "Download this month's invoice".into(),
+                expires_at: "2026-12-04T12:00:00Z".parse().expect("valid time"),
+                addressed_to: vec![user("macro|sarah@example.com")],
+            }),
+            "agent_requested",
+            Some(json!({
+                "request_id": "00000000-0000-0000-0000-000000000001",
+                "agent_user_id": "macro|agent@example.com",
+                "kind": "credential",
+                "need": "login",
+                "host": "billing.example.com",
+                "purpose": "Download this month's invoice",
+                "expires_at": "2026-12-04T12:00:00Z",
+                "addressed_to": ["macro|sarah@example.com"],
+            })),
+        ),
     ];
 
     for (action, expected_tag, expected_payload) in cases {

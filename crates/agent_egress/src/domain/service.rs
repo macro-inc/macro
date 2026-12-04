@@ -13,9 +13,10 @@ use crate::domain::error::EgressError;
 use crate::domain::model::{
     EgressTarget, MAX_MCP_REQUEST_BYTES, McpCaller, McpDestination, McpResolution, ProxyRequest,
     ProxyResponse, SessionToken, TOOLS_CALL_METHOD, UpstreamCall, answered_initialize,
-    calls_connect_tool, connect_prompt_listing, connected_since_listing_text, disconnected_text,
-    ensure_method_allowed, json_rpc_method_not_found, json_rpc_result, not_connected_text,
-    peek_json_rpc, sanitize_request_headers, sanitize_response_headers, tool_result_response,
+    calls_connect_tool, connect_prompt_listing, connected_since_listing_text, content_type,
+    disconnected_text, ensure_method_allowed, is_event_stream, json_rpc_method_not_found,
+    json_rpc_result, not_connected_text, peek_json_rpc, sanitize_request_headers,
+    sanitize_response_headers, tool_result_response,
 };
 use crate::domain::observed_body::{ObservedBody, StreamIdentity};
 use crate::domain::ports::{Forwarder, GithubTokens, McpCredentials, SessionAuthority};
@@ -504,16 +505,36 @@ where
             );
         }
 
+        if event_stream && status.is_success() && !is_event_stream(response.headers()) {
+            // The upstream answered its event stream with something else (a
+            // web page, for one hosted provider). An MCP client reads any 2xx
+            // as a stream, sees it end with no response, and reopens it at
+            // once, for as long as the session lives. A 405 is how a server
+            // says it offers no stream, and clients stop asking.
+            tracing::info!(
+                session = %grant.session,
+                upstream = %target.name(),
+                %status,
+                content_type = content_type(response.headers()),
+                "MCP upstream offers no event stream; answering 405"
+            );
+            let mut refused = ProxyResponse::new(full_body(bytes::Bytes::new()));
+            *refused.status_mut() = http::StatusCode::METHOD_NOT_ALLOWED;
+            // A 405 names what the endpoint does take: the transport's other
+            // two methods (`ensure_method_allowed`).
+            refused.headers_mut().insert(
+                http::header::ALLOW,
+                http::HeaderValue::from_static("POST, DELETE"),
+            );
+            return Ok(refused);
+        }
+
         if event_stream {
             let identity = StreamIdentity {
                 session: grant.session,
                 upstream: target.name(),
                 status: response.status().as_u16(),
-                content_type: response
-                    .headers()
-                    .get(http::header::CONTENT_TYPE)
-                    .and_then(|value| value.to_str().ok())
-                    .map(str::to_owned),
+                content_type: content_type(response.headers()).map(str::to_owned),
             };
             tracing::info!(
                 session = %identity.session,
@@ -531,14 +552,33 @@ where
 
 /// Logs a failed proxy call in the current span.
 ///
-/// Unlike `#[instrument(err)]`, whose level is fixed, this keeps a closed
-/// session at INFO: ending a session revokes its egress, and the session's MCP
-/// clients still make a last reconnect or `DELETE` after it closes. Every other
-/// refusal or failure stays at ERROR.
-fn log_proxy_error(error: &EgressError) {
-    match error {
-        EgressError::SessionClosed => tracing::info!(error = %error),
-        _ => tracing::error!(error = %error),
+/// A refusal ([`EgressError::is_refusal`]) is INFO with a message and no
+/// `error` field: an event carrying `error` and no message marks the span as
+/// an error whatever its level, and refusals such as a closed session's last
+/// reconnect are answers, not faults. A failure is an ERROR, which marks the
+/// span.
+pub(crate) fn log_proxy_error(error: &EgressError) {
+    if error.is_refusal() {
+        tracing::info!(reason = %error, "egress refused the request");
+    } else {
+        tracing::error!(error = %error);
+    }
+}
+
+/// Logs `error` only when it is a fault, for a step whose caller answers and
+/// logs a refusal itself.
+pub(crate) fn log_fault(error: &EgressError) {
+    if !error.is_refusal() {
+        tracing::error!(error = %error);
+    }
+}
+
+/// Marks the current span as failed when `error` is a fault, without logging
+/// it again: for a span whose callee or caller logs it. The span must declare
+/// `otel.status_code = tracing::field::Empty`.
+pub(crate) fn mark_fault(error: &EgressError) {
+    if !error.is_refusal() {
+        tracing::Span::current().record("otel.status_code", "ERROR");
     }
 }
 

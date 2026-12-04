@@ -193,6 +193,8 @@ async fn serve() -> anyhow::Result<()> {
     let captcha = captcha_gateway::CaptchaGateway::new(
         access.clone(),
         capsolver,
+        // The bench solves proxyless, as a deployment without a pool does.
+        Arc::new(captcha_gateway::NoPool),
         recorder.clone(),
         captcha_gateway::Ledgers {
             runs: runs.clone(),

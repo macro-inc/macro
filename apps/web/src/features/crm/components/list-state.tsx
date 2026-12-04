@@ -144,7 +144,6 @@ export function CrmListRetry(props: {
       <Button
         variant="ghost"
         size={props.inline ? 'xs' : 'sm'}
-        data-owns-enter
         onClick={() => fireAndForget(props.onRetry(), 'crm')}
       >
         Retry

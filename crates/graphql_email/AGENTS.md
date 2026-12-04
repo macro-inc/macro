@@ -10,8 +10,9 @@ types, the `EmailThread` edge resolvers, and draft mutations.
 - `src/objects.rs`: `GraphqlSoupEmailMessage`, `GraphqlMailPreviewMessage`, and
   the loaders that fetch message bodies vs. previews.
 - `src/send.rs`: idempotent send/cancel/status plus actor/inbox-scoped pending-send pagination.
-- `src/mutation.rs`: `GraphqlEmailMutation` (save/delete draft, mark seen/unread,
-  update label).
+- `src/mutation.rs`: `GraphqlEmailMutation` (save/delete draft, send, mark
+  seen/unread, thread state, Done/archive, update label, resolve a write
+  conflict).
 - `src/mutation/folders.rs`: bounded Spam and Trash writes with per-thread
   acknowledgements and a nullable primary-backed Mail row.
 - `src/loaders.rs`: DataLoader batching for thread metadata, mail projection,
@@ -63,6 +64,19 @@ types, the `EmailThread` edge resolvers, and draft mutations.
   a full page's readers share one check; raise them together. It keeps no
   answers (subscription data outlives a payload) and its span records the
   opaque `viewer_id`, never the email-bearing user id.
+
+- A dropped request (closed tab, lost connection) drops its resolver
+  partway, so a write can be cancelled before it commits, or stop between
+  committing locally and handing off to the provider.
+  `markEmailThreadSeen`, `markEmailThreadUnread`, `setEmailThreadState`,
+  `setEmailThreadArchived`, `setEmailThreadsArchived`,
+  `updateEmailThreadLabel`, `setEmailThreadFolderStates`,
+  `deleteEmailDraft`, `sendEmailAttempt` and `cancelEmailSend` run their
+  writes through `run_on_own_task` in `src/mutation.rs`, which finishes them
+  anyway. `saveEmailDraft`, `sendEmailMessage` and
+  `resolveEmailMessageOperation` still run inline in the request. Resolver
+  tests prove a write outlives its request with the `WriteGate` in
+  `src/test_support.rs`.
 
 ## Related
 

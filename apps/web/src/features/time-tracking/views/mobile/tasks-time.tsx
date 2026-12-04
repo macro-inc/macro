@@ -194,6 +194,7 @@ function MyWeekMobile(props: TasksTimeViewProps): JSX.Element {
               minutes={0}
               canEdit={canEdit() === true}
               person={props.entryPerson}
+              planning={false}
               open
               onOpenChange={(open) => {
                 if (!open) setLogging(undefined);

@@ -36,7 +36,8 @@ the due-date notification after it.
 
 ## Boundaries
 
-- Depends on: `properties` (events only), `models_properties`,
+- Depends on: `properties` (events and the `WholeDayDates` port),
+  `models_properties`,
   `system_properties`, `kafka_util`, `macro_event_broker`.
 - Used by: `services/agent_harness_service` (composes the consumer, the
   sweeper, `CurrentTasks` over documents and properties, `OwnerZones` over the
@@ -58,6 +59,29 @@ the due-date notification after it.
   (`TaskDate::wake_at`), then moves to the exact moment. Lateness counts from
   the later of the moment and the row's wake, so an owner who moves to an
   earlier zone after that still gets the date when the sweep wakes.
+- A whole day held at 00:00 UTC (`TaskDate::is_stored_day`) names its date
+  for every viewer. For an owner with `enable-whole-day-dates`
+  (`FiringSweep::with_whole_day_dates`) it fires at 9:00 on that date in
+  their zone. For everyone else it fires on the day its instant falls on, as
+  before: a day early west of UTC. The sweep asks the rollout only when it
+  would move the moment (owners west of UTC). A row first claimed at its
+  planned moment asks again, so a row planned before the rollout changed
+  moves, but never to a moment already past: turned off, a row planned for
+  the date itself still fires then. A retry (`ClaimedFiring::retry`: claimed
+  before and not released since) keeps the moment it was woken for, and a
+  row about to fire for a moment later than its wake (first reached after
+  it) saves that moment as its wake (`pin`) before the handler runs, so a
+  retry fires under the same `TaskDateFiring::id` whatever the rollout
+  answers by then. A row whose pin finds the claim gone is left to what
+  replaced it (`Superseded`). Two limits: a row put back after an error
+  before the handler ran, or whose sweep stopped mid-round, is a retry too,
+  so it keeps a moment planned before the rollout changed; and a retry works
+  its moment out from the owner's zone again, so a zone change between
+  attempt and retry can change it (an earlier moment is never pinned, since
+  lateness counts from the wake).
+  `latest_fire` allows such a value 22 hours
+  (9:00 at UTC-12, plus a daylight saving hour) whatever the flag, since the
+  sweep re-checks each row exactly.
 - The row is a schedule, not the truth: the sweep compares it with the task's
   current date (within a millisecond, `TaskDate::same_as`) and reschedules a
   date changed without an event as if set then.

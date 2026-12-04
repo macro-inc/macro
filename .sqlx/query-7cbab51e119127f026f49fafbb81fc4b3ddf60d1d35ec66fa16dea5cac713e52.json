@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO call_recording_parts\n            (call_id, part_index, started_at, stopped_at, egress_id, recording_key, preview_key, recording_started_at)\n        SELECT id, 0, started_at, GREATEST(started_at, COALESCE(recording_stopped_at, ended_at)),\n               egress_id, recording_key, preview_url, recording_started_at\n          FROM call_records\n         WHERE id = $1\n        ON CONFLICT (call_id, part_index) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7cbab51e119127f026f49fafbb81fc4b3ddf60d1d35ec66fa16dea5cac713e52"
+}

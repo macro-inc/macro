@@ -400,12 +400,10 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "agent-harness.putAgentSessionAutoArchive",
         "agent-harness.putAgentSessionSandboxSize",
         "agent-harness.refreshAgentSessionChanges",
-        "agent-harness.registerAgentSessionWork",
         "agent-harness.removeQueuedAction",
         "agent-harness.renameAgentSession",
         "agent-harness.setAgentSessionArchived",
         "agent-harness.unlinkAgentSessionPullRequest",
-        "agent-harness.unregisterAgentSessionWork",
         // The person's own preferences.
         "agent-harness.putAgentAutoArchivePreferences",
         "agent-harness.putAgentCodingPreferences",

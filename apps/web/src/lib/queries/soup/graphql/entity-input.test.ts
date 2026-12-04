@@ -4,8 +4,10 @@ import {
   buildGraphqlCrmContactSoupInput,
   buildGraphqlEntitiesSoupInput,
   buildGraphqlEntitySoupInput,
+  soupEntityKey,
   soupEntityRefKey,
   soupFiltersForKind,
+  soupTagEntityType,
 } from './entity-input';
 
 const nil = '00000000-0000-0000-0000-000000000000';
@@ -234,6 +236,57 @@ describe('agent sessions', () => {
   });
 });
 
+describe('foreign entities', () => {
+  const id = '90000000-0000-0000-0000-000000000001';
+
+  it('uses the internal record id without enabling optimistic feed insertion', () => {
+    expect(soupTagEntityType('foreignEntity')).toBeUndefined();
+    expect(
+      soupEntityRefKey({ entityType: 'FOREIGN_ENTITY', entityId: id })
+    ).toBe(`GraphqlSoupForeignEntity:${id}`);
+    expect(soupEntityKey({ type: 'foreign', id })).toBe(
+      `GraphqlSoupForeignEntity:${id}`
+    );
+  });
+
+  it('selects one foreign record and excludes unrelated kinds', () => {
+    const input = buildGraphqlEntitySoupInput('FOREIGN_ENTITY', id);
+    expect(input?.initial?.limit).toBe(1);
+    expect(input?.initial?.filters).toMatchObject({
+      foreignEntityFilter: { literal: { id } },
+      documentFilter: { literal: { id: nil } },
+    });
+  });
+
+  it('selects distinct foreign record ids in a batch', () => {
+    const input = buildGraphqlEntitiesSoupInput([
+      { entityType: 'FOREIGN_ENTITY', entityId: id },
+      { entityType: 'FOREIGN_ENTITY', entityId: 'foreign-2' },
+      { entityType: 'FOREIGN_ENTITY', entityId: id },
+      { entityType: 'DOCUMENT', entityId: 'document-1' },
+    ]);
+    expect(input?.initial?.limit).toBe(3);
+    expect(input?.initial?.filters?.foreignEntityFilter).toEqual({
+      or: {
+        left: { literal: { id } },
+        right: { literal: { id: 'foreign-2' } },
+      },
+    });
+  });
+
+  it('scopes foreign list membership to the foreign kind', () => {
+    expect(
+      soupFiltersForKind({}, 'GraphqlSoupForeignEntity')
+    ).not.toHaveProperty('foreignEntityFilter');
+    expect(
+      soupFiltersForKind(
+        { foreignEntityFilter: { literal: { id } } },
+        'GraphqlSoupForeignEntity'
+      )?.foreignEntityFilter
+    ).toEqual({ literal: { id } });
+  });
+});
+
 describe('filters for one kind', () => {
   const active = { literal: { notificationState: 'UNSEEN' as const } };
   const home: GraphqlEntityFilterAst = {
@@ -283,5 +336,12 @@ describe('filters for one kind', () => {
     expect(
       soupFiltersForKind(home, 'GraphqlSoupInitiative')?.initiativeFilter
     ).toEqual(active);
+  });
+  it('retains explicit database-row filters when scoping by kind', () => {
+    const databaseRowFilter = { literal: { id: 'row-1' } };
+    expect(
+      soupFiltersForKind({ databaseRowFilter }, 'GraphqlSoupDatabaseRow')
+        ?.databaseRowFilter
+    ).toEqual(databaseRowFilter);
   });
 });

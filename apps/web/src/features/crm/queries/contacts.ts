@@ -9,8 +9,15 @@ import { forgetMergedCrmRecords } from '@service-storage/crm-record-merge';
 import { prepareCrmVisibilityWrite } from '@service-storage/crm-visibility';
 import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
 import type { CrmContactResponse } from '@service-storage/generated/schemas/crmContactResponse';
-import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
+import {
+  type Query,
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useQuery,
+} from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { contactEmails } from '../core/contact';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
 import { inputCanIncludeCrmContacts } from './list-refresh';
@@ -183,6 +190,123 @@ export function useSetContactNameMutation(deps: CrmRecordDependencies) {
           }),
         ]);
       },
+    }),
+    () => deps.client
+  );
+}
+
+/**
+ * Puts a confirmed LinkedIn link into the contact's detail and every
+ * address lookup that resolved to the contact (the hover card's read). Only
+ * the link changes: nothing else in the contact moved.
+ */
+export function publishContactLinkedin(
+  client: QueryClient,
+  contact: Pick<CrmContactResponse, 'id' | 'linkedinUrl'>
+) {
+  const linkedinUrl = contact.linkedinUrl ?? null;
+  client.setQueryData<CrmContactResponse>(
+    crmKeys.contact(contact.id).queryKey,
+    (current) => current && { ...current, linkedinUrl }
+  );
+  client.setQueriesData<CrmContactResponse | null>(
+    { queryKey: crmKeys.contactByEmail._def },
+    (current) =>
+      current?.id === contact.id ? { ...current, linkedinUrl } : current
+  );
+}
+
+/** The reads that show a contact's LinkedIn link. */
+function showsContactLinkedin(contactId: string) {
+  return (query: Query): boolean => {
+    const key = query.queryKey;
+    if (key[0] !== 'crm') return false;
+    if (key[1] === 'contact') return key[2] === contactId;
+    if (key[1] !== 'contactByEmail') return false;
+    const data = query.state.data;
+    return (
+      !!data &&
+      typeof data === 'object' &&
+      'id' in data &&
+      data.id === contactId
+    );
+  };
+}
+
+/**
+ * Lookups of the contact's addresses still on their first answer: they hold
+ * no contact yet, so the cached identity cannot name them.
+ */
+function unresolvedLookupsOf(
+  contact: Pick<CrmContactResponse, 'email' | 'emails'>
+) {
+  const emails = new Set(
+    contactEmails(contact).map((email) => email.trim().toLowerCase())
+  );
+  return (query: Query): boolean => {
+    const key = query.queryKey;
+    return (
+      key[0] === 'crm' &&
+      key[1] === 'contactByEmail' &&
+      typeof key[3] === 'string' &&
+      emails.has(key[3]) &&
+      query.state.data === undefined &&
+      query.state.fetchStatus === 'fetching'
+    );
+  };
+}
+
+async function saveContactLinkedin(
+  deps: CrmRecordDependencies,
+  contactId: string,
+  url: string | null
+): Promise<CrmContactResponse> {
+  const canCache = captureQueryAuthorization();
+  return Telemetry.span('crm.contact_linkedin', async (span) => {
+    span.setAttr('crm.record_id', contactId);
+    span.setAttr('crm.cleared', url === null);
+    // Never trace the link itself.
+    const contact = await span.span('crm.contact_linkedin.save', () =>
+      throwOnErr(() =>
+        url === null
+          ? deps.storage.removeContactLinkedin({ contactId })
+          : deps.storage.setContactLinkedin({ contactId, url })
+      )
+    );
+    // A read sent before the write would put the old link back. A first
+    // address lookup is cancelled too and asked again after the write.
+    const shows = showsContactLinkedin(contactId);
+    const unresolved = deps.client
+      .getQueryCache()
+      .findAll({ predicate: unresolvedLookupsOf(contact) });
+    await deps.client.cancelQueries({
+      predicate: (query) => shows(query) || unresolved.includes(query),
+    });
+    if (canCache()) publishContactLinkedin(deps.client, contact);
+    deps.client.refetchQueries({
+      predicate: (query) => unresolved.includes(query),
+      type: 'active',
+    });
+    return contact;
+  });
+}
+
+/**
+ * Sets (`url`) or removes (`null`) a contact's LinkedIn link via
+ * `PUT`/`DELETE /crm/contacts/{id}/linkedin`. The server stores the link in
+ * one form, so the screen shows its answer, not the text typed; the editor
+ * stays open while it saves.
+ */
+export function useSetContactLinkedinMutation(deps: CrmRecordDependencies) {
+  return useMutation(
+    () => ({
+      mutationFn: ({
+        contactId,
+        url,
+      }: {
+        contactId: string;
+        url: string | null;
+      }) => saveContactLinkedin(deps, contactId, url),
     }),
     () => deps.client
   );

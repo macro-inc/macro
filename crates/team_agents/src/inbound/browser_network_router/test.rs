@@ -58,6 +58,13 @@ impl BrowserProxyService for OneComputer {
     async fn counts(&self) -> Result<PoolCounts, TeamAgentError> {
         unreachable!("only the extractor is tested")
     }
+    async fn exit_of(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<Option<crate::domain::browser_network::ProxyUpstream>, TeamAgentError> {
+        unreachable!("not a route")
+    }
+
     async fn events(
         &self,
         _: EntityAccessReceipt<AdminTeamRole>,

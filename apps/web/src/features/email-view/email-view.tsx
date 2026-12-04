@@ -414,7 +414,7 @@ export function EmailMobileLayout(props: ParentProps) {
   useAndroidBackNavigation(() => {
     if (!searching()) return false;
 
-    closeSearch();
+    mobileSearch.leave();
     return true;
   });
 
@@ -461,6 +461,8 @@ export function EmailMobileLayout(props: ParentProps) {
             setSearch={(search) => setState('search', search)}
             suggestions={suggestions}
             onCancel={closeSearch}
+            onLeave={mobileSearch.leave}
+            restored={mobileSearch.restored()}
           />
         </Show>
       }
@@ -490,6 +492,8 @@ function EmailViewRoot() {
     state,
     setTab,
     searchOpen,
+    searchHasText,
+    closeSearchField,
     selectedThread,
     composing,
     list: listController,
@@ -534,6 +538,8 @@ function EmailViewRoot() {
     },
     hasSelection: () => listController.selection.count() > 0,
     hasSearch: searchOpen,
+    searchFieldEmpty: () => searchOpen() && !searchHasText(),
+    closeSearchField,
   });
 
   const savedViewKind = () => savedViews?.view().kind;

@@ -54,6 +54,27 @@ panes keep their tiles: `layoutOf` says how a pane tiles, open or parked;
 `showLayout` brings a group back in its tiles; and snapshots of parked panes
 and `layoutFromHref` carry them.
 
+## Removed entries
+
+`removeEntries` drops a pane's entries that show something gone, such as a
+deleted project. The router then tells its history adapter which entry ids it
+dropped (`forget`), and the browser's Back and Forward pass over browser
+entries that show one in any pane, going on the same way as the router's own
+Back does. Every removal, also one that finds nothing in a pane, gives the
+adapter a rule for the rest of the session (`skip`): pass over entries that
+show what it matched under an id no pane holds, such as ones the router's own
+Back rewrote away from, ones from before a reload, or ones of a closed pane.
+Back always takes another step, so it can leave the app; when the browser
+doesn't move (nothing comes before a tab's first entry), that entry shows where
+Back started from instead. Forward returns where it started when no entry is
+known beyond. The adapters keep the ids in the tab's `sessionStorage`, so a
+reload still passes over them; the rules last until a reload. The Solid Router
+adapter passes over only in path mode: under `HashRouter` (the desktop and
+mobile apps) it keeps Back and Forward as they were, since those apps' Back and
+Forward controls go through the panes' own histories. A webview's own Back
+there, such as a mouse back button the webview handles, still reaches removed
+entries.
+
 ## Outlets
 
 An outlet outside a pane renders the first available pane. While no pane exists,

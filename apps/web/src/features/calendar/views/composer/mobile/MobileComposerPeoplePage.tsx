@@ -180,10 +180,10 @@ export function MobileComposerPeoplePage(props: {
         )}
       </Show>
       <Show when={source.isLoading()}>
-        <p role="status">{t('common.loadingOptions')}</p>
+        <p role="status">{t('calendar.composerLoadingOptions')}</p>
       </Show>
       <Show when={source.error()}>
-        <p role="status">{t('common.optionsUnavailable')}</p>
+        <p role="status">{t('calendar.composerOptionsUnavailable')}</p>
       </Show>
       <Show when={source.hasMore()}>
         <Button

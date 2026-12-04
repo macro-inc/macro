@@ -57,6 +57,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@core/context/user', () => ({
   useIsAuthenticated: () => () => mocks.authenticated(),
+  useUserId: () => () => undefined,
 }));
 vi.mock('@channel/queries/prefetch-channel-target', () => ({
   prefetchChannelTarget: mocks.prefetchTarget,

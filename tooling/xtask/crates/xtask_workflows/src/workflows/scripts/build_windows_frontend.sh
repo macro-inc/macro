@@ -5,7 +5,7 @@ set -euo pipefail
 # the release identity `desktop-release.mjs prepare` wrote.
 
 # Vite inlines this at build time (see build_appimage.sh). Release builds must
-# carry it; the pull request smoke build leaves it out, so the app it launches
+# carry it; the smoke build leaves it out, so the app it launches
 # on the runner never reports to PostHog.
 if [ "${REQUIRE_POSTHOG_API_KEY:-}" = true ]; then
   : "${VITE_POSTHOG_API_KEY:?must be set from the POSTHOG_API_KEY secret so desktop feature flags work}"
@@ -32,7 +32,7 @@ cp apps/web/tauri/desktop-release.json windows-input/desktop-release.json
 jq -er '.version' apps/web/tauri/desktop-release.json > windows-input/version
 nix develop --command bun apps/web/scripts/desktop-release.mjs tauri-config windows-input/tauri.release.json
 
-# The pull request smoke build opens WebView2's DevTools port, so its launch
+# The smoke build opens WebView2's DevTools port, so its launch
 # check can read the page. Tauri passes these switches in place of its
 # defaults, so they repeat wry's (`--disable-features=...` and, with autoplay
 # on, `--autoplay-policy=...`). Tauri's --config replaces the windows array

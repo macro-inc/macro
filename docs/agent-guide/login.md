@@ -80,8 +80,10 @@ product and SDK docs links, how to set a name and profile picture and create
 more tokens, and a link to the app. The app shell sends an unconfirmed agent back here. An
 invited agent also joins the inviting team at this point; if that fails, the page
 says so and the invite stays pending: reloading tries again, and the emailed invite
-link still works after confirming. Each reload before following the link to
-`/app/agent-setup/done` replaces the token; afterwards the page redirects to the app.
+link still works after confirming. The token is shown once: until the agent follows
+the link to `/app/agent-setup/done`, later visits keep that token live and say it was
+already issued, with a **Get a new token** button that replaces it (the old one stops
+working). After confirming, the page redirects to the app.
 
 An email agent signup skips the seeded content and marketing emails. A Google agent
 signup is flagged when the sign-in returns, after FusionAuth's `user.create` webhook
@@ -258,6 +260,10 @@ sign-in screen. The reloaded document must start on `#/login`, never on the
 route it signed out from: that route has no session left to load and shows
 loading placeholders indefinitely. Sign out from Settings → Account and from
 Home, and check that `native_webview_started` reports a `#/login` URL.
+Also sign out more than an hour after signing in, once the access token has
+expired: `POST /logout` must still answer 200 with removal cookies, and the next
+sign-in must ask which account to use rather than reuse the signed-out one
+(the server ends the account's single sign-on sessions from the expired token).
 
 ## Native Android
 

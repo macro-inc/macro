@@ -47,7 +47,6 @@ export function CrmCreateMenu(props: {
           presentation={props.presentation ?? 'sidebar'}
           aria-label={t('create.createCrmRecord')}
           menu
-          data-owns-enter
         />
       </Show>
       <Dropdown.Content class="w-80 max-w-[calc(100vw-2rem)]">

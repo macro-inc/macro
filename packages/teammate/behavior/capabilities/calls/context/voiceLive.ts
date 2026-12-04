@@ -26,8 +26,20 @@ import {
   TrackKind,
   type TrackPublication,
 } from '@livekit/rtc-node';
+import { Telemetry } from '@macro-inc/observability/core';
+import { context as otelContext } from '@opentelemetry/api';
 import type { Brain } from '../brain.ts';
 import type { CallKit, CallSession, SessionNeeds } from '../join.ts';
+import {
+  collide,
+  decodeTurn,
+  encodeTurn,
+  isAgent,
+  type Measured,
+  peerTopic,
+  peerTurns,
+  turnTimes,
+} from '../peer.ts';
 import type { ReplaySession } from '../replay.ts';
 import { replaySpeakers } from '../replay.ts';
 import {
@@ -42,7 +54,8 @@ import { addressing, agentTurns, logSession, type Turns } from '../session.ts';
 import type { Emit } from '../types.ts';
 import { sessionOptions, type Voice } from '../voices.ts';
 import { clipFrameMs, clipFrames, type WorkingTime } from '../working.ts';
-import { gatewayStt, gatewayTts, type SpeechRelay } from './speech.ts';
+import { gatewayStt, gatewayTts } from './speech.ts';
+import type { SpeechRelay } from './speech-socket.ts';
 
 /**
  * The session won't reply without an LLM object. Replies come from
@@ -164,6 +177,7 @@ const member = (participant: Participant): Member => ({
   name: participant.name ?? '',
   kind: participant.kind,
   human: participant.kind !== ParticipantKind.AGENT,
+  agent: isAgent(participant.attributes),
 });
 
 const publication = (published: TrackPublication): Publication<Track> => ({
@@ -315,6 +329,7 @@ export const live = ({
     emit,
     now,
     card,
+    peerDone,
   }: SessionNeeds): Promise<CallSession> => {
     const made = await makeSession();
     logSession(made, voice.AgentSessionEventTypes, emit);
@@ -349,7 +364,140 @@ export const live = ({
       time,
       card,
       clip: () => clip,
+      agent: (who) => isAgent(joined?.remoteParticipants.get(who)?.attributes),
       flush: FlushSentinel,
+    });
+
+    // Turns with other agents (peer.ts): the data channel says when a turn ends.
+    /** Agents that have sent a turn: their speech is never transcribed into turns. */
+    const peers = new Set<string>();
+    let manual = false;
+    let leaving = false;
+    let doneSent = false;
+    /** Wall ms the peer's turn arrived, for the turn span. */
+    let peerAt: number | undefined;
+    let userMetrics: Measured | undefined;
+    let collision: string | undefined;
+    /** Wall ms the agent last started speaking: a peer turn's end-to-end, which LiveKit doesn't measure for a reply it was handed. */
+    let speakingAt: number | undefined;
+    made.on(voice.AgentSessionEventTypes.AgentStateChanged, ({ newState }) => {
+      if (newState === 'speaking') speakingAt = Date.now();
+    });
+    const others = () =>
+      [...(joined?.remoteParticipants.values() ?? [])].map((participant) => ({
+        identity: participant.identity,
+        agent: isAgent(participant.attributes),
+      }));
+    const agentsOnly = () => {
+      const here = others();
+      return here.length > 0 && here.every(({ agent }) => agent);
+    };
+    /** Manual turns while every other participant is an agent that sends its turns; LiveKit's own otherwise. */
+    const retune = () => {
+      const want = peerTurns(others(), peers);
+      if (want === manual) return;
+      manual = want;
+      made.updateOptions({
+        turnHandling: { turnDetection: want ? 'manual' : 'vad' },
+      });
+      emit('peer.turns', { on: want });
+    };
+    const send = async (text: string, done: boolean): Promise<void> => {
+      const local = joined?.localParticipant;
+      if (local === undefined || !others().some(({ agent }) => agent)) return;
+      if (done) doneSent = true;
+      try {
+        await local.publishData(encodeTurn(text, done), {
+          reliable: true,
+          topic: peerTopic,
+        });
+        emit('peer.sent', { chars: text.length, done });
+      } catch (error) {
+        emit('peer.error', { error: String(error) });
+      }
+    };
+    const busy = () =>
+      made.agentState === 'speaking' || made.agentState === 'thinking';
+    const fromPeer = async (who: string, name: string, payload: Uint8Array) => {
+      const turn = decodeTurn(payload);
+      if (turn === undefined) return;
+      if (!peers.has(who)) {
+        peers.add(who);
+        closeEar(who);
+      }
+      retune();
+      emit('peer.turn', {
+        who,
+        chars: turn.text.length,
+        done: turn.done === true,
+      });
+      if (turn.done === true) {
+        // Done with the call: the last word was theirs, and nobody else is left to talk to.
+        if (others().length <= 1) peerDone();
+        return;
+      }
+      if (turn.text.trim() === '') return;
+      const me = joined?.localParticipant?.identity ?? '';
+      const step = collide(me, who, busy());
+      if (step !== 'answer') emit('peer.collision', { who, step });
+      if (step === 'keep') return;
+      if (step === 'yield')
+        await made.interrupt({ force: true }).await.catch(() => undefined);
+      if (!(await turns.peer(who, name, turn.text))) return;
+      collision = step === 'yield' ? 'yield' : undefined;
+      peerAt = Date.now();
+      link(who);
+      made.clearUserTurn();
+      made.generateReply({ userInput: turn.text });
+    };
+    /** One span per answered turn, under the session's trace: where its time went. */
+    const turnSpan = (agentMetrics: Measured, interrupted: boolean) => {
+      const source = peerAt === undefined ? 'speech' : 'peer';
+      const stopped = userMetrics?.stoppedSpeakingAt;
+      const start =
+        peerAt ??
+        (stopped === undefined ? undefined : Math.round(stopped * 1000));
+      const measured = turnTimes(
+        source === 'peer' ? undefined : userMetrics,
+        agentMetrics
+      );
+      const times =
+        peerAt !== undefined && speakingAt !== undefined && speakingAt >= peerAt
+          ? { ...measured, e2e: speakingAt - peerAt }
+          : measured;
+      const fields = Object.fromEntries(
+        Object.entries({
+          'call.turn.source': source,
+          'call.turn.interrupted': interrupted,
+          'call.turn.collision': collision,
+          'call.turn.e2e_ms': times.e2e,
+          'call.turn.transcription_ms': times.transcription,
+          'call.turn.end_of_turn_ms': times.endOfTurn,
+          'call.turn.ttft_ms': times.ttft,
+          'call.turn.tts_ttfb_ms': times.ttsTtfb,
+        }).filter(([, value]) => value !== undefined)
+      );
+      peerAt = undefined;
+      userMetrics = undefined;
+      collision = undefined;
+      if (start === undefined) return;
+      emit('turn.times', { source, ...times });
+      const open = () =>
+        Telemetry.span('call.turn', { startTime: start, attributes: fields });
+      const parent = made.rootSpanContext;
+      (parent === undefined ? open() : otelContext.with(parent, open)).end();
+    };
+    made.on(voice.AgentSessionEventTypes.ConversationItemAdded, ({ item }) => {
+      if (item.type !== 'message') return;
+      if (item.role === 'user') {
+        userMetrics = item.metrics;
+        return;
+      }
+      if (item.role !== 'assistant') return;
+      turnSpan(item.metrics, item.interrupted);
+      if (item.interrupted) return;
+      const text = item.textContent ?? '';
+      if (text.trim() !== '' || leaving) void send(text, leaving);
     });
 
     /** Someone else said something to the agent: the session turns to them and answers. */
@@ -404,6 +552,23 @@ export const live = ({
     return {
       start: (room) => {
         joined = room;
+        room.on('dataReceived', (payload, participant, _kind, topic) => {
+          if (
+            topic !== peerTopic ||
+            participant === undefined ||
+            !isAgent(participant.attributes)
+          )
+            return;
+          void fromPeer(
+            participant.identity,
+            participant.name || participant.identity,
+            payload
+          ).catch((error: unknown) =>
+            emit('peer.error', { error: String(error) })
+          );
+        });
+        room.on('participantConnected', retune);
+        room.on('participantDisconnected', retune);
         return made.start({
           agent,
           room,
@@ -413,6 +578,8 @@ export const live = ({
         });
       },
       hear: (who, name, frame) => {
+        // An agent's turns come by data; its voice is only heard as sound.
+        if (peers.has(who)) return;
         const ear = ears.get(who);
         if (typeof ear === 'object') return ear.push(frame);
         if (ear === undefined && speakers.humans() >= 2)
@@ -433,9 +600,15 @@ export const live = ({
       interrupt: () => {
         void made.interrupt({ force: true }).await.catch(() => undefined);
       },
-      busy: () =>
-        made.agentState === 'speaking' || made.agentState === 'thinking',
+      busy,
+      agentsOnly,
+      bye: () => {
+        leaving = true;
+        // Nothing left to say: tell them now, or the goodbye's own turn carries it.
+        if (!busy()) void send('', true);
+      },
       close: async () => {
+        if (leaving && !doneSent) await send('', true);
         for (const who of [...ears.keys()]) closeEar(who);
         await made.close();
       },

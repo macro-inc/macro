@@ -243,9 +243,14 @@ fn gemini_requests_that_spend_off_the_meter_or_carry_a_key_are_refused() {
             json!({ "contents": [{ "role": "user", "parts": [{ "fileData": { "fileUri": "files/1" } }] }] }),
         ),
         (
-            "gemini-4-hydrogen:generateContent",
+            "gemini-4-neon:generateContent",
             None,
             json!({ "contents": [{ "role": "user", "parts": [{ "inline_data": { "mime_type": "audio/wav", "data": "AA" } }] }] }),
+        ),
+        (
+            "gemini-4-hydrogen:generateContent",
+            None,
+            json!({ "contents": [{ "role": "user", "parts": [{ "inline_data": { "mime_type": "video/mp4", "data": "AA" } }] }] }),
         ),
         (
             "gemini-4-hydrogen:generateContent",
@@ -286,4 +291,15 @@ fn hydrogen_may_show_its_thoughts_and_any_model_may_see_an_image() {
     gemini("gemini-4-hydrogen:generateContent", None, body.clone()).unwrap();
     let neon = json!({ "contents": body["contents"].clone() });
     gemini("gemini-4-neon:generateContent", None, neon).unwrap();
+}
+
+#[test]
+fn hydrogen_may_hear_audio_because_it_bills_audio_as_text() {
+    let body = json!({
+        "contents": [{ "role": "user", "parts": [
+            { "text": "what sounds are in this?" },
+            { "inline_data": { "mime_type": "audio/wav", "data": "AA" } },
+        ] }],
+    });
+    gemini("gemini-4-hydrogen:generateContent", None, body).unwrap();
 }
