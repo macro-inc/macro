@@ -372,7 +372,7 @@ impl PasswordsMutationRoot {
 pub struct PasswordFolderDeletion {
     /// One deletion per removed folder.
     pub folders: Vec<GraphqlCacheDeletion>,
-    /// Items it unfiled, now at the top level. Ids only: the client sets their
-    /// folder to null, and `passwordVaultUpdates` re-reads them.
+    /// Items the deletion unfiled when it committed. Ids only: read the items
+    /// again for their current folder, since a later move may have filed them.
     pub unfiled_item_ids: Vec<ID>,
 }

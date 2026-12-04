@@ -89,6 +89,7 @@ fn expected() -> BTreeMap<&'static str, Vec<&'static str>> {
             "PasswordAgentAccessRequestPage",
             vec!["nextCursor", "requests"],
         ),
+        ("PasswordAgentAccessStatePage", vec!["nextCursor", "states"]),
         (
             "PasswordAgentRequestStatus",
             vec!["APPROVED", "DENIED", "PENDING", "REVOKED"],

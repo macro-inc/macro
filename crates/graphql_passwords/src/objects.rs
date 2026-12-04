@@ -22,9 +22,6 @@ use uuid::Uuid;
 
 use crate::{PasswordsGraphqlContext, agent_error, inputs::PasswordItemFilter, vault_error};
 
-/// The most agents one manager's item lists for review.
-const AGENT_ACCESS_LIMIT: u8 = 100;
-
 /// Item template.
 #[derive(Enum, Copy, Clone, Debug, PartialEq, Eq)]
 #[graphql(name = "PasswordItemKind")]
@@ -195,6 +192,8 @@ pub struct GraphqlPasswordItem {
     item: Box<VaultItem>,
     actor: Actor,
     targets: Arc<GrantTargets>,
+    /// Read as one row of a page: per-item review reads are refused there.
+    listed: bool,
 }
 impl GraphqlPasswordItem {
     pub(crate) fn new(item: VaultItem, actor: Actor, targets: Arc<GrantTargets>) -> Self {
@@ -202,6 +201,14 @@ impl GraphqlPasswordItem {
             item: Box::new(item),
             actor,
             targets,
+            listed: false,
+        }
+    }
+    /// An item read as one row of a page.
+    pub(crate) fn listed(item: VaultItem, actor: Actor, targets: Arc<GrantTargets>) -> Self {
+        Self {
+            listed: true,
+            ..Self::new(item, actor, targets)
         }
     }
     fn item_team(&self) -> TeamId {
@@ -296,19 +303,21 @@ impl GraphqlPasswordItem {
         self.item.view.metadata.last_used_at
     }
     /// Whether the viewer may grant this agent access to it: they manage it and
-    /// the agent is one the team admits now.
+    /// the agent is one the team admits now. Null when that cannot be told
+    /// right now (the agent directory is unavailable); the item still reads.
     async fn can_grant_to_agent(
         &self,
         ctx: &Context<'_>,
         agent_id: ID,
-    ) -> async_graphql::Result<bool> {
+    ) -> async_graphql::Result<Option<bool>> {
         if !self.item.view.can_manage {
-            return Ok(false);
+            return Ok(Some(false));
         }
         let Ok(agent) = MacroUserIdStr::parse_from_str(agent_id.as_str()) else {
-            return Ok(false);
+            return Ok(Some(false));
         };
-        self.targets
+        match self
+            .targets
             .admits(
                 ctx.data::<PasswordsGraphqlContext>()?,
                 &self.actor,
@@ -316,6 +325,13 @@ impl GraphqlPasswordItem {
                 &agent,
             )
             .await
+        {
+            Ok(admits) => Ok(Some(admits)),
+            Err(error) => {
+                tracing::warn!(error = ?error.message, item_id = %self.item_id().0, "passwords grant target unknown");
+                Ok(None)
+            }
+        }
     }
     /// Its human grants, read with the item; null unless the viewer manages it.
     async fn grants(&self) -> Option<Vec<GraphqlPasswordGrant>> {
@@ -341,54 +357,44 @@ impl GraphqlPasswordItem {
                 .collect(),
         )
     }
-    /// Each agent's request for, or access to, it; null unless the viewer
-    /// manages it and agent review is on for them. One review read per item:
-    /// select it on `item(id)`, not across a list.
+    /// One page of each agent's request for, or access to, it, by agent; null
+    /// unless the viewer manages it and agent review is on for them, and null
+    /// on an item read as a row of `items` (one review read per item): read
+    /// it on `item(id)`.
     async fn agent_access(
         &self,
         ctx: &Context<'_>,
-    ) -> async_graphql::Result<Option<Vec<GraphqlPasswordAgentAccessState>>> {
-        if !self.item.view.can_manage {
+        #[graphql(default = 100)] limit: u8,
+        cursor: Option<String>,
+    ) -> async_graphql::Result<Option<GraphqlPasswordAgentAccessStatePage>> {
+        if self.listed || !self.item.view.can_manage {
             return Ok(None);
         }
-        let services = ctx.data::<PasswordsGraphqlContext>()?;
-        let mut states = Vec::new();
-        let mut after = None;
-        loop {
-            let page = services
-                .agents
-                .pending_requests(
-                    &self.actor,
-                    self.item_team(),
-                    Ok(ReviewQuery::Item {
-                        item: self.item_id(),
-                        limit: AGENT_ACCESS_LIMIT,
-                        after,
-                    }),
-                )
-                .await;
-            let page = match page {
-                Ok(page) => page,
-                Err(passwords::domain::agent::AgentError::NotFound) => return Ok(None),
-                Err(error) => return Err(agent_error(error)),
-            };
-            states.extend(
-                page.requests
+        let page = ctx
+            .data::<PasswordsGraphqlContext>()?
+            .agents
+            .pending_requests(
+                &self.actor,
+                self.item_team(),
+                ReviewQuery::parse(
+                    Some(self.item_id().0.to_string()),
+                    None,
+                    Some(limit.to_string()),
+                    cursor,
+                ),
+            )
+            .await;
+        match page {
+            Ok(page) => Ok(Some(GraphqlPasswordAgentAccessStatePage {
+                states: page
+                    .requests
                     .into_iter()
-                    .map(|state| GraphqlPasswordAgentAccessState::new(self.item_team(), state)),
-            );
-            match page.next_cursor {
-                Some(cursor) => {
-                    after = Some(
-                        MacroUserIdStr::parse_from_str(&cursor)
-                            .map(macro_user_id::cowlike::CowLike::into_owned)
-                            .map_err(|_| {
-                                crate::coded("bad review cursor", "INTERNAL_SERVER_ERROR", false)
-                            })?,
-                    )
-                }
-                None => return Ok(Some(states)),
-            }
+                    .map(|state| GraphqlPasswordAgentAccessState::new(self.item_team(), state))
+                    .collect(),
+                next_cursor: page.next_cursor,
+            })),
+            Err(passwords::domain::agent::AgentError::NotFound) => Ok(None),
+            Err(error) => Err(agent_error(error)),
         }
     }
 }
@@ -567,6 +573,16 @@ pub struct GraphqlPasswordItemPage {
     pub next_cursor: Option<String>,
 }
 
+/// A page of agents' states on items.
+#[derive(SimpleObject)]
+#[graphql(name = "PasswordAgentAccessStatePage")]
+pub struct GraphqlPasswordAgentAccessStatePage {
+    /// States in the review's order.
+    pub states: Vec<GraphqlPasswordAgentAccessState>,
+    /// Pass as `cursor` for the next page; null on the last page.
+    pub next_cursor: Option<String>,
+}
+
 /// A page of pending agent requests.
 #[derive(SimpleObject)]
 #[graphql(name = "PasswordAgentAccessRequestPage")]
@@ -657,7 +673,7 @@ impl GraphqlPasswordVault {
                 .items
                 .into_iter()
                 .map(|item| {
-                    GraphqlPasswordItem::new(item, self.actor.clone(), self.targets.clone())
+                    GraphqlPasswordItem::listed(item, self.actor.clone(), self.targets.clone())
                 })
                 .collect(),
             next_cursor: page.next_cursor.map(|cursor| cursor.encode()),
@@ -733,44 +749,45 @@ impl GraphqlPasswordVault {
             Err(error) => Err(agent_error(error)),
         }
     }
-    /// One agent's requests and access across the items the viewer manages;
-    /// empty when agent review is off for them.
+    /// One page of one agent's requests and access across the items the viewer
+    /// manages, by item; empty when agent review is off for them.
     async fn agent_access(
         &self,
         ctx: &Context<'_>,
         agent_account_id: ID,
-    ) -> async_graphql::Result<Vec<GraphqlPasswordAgentAccessState>> {
-        let services = ctx.data::<PasswordsGraphqlContext>()?;
-        let mut states = Vec::new();
-        let mut cursor = None;
-        loop {
-            let page = services
-                .agents
-                .pending_requests(
-                    &self.actor,
-                    self.team,
-                    ReviewQuery::parse(
-                        None,
-                        Some(agent_account_id.to_string()),
-                        Some(AGENT_ACCESS_LIMIT.to_string()),
-                        cursor,
-                    ),
-                )
-                .await;
-            let page = match page {
-                Ok(page) => page,
-                Err(passwords::domain::agent::AgentError::NotFound) => return Ok(vec![]),
-                Err(error) => return Err(agent_error(error)),
-            };
-            states.extend(
-                page.requests
+        #[graphql(default = 100)] limit: u8,
+        cursor: Option<String>,
+    ) -> async_graphql::Result<GraphqlPasswordAgentAccessStatePage> {
+        let page = ctx
+            .data::<PasswordsGraphqlContext>()?
+            .agents
+            .pending_requests(
+                &self.actor,
+                self.team,
+                ReviewQuery::parse(
+                    None,
+                    Some(agent_account_id.to_string()),
+                    Some(limit.to_string()),
+                    cursor,
+                ),
+            )
+            .await;
+        match page {
+            Ok(page) => Ok(GraphqlPasswordAgentAccessStatePage {
+                states: page
+                    .requests
                     .into_iter()
-                    .map(|state| GraphqlPasswordAgentAccessState::new(self.team, state)),
-            );
-            match page.next_cursor {
-                Some(next) => cursor = Some(next),
-                None => return Ok(states),
+                    .map(|state| GraphqlPasswordAgentAccessState::new(self.team, state))
+                    .collect(),
+                next_cursor: page.next_cursor,
+            }),
+            Err(passwords::domain::agent::AgentError::NotFound) => {
+                Ok(GraphqlPasswordAgentAccessStatePage {
+                    states: vec![],
+                    next_cursor: None,
+                })
             }
+            Err(error) => Err(agent_error(error)),
         }
     }
 }

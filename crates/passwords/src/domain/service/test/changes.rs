@@ -147,12 +147,16 @@ async fn committed_changes_publish_their_ids_and_failures_publish_nothing() {
         .delete_folder(&owner, team, folder_id)
         .await
         .expect("delete folder");
+    // The folder goes, and the item filed in it changes too.
     assert_eq!(
         changes.take(),
-        [VaultChange::Folders {
-            team,
-            folders: vec![folder_id],
-        }]
+        [
+            VaultChange::Folders {
+                team,
+                folders: vec![folder_id],
+            },
+            VaultChange::item(team, item),
+        ]
     );
 
     service.delete(&owner, team, item).await.expect("delete");
