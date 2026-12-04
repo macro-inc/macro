@@ -63,7 +63,9 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
           <div class="min-h-0 flex-1 overflow-y-auto px-3 pt-[var(--mobile-content-inset-top,0px)] pb-[calc(var(--mobile-content-inset-bottom,0px)+2rem)]">
             <Show
               when={!busyPage()}
-              fallback={<MobileBusyCalendars sources={view.sources()} />}
+              fallback={
+                <MobileBusyCalendars sources={view.sources()} busy={busy} />
+              }
             >
               <div class="flex flex-col gap-5 py-2">
                 <CalendarSettingsGroup title={t('calendar.display')}>

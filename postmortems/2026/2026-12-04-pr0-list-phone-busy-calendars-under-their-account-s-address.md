@@ -44,8 +44,8 @@ calendars; the Busy list never did.
 The Busy list moves into `MobileBusyCalendars` (`views/mobile/busy-calendars.tsx`),
 which groups the sources with `groupCalendarSourcesByAccount` and puts each
 account's calendars under its address, as the drawer does, in a group named
-by that address for screen readers. Rows, the availability query and its save
-are unchanged.
+by that address for screen readers. It reads the page's own availability
+query, so the rows, their save and the requests sent are as before.
 
 ## How it was found
 
@@ -57,8 +57,8 @@ subscribed on two connected accounts.
 `busy-calendars.browser.e2e.ts` mounts the real `MobileBusyCalendars` on a
 touch phone over the availability endpoints, with a same-named calendar on
 two accounts: it reads each account's heading and rows, taps one account's
-calendar, and checks only that one is saved and unchecked. It fails on the
-flat list.
+calendar, and checks only that one is saved and unchecked. It fails when the
+component lists the calendars flat, as the page did.
 
 ## Prior art
 

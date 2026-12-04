@@ -1,7 +1,9 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { useAvailabilityCalendarsQuery } from '@queries/calendar/availability';
 import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { Layer } from '@ui';
@@ -50,14 +52,22 @@ const SOURCES: CalendarSource[] = [
   },
 ];
 
+/** The Busy list as the phone Settings page mounts it, over its query. */
+function BusyCalendars() {
+  const busy = useAvailabilityCalendarsQuery(useUserId());
+  return (
+    <main class="min-h-screen bg-page px-3 py-2 text-ink">
+      <Layer depth={2}>
+        <MobileBusyCalendars sources={SOURCES} busy={busy} />
+      </Layer>
+    </main>
+  );
+}
+
 function Fixture() {
   return (
     <QueryClientProvider client={queryClient}>
-      <main class="min-h-screen bg-page px-3 py-2 text-ink">
-        <Layer depth={2}>
-          <MobileBusyCalendars sources={SOURCES} />
-        </Layer>
-      </main>
+      <BusyCalendars />
     </QueryClientProvider>
   );
 }

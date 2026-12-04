@@ -6,28 +6,35 @@ import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
-  useAvailabilityCalendarsQuery,
+  type useAvailabilityCalendarsQuery,
   useSetAvailabilityCalendarMutation,
 } from '@queries/calendar/availability';
+import { Key } from '@solid-primitives/keyed';
 import { Button, Checkbox } from '@ui';
-import { createUniqueId, For, Show } from 'solid-js';
+import { createUniqueId, Show } from 'solid-js';
 import {
   CalendarSettingsGroup,
   CalendarSettingsRow,
 } from './calendar-settings-parts';
 
+type AvailabilityCalendarsQuery = ReturnType<
+  typeof useAvailabilityCalendarsQuery
+>;
+
 /**
  * The phone Settings page's Busy calendars drill-in. Each connected account's
  * calendars sit under its address, as in the navigation drawer, so same-named
- * calendars on two accounts can be told apart.
+ * calendars on two accounts can be told apart. It reads the page's own
+ * availability query, so opening it sends no request of its own.
  */
 export function MobileBusyCalendars(props: {
   sources: readonly CalendarSource[];
+  busy: AvailabilityCalendarsQuery;
 }) {
   const user = useUserId();
-  const busy = useAvailabilityCalendarsQuery(user);
   const setBusy = useSetAvailabilityCalendarMutation();
-  const busyCalendars = () => (busy.isSuccess ? busy.data.calendars : []);
+  const busyCalendars = () =>
+    props.busy.isSuccess ? props.busy.data.calendars : [];
   const groups = () =>
     groupCalendarSourcesByAccount(
       props.sources.filter((source) => source.emailLinkId)
@@ -44,38 +51,40 @@ export function MobileBusyCalendars(props: {
   };
   return (
     <CalendarSettingsGroup title={t('calendar.busyCalendarsTitle')}>
-      <Show when={busy.isError}>
+      <Show when={props.busy.isError}>
         <p role="alert" class="p-4">
           {t('calendar.busyCalendarsError')}
           <Button
             variant="ghost"
-            onClick={() => fireAndForget(busy.refetch(), 'calendar-settings')}
+            onClick={() =>
+              fireAndForget(props.busy.refetch(), 'calendar-settings')
+            }
           >
             {t('common.retry')}
           </Button>
         </p>
       </Show>
-      <Show when={busy.isLoading}>
+      <Show when={props.busy.isLoading}>
         <p role="status" class="p-4">
           {t('calendar.loadingCalendars')}
         </p>
       </Show>
-      <For each={groups()}>
+      <Key each={groups()} by={(group) => group.key}>
         {(group) => {
           const heading = createUniqueId();
           return (
             <div role="group" aria-labelledby={heading}>
               <h3
                 id={heading}
-                class="truncate px-4 pt-3 pb-1 text-xs text-ink-extra-muted"
+                class="px-4 pt-3 pb-1 text-xs wrap-anywhere text-ink-extra-muted"
               >
-                {group.emailAddress}
+                {group().emailAddress}
               </h3>
-              <For each={group.calendars}>
+              <Key each={group().calendars} by={(source) => source.id}>
                 {(source) => {
                   const value = () =>
                     busyCalendars().find(
-                      (item) => item.calendarId === source.id
+                      (item) => item.calendarId === source().id
                     )?.contributesToAvailability;
                   return (
                     <CalendarSettingsRow>
@@ -84,14 +93,14 @@ export function MobileBusyCalendars(props: {
                         indeterminate={value() === undefined}
                         disabled={value() === undefined || setBusy.isPending}
                         class="min-h-10 w-full gap-3"
-                        onChange={(checked) => change(source.id, checked)}
+                        onChange={(checked) => change(source().id, checked)}
                       >
                         <Checkbox.Control />
                         <Checkbox.Label class="flex min-w-0 flex-1 items-center gap-2">
                           <span class="min-w-0 flex-1 wrap-anywhere">
-                            {source.name}
+                            {source().name}
                           </span>
-                          <Show when={source.isSubscription}>
+                          <Show when={source().isSubscription}>
                             <SubscriptionMark
                               label={t('calendar.settingsSubscriptionCalendar')}
                             />
@@ -101,11 +110,11 @@ export function MobileBusyCalendars(props: {
                     </CalendarSettingsRow>
                   );
                 }}
-              </For>
+              </Key>
             </div>
           );
         }}
-      </For>
+      </Key>
     </CalendarSettingsGroup>
   );
 }

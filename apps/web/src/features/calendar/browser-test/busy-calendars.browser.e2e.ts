@@ -80,9 +80,12 @@ test('lists each account’s busy calendars under its address', async ({
   await work.getByText('Holidays in United States', { exact: true }).tap();
   await expect(workHolidays).not.toBeChecked();
   await expect(viewerHolidays).toBeChecked();
-  expect(saves).toEqual([
-    { calendarId: 'holidays-work', contributesToAvailability: false },
-  ]);
+  // The box unchecks optimistically, before the save reaches the route.
+  await expect
+    .poll(() => saves)
+    .toEqual([
+      { calendarId: 'holidays-work', contributesToAvailability: false },
+    ]);
 
   if (process.env.BUSY_CALENDARS_SCREENSHOT_DIR)
     await page.screenshot({
