@@ -1912,12 +1912,16 @@ absent from contacts. They stay searchable for re-adding while the record stays
 mounted, even after the picker closes. Unrelated non-team contacts stay excluded
 from names and partial addresses.
 
-Besides the selections kept listed above, outside people are offered from two
-places, and nowhere else (not everyone you share a channel with or have
-emailed): up to 50 who can already open the task or project you are editing,
-through a grant naming them or a channel it is shared into that you are a
-member of (`GET /entity/{type}/{id}/outside_team_people`, Edit access
-required), and the outsiders you assigned before, newest first, up to
+Besides the selections kept listed above, the list suggests outside people
+from two places, and nowhere else (not everyone you share a channel with or
+have emailed; a whole address, below, finds anyone with an account): up to 50
+who can already open the task or project you are editing, through a grant
+naming them or a channel it is shared into that you are a member of
+(`GET /entity/{type}/{id}/outside_team_people`, Edit access required; it reads
+only the 200 newest grants naming someone, the 20 channels shared most
+recently and 1,000 members of each, before leaving out teammates, so an item
+shared very widely can miss someone), and the outsiders you assigned before,
+newest first, up to
 8, kept per user on this device (`macro:assignees:recent-outside:v1`, recorded
 on pick, never for teammates, agents or yourself, and not while the team roster
 is loading). The composer and bulk Set assignee have no single item, so they
@@ -1933,7 +1937,7 @@ they open. An outsider assigned while it is open, also by typing their whole
 address, joins the section checked, under the name the picker showed, and can
 be unticked there; people assigned before it opened stay pinned at the top. Team-member
 limits on the list never hide them. Check that someone the task is shared with
-by name (on a task shared with fewer than 50 outside people) appears under the
+by name (on a task shared with a few people) appears under the
 heading on its row, detail and touch sheet, that assigning
 them gives them the task, that someone assigned by address shows checked under
 the heading once the search clears, and that they are offered on a different
