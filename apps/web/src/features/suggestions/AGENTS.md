@@ -50,7 +50,8 @@ none of it: its idle pane is the composer alone.
   it with and without room for another column. The bar
   links the suggestion's other `about` items, and
   Rewrite opens the agent composer with the thread mentioned and the request
-  typed, unsent. A send time takes the card's footer instead, and a draft
+  typed, unsent, and first calls the thread's `onRewrite`, so the reply reads
+  its draft again when the session sent from that composer finishes a turn. A send time takes the card's footer instead, and a draft
   whose suggestion has left the feed (done over a day ago) has none.
 - The first generation starts in onboarding, not here: connecting an inbox
   calls `/suggestions/generate` once when either the person's suggestions or
