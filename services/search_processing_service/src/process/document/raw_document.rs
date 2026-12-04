@@ -71,7 +71,11 @@ const LIVE_WORD_CHUNK_CHARS: usize = 2000;
 /// paragraphs, each chunk keyed by its first paragraph's block.
 pub(crate) fn live_word_chunks(blocks: &LiveWordBlocks) -> Vec<(DocxNodeId, String)> {
     let mut chunks: Vec<(DocxNodeId, String)> = Vec::new();
-    for block in blocks.blocks.iter().filter(|block| !block.text.trim().is_empty()) {
+    for block in blocks
+        .blocks
+        .iter()
+        .filter(|block| !block.text.trim().is_empty())
+    {
         match chunks.last_mut() {
             Some((_, text)) if text.chars().count() < LIVE_WORD_CHUNK_CHARS => {
                 text.push('\n');
@@ -400,6 +404,7 @@ pub async fn update_search_with_raw_document(
     {
         return upsert_live_word(
             opensearch_client,
+            db,
             search_extractor_message,
             document_info,
             is_email_attachment,
@@ -665,6 +670,7 @@ async fn update_search_with_live_word(
     };
     upsert_live_word(
         opensearch_client,
+        db,
         search_extractor_message,
         document_info,
         is_email_attachment,
@@ -683,6 +689,7 @@ async fn update_search_with_live_word(
 )]
 async fn upsert_live_word(
     opensearch_client: &OpensearchClient,
+    db: &sqlx::Pool<sqlx::Postgres>,
     search_extractor_message: &SearchExtractorMessage,
     document_info: DocumentMetadata,
     is_email_attachment: bool,
@@ -708,7 +715,16 @@ async fn upsert_live_word(
             properties: vec![],
             is_email_attachment,
         })
-        .collect();
+        .collect::<Vec<_>>();
+    // Every upsert rewrites the parent, properties included.
+    let mut upserts = upserts;
+    attach_indexed_properties(
+        db,
+        &search_extractor_message.document_id,
+        sub_type.as_deref(),
+        &mut upserts,
+    )
+    .await?;
     upsert_document(opensearch_client, search_extractor_message, upserts).await
 }
 

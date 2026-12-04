@@ -8,6 +8,9 @@ use reqwest::StatusCode;
 /// The header internal callers present their key in.
 const INTERNAL_API_KEY_HEADER: &str = "x-internal-auth-key";
 
+/// Identifies the reads in DSS logs.
+const USER_AGENT: &str = "search_processing_service";
+
 /// Reads live Word paragraphs from DSS's internal route.
 pub struct LiveWordReader {
     client: reqwest::Client,
@@ -23,7 +26,10 @@ impl LiveWordReader {
     ) -> anyhow::Result<Self> {
         Ok(Self {
             client: reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(60))
+                // Every Word indexing event waits on this read, flag off too:
+                // a stalled DSS fails it promptly for a retry.
+                .timeout(std::time::Duration::from_secs(10))
+                .user_agent(USER_AGENT)
                 .build()?,
             document_storage_service_url,
             internal_api_key,

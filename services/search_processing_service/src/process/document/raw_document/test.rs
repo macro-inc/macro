@@ -977,6 +977,13 @@ async fn fake_live_word(
     let app = axum::Router::new().fallback(move |uri: Uri, headers: HeaderMap| {
         let recorded = recorded.clone();
         async move {
+            // Only the reader under test counts (see `sent_by_test_client`).
+            let from_reader = headers
+                .get(axum::http::header::USER_AGENT)
+                .is_some_and(|agent| agent == "search_processing_service");
+            if !from_reader {
+                return axum::http::StatusCode::NOT_FOUND.into_response();
+            }
             let key = headers
                 .get("x-internal-auth-key")
                 .and_then(|key| key.to_str().ok())
@@ -1168,5 +1175,35 @@ async fn a_late_conversion_of_a_word_document_with_a_live_copy_indexes_the_live_
             .iter()
             .any(|(_, body)| body.contains("\"node_id\":\"block:1\"")),
         "{requests:?}"
+    );
+}
+
+#[sqlx::test(
+    migrations = "../../crates/macro_db_client/migrations",
+    fixtures(
+        path = "../../../../../../crates/macro_db_client/fixtures",
+        scripts("basic_versioned_document")
+    )
+)]
+async fn a_conversion_of_a_word_document_without_a_live_copy_indexes_its_pdf(pool: sqlx::PgPool) {
+    let (endpoint, requests) = fake_storage(b"not a pdf").await;
+    let (live_word, reads) = fake_live_word(axum::http::StatusCode::NOT_FOUND, "{}").await;
+
+    update_search_with_raw_document(
+        &fake_opensearch(&endpoint),
+        &pool,
+        &fake_s3(&endpoint),
+        BUCKET,
+        &live_word,
+        &saved_pdf_message(FileType::Docx, CONVERTED_DOCUMENT_FILE_NAME),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(reads.lock().unwrap().len(), 1);
+    let requests = requests.lock().unwrap().clone();
+    assert!(
+        requests.iter().any(|(line, _)| line.starts_with("GET ")),
+        "the converted PDF is read: {requests:?}"
     );
 }
