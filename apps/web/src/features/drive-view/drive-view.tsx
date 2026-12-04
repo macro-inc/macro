@@ -48,7 +48,7 @@ import {
   topLevelFolders,
 } from './core/drive-items';
 import { DRIVE_SHARE_SOURCE_FACET_ID } from './core/drive-share-provenance';
-import { driveLocationLabel } from './core/location-label';
+import { driveLocationKey, driveLocationLabel } from './core/location-label';
 import {
   DriveDetailNavigationProvider,
   useDriveDetailNavigation,
@@ -354,7 +354,12 @@ function DriveComposition(props: { route: DriveRouteState }) {
   });
 
   function DriveRedesignBoundary() {
-    const inlineEdit = createDriveInlineEdit();
+    const locationKey = createMemo(() =>
+      driveLocationKey(selection().location)
+    );
+    const inlineEdit = createDriveInlineEdit({
+      visit: createMemo(on(locationKey, () => ({}))),
+    });
     const trash = createDriveTrashSource(() => {
       const loc = selection().location;
       return loc.kind === 'tab' && loc.tab === 'trash';

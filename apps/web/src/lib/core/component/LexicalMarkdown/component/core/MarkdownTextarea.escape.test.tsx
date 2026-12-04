@@ -4,6 +4,7 @@
 
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('../menu/MentionsMenu', () => ({ MentionsMenu: () => null }));
@@ -100,4 +101,22 @@ it('keeps Escape to itself unless asked to release it', async () => {
 
   await user.keyboard('{Escape}');
   expect(escapes).not.toHaveBeenCalled();
+});
+
+it('closes after turning editable once it opened', async () => {
+  const [editable, setEditable] = createSignal(false);
+  const { unmount } = render(() => (
+    <MarkdownTextarea
+      type="calendar"
+      editable={editable}
+      initialHtml="<p>Agenda</p>"
+      domRef={(element) => element.setAttribute('aria-label', 'Description')}
+    />
+  ));
+  await screen.findByLabelText('Description');
+
+  setEditable(true);
+  expect(() => setEditable(false)).not.toThrow();
+  setEditable(true);
+  expect(unmount).not.toThrow();
 });

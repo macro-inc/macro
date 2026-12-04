@@ -56,6 +56,10 @@ port. Design: `docs/design/agent-mailboxes.md`.
   removal (best effort, then the reconciler) and account deletion (retried);
   the read-only `GET`s by its team_agents oversight reads
   (`outbound/agent_mailboxes.rs`).
+- authentication_service's name reads (`/user/get_names*`, `/user/name`)
+  show an agent teammate's ready mailbox address as its `email` through the
+  `MailboxAddresses` port (`outbound/pg/addresses.rs`, one primary-key batch),
+  never its `.invalid` placeholder (`src/domain/shown_emails.rs` there).
 
 ## Checks
 
