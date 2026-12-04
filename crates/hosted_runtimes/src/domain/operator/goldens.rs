@@ -6,9 +6,10 @@
 //! no upgrade prepared, a host added later, and a golden a host lost.
 //!
 //! Every replica runs it: building a golden that is ready or building is a
-//! no-op on the host. A golden whose build failed is logged as an error and
-//! not built again here, so a failure that repeats never keeps the host's
-//! one build slot busy; a create or an image upgrade retries it. A host
+//! no-op on the host. A golden whose build failed is logged as an error once
+//! per replica when it fails (and at info once it recovers) and not built
+//! again here, so a failure that repeats never keeps the host's one build
+//! slot busy; a create or an image upgrade retries it. A host
 //! without an image's files cannot build its golden (an image upgrade
 //! stages them); that is logged, never fatal, and one unreachable host or
 //! golden skips only itself.
@@ -18,9 +19,14 @@ use tracing::field::Empty;
 use super::{ComputerOperator, internal};
 use crate::domain::image::GuestImage;
 use crate::domain::image_upgrade::{GoldenState, HostImageError, HostImages, new_computer_shapes};
+use crate::domain::lifecycle::HostId;
 use crate::domain::models::HostRecord;
 use crate::domain::ports::{ComputerRepo, Fleets, Harnesses, SetupNotices};
 use crate::domain::service::{Clock, ComputerError};
+use crate::domain::spec::ComputerResources;
+
+/// One golden: a host's image, in one shape.
+pub(super) type GoldenKey = (HostId, GuestImage, ComputerResources);
 
 /// What one goldens pass found, counted per host, image and shape.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -128,6 +134,10 @@ where
                         continue;
                     }
                 };
+                let key = (record.id, image.clone(), shape);
+                if !matches!(state, GoldenState::Failed(_)) && self.forget_failed_golden(&key) {
+                    tracing::info!(host_id = %record.id, host = %record.name, %image, vcpus = shape.vcpus.get(), memory_gib = shape.memory_gib.get(), "a golden that failed to build is no longer failed");
+                }
                 match state {
                     GoldenState::Ready => pass.ready += 1,
                     GoldenState::Building => pass.building += 1,
@@ -136,7 +146,9 @@ where
                     // wait on. A create or an image upgrade retries it.
                     GoldenState::Failed(reason) => {
                         pass.failed += 1;
-                        tracing::error!(host_id = %record.id, host = %record.name, %image, vcpus = shape.vcpus.get(), memory_gib = shape.memory_gib.get(), reason, "a golden of an image new computers are created from failed to build");
+                        if self.remember_failed_golden(key) {
+                            tracing::error!(host_id = %record.id, host = %record.name, %image, vcpus = shape.vcpus.get(), memory_gib = shape.memory_gib.get(), reason, "a golden of an image new computers are created from failed to build");
+                        }
                     }
                     GoldenState::Absent => match fleet.build_golden(image, shape).await {
                         Ok(_) => {
@@ -156,5 +168,21 @@ where
             }
         }
         Ok(())
+    }
+
+    /// Whether `key` was not already known failed.
+    fn remember_failed_golden(&self, key: GoldenKey) -> bool {
+        self.failed_goldens
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(key)
+    }
+
+    /// Whether `key` was known failed.
+    fn forget_failed_golden(&self, key: &GoldenKey) -> bool {
+        self.failed_goldens
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(key)
     }
 }
