@@ -69,6 +69,23 @@ async function shoot(page: Page, name: string) {
     await page.screenshot({ path: `${SCREENSHOTS}/${name}.png` });
 }
 
+/** The question a task dropped on a time asks. */
+const dropQuestion = (page: Page) => page.locator('[data-calendar-task-drop]');
+
+/** The faded flag where a drop would set a due date. */
+const dueFlagPreview = (page: Page) =>
+  page.locator('.fc-event.calendar-task-drop-due');
+
+/** A task's due flag on the grid. */
+const dueFlag = (page: Page, taskId: string) =>
+  page.locator(`[data-calendar-task-due="${taskId}"]`);
+
+/** The day whose all-day row holds the faded flag. */
+const previewDay = (page: Page) =>
+  dueFlagPreview(page).evaluate((element) =>
+    element.closest('[data-date]')?.getAttribute('data-date')
+  );
+
 test.describe('planned and logged time on the calendar grid', () => {
   // Class web-cal-session-blocks: when this fails, a task's planned or
   // logged time is missing from the week, drawn as the wrong kind, or the
@@ -99,49 +116,32 @@ test.describe('planned and logged time on the calendar grid', () => {
     await shoot(page, 'week-dark');
   });
 
-  // Class web-cal-session-plan: when this fails, dropping a task from the
-  // Tasks list onto the week plans nothing, the wrong hour, or plans on the
-  // all-day row; or its row never shows it planned.
-  test('a task dragged onto a slot plans an hour there, and not on the all-day row', async ({
+  // Class web-cal-session-plan: when this fails, a task dropped from the
+  // Tasks list on a time plans nothing, the wrong hour, or plans without
+  // asking; or its row never shows it planned.
+  test('a task dropped on a time asks first, and Enter plans an hour there', async ({
     page,
   }) => {
     await openSessions(page);
     const row = page.locator('[data-calendar-task="task-offsite"]');
     await expect(row.locator('[data-calendar-task-planned]')).toHaveCount(0);
-
-    const allDay = await page
-      .locator('.fc-timegrid-all-day-cushion, .fc-daygrid-body')
-      .first()
-      .boundingBox();
-    const thursday = await page
-      .locator('td.fc-timegrid-col[data-date="2030-01-03"]')
-      .boundingBox();
-    if (!allDay || !thursday) throw new Error('no all-day row');
-    const preview = page.locator('.fc-event', { hasText: 'Plan the offsite' });
-    const timed = await slot(page, '2030-01-03', '14:30:00');
-    const rowBox = await row.boundingBox();
-    if (!rowBox) throw new Error('no task row');
-    const grab = {
-      x: rowBox.x + rowBox.width / 2,
-      y: rowBox.y + rowBox.height / 2,
-    };
-    await page.mouse.move(grab.x, grab.y);
-    await page.mouse.down();
-    await page.mouse.move(grab.x + 10, grab.y + 10, { steps: 4 });
-    await page.mouse.move(timed.x, timed.y, { steps: 12 });
-    await expect(preview).toHaveCount(1);
-    await page.mouse.move(
-      thursday.x + thursday.width / 2,
-      allDay.y + allDay.height / 2,
-      { steps: 12 }
-    );
-    await expect(preview).toHaveCount(0);
-    await page.mouse.up();
-    expect(await recorded(page, 'planned')).toEqual([]);
-    // The refused row slides back to the list before it can be dragged again.
-    await expect(page.locator('.fc-event-dragging')).toHaveCount(0);
-
     await dragTo(page, row, await slot(page, '2030-01-03', '14:30:00'));
+
+    const question = dropQuestion(page);
+    await expect(question.getByRole('heading')).toHaveText('Plan the offsite');
+    const plan = question.getByRole('radio', { name: 'Plan time' });
+    await expect(plan).toBeChecked();
+    await expect(plan).toBeFocused();
+    await expect(question).toContainText('Thu, Jan 3, 2:30 – 3:30pm');
+    // The hour it would plan stays drawn while the question waits.
+    await expect(
+      page.locator('.fc-event', { hasText: 'Plan the offsite' })
+    ).toHaveCount(1);
+    expect(await recorded(page, 'planned')).toEqual([]);
+    await shoot(page, 'drop-question-plan');
+
+    await page.keyboard.press('Enter');
+    await expect(question).toHaveCount(0);
     await expect
       .poll(() => recorded(page, 'planned'))
       .toEqual([
@@ -151,11 +151,401 @@ test.describe('planned and logged time on the calendar grid', () => {
           end: '2030-01-03T20:30:00.000Z',
         },
       ]);
+    expect(await recorded(page, 'due')).toEqual([]);
     await expect(
       page.locator('.fc-event', { hasText: 'Plan the offsite' })
     ).toHaveCount(1);
     await expect(row.locator('[data-calendar-task-planned]')).toHaveCount(1);
+    await expect(page.locator('.calendar-view-host')).toBeFocused();
     await shoot(page, 'planned-by-drag');
+  });
+
+  // Class web-cal-task-drop-due: when this fails, choosing Due date on a
+  // dropped task plans it instead, sets the wrong time, previews nothing in
+  // the day's all-day row, or the arrows take the keyboard off the choices.
+  test('Due date sets the due date and time of the drop, by keyboard and by mouse', async ({
+    page,
+  }) => {
+    await openSessions(page);
+    const row = page.locator('[data-calendar-task="task-offsite"]');
+    await dragTo(page, row, await slot(page, '2030-01-03', '14:30:00'));
+    const question = dropQuestion(page);
+    const plan = question.getByRole('radio', { name: 'Plan time' });
+    const due = question.getByRole('radio', { name: 'Due date' });
+    await expect(plan).toBeFocused();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(due).toBeChecked();
+    await expect(due).toBeFocused();
+    await expect(question).toContainText('Thu, Jan 3, 2:30pm');
+    await expect(
+      question.getByRole('button', { name: 'Set due date' })
+    ).toBeVisible();
+    // A faded flag in Thursday's all-day row stands in for the hour block.
+    await expect(dueFlagPreview(page)).toHaveCount(1);
+    expect(await previewDay(page)).toBe('2030-01-03');
+    await expect(
+      page.locator('.fc-timegrid-event', { hasText: 'Plan the offsite' })
+    ).toHaveCount(0);
+    await shoot(page, 'drop-question-due');
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(plan).toBeChecked();
+    await expect(plan).toBeFocused();
+    await expect(dueFlagPreview(page)).toHaveCount(0);
+    await expect(
+      page.locator('.fc-timegrid-event', { hasText: 'Plan the offsite' })
+    ).toHaveCount(1);
+
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(question).toHaveCount(0);
+    expect(await recorded(page, 'due')).toEqual([
+      { taskId: 'task-offsite', at: '2030-01-03T19:30:00.000Z', allDay: false },
+    ]);
+    expect(await recorded(page, 'planned')).toEqual([]);
+    await expect(dueFlag(page, 'task-offsite')).toHaveCount(1);
+    await expect(dueFlagPreview(page)).toHaveCount(0);
+
+    // The same by mouse, on another task.
+    await dragTo(
+      page,
+      page.locator('[data-calendar-task="task-budget"]'),
+      await slot(page, '2030-01-04', '10:00:00')
+    );
+    await expect(plan).toBeChecked();
+    await question.getByText('Due date', { exact: true }).click();
+    await expect(due).toBeChecked();
+    await question.getByRole('button', { name: 'Set due date' }).click();
+    await expect(question).toHaveCount(0);
+    expect((await recorded(page, 'due')).at(-1)).toEqual({
+      taskId: 'task-budget',
+      at: '2030-01-04T15:00:00.000Z',
+      allDay: false,
+    });
+    expect(await recorded(page, 'planned')).toEqual([]);
+  });
+
+  // Class web-cal-task-drop-cancel: when this fails, closing the question a
+  // drop asks still plans the task or sets its due date, leaves its preview
+  // on the grid, or the press outside also starts a new event.
+  test('Escape, Cancel, the close button or a press outside leave the task as it was', async ({
+    page,
+  }) => {
+    await openSessions(page);
+    const row = page.locator('[data-calendar-task="task-offsite"]');
+    const question = dropQuestion(page);
+    const preview = page.locator('.fc-event', { hasText: 'Plan the offsite' });
+    const dismissals: [string, () => Promise<void>][] = [
+      ['Escape', () => page.keyboard.press('Escape')],
+      [
+        'Cancel',
+        () => question.getByRole('button', { name: 'Cancel' }).click(),
+      ],
+      ['Close', () => question.getByRole('button', { name: 'Close' }).click()],
+      [
+        'a press outside',
+        async () => {
+          const outside = await slot(page, '2030-01-05', '16:00:00');
+          await page.mouse.click(outside.x, outside.y);
+        },
+      ],
+    ];
+    for (const [name, dismiss] of dismissals) {
+      await dragTo(page, row, await slot(page, '2030-01-03', '14:30:00'));
+      await expect(
+        question.getByRole('radio', { name: 'Plan time' }),
+        name
+      ).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(dueFlagPreview(page), name).toHaveCount(1);
+      await dismiss();
+      await expect(question, name).toHaveCount(0);
+      await expect(preview, name).toHaveCount(0);
+      await expect(dueFlagPreview(page), name).toHaveCount(0);
+    }
+    expect(await recorded(page, 'planned')).toEqual([]);
+    expect(await recorded(page, 'due')).toEqual([]);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  // Class web-cal-task-drop-past: when this fails, a task dropped on a time
+  // that has passed offers to plan it there, or opens without saying why it
+  // can't.
+  test('a time that has passed opens on Due date, with Plan time off', async ({
+    page,
+  }) => {
+    await openSessions(page);
+    await dragTo(
+      page,
+      page.locator('[data-calendar-task="task-offsite"]'),
+      await slot(page, '2030-01-02', '09:00:00')
+    );
+    const question = dropQuestion(page);
+    await expect(
+      question.getByRole('radio', { name: 'Plan time' })
+    ).toBeDisabled();
+    const due = question.getByRole('radio', { name: 'Due date' });
+    await expect(due).toBeChecked();
+    await expect(due).toBeFocused();
+    await expect(question).toContainText('That time has passed');
+    await shoot(page, 'drop-question-past');
+    await page.keyboard.press('ArrowLeft');
+    await expect(due).toBeChecked();
+    await page.keyboard.press('Enter');
+    await expect(question).toHaveCount(0);
+    expect(await recorded(page, 'due')).toEqual([
+      { taskId: 'task-offsite', at: '2030-01-02T14:00:00.000Z', allDay: false },
+    ]);
+    expect(await recorded(page, 'planned')).toEqual([]);
+  });
+
+  test('a cancelled or superseded task read cannot reopen the drop question', async ({
+    page,
+  }) => {
+    await openSessions(page, '?holdTaskReads');
+    const offsite = page.locator('[data-calendar-task="task-offsite"]');
+    const budget = page.locator('[data-calendar-task="task-budget"]');
+    const target = await slot(page, '2030-01-03', '14:30:00');
+    const releaseRead = () =>
+      page.evaluate(() =>
+        (
+          window as unknown as { __releaseTaskRead: () => void }
+        ).__releaseTaskRead()
+      );
+
+    await dragTo(page, offsite, target);
+    await expect
+      .poll(() => recorded(page, 'readTask'))
+      .toEqual(['task-offsite']);
+    await page.keyboard.press('Escape');
+    await releaseRead();
+    await expect
+      .poll(() => recorded(page, 'readTaskFinished'))
+      .toEqual(['task-offsite']);
+    await expect(dropQuestion(page)).toHaveCount(0);
+
+    await dragTo(page, offsite, target);
+    await dragTo(page, budget, target);
+    await expect.poll(() => recorded(page, 'readTask')).toHaveLength(3);
+    await releaseRead();
+    await expect.poll(() => recorded(page, 'readTaskFinished')).toHaveLength(2);
+    await expect(dropQuestion(page)).toHaveCount(0);
+    await releaseRead();
+    await expect(dropQuestion(page).getByRole('heading')).toHaveText(
+      'Review the budget'
+    );
+    await page.keyboard.press('Escape');
+    expect(await recorded(page, 'planned')).toEqual([]);
+    expect(await recorded(page, 'due')).toEqual([]);
+  });
+
+  test('a failed planned-session read still allows timed and all-day due drops', async ({
+    page,
+  }) => {
+    await openSessions(page, '?sessionsUnavailable');
+    const row = page.locator('[data-calendar-task="task-offsite"]');
+    await dragTo(page, row, await slot(page, '2030-01-03', '14:30:00'));
+    await expect(
+      dropQuestion(page).getByRole('radio', { name: 'Plan time' })
+    ).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(dropQuestion(page)).toHaveCount(0);
+
+    const day = page.locator('td.fc-daygrid-day[data-date="2030-01-04"]');
+    const target = await day.boundingBox();
+    if (!target) throw new Error('no all-day target');
+    await dragTo(page, row, {
+      x: target.x + target.width / 2,
+      y: target.y + target.height / 2,
+    });
+    await expect
+      .poll(() => recorded(page, 'due'))
+      .toEqual([
+        {
+          taskId: 'task-offsite',
+          at: '2030-01-03T19:30:00.000Z',
+          allDay: false,
+        },
+        {
+          taskId: 'task-offsite',
+          at: '2030-01-04T05:00:00.000Z',
+          allDay: true,
+        },
+      ]);
+    expect(await recorded(page, 'planned')).toEqual([]);
+    await expect(dropQuestion(page)).toHaveCount(0);
+  });
+
+  // Class web-cal-task-drop-replace: when this fails, a task that already
+  // has a due date hides which date it replaces, or keeps its old flag once
+  // the new one is set.
+  test('a due date it replaces is struck through, and its flag moves', async ({
+    page,
+  }) => {
+    await openSessions(page);
+    const friday = dueFlag(page, 'task-printer');
+    await expect(friday).toHaveCount(1);
+    await dragTo(
+      page,
+      page.locator('[data-calendar-task="task-printer"]'),
+      await slot(page, '2030-01-03', '14:30:00')
+    );
+    const question = dropQuestion(page);
+    await expect(
+      question.getByRole('radio', { name: 'Plan time' })
+    ).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(question.locator('s')).toHaveText('Fri, Jan 4');
+    await expect(question).toContainText('Was due Fri, Jan 4');
+    await expect(question).toContainText('Thu, Jan 3, 2:30pm');
+    await expect(
+      page.locator('.fc-event.calendar-task-due-replaced')
+    ).toHaveCount(1);
+    await expect(dueFlagPreview(page)).toHaveCount(1);
+    await shoot(page, 'drop-question-replaces');
+
+    await page.keyboard.press('Enter');
+    expect(await recorded(page, 'due')).toEqual([
+      { taskId: 'task-printer', at: '2030-01-03T19:30:00.000Z', allDay: false },
+    ]);
+    await expect(friday).toHaveCount(1);
+    expect(
+      await friday.evaluate((element) =>
+        element.closest('[data-date]')?.getAttribute('data-date')
+      )
+    ).toBe('2030-01-03');
+    await expect(
+      page.locator('.fc-event.calendar-task-due-replaced')
+    ).toHaveCount(0);
+  });
+
+  // Class web-cal-task-drop-failed: when this fails, a plan the server
+  // refuses closes the question as if it had landed, or says nothing.
+  test('a refused plan keeps the question open and says why', async ({
+    page,
+  }) => {
+    await openSessions(page, '?planFails');
+    await dragTo(
+      page,
+      page.locator('[data-calendar-task="task-offsite"]'),
+      await slot(page, '2030-01-03', '14:30:00')
+    );
+    const question = dropQuestion(page);
+    await expect(
+      question.getByRole('radio', { name: 'Plan time' })
+    ).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(question.getByRole('alert')).toHaveText(
+      'Couldn’t plan this time'
+    );
+    await expect(
+      question.getByRole('radio', { name: 'Plan time' })
+    ).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+    expect(await recorded(page, 'due')).toEqual([]);
+  });
+
+  // Class web-cal-task-drop-again: when this fails, a task that already has
+  // planned time can't be planned again by a drop.
+  test('a planned task dropped again gets another hour', async ({ page }) => {
+    await openSessions(page);
+    const blocks = page.locator('.fc-event', { hasText: 'Write the proposal' });
+    await expect(blocks).toHaveCount(2);
+    await dragTo(
+      page,
+      page.locator('[data-calendar-task="task-proposal"]'),
+      await slot(page, '2030-01-04', '16:00:00')
+    );
+    await expect(
+      dropQuestion(page).getByRole('radio', { name: 'Plan time' })
+    ).toBeChecked();
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() => recorded(page, 'planned'))
+      .toEqual([
+        {
+          taskId: 'task-proposal',
+          start: '2030-01-04T21:00:00.000Z',
+          end: '2030-01-04T22:00:00.000Z',
+        },
+      ]);
+    await expect(blocks).toHaveCount(3);
+  });
+
+  // Class web-cal-task-drop-day: when this fails, a task dropped on a day
+  // (the all-day row, or a day in Month) asks a question, plans time, or
+  // sets no due date; or dragging over a day previews a timed block there.
+  test('a task dropped on a day sets that day as its due date, without asking', async ({
+    page,
+  }) => {
+    await openSessions(page);
+    const row = page.locator('[data-calendar-task="task-offsite"]');
+    const allDay = await page
+      .locator('.fc-timegrid-all-day-cushion, .fc-daygrid-body')
+      .first()
+      .boundingBox();
+    const thursday = await page
+      .locator('td.fc-timegrid-col[data-date="2030-01-03"]')
+      .boundingBox();
+    if (!allDay || !thursday) throw new Error('no all-day row');
+    const rowBox = await row.boundingBox();
+    if (!rowBox) throw new Error('no task row');
+    const grab = {
+      x: rowBox.x + rowBox.width / 2,
+      y: rowBox.y + rowBox.height / 2,
+    };
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    await page.mouse.move(grab.x + 10, grab.y + 10, { steps: 4 });
+    await page.mouse.move(
+      thursday.x + thursday.width / 2,
+      allDay.y + allDay.height / 2,
+      { steps: 12 }
+    );
+    // Over the all-day row the drag shows the flag it would set.
+    await expect(dueFlagPreview(page)).toHaveCount(1);
+    await expect(dueFlagPreview(page)).toContainText('Plan the offsite');
+    await shoot(page, 'drag-over-all-day');
+    await page.mouse.up();
+    await expect(dropQuestion(page)).toHaveCount(0);
+    await expect
+      .poll(() => recorded(page, 'due'))
+      .toEqual([
+        {
+          taskId: 'task-offsite',
+          at: '2030-01-03T05:00:00.000Z',
+          allDay: true,
+        },
+      ]);
+    expect(await recorded(page, 'planned')).toEqual([]);
+    await expect(dueFlag(page, 'task-offsite')).toHaveCount(1);
+    await expect(page.locator('.fc-event-dragging')).toHaveCount(0);
+
+    await openSessions(page, '?view=month');
+    const day = await page
+      .locator('td.fc-daygrid-day[data-date="2030-01-10"]')
+      .boundingBox();
+    if (!day) throw new Error('no day in the month');
+    await dragTo(page, page.locator('[data-calendar-task="task-budget"]'), {
+      x: day.x + day.width / 2,
+      y: day.y + day.height / 2,
+    });
+    await expect(dropQuestion(page)).toHaveCount(0);
+    await expect
+      .poll(() => recorded(page, 'due'))
+      .toEqual([
+        {
+          taskId: 'task-budget',
+          at: '2030-01-10T05:00:00.000Z',
+          allDay: true,
+        },
+      ]);
+    expect(await recorded(page, 'planned')).toEqual([]);
+    await expect(dueFlag(page, 'task-budget')).toHaveCount(1);
+    await shoot(page, 'due-by-month-drop');
   });
 
   // Class web-cal-session-move: when this fails, dragging a planned block
