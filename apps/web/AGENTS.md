@@ -964,7 +964,10 @@ The phone Settings page's Busy calendars list (the real `MobileBusyCalendars`
 over the availability query) has a backend-free phone regression: each
 account's calendars sit under its address, so a calendar of the same name on
 two accounts is told apart, and a tap saves only that account's calendar.
-`BUSY_CALENDARS_SCREENSHOT_DIR` saves its screenshot:
+Under the Enable notifications prompt (`?prompt`, above a dock-sized inset) the
+last calendars scroll out from under it and take a tap, and once it is
+answered the list keeps only the dock's room.
+`BUSY_CALENDARS_SCREENSHOT_DIR` saves their screenshots:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts busy-calendars.browser.e2e.ts`.
 
 A busy day of the month says how many more meetings it holds in the interface
