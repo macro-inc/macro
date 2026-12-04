@@ -70,6 +70,10 @@ values and TOTP keys. Agents use a narrower vault API for their own work.
   creators. Erasure is acknowledged only by a GET 404 on the namespace.
 - Imports hold one team lease for the batch; don't replace it with item locks.
   Limits are `password_import::vault` constants.
+- Every committed metadata change calls `VaultChangeSink::publish` with ids
+  only right after commit, before later fallible steps (audit, provider erase
+  or read); staged intents and private favorites publish nothing, and publish
+  never fails or blocks the write.
 
 ## Related
 

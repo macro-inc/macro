@@ -69,8 +69,12 @@ membership, each idempotent, seat last; the account stays deactivated.
 - `Phase::Destroying` is a released computer's terminal phase, not a stuck one;
   check `hosted_runtime_effect` for a pending Destroy.
 - An agent's voice and persona live in its own repo (`voice.json`,
-  `persona.json` under `config/`), committed through agent_git; an agent that wrote its
-  own identity file ignores later job-description edits until it rewrites it.
+  `persona.json` under `config/`), committed through agent_git (`PATCH /team_agents/me`
+  shares `apply_profile_change` behind the creator's rollout); an agent that
+  wrote its own identity file ignores later job-description edits until it
+  rewrites it.
+- Admin mail oversight reads `outbound/email_service_mail.rs` (never creating a
+  mailbox); DSS exposes the mailbox index over GraphQL (`crates/graphql_team_agent_mail`).
 
 ## Related
 

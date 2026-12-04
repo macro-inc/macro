@@ -50,10 +50,13 @@ From this directory, after the root `bun install` and `bun run build` in
   (`behavior/capabilities/heartbeat/repository.ts`), never `git` by hand.
 - Read the agent's repository from `config.root`, never beside this package,
   which is read-only on a computer.
-- Owner-configurable behaviors (greeting, typing indicator, fixed DM) belong in
-  `behavior/capabilities/settings/registry.ts` (`config/behavior.json`, read
-  via `readBehavior`) so the agent can list (`mySettings`) and update them
-  (`setMySetting`).
+- Owner-configurable behaviors (booleans or bounded ints: greeting, typing
+  indicator/speed, fixed DM) belong in `behavior/capabilities/settings/registry.ts`
+  (`config/behavior.json`, read via `readBehavior`) so the agent can list
+  (`mySettings`) and update them (`setMySetting`).
+- `capabilities/profile` edits the agent's face (`@macro-inc/agent-portrait`),
+  name, role, and voice (`PATCH /team_agents/me`); `change_voice` rejoins an
+  active call immediately.
 - Code asks for a model role (`behavior/agent/roles.ts`), never a model.
 - Read refusals by their typed code (`crates/brain_gateway/contract/refusals.json`),
   never the prose.

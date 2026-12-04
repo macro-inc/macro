@@ -4,12 +4,13 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { state as makeState } from '../../../context/state.ts';
 import { created, type Digest } from '../../jobs/digest.ts';
 import { ringMs } from '../arbiter.ts';
-import type { BrainNeeds } from '../brain.ts';
+import { type BrainNeeds, rejoinedNote } from '../brain.ts';
 import { callsPaths } from '../config.ts';
 import { eventLog } from '../events.ts';
 import {
   type Appraisal,
   aloneMs,
+  backLine,
   greeting,
   type JoinInput,
   type JoinPorts,
@@ -17,6 +18,7 @@ import {
   type LeaveSignal,
   leaveReason,
   nobodyMs,
+  rejoinExit,
   type SessionNeeds,
   seat,
   uninvitedGreeting,
@@ -809,4 +811,36 @@ test('a join by hand has no call id until the room: its events start there', asy
   h.signals.get('SIGTERM')?.();
   await over;
   expect(h.appraised[0]?.channelId).toBeUndefined();
+});
+
+test('its voice changed with a person on the call: it leaves to come straight back, not hung up, and the call is recorded when it ends', async () => {
+  const h = harness();
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  h.humans.push('macro|ann@example.com');
+  expect(h.captured.brain?.onVoiceChanged?.()).toBe(true);
+  expect(await over).toMatchObject({ code: rejoinExit, why: 'new voice' });
+  expect(h.hungUp).toEqual([]);
+  expect(h.appraised).toEqual([]);
+  expect(h.types()).toContain('call.voice_rejoin');
+});
+
+test('its voice changed with only agents on the call: it stays, and the new voice is for the next call', async () => {
+  const h = harness({ agentsOnly: true });
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  expect(h.captured.brain?.onVoiceChanged?.()).toBe(false);
+  expect(h.types()).toContain('call.voice_next_call');
+  h.signals.get('SIGINT')?.();
+  expect(await over).toMatchObject({ code: 0, why: 'SIGINT' });
+});
+
+test('back on the call with its new voice: it says so instead of hello, and the brain knows it is the same call', async () => {
+  const h = harness();
+  const over = h.run({ callId: 'call-1', rejoined: true });
+  await h.settle();
+  expect(h.said).toEqual([{ line: backLine, options: undefined }]);
+  expect(h.captured.brain?.note).toBe(rejoinedNote);
+  h.signals.get('SIGINT')?.();
+  await over;
 });
