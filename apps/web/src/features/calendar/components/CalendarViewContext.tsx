@@ -450,15 +450,12 @@ export const [CalendarViewContextProvider, useCalendarView] =
         changed = hiddenChanged || changed;
         if (!changed) return;
         if (hiddenChanged) setPreferences('hiddenSourceIds', [...hidden]);
-
+        if (!visible) closeHiddenEventDetails();
+      };
+      const closeHiddenEventDetails = () => {
         const selected = selection.event();
-        if (
-          !visible &&
-          selected &&
-          !isCalendarEventVisible(selected, isSourceVisible)
-        ) {
+        if (selected && !isCalendarEventVisible(selected, isSourceVisible))
           closeEventDetails();
-        }
       };
       const setSourceVisibility = (sourceId: string, visible: boolean) =>
         setSourcesVisibility([sourceId], visible);
@@ -471,6 +468,15 @@ export const [CalendarViewContextProvider, useCalendarView] =
         hiddenSourceIds,
         teamOooMembers: teamMembers.members,
         teamOooMemberIds: teamMembers.selectedMemberIds,
+        teamOooDefaultMemberIds: teamMembers.defaultMemberIds,
+        setTeamOooMembers: (ownerIds: readonly string[]) => {
+          teamMembers.setMembers(ownerIds);
+          closeHiddenEventDetails();
+        },
+        resetTeamOooMembers: () => {
+          teamMembers.resetMembers();
+          closeHiddenEventDetails();
+        },
         isSourceVisible,
         setSourceVisibility,
         setSourcesVisibility,
