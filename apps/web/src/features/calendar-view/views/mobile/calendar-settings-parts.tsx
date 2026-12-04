@@ -1,9 +1,28 @@
 import { PhoneMenuChoice } from '@app/features/calendar/components/composer/phone-menu/PhoneMenuChoice';
 import { SheetGroup } from '@components/app/mobile/SheetGroup';
+import { mobilePromptReach } from '@core/component/Toast/mobile-prompt-reach';
 import CaretIcon from '@icon/system/regular/caret-down.svg';
 import { Button, ToggleSwitch } from '@ui';
 import type { JSX } from 'solid-js';
 import { createUniqueId, For, Show } from 'solid-js';
+
+/**
+ * The phone settings pages' scroll area. Its end clears the dock, or a
+ * persistent prompt (Enable notifications) where one reaches higher, so the
+ * last rows can scroll out from under it.
+ */
+export function CalendarSettingsScroll(props: { children: JSX.Element }) {
+  return (
+    <div
+      class="min-h-0 flex-1 overflow-y-auto px-3 pt-[var(--mobile-content-inset-top,0px)]"
+      style={{
+        'padding-bottom': `calc(var(--mobile-content-inset-bottom, 0px) + max(2rem, ${mobilePromptReach() + 16}px))`,
+      }}
+    >
+      {props.children}
+    </div>
+  );
+}
 
 export function CalendarSettingsGroup(props: {
   title: string;

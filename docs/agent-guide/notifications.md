@@ -95,7 +95,9 @@ as does pressing the bell on the app rail again; a calendar event shows Back in
 the Calendar's header. Wide, with the list hidden, the preview's top bar offers
 **Show navigation**.
 Previewing marks the row seen, including
-notifications the row hides, and drops its unread dot. With a preview open, `j`/`k` move it along the
+notifications the row hides, and drops its unread dot. A row with no preview of
+its own (a CRM email sharing notice, a vault request, a runtime's access
+notice) opens in place instead, and is marked seen as it opens. With a preview open, `j`/`k` move it along the
 list and through unfolded notifications; `l` or the right arrow unfolds the focused
 stack and the left arrow folds it from anywhere inside it. Opening a notification
 marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it, and the list's focus, move to the stack's next notification (to the row when one is left). Undo works as for a row. Choosing what's
@@ -204,8 +206,9 @@ use: the filter drawer (Type), then All and Unread pills. Rows keep the same ana
 and inline row buttons; at phone width they have a larger avatar and slightly larger
 text; a read row there fades its avatar and mutes its text, so unread rows stand
 out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notification opens it
-full-screen in place (a company's or contact's Discussion row at its message, as the
-desktop preview does), tapping a stack's caret unfolds it, a left swipe marks it
+full-screen in place, at its comment or message as the desktop preview does (a
+task's Discussion sheet, a document's Discussion or anchored thread, a project's,
+company's or contact's Discussion), tapping a stack's caret unfolds it, a left swipe marks it
 done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
 so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The

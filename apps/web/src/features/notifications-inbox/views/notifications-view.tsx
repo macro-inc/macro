@@ -321,6 +321,7 @@ export function NotificationsView(props: NotificationsViewProps) {
     }
     const target = previewTargetFor(row, notification);
     if (!target) {
+      markSeen(row);
       props.onOpen(row, { newSplit: false, notification });
       return;
     }

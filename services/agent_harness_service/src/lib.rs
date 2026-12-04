@@ -51,6 +51,7 @@ mod routine_code;
 mod routine_sessions;
 mod runtime_commands;
 mod runtime_gauges;
+mod runtime_operations;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
@@ -1827,6 +1828,7 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 harnessd: harnessd.clone(),
             },
+            computers::release_rollout(&config, &pool).await?,
             hosted_runtimes::outbound::pg::PgEffectSignals::listen(
                 pool.clone(),
                 &computer_tasks,
@@ -2363,6 +2365,13 @@ pub async fn run() -> anyhow::Result<()> {
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
+    let runtime_operations = runtime_operations::router(
+        &config,
+        &pool,
+        computer_operator.clone(),
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    )
+    .await;
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2626,6 +2635,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_capabilities(capabilities)
             .with_voices(voices)
             .with_browser_network(browser_network)
+            .with_runtime_operations(runtime_operations)
             .with_mode_choice(mode_choice)
             .with_pull_requests(pull_requests)
             .with_session_tasks(session_task_links)

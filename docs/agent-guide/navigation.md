@@ -855,10 +855,10 @@ opened. Every other view searches from the expandable Search icon in its list
 header.
 That header field hands the keyboard to the results: `ArrowDown` or `Enter`
 moves to the first row, where `j`/`k` and the arrows continue, and `Escape`
-leaves the field with the search still on screen. `Escape` in the list then
-steps back one level at a time: it clears a selection first, then the search.
-`Cmd/Ctrl+F` returns to the field with the query selected;
-only the field's X clears from inside it. An empty field collapses on `Escape`.
+leaves the field with the search still on screen. `Escape` in the list clears
+a selection but never the search, in every list header (Email, Tasks, Drive,
+Home, Reviews, CRM, Bookings and the rest): only the field's X ends it.
+`Cmd/Ctrl+F` returns to the field with the query selected. An empty field collapses on `Escape`.
 Check it in Email, Tasks, Drive, and Projects, which land on the first row and
 scroll it into view; a list without the shared list keys keeps the row it was
 on. Where the view has no keyboard list on screen (Passwords, the booking
@@ -868,9 +868,9 @@ search loads counts as having no rows until they arrive. `Enter` on one of Email
 searches still moves to the list, which lands on the first row once that
 search's rows arrive.
 Home's, Chat's and Agents' sidebar search fields follow the same rules, landing
-on the first matching row of the sidebar list; emptying the field from the list
-collapses it back to the Search icon. An `Escape` pressed in the preview or
-conversation beside the sidebar leaves the search alone. Home's and Agents'
+on the first matching row of the sidebar list; `Escape` on an empty field
+collapses it back to the Search icon, and no `Escape`, in the list or in the
+preview or conversation beside it, clears the search. Home's and Agents'
 fields stay open while their query filters the list, including after the
 sidebar remounts (a window narrowed and widened again), and the Search icon
 then closes the field and clears the query, as the field's X does in a list
@@ -952,7 +952,9 @@ Markdown escapes (`in_progress`, not `in\_progress`), names and addresses in
 Type directly; predictions refresh while typing, at most once every 200 ms with
 separate classification and field-extraction queues. Each queue keeps one request
 in flight and coalesces updates to the latest text; field extraction never blocks
-type prediction. The classifier chooses a form; extraction supplies its addressing
+type prediction. Formatting alone (bold, italic, inline code) refreshes nothing
+in a search, so **Search for** keeps its extracted operators; other forms predict
+again so their body keeps the formatting. The classifier chooses a form; extraction supplies its addressing
 and outgoing body. It recognizes AI, global Macro search, email,
 Markdown note, task, calendar event, or message/DM. The main editor keeps focus
 while editable fields appear below it. **Content type** defaults to **Auto**;
@@ -1054,7 +1056,9 @@ when Shift is released before Enter; neither key release opens the selected
 result. Before Universal Input activates, Shift+Enter in the Command K search
 input opens the selected result in a new split. Multiline input hides the
 Macro logo and removes its reserved spacing so text uses the full width. **Escape** exits
-result navigation; a second Escape closes the menu. The content type selector
+result navigation; a second Escape closes the menu. In the composer, Escape first
+closes an open editor menu (the formatting bar, a link, mention or skill menu),
+and the next one closes Command K, keeping the draft. The content type selector
 uses the shared styled dropdown with a selection checkmark and platform-specific
 shortcut tooltip. Search navigation and type cycling use the app's scoped
 hotkey manager; inline editor menus take precedence.
@@ -1103,9 +1107,17 @@ Markdown description, and editable property pills, including Due date, and the
 same **Customer / Contact** pill as the task composer when its flags are on (see
 [tasks](tasks.md)). Extraction never fills that pill.
 Calendar uses the event composer's date/time popovers and calendar, guest, and
-location and recurrence pills, including the shared custom recurrence builder.
+location and recurrence pills, including the calendar's own custom repeat editor.
 Manual recurrence choices, including Does not repeat, survive later predictions.
 All these controls preserve manual edits during inference.
+The event draft keeps time in the person's own zone, as the composer does a new
+event: their time zone setting, else the device's. Extraction resolves "tomorrow
+at 3pm" there, the draft shows that zone under its times, and its repeat rule
+reads its weekday there, so a weekly series keeps its hour across daylight
+saving. It speaks the interface language whole, with the composer's messages:
+its labels, menus, date picker, repeat editor and the reason **Create event**
+is disabled. **Cmd/Ctrl+Enter** creates the event from any of its fields,
+the description and an open time or location field included.
 The submit shortcut is shown beside the
 action label in its button. Ambiguous names require a specific selection. Calendar
 shows the absolute date, time, timezone, calendar, and invitees. For example,
@@ -1894,7 +1906,15 @@ any text with a search operator (`type:task`, `from:me`, `type:doc frogs`), leav
 `MCP setup`. Keys: Tab cycles category, Esc closes; clicking a category, the
 selected one too, leaves focus in the field, so typing goes on there (arrow
 keys on a focused category still move between categories); the menu opens on All again,
-except that a category shortcut opens it on its category. Enter and Shift+Enter
+except that a category shortcut opens it on its category. Esc, a click outside
+and Cmd+K again (`CommandState.dismiss`) keep what was typed, with the
+composer's draft (Search for included); the next opening on All shows it again
+with its text selected (decided as it opens, `beginOpening`), so typing
+replaces it, and a composer draft typed over starts afresh instead of keeping
+its type and fields (`typesOverKeptText`). Choosing a row or finishing in the
+composer (`close`) uses it up, as does closing while the composer sends; a
+category shortcut, entity actions and a command scope open without it and
+leave it for later. Enter and Shift+Enter
 never add a line break to the field, rows or not. The category strip and
 footer have transparent backgrounds.
 

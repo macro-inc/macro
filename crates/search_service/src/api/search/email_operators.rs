@@ -5,8 +5,9 @@
 //! matching mail out. `in:trash` and `in:spam` name folders the search index
 //! never holds, so they match nothing.
 //!
-//! The terms come from [`super::terms::split_search_terms`], so a quoted value
-//! (`subject:"team lunch"`) arrives as one term. A term that names no known
+//! The terms come from [`super::terms::split_operator_terms`], so a quoted value
+//! (`subject:"team lunch"`) arrives as one term, and a term typed in quotes
+//! from its start (`"is:unread"`) arrives in them, as text. A term that names no known
 //! operator, or a known one with an invalid value, stays a search term; with
 //! a minus in front it leaves out the mail containing that word instead.
 //! Every operator becomes an [`EmailFilters`] field, so the same typed text

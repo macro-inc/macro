@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { RecordArchivedStatus } from '../components/record-archived-status';
 import { RecordVisibilityAction } from '../components/record-visibility-action';
 import { useCrmContext } from '../context/crm-context';
@@ -18,6 +18,7 @@ export function CompanyVisibilityButton(props: {
   const { company } = useCompanyQuery(() => props.companyId);
   const isAdmin = useIsTeamAdmin();
   const mutation = useSetCompanyHiddenMutation();
+  const [requested, setRequested] = createSignal<boolean>();
   const action = () => (
     <Show when={company()}>
       {(current) => (
@@ -29,30 +30,32 @@ export function CompanyVisibilityButton(props: {
           grouped={props.grouped}
           labelled={props.labelled}
           canManage={isAdmin()}
-          pending={mutation.isPending}
-          onChange={(hidden, success, failure) =>
-            mutation.mutate(
-              { companyId: current().id, hidden },
-              {
-                onSuccess: () => {
-                  success();
-                  context.feedback.success(
-                    hidden ? 'Company archived' : 'Company restored'
-                  );
-                },
-                onError: () => {
-                  failure();
-                  context.feedback.failure('Could not update company');
-                },
+          // Once the change lands only the lists are refreshing, and the
+          // control already offers the opposite change.
+          pending={mutation.isPending && requested() !== current().hidden}
+          onChange={(hidden, success, failure) => {
+            setRequested(hidden);
+            // Each press reports its own outcome, even when the opposite
+            // change starts before this one has finished refreshing.
+            mutation.mutateAsync({ companyId: current().id, hidden }).then(
+              () => {
+                success();
+                context.feedback.success(
+                  hidden ? 'Company archived' : 'Company restored'
+                );
+              },
+              () => {
+                failure();
+                context.feedback.failure('Could not update company');
               }
-            )
-          }
+            );
+          }}
         />
       )}
     </Show>
   );
   return (
-    <Show when={company() && !!company()?.hidden === !!props.identity}>
+    <Show when={company() && (!props.identity || company()?.hidden)}>
       <Show when={props.identity} fallback={action()}>
         <RecordArchivedStatus kind="company">{action()}</RecordArchivedStatus>
       </Show>

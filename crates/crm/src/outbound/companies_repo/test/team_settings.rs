@@ -132,7 +132,7 @@ async fn update_team_settings_partial_changes_only_provided_fields(
         )])),
         team_views: Some(json!([{ "id": "v1", "name": "My view" }])),
         default_team_view_id: Some(Some("v1".to_string())),
-        default_stages: Some(Some(vec![crate::domain::stages::TeamStage {
+        default_stages: Some(Some(vec![crate::domain::model::TeamStage {
             id: stage_id,
             label: "Won".to_string(),
         }])),

@@ -326,7 +326,7 @@ export function DriveRedesignSidebarContent(props: {
             <FolderPlusIcon class="size-3.5" />
           </CollapsibleSection.Action>
           <CollapsibleSection.Action
-            aria-label={t('drive.searchDrivePlaceholder')}
+            aria-label={t('drive.searchFolders')}
             onClick={() => {
               folderSearch.toggle();
               if (folderSearch.isOpen()) state.setRootOpen(true);

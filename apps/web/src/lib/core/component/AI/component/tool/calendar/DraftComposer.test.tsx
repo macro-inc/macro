@@ -3,6 +3,7 @@ import type { VisibleCalendar } from '@queries/calendar/calendars';
 import type { CreateCalendarEvent } from '@service-cognition/generated/tools/types';
 import type { Link } from '@service-email/generated/schemas';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { For, type JSX, Show } from 'solid-js';
 import {
   afterEach,
@@ -52,6 +53,10 @@ vi.mock('@components/app/split-layout/split-router/mention-links', () => ({
 }));
 vi.mock('@app/features/calendar/hooks/use-calendar-ui-flag', () => ({
   useCalendarGuestInvitesFlag: () => () => mocks.guestInvites(),
+  useCalendarTimeZoneSettingFlagState: () => () => ({
+    enabled: false,
+    loading: false,
+  }),
 }));
 vi.mock('@queries/calendar/calendars', () => ({
   useVisibleCalendarsQuery: () => ({
@@ -206,19 +211,22 @@ function showDraft(
     },
     ...overrides,
   } as CreateCalendarEvent;
+  // The account's zone setting is off, so the draft keeps time in the device's.
   return render(() => (
-    <CalendarDraftComposer
-      initialData={draft}
-      previewKey="test"
-      registerSubmitReader={registerSubmitReader}
-      showPreview={showPreview}
-      sink={{
-        canAct: () => true,
-        lockedNotice: () => undefined,
-        onExecute: mocks.execute,
-        onReject: async () => true,
-      }}
-    />
+    <QueryClientProvider client={new QueryClient()}>
+      <CalendarDraftComposer
+        initialData={draft}
+        previewKey="test"
+        registerSubmitReader={registerSubmitReader}
+        showPreview={showPreview}
+        sink={{
+          canAct: () => true,
+          lockedNotice: () => undefined,
+          onExecute: mocks.execute,
+          onReject: async () => true,
+        }}
+      />
+    </QueryClientProvider>
   ));
 }
 

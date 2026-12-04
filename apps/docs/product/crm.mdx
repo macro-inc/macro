@@ -20,15 +20,15 @@ On a team, every member's **Primary** account feeds the same Customers. Two peop
 
 ## Companies and people
 
-**Companies** lists every visible company, grouped by stage. **Owner**, **Revenue**, and **Last Interaction** are the columns. **Display options** can also show **Stage**. A new company stays at **No stage** until someone places it. The stages start as **Lead**, **Demo**, **Customer**, and **Churned**.
+**Companies** lists every visible company and its **Last Interaction**. A company's deals, each with its stage, owner, and revenue, are its entries in [pipelines](#pipelines). A stage, owner, or revenue set on a company itself before pipelines is now in the team's **Company deals** pipeline.
 
-**Settings → CRM → Default stages for new pipelines** lists the stages a new pipeline starts with. An admin can **Customize** them: rename a stage, drag it into a new order, **Add** one, or delete one. **Reset to defaults** goes back to Macro's stages. These changes never reach a pipeline you already created or a company. To change a pipeline's stages, edit its **Stage** field.
+**Settings → CRM → Default stages for new pipelines** lists the stages a new pipeline starts with. An admin can **Customize** them: rename a stage, drag it into a new order, **Add** one, or delete one. **Reset to defaults** goes back to Macro's stages. These changes never reach a pipeline you already created. To change a pipeline's stages, edit its **Stage** field.
 
-Open a company to set **Stage**, **Owner**, and **Revenue**. **Add property** adds a field of your own. **Views** saves the current filters and grouping. Choose **Personal** or **Team**, then **Save**. Admins can **Show hidden companies** from **Display options**.
+Open a company to see its deals on its **Pipelines** card. **Add property** adds a field of your own. **Views** saves the current view. Choose **Personal** or **Team**, then **Save**.
 
 **People** lists contacts, with the person, their company, and when you last contacted them.
 
-A company's or person's page has **Ask Macro**, **Share**, and **Copy link** in the top bar, and **Email** and **Task** beside the name. **Email** writes to the person, or to everyone with an address on the company's **Team** page. **Task** starts a task linked to the record. **Ask Macro** opens an agent with the record attached. **Share** sends the record to a channel or a person with an optional note, without changing who can open it. **Recent emails** above the discussion shows the newest five threads, and **View all** opens **Emails**. In a wide window, the details panel opens beside the record. To archive a record, open its details and press **Archive company** or **Archive person** under **Record details**. Only an owner or admin can archive or restore.
+A company's or person's page has **Ask Macro**, **Share**, and **Copy link** in the top bar, and **Email** and **Task** beside the name. **Email** writes to the person, or to everyone with an address on the company's **Team** page. **Task** starts a task linked to the record. **Ask Macro** opens an agent with the record attached. **Share** sends the record to a channel or a person with an optional note, without changing who can open it. **Recent emails** above the discussion shows the newest five threads, and **View all** opens **Emails**. In a wide window, the details panel opens beside the record. To archive a record, open its details and press **Archive company** or **Archive person** under **Record details**. To bring it back, press **Restore** beside its name, or **Restore company** or **Restore person** where Archive was. Archiving a company archives its people too, and restoring it brings them all back. A person archived with their company comes back with the company. Only an owner or admin can archive or restore. While a record is archived, **Recent emails** and **Emails** say its emails are hidden. Restoring a person shows them again, unless their company's email sync is off. A restored company keeps its email sync off, so its emails and its people's stay hidden.
 
 To keep a person's LinkedIn profile with them, open the person and press **Add LinkedIn** under **Record details**, then paste their profile link, such as `linkedin.com/in/name`. The **LinkedIn** button at the top of their page then opens the profile, and so does **Open LinkedIn** when you hover their name or email address elsewhere in Macro. Only profile links are accepted, not company pages or other sites. **Edit LinkedIn** and **Remove LinkedIn** are beside the link.
 
@@ -112,7 +112,7 @@ Removed records stay in **Trash** in **Settings → CRM** for 30 days, then are 
 
 ## Discussions
 
-Every company and contact has a discussion for notes that should stay on the record. @mention a teammate and they get a notification. Opening it takes them to your message, on any device.
+Every company and contact has a discussion for notes that should stay on the record. @mention a teammate and they get a notification. The owners of the company's deals, or of the person's company's deals, are notified of new messages too. Opening a notification takes them to your message, on any device.
 
 <Note>
   You can also work with the CRM through Macro's MCP server. Connect it in **Settings → MCP server**.

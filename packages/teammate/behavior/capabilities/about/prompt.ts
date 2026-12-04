@@ -1,6 +1,12 @@
 /** The short "What you are" section every wake ends with. */
+import { match, P } from 'ts-pattern';
 import { fill } from '../../prompt/fill.ts';
-import { type BehaviorSettings, SettingKey } from '../settings/registry.ts';
+import {
+  type BehaviorSettings,
+  isBehaviorSettingKey,
+  SettingKey,
+  voiceSettingKey,
+} from '../settings/registry.ts';
 import { macroAreas } from './picture.ts';
 import sectionText from './section.md' with { type: 'text' };
 
@@ -18,11 +24,24 @@ export type Glimpse = {
   readonly settings: BehaviorSettings;
 };
 
-const settingValues = (settings: BehaviorSettings): string =>
-  SettingKey.options.map((key) => `${key} ${settings[key]}`).join(', ');
+/** Each setting's value, in `mySettings`' order; the voice left out when it couldn't be read. */
+const settingValues = ({ voice, settings }: Glimpse): string =>
+  SettingKey.options
+    .flatMap((key) =>
+      match(key)
+        .with(voiceSettingKey, (voiceKey) =>
+          voice === undefined ? [] : [`${voiceKey} ${voice}`]
+        )
+        .with(P.when(isBehaviorSettingKey), (behaviorKey) => [
+          `${behaviorKey} ${settings[behaviorKey]}`,
+        ])
+        .exhaustive()
+    )
+    .join(', ');
 
-const abilities = ({ computer, email, voice, settings }: Glimpse): string =>
-  [
+const abilities = (glimpse: Glimpse): string => {
+  const { computer, email } = glimpse;
+  return [
     computer
       ? '- Work on your own computer: a browser, a desktop and your files.'
       : undefined,
@@ -34,14 +53,12 @@ const abilities = ({ computer, email, voice, settings }: Glimpse): string =>
     '- Patch a bug in a library you run on: patchLibrary, recordPatch, then land.',
     "- Use the apps your owner connected for you and your team's passwords, where they are set up (`aboutMe` says which).",
     '- Change your own face, name and role (`updateMyProfile`) when someone asks: your owner and everyone else see it at once.',
-    voice === undefined
-      ? '- Change the voice you speak with on calls (`listVoices`, `setVoice`) when someone asks, letting them hear a few first (`sendVoiceSamples`); your next call uses it.'
-      : `- Change the voice you speak with on calls, now ${voice} (\`listVoices\`, \`setVoice\`), when someone asks, letting them hear a few first (\`sendVoiceSamples\`); your next call uses it.`,
     '- Ask your owner, in your DM with them, when something is theirs to decide.',
-    `- Change your settings, the behavior your code decides, with \`setMySetting\` (\`mySettings\` says what each does). Now: ${settingValues(settings)}.`,
+    `- Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: ${settingValues(glimpse)}.`,
   ]
     .filter((line) => line !== undefined)
     .join('\n');
+};
 
 export const aboutSection = (glimpse: Glimpse): string =>
   fill(sectionText, {

@@ -335,6 +335,7 @@ export * from './team';
 export * from './teamAgent';
 export * from './teamAgentActivity';
 export * from './teamAgentActivityKind';
+export * from './teamAgentActivityListeningUntil';
 export * from './teamAgentActivityProperty';
 export * from './teamAgentComputerId';
 export * from './teamAgentCostDay';

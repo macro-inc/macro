@@ -837,8 +837,12 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	font-size: var(--text-xxs);
 }
 
+/* The all-day row's label is hidden: the hour labels alone set the gutter's width, whatever the label says in the interface language. */
 .calendar-view .fc .fc-timegrid-axis-cushion {
 	opacity: 0;
+	max-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
 }
 
 .calendar-view .fc .fc-timegrid-axis,

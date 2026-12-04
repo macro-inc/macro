@@ -21,12 +21,15 @@ const REWRITE_REQUEST =
 export function SuggestionDraftOrigin(props: {
   draftId: string;
   thread: { id: string; name: string };
+  /** Before the agent composer opens, so the thread follows the session sent from it. */
+  onRewrite?: () => void;
 }) {
   const origin = useDraftOrigin(() => props.draftId);
   const layout = useSplitLayout();
   const splitPanel = useSplitPanel();
   const openItem = createItemOpener(layout);
-  const rewrite = () =>
+  const rewrite = () => {
+    props.onRewrite?.();
     fireAndForget(
       openChatWithAgent(
         { type: 'email', id: props.thread.id, name: props.thread.name },
@@ -34,6 +37,7 @@ export function SuggestionDraftOrigin(props: {
       ),
       'suggestions.rewrite_draft'
     );
+  };
 
   return (
     <Show when={origin()}>

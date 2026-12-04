@@ -28,7 +28,6 @@ import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { usePrimaryEmailLinkId } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
-import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { type SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import {
   invalidateUserTeams,
@@ -61,7 +60,6 @@ import {
   openCreateCompanyModal,
   openCreateContactModal,
 } from './creation-adapter';
-import { createAppCrmDisplayOptions } from './display-adapter';
 import { downloadCrmCsv } from './download-adapter';
 import { EmailThreadMention } from './email-thread-mention';
 import {
@@ -125,7 +123,6 @@ import {
 import { useTeamCrmConfig } from './queries/team-config';
 import { useCrmContactSearch } from './record-adapter';
 import { ShareCrmRecord } from './share-record-adapter';
-import { createAppDealStages } from './stage-adapter';
 import { crmTaskComposerContext } from './task-composer';
 
 // Loaded on demand: the Tasks list imports soup, which imports CRM entry points.
@@ -403,7 +400,6 @@ export function createAppCrmContext(): CrmContext {
     RecordTasks: CrmRecordTasks,
     RecordProjects: CrmRecordProjects,
     RecordActivity: CrmRecordActivity,
-    createPropertyCommands: useBulkSaveEntityPropertiesMutation,
     createMergeCommands: (recordType) => createMergeCommands(deps, recordType),
     createPropertyValueLabel: () => {
       const definitions = useAllProperties();
@@ -455,7 +451,6 @@ export function createAppCrmContext(): CrmContext {
         },
       };
     },
-    createDisplayOptions: createAppCrmDisplayOptions,
     openCreateCompany: openCreateCompanyModal,
     openCreateContact: openCreateContactModal,
     userId,
@@ -470,7 +465,6 @@ export function createAppCrmContext(): CrmContext {
     createBlockedDomains: () => useBlockedDomains(deps),
     createCapabilities: () =>
       createCrmPermissions(userId, useCurrentTeamQuery(), createSettings()),
-    createDealStages: createAppDealStages,
     createPersonalViews: () => usePersonalCrmViews(deps),
     createTeamViews: () => useTeamCrmViews(deps, userId, createSettings()),
     createLists: (teamId) => useCrmLists(deps, teamId),

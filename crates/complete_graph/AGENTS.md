@@ -169,3 +169,8 @@ Saved-view definitions live under authenticated `GraphqlUser`; reads include sha
 - Mail capsule negotiation lives in `mail_cache_profile`: absent/unknown capabilities receive v2; explicit `soup-mail-v5` receives current capsules. Never infer client support from the server version.
 
 - Agent-session activity subscriptions recheck current entity access before emitting CRM activity. Session access alone does not disclose CRM record content after revocation.
+
+`GraphqlUser.passwordVault(id)` and the vault mutations come from
+`graphql_passwords` (metadata only). `src/sdl_test/passwords.rs` pins every
+type they reach to an exact field list and rejects secret-like field names on
+any `Password*` type: review a new field as metadata before adding it there.

@@ -11028,14 +11028,6 @@ export const GetCompanyResponse = z.object({
   emailSync: z.boolean(),
   firstInteraction: z.string().datetime({ offset: true }),
   lastInteraction: z.string().datetime({ offset: true }),
-  stage: z
-    .union([
-      z.object({ optionId: z.string().uuid(), label: z.string() }),
-      z.null(),
-    ])
-    .optional(),
-  ownerUserId: z.union([z.string(), z.null()]).optional(),
-  revenue: z.union([z.number(), z.null()]).optional(),
   contacts: z.array(
     z.object({
       id: z.string().uuid(),
@@ -15445,8 +15437,6 @@ export const ListCodingAgentsResponse = z.object({
 
 export const ListCompanies = z.object({
   search: z.union([z.string(), z.null()]).optional(),
-  stage: z.union([z.string(), z.null()]).optional(),
-  owner_user_id: z.union([z.string(), z.null()]).optional(),
   include_hidden: z.union([z.boolean(), z.null()]).optional(),
   limit: z.union([z.number().int().gte(0).lte(65535), z.null()]).optional(),
 });
@@ -15459,14 +15449,6 @@ export const ListCompaniesResponse = z.object({
       domains: z.array(z.string()),
       hidden: z.boolean(),
       lastInteraction: z.string().datetime({ offset: true }),
-      stage: z
-        .union([
-          z.object({ optionId: z.string().uuid(), label: z.string() }),
-          z.null(),
-        ])
-        .optional(),
-      ownerUserId: z.union([z.string(), z.null()]).optional(),
-      revenue: z.union([z.number(), z.null()]).optional(),
     })
   ),
   summary: z.string(),

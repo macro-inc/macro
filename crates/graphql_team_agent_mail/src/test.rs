@@ -1,8 +1,11 @@
 use std::sync::{Arc, Mutex};
 
+use agent_mail_realtime::domain::{AgentMailRealtime, MailHint, MailHints};
 use async_graphql::{EmptyMutation, EmptySubscription, ID, Object, Schema};
+use broadcast::BroadcastSubscription;
 use chrono::{TimeZone, Utc};
 use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt, EntityType};
+use futures::StreamExt;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use team_agents::domain::{
     models::TeamAgentError,
@@ -13,10 +16,12 @@ use team_agents::domain::{
         TeamAgentOversight,
     },
 };
+use tokio::sync::Notify;
 
 use crate::{
     GraphqlTeamAgentMailMessage, GraphqlTeamAgentMailbox, TeamAgentMailAuthorizer,
-    TeamAgentMailGraphqlContext, resolve_team_agent_mail_message, resolve_team_agent_mailbox,
+    TeamAgentMailGraphqlContext, TeamAgentMailHints, TeamAgentMailSubscriptionRoot,
+    objects::message_key, resolve_team_agent_mail_message, resolve_team_agent_mailbox,
 };
 
 const ADMIN: &str = "macro|admin@example.com";
@@ -418,4 +423,161 @@ async fn an_id_that_names_no_message_reads_null() {
         serde_json::Value::Null
     );
     assert!(oversight.reads.lock().unwrap().is_empty());
+}
+
+/// The process's hint fan-out, telling the test each time a subscription
+/// opens on it.
+#[derive(Default)]
+struct Hints {
+    realtime: AgentMailRealtime,
+    opened: Notify,
+}
+
+impl MailHints for Hints {
+    fn subscribe(&self, agent: MacroUserIdStr<'static>) -> BroadcastSubscription<MailHint> {
+        let subscription = self.realtime.subscribe(agent);
+        self.opened.notify_one();
+        subscription
+    }
+}
+
+const UPDATES: &str = r#"subscription {
+  teamAgentMailUpdates(agentId: "macro|ada-1@agents.macro.invalid") {
+    __typename
+    ... on TeamAgentMailMessage { id messageId textBody }
+    ... on GraphqlCacheDeletion { graphqlTypeName entityId }
+  }
+}"#;
+
+fn subscribe(
+    oversight: &Arc<Oversight>,
+    hints: &Arc<Hints>,
+    viewer: &str,
+) -> impl futures::Stream<Item = async_graphql::Response> + Send + Unpin + 'static {
+    let schema = Schema::build(Query, EmptyMutation, TeamAgentMailSubscriptionRoot)
+        .data(TeamAgentMailGraphqlContext::new(
+            oversight.clone(),
+            Arc::new(Teams),
+        ))
+        .data(TeamAgentMailHints(hints.clone()))
+        .finish();
+    schema.execute_stream(async_graphql::Request::new(UPDATES).data(user(viewer)))
+}
+
+/// A hint names messages, not what they hold: an admin hears each one as
+/// they would read it now, and one that is gone (a cancelled queued send)
+/// as a deletion of its cached record.
+#[tokio::test]
+async fn an_admin_hears_each_changed_message_as_it_reads_now_and_a_gone_one_as_a_deletion() {
+    let oversight = Arc::new(Oversight::default());
+    let hints = Arc::new(Hints::default());
+    let mut updates = subscribe(&oversight, &hints, ADMIN);
+    let next = tokio::spawn(async move { updates.next().await });
+    hints.opened.notified().await;
+
+    let delivered = hints.realtime.distribute(MailHint {
+        agent: user(AGENT),
+        message_ids: vec!["msg-1".to_owned(), "queued-k1".to_owned()],
+        origin: None,
+    });
+    let response = next.await.unwrap().expect("an update");
+
+    assert_eq!(delivered, 1);
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let gone = message_key(&user(AGENT), "queued-k1");
+    assert_eq!(
+        response.data.into_json().unwrap(),
+        serde_json::json!({
+            "teamAgentMailUpdates": [
+                {
+                    "__typename": "TeamAgentMailMessage",
+                    "id": message_key(&user(AGENT), "msg-1").as_str(),
+                    "messageId": "msg-1",
+                    "textBody": "Attached.\n\nAda",
+                },
+                {
+                    "__typename": "GraphqlCacheDeletion",
+                    "graphqlTypeName": "TeamAgentMailMessage",
+                    "entityId": gone.as_str(),
+                },
+            ],
+        })
+    );
+    assert_eq!(
+        *oversight.reads.lock().unwrap(),
+        vec![
+            "mailbox".to_owned(),
+            "entry msg-1".to_owned(),
+            "entry queued-k1".to_owned(),
+        ]
+    );
+}
+
+/// Only the agent's team admins may watch its mailbox: anyone else is
+/// refused before a subscription opens, so no hint ever reaches them.
+#[tokio::test]
+async fn a_member_and_another_teams_admin_are_refused_before_subscribing() {
+    let oversight = Arc::new(Oversight::default());
+    let hints = Arc::new(Hints::default());
+
+    for viewer in [MEMBER, OTHER_ADMIN] {
+        let mut updates = subscribe(&oversight, &hints, viewer);
+
+        let refused = updates.next().await.expect("an answer");
+        let after = updates.next().await;
+        let delivered = hints.realtime.distribute(MailHint {
+            agent: user(AGENT),
+            message_ids: vec!["msg-1".to_owned()],
+            origin: None,
+        });
+
+        assert_eq!(refused.errors.len(), 1, "{viewer}");
+        let code = refused.errors[0]
+            .extensions
+            .as_ref()
+            .and_then(|extensions| extensions.get("code"))
+            .cloned();
+        assert_eq!(
+            code,
+            Some(async_graphql::Value::from("NOT_FOUND")),
+            "{viewer}"
+        );
+        assert!(after.is_none(), "{viewer}");
+        assert_eq!(delivered, 0, "{viewer}");
+    }
+    assert!(oversight.reads.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_hint_for_another_agent_is_not_delivered() {
+    let oversight = Arc::new(Oversight::default());
+    let hints = Arc::new(Hints::default());
+    let mut updates = subscribe(&oversight, &hints, ADMIN);
+    let next = tokio::spawn(async move { updates.next().await });
+    hints.opened.notified().await;
+
+    let to_other = hints.realtime.distribute(MailHint {
+        agent: user("macro|ben-2@agents.macro.invalid"),
+        message_ids: vec!["msg-9".to_owned()],
+        origin: None,
+    });
+    hints.realtime.distribute(MailHint {
+        agent: user(AGENT),
+        message_ids: vec!["msg-1".to_owned()],
+        origin: None,
+    });
+    let response = next.await.unwrap().expect("an update");
+
+    assert_eq!(to_other, 0);
+    let data = response.data.into_json().unwrap();
+    let updates = data["teamAgentMailUpdates"].as_array().unwrap();
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0]["messageId"], "msg-1");
+    assert!(
+        !oversight
+            .reads
+            .lock()
+            .unwrap()
+            .contains(&"entry msg-9".to_owned())
+    );
 }

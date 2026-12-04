@@ -4,7 +4,9 @@ import {
 } from '@app/components/priority-collapse/createPriorityCollapser';
 import { t } from '@app/lib/i18n';
 import { getDisplayName, isDeactivatedAccount, tryMacroId } from '@core/user';
+import { createBefore } from '@core/util/before';
 import { fireAndForget } from '@core/util/fireAndForget';
+import Microphone from '@icon/system/regular/microphone.svg';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useComputersQuery } from '@queries/computers/computers';
 import { useIsTeamAdmin } from '@queries/team/teams';
@@ -260,15 +262,33 @@ export function TeamAgentDmActivityLine(props: { channelId: string }) {
           status.state() === 'running' ? status.activity() : undefined;
         return (
           <Show when={activity()}>
-            {(current) => (
-              <span
-                data-agent-dm-activity={current().kind}
-                class="flex min-w-0 max-w-full items-center gap-1 text-xs font-normal text-ink-muted"
-              >
-                <ActivityDot kind={current().kind} />
-                <span class="truncate">{current().line}</span>
-              </span>
-            )}
+            {(current) => {
+              const listening = createBefore(() => current().listeningUntil);
+              return (
+                <span
+                  data-agent-dm-activity={current().kind}
+                  class="flex min-w-0 max-w-full items-center gap-1 text-xs font-normal text-ink-muted"
+                >
+                  <Show
+                    when={listening()}
+                    fallback={<ActivityDot kind={current().kind} />}
+                  >
+                    <Microphone
+                      aria-hidden="true"
+                      data-agent-listening
+                      class="size-3.5 shrink-0 text-failure"
+                    />
+                  </Show>
+                  <span class="truncate">
+                    {listening()
+                      ? t('teamAgents.activityListening', {
+                          line: current().line,
+                        })
+                      : current().line}
+                  </span>
+                </span>
+              );
+            }}
           </Show>
         );
       }}
@@ -408,16 +428,32 @@ export function TeamAgentActivityChip(props: {
   activity: TeamAgentActivity;
   collapser: PriorityCollapser | undefined;
 }) {
+  const listening = createBefore(() => props.activity.listeningUntil);
   return (
     <StatusChip
       collapser={props.collapser}
-      label={props.activity.line}
+      label={
+        listening()
+          ? t('teamAgents.activityListening', { line: props.activity.line })
+          : props.activity.line
+      }
       shrinks
       attributes={{
         'data-agent-dm-chip': 'activity',
         'data-activity-kind': props.activity.kind,
       }}
-      marker={<ActivityDot kind={props.activity.kind} />}
+      marker={
+        <Show
+          when={listening()}
+          fallback={<ActivityDot kind={props.activity.kind} />}
+        >
+          <Microphone
+            aria-hidden="true"
+            data-agent-listening
+            class="size-3.5 shrink-0 text-failure"
+          />
+        </Show>
+      }
     />
   );
 }
