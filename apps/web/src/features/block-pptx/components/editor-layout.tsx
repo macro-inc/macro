@@ -20,6 +20,21 @@ export interface EditorLayoutProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  /** The ribbon tab shown, and its switch (for a layout without the ribbon). */
+  activeTab: string;
+  onTabChange: (id: string) => void;
+  /** Slide Master view: the rail lists masters and layouts. */
+  masterActive: boolean;
+  /** Text is being edited: commands must not take focus from it. */
+  keepFocus: boolean;
+  /** New slide (a new layout in Slide Master view), as Ctrl+M. */
+  onNewSlide: () => void;
+  saveLabel: string;
+  saveFailed: boolean;
+  onSave: () => void;
+  onPrint: () => void;
+  onExport: () => void;
+  onDownload: () => void;
   ribbon: JSX.Element;
   /** The slide rail (or the master rail in Slide Master view). */
   rail: JSX.Element;

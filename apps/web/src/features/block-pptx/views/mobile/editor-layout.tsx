@@ -1,97 +1,211 @@
 /**
  * The editor on a phone, as PowerPoint and Google Slides lay it out: a top
- * bar (Undo, Redo, the slide's place, Present), the slide at full width, the
- * filmstrip under it, and a bottom toolbar whose buttons open the Format
- * pane or a sheet of ribbon commands. Notes, the status bar and the slide
- * sorter stay on larger screens.
+ * bar (Undo, Redo, the slide's place, Present, and the file's commands), the
+ * slide at full width, the filmstrip under it, and a bottom toolbar whose
+ * buttons open the Format pane or a sheet of the ribbon's commands. Notes and
+ * the status bar stay on larger screens. These bars sit in the page's flow
+ * (not floating over content), so their actions are plain ghost buttons
+ * rather than chrome islands.
  */
 
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
-import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ChatText from '@icon/system/regular/chat-text.svg';
 import DotsThree from '@icon/system/regular/dots-three.svg';
+import DotsThreeVertical from '@icon/system/regular/dots-three-vertical.svg';
+import DownloadSimple from '@icon/system/regular/download-simple.svg';
+import FloppyDisk from '@icon/system/regular/floppy-disk.svg';
+import ImageSquare from '@icon/system/regular/image-square.svg';
 import Play from '@icon/system/regular/play.svg';
 import Plus from '@icon/system/regular/plus.svg';
 import Presentation from '@icon/system/regular/presentation.svg';
+import Printer from '@icon/system/regular/printer.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
-import { Button } from '@ui';
-import { createSignal, For, Show } from 'solid-js';
+import WarningIcon from '@icon/system/regular/warning.svg';
+import { Button, Tabs } from '@ui';
+import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
 import type { EditorLayoutProps } from '../../components/editor-layout';
-import { RibbonProvider, type RibbonTab } from '../../components/ribbon/ribbon';
+import { RibbonProvider } from '../../components/ribbon/ribbon';
 
-/** A ribbon tab's commands in a bottom sheet, with the other tabs as chips. */
-function RibbonSheet(props: {
+/**
+ * While text is being edited, a press on these bars and sheets must leave
+ * the keyboard on the text (the desktop ribbon does the same).
+ */
+function holdFocus(layout: EditorLayoutProps) {
+  return (e: Event) => {
+    if (!layout.keepFocus) return;
+    const target = e.target as HTMLElement;
+    if (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLSelectElement
+    )
+      return;
+    e.preventDefault();
+  };
+}
+
+/** A bottom sheet that leaves the keyboard on the text being edited. */
+function Sheet(props: {
   layout: EditorLayoutProps;
-  initial: string;
+  label: string;
+  testId: string;
   onClose: () => void;
+  children: JSX.Element;
 }) {
-  const [tab, setTab] = createSignal(props.initial);
-  const current = (): RibbonTab | undefined =>
-    props.layout.tabs.find((t) => t.id === tab()) ?? props.layout.tabs[0];
+  const hold = holdFocus(props.layout);
   return (
     <MobileDrawer
       open
       onOpenChange={(open) => !open && props.onClose()}
       restoreFocus
+      trapFocus={!props.layout.keepFocus}
+      onInitialFocus={(e: Event) => {
+        if (props.layout.keepFocus) e.preventDefault();
+      }}
     >
       <MobileDrawer.Portal>
         <MobileDrawer.Content
           opaque
-          aria-label="Commands"
-          data-testid="pptx-phone-ribbon"
+          aria-label={props.label}
+          data-testid={props.testId}
           maxHeight={60}
           targetHeight={45}
+          onPointerDown={hold}
+          onMouseDown={hold}
         >
           <MobileDrawer.Handle class="pb-1" />
-          <MobileDrawer.Title class="sr-only">Commands</MobileDrawer.Title>
-          <div
-            class="flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2"
-            role="tablist"
-            aria-label="Ribbon"
-          >
-            <For each={props.layout.tabs}>
-              {(t) => (
-                <Button
-                  size="sm"
-                  variant={current()?.id === t.id ? 'primary' : 'secondary'}
-                  role="tab"
-                  aria-selected={current()?.id === t.id}
-                  data-testid={`pptx-phone-tab-${t.id}`}
-                  onClick={() => setTab(t.id)}
-                >
-                  {t.label}
-                </Button>
-              )}
-            </For>
-          </div>
-          <MobileDrawer.ScrollBody>
-            <RibbonProvider env={props.layout.env}>
-              <div
-                role="toolbar"
-                aria-label={current()?.label}
-                class="flex flex-wrap items-center gap-x-1 gap-y-2 px-2 pb-3"
-              >
-                <Show when={current()?.id} keyed>
-                  {(_id) => current()?.content()}
-                </Show>
-              </div>
-            </RibbonProvider>
-          </MobileDrawer.ScrollBody>
+          <MobileDrawer.Title class="sr-only">{props.label}</MobileDrawer.Title>
+          {props.children}
         </MobileDrawer.Content>
       </MobileDrawer.Portal>
     </MobileDrawer>
   );
 }
 
+/** A ribbon tab's commands in a sheet, with the ribbon's tabs above them. */
+function RibbonSheet(props: {
+  layout: EditorLayoutProps;
+  onClose: () => void;
+}) {
+  const current = () =>
+    props.layout.tabs.find((t) => t.id === props.layout.activeTab) ??
+    props.layout.tabs[0];
+  return (
+    <Sheet
+      layout={props.layout}
+      label="Commands"
+      testId="pptx-phone-ribbon"
+      onClose={props.onClose}
+    >
+      <div class="shrink-0 px-3 pb-2">
+        <Tabs
+          aria-label="Ribbon"
+          variant="pills"
+          wrap
+          size="sm"
+          options={props.layout.tabs.map((t) => ({
+            value: t.id,
+            label: t.label,
+          }))}
+          value={current()?.id}
+          onChange={props.layout.onTabChange}
+        />
+      </div>
+      <MobileDrawer.ScrollBody>
+        <RibbonProvider env={props.layout.env}>
+          <div
+            role="toolbar"
+            aria-label={current()?.label}
+            class="flex flex-wrap items-center gap-x-1 gap-y-2 px-2 pb-3"
+          >
+            <Show when={current()?.id} keyed>
+              {(_id) => current()?.content()}
+            </Show>
+          </div>
+        </RibbonProvider>
+      </MobileDrawer.ScrollBody>
+    </Sheet>
+  );
+}
+
+/** Save, Print, Export and Download, which the desktop shows by the ribbon. */
+function FileSheet(props: { layout: EditorLayoutProps; onClose: () => void }) {
+  const rows: {
+    label: () => string;
+    icon: Component<{ class?: string }>;
+    run: () => void;
+    testId: string;
+  }[] = [
+    {
+      label: () => props.layout.saveLabel,
+      icon: FloppyDisk,
+      run: props.layout.onSave,
+      testId: 'pptx-phone-save',
+    },
+    {
+      label: () => 'Print',
+      icon: Printer,
+      run: props.layout.onPrint,
+      testId: 'pptx-print-open',
+    },
+    {
+      label: () => 'Export slides as pictures',
+      icon: ImageSquare,
+      run: props.layout.onExport,
+      testId: 'pptx-export-open',
+    },
+    {
+      label: () => 'Download .pptx',
+      icon: DownloadSimple,
+      run: props.layout.onDownload,
+      testId: 'pptx-phone-download',
+    },
+  ];
+  return (
+    <Sheet
+      layout={props.layout}
+      label="File"
+      testId="pptx-phone-file"
+      onClose={props.onClose}
+    >
+      <MobileDrawer.ScrollBody>
+        <div class="flex flex-col px-2 pb-3">
+          <For each={rows}>
+            {(row) => (
+              <Button
+                variant="ghost"
+                size="lg"
+                class="justify-start"
+                data-testid={row.testId}
+                onClick={() => {
+                  props.onClose();
+                  row.run();
+                }}
+              >
+                <row.icon class="size-5 shrink-0" />
+                {row.label()}
+              </Button>
+            )}
+          </For>
+        </div>
+      </MobileDrawer.ScrollBody>
+    </Sheet>
+  );
+}
+
 export function PhoneEditorLayout(props: EditorLayoutProps) {
   const env = props.env;
-  const [sheet, setSheet] = createSignal<string | null>(null);
+  const [sheet, setSheet] = createSignal<'ribbon' | 'file' | null>(null);
+  const hold = holdFocus(props);
+  const openRibbon = (tab: string) => {
+    props.onTabChange(tab);
+    setSheet('ribbon');
+  };
   const slideLabel = () => {
     const deck = env.deck();
     const slide = env.slide();
-    if (!deck || !slide) return '';
+    if (!deck || !slide || props.masterActive) return '';
     return `${slide.index + 1} / ${deck.slides.length}`;
   };
   return (
@@ -99,6 +213,8 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
       <div
         class="flex h-12 shrink-0 items-center gap-1 border-edge-muted border-b bg-panel px-2"
         data-testid="pptx-phone-top-bar"
+        onPointerDown={hold}
+        onMouseDown={hold}
       >
         <Show when={!props.readonly}>
           <Button
@@ -126,6 +242,17 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
         >
           {slideLabel()}
         </span>
+        <Show when={!props.readonly && props.saveFailed}>
+          <Button
+            aria-label="Save failed: try again"
+            size="icon-md"
+            variant="ghost"
+            data-testid="pptx-save-state"
+            onClick={props.onSave}
+          >
+            <WarningIcon class="size-5 shrink-0 text-failure" />
+          </Button>
+        </Show>
         <Button
           aria-label="Present"
           size="sm"
@@ -136,18 +263,37 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
           <Play class="size-4 shrink-0" />
           Present
         </Button>
+        <Button
+          aria-label="File"
+          size="icon-md"
+          variant="ghost"
+          data-testid="pptx-phone-file-open"
+          onClick={() => setSheet('file')}
+        >
+          <DotsThreeVertical class="size-5 shrink-0" />
+        </Button>
       </div>
-      <div class="relative flex min-h-0 flex-1">
+      <Show when={props.sorterActive}>{props.sorter}</Show>
+      <div
+        class="relative flex min-h-0 flex-1"
+        classList={{ hidden: props.sorterActive }}
+      >
+        {/* Slide Master view keeps its masters and layouts rail. */}
+        <Show when={props.masterActive}>{props.rail}</Show>
         {props.stage}
         {props.panes}
       </div>
-      {props.strip}
+      <Show when={!props.masterActive && !props.sorterActive}>
+        {props.strip}
+      </Show>
       <Show when={!props.readonly}>
         <div
           role="toolbar"
           aria-label="Edit"
           class="flex h-14 shrink-0 items-center justify-around border-edge-muted border-t bg-panel px-2 pb-[var(--safe-bottom,0px)]"
           data-testid="pptx-phone-toolbar"
+          onPointerDown={hold}
+          onMouseDown={hold}
         >
           <Button
             aria-label="Format"
@@ -164,18 +310,16 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
             size="icon-lg"
             variant="ghost"
             data-testid="pptx-phone-insert"
-            onClick={() => setSheet('insert')}
+            onClick={() => openRibbon('insert')}
           >
             <Plus class="size-6 shrink-0" />
           </Button>
           <Button
-            aria-label="New slide"
+            aria-label={props.masterActive ? 'New layout' : 'New slide'}
             size="icon-lg"
             variant="ghost"
             data-testid="pptx-phone-new-slide"
-            onClick={() =>
-              fireAndForget(env.commands.addSlide(), 'pptx-editor')
-            }
+            onClick={props.onNewSlide}
           >
             <Presentation class="size-6 shrink-0" />
           </Button>
@@ -198,20 +342,23 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
             size="icon-lg"
             variant="ghost"
             data-testid="pptx-phone-more"
-            onClick={() => setSheet('home')}
+            onClick={() =>
+              openRibbon(
+                props.tabs.some((t) => t.id === props.activeTab)
+                  ? props.activeTab
+                  : 'home'
+              )
+            }
           >
             <DotsThree class="size-6 shrink-0" />
           </Button>
         </div>
       </Show>
-      <Show when={sheet()} keyed>
-        {(initial) => (
-          <RibbonSheet
-            layout={props}
-            initial={initial}
-            onClose={() => setSheet(null)}
-          />
-        )}
+      <Show when={sheet() === 'ribbon'}>
+        <RibbonSheet layout={props} onClose={() => setSheet(null)} />
+      </Show>
+      <Show when={sheet() === 'file'}>
+        <FileSheet layout={props} onClose={() => setSheet(null)} />
       </Show>
     </>
   );

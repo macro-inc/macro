@@ -474,8 +474,11 @@ export function PptxEditor() {
 
   // ---- equations -------------------------------------------------------------
 
-  /** Switches the ribbon to a tab (set once the ribbon is built). */
-  let showRibbonTab: (id: string) => void = () => {};
+  /**
+   * Switches the ribbon to a tab. The ribbon replaces this once it is built;
+   * a layout without one (phones) follows `ribbonTab` instead.
+   */
+  let showRibbonTab: (id: string) => void = (id) => setRibbonTab(id);
   /** The equation the text selection covers, as laid out. */
   const selectedEq = createMemo(
     () => {
@@ -2470,6 +2473,24 @@ export function PptxEditor() {
         canUndo={session.history().canUndo}
         canRedo={session.history().canRedo}
         onUndo={() => fireAndForget(undo(), 'pptx-editor')}
+        activeTab={ribbonTab()}
+        onTabChange={setRibbonTab}
+        masterActive={!!masterActive()}
+        keepFocus={!!editor.editing()}
+        onNewSlide={() =>
+          fireAndForget(
+            masterActive() ? master.insertLayout() : commands.addSlide(),
+            'pptx-editor'
+          )
+        }
+        saveLabel={saveLabel()}
+        saveFailed={session.saveState() === 'error'}
+        onSave={() => {
+          session.save().catch(() => {});
+        }}
+        onPrint={() => setPrinting(true)}
+        onExport={() => setExporting(true)}
+        onDownload={() => fireAndForget(download(), 'pptx-download')}
         onRedo={() => fireAndForget(redo(), 'pptx-editor')}
         ribbon={
           <Ribbon
