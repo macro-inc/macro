@@ -3,7 +3,6 @@
 use lazy_regex::{Lazy, Regex, lazy_regex};
 use mailparse::{MailHeader, MailHeaderMap};
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 const MAX_HEADER_BYTES: usize = 262_144;
 const MAX_REPORT_BYTES: usize = 20 * 1024 * 1024;
@@ -13,7 +12,7 @@ const MAX_REPORTS: usize = 128;
 type Headers<'a> = [MailHeader<'a>];
 
 /// Provider feedback is metadata. It is never proof that a matching outbound send succeeded.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Classification {
     /// RFC 3464 recipient results, preserving recipients with different outcomes.
@@ -27,9 +26,7 @@ pub struct Classification {
 }
 
 /// Standard DSN actions.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema, strum::EnumString,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, strum::EnumString)]
 #[serde(rename_all = "lowercase")]
 #[strum(serialize_all = "lowercase", ascii_case_insensitive)]
 pub enum DeliveryAction {
@@ -46,7 +43,7 @@ pub enum DeliveryAction {
 }
 
 /// Delivery status for one original recipient.
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeliveryReport {
     /// Recipient in the report.
@@ -60,7 +57,7 @@ pub struct DeliveryReport {
 }
 
 /// Fields of an Abuse Reporting Format feedback report.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Complaint {
     /// Feedback-Type such as abuse, fraud or opt-out.

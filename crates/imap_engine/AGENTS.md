@@ -5,7 +5,8 @@
 The IMAP/SMTP engine, a library that `email_service` and its `pubsub_workers`
 run in process. `domain` owns binding checks, credential promotion, message
 identity, sync journals, draft versions and durable submission admission; its
-typed inbound ports (`domain/inbound.rs`) are the only way in. `domain/service/inbound.rs`
+typed inbound ports (`domain/inbound.rs`) are the only way in; hosts inject the
+`ImapProviderHints` port rather than the concrete DNS adapter. `domain/service/inbound.rs`
 narrows each port to one `Operation` dispatched through admission and leasing.
 `outbound` owns Postgres (including the `imap_config_changed` LISTEN feed), KMS
 and the pinned TLS mail transport.

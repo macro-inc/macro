@@ -131,3 +131,10 @@ fn classify_mx(
 
 #[cfg(test)]
 mod test;
+
+#[async_trait::async_trait]
+impl crate::domain::inbound::ImapProviderHints for ProviderHints {
+    async fn lookup(&self, email: &Email<ArcCowStr<'_>>) -> Result<Discovery, Error> {
+        ProviderHints::lookup(self, email).await
+    }
+}

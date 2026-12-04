@@ -215,6 +215,14 @@ pub trait ImapRuntime: Send + Sync {
     fn wake(&self, link: Uuid);
 }
 
+/// Password-free provider classification of an address, before any account
+/// exists. Held as `Arc<dyn ...>`, so it uses `async_trait`.
+#[async_trait::async_trait]
+pub trait ImapProviderHints: Send + Sync {
+    /// Discovery from the domain alone: catalog entries and domain-only DNS.
+    async fn lookup(&self, email: &Email<ArcCowStr<'_>>) -> Result<Discovery, Error>;
+}
+
 /// Every account-facing port of one engine, for hosts that hold one handle.
 pub trait ImapEngine: ImapAccounts + ImapMailbox + ImapCommands + ImapDrafts {}
 impl<Engine> ImapEngine for Engine where
