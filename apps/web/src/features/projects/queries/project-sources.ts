@@ -207,6 +207,16 @@ export function createProjectSources(
         }),
         () => cache
       );
+      // An engine still opening holds the write until it opens, so the delete
+      // waits for the drop only on an open one.
+      const dropFromCache = async (id: string) => {
+        const host = soup.cacheHost?.();
+        if (!host) return;
+        const open = host.isReady?.() !== false;
+        const dropping = host.deleteRecords([`GraphqlSoupInitiative:${id}`]);
+        fireAndForget(dropping, 'projects');
+        if (open) await Promise.allSettled([dropping]);
+      };
       // A project's page answers its own delete when the server does, as a
       // document's page does, so it toasts and leaves without waiting for the
       // refresh, which can take seconds. Search and the cache drop the project
@@ -215,17 +225,19 @@ export function createProjectSources(
       // project from its cached page until its own read lands.
       const removeOne = useMutation(
         () => ({
-          mutationFn: (id: string) => throwOnErr(() => client.delete(id)),
-          onSuccess: async (_result, id) => {
+          mutationFn: (id: string) =>
+            Telemetry.span('project.delete', async (span) => {
+              span.setAttr('project.id', id);
+              await throwOnErr(() => client.delete(id));
+              await span.run(() =>
+                Telemetry.span('project.delete.cache_drop', () =>
+                  dropFromCache(id)
+                )
+              );
+            }),
+          onSuccess: (_result, id) => {
             dropFromSearch(new Set([id]));
             fireAndForget(settleDeletes([id], new Set([id])), 'projects');
-            try {
-              await soup
-                .cacheHost?.()
-                ?.deleteRecords([`GraphqlSoupInitiative:${id}`]);
-            } catch (error) {
-              Telemetry.error(error);
-            }
           },
         }),
         () => cache

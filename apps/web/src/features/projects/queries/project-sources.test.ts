@@ -205,9 +205,12 @@ it('drops deleted projects from cached Search pages after the refetch', async ()
   dispose();
 });
 
-function pageDelete(
-  deleteRecords: (keys: string[]) => Promise<unknown> = async () => ({})
-) {
+type PageCacheHost = {
+  deleteRecords(keys: string[]): Promise<unknown>;
+  isReady?(): boolean;
+};
+
+function pageDelete(host: PageCacheHost = { deleteRecords: async () => ({}) }) {
   const cache = new QueryClient();
   return createRoot((dispose) => ({
     remove: createProjectSources(
@@ -217,7 +220,7 @@ function pageDelete(
       } as never,
       {
         client: () => ({}) as never,
-        cacheHost: () => ({ deleteRecords }) as never,
+        cacheHost: () => host as never,
       },
       cache,
       () => 'viewer'
@@ -234,7 +237,7 @@ it('drops a project its page deleted from the cache before answering', async () 
         drop = () => resolve({});
       })
   );
-  const { remove, dispose } = pageDelete(deleteRecords);
+  const { remove, dispose } = pageDelete({ deleteRecords });
 
   let answered = false;
   const removal = (async () => {
@@ -253,11 +256,25 @@ it('drops a project its page deleted from the cache before answering', async () 
 });
 
 it("answers a project page's delete when the cache cannot drop it", async () => {
-  const { remove, dispose } = pageDelete(async () => {
-    throw new Error('cache unavailable');
+  const { remove, dispose } = pageDelete({
+    deleteRecords: async () => {
+      throw new Error('cache unavailable');
+    },
   });
 
   await expect(remove('launch')).resolves.toBeUndefined();
+  dispose();
+});
+
+it("answers a project page's delete without waiting for a cache still opening", async () => {
+  const deleteRecords = vi.fn(() => new Promise<unknown>(() => {}));
+  const { remove, dispose } = pageDelete({
+    deleteRecords,
+    isReady: () => false,
+  });
+
+  await expect(remove('launch')).resolves.toBeUndefined();
+  expect(deleteRecords).toHaveBeenCalledWith(['GraphqlSoupInitiative:launch']);
   dispose();
 });
 
@@ -296,7 +313,7 @@ it("answers a project page's own delete before its refresh lands", async () => {
 
 it("rejects a project page's refused delete without reading again", async () => {
   const deleteRecords = vi.fn(async () => ({}));
-  const { remove, dispose } = pageDelete(deleteRecords);
+  const { remove, dispose } = pageDelete({ deleteRecords });
 
   await expect(remove('refused')).rejects.toThrow();
   expect(revalidateActivityQueries).not.toHaveBeenCalled();
