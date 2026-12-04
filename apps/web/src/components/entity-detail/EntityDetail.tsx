@@ -249,6 +249,7 @@ export function EntityDetail(props: EntityDetailProps) {
             documentId={props.target.id}
             fileType={documentTarget()?.fileType}
             fallbackName={documentTarget()?.fallbackName}
+            onClose={props.onClose}
           />
         )}
       </Show>

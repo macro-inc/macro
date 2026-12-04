@@ -21,6 +21,7 @@ import { ComposerFieldRow } from '../../components/composer/parts/ComposerFieldR
 import { ComposerKind } from '../../components/composer/parts/ComposerKind';
 import { ComposerTaskResults } from '../../components/composer/task-tab/ComposerTaskResults';
 import { useCalendarComposer } from '../../context/calendar-composer-context';
+import { useComposerTaskTab } from '../../context/composer-task-tab-context';
 import { taskDueLabel } from '../../core/calendar-task';
 import { whenSummary } from '../../core/when-summary';
 import {
@@ -56,10 +57,13 @@ export function ComposerTaskTab(props: {
   const search = useComposerTaskSearch(() => props.query);
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal<string>();
+  const taskTab = useComposerTaskTab();
   let field: HTMLTextAreaElement | undefined;
   // The tab mounts in place of the event fields, after the page handled its
   // autofocus, so the search takes focus itself.
-  onMount(() => field?.focus({ preventScroll: true }));
+  onMount(() => {
+    if (!taskTab?.choicesKeepFocus()) field?.focus({ preventScroll: true });
+  });
   let disposed = false;
   onCleanup(() => {
     disposed = true;

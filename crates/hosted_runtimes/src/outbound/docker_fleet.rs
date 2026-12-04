@@ -505,11 +505,33 @@ impl Fleet for DockerFleet {
         computer_id: ComputerId,
         argv: &[&str],
     ) -> Result<GuestProcess<DockerFleetError>, DockerFleetError> {
+        self.exec_as(computer_id, argv, ExecUser::Guest).await
+    }
+}
+
+impl DockerFleet {
+    /// Run `argv` in the container as root, for the agent runtime updater
+    /// only: the fleet port runs everything else as the macro user.
+    #[tracing::instrument(name = "docker_fleet.exec_as_root", skip(self, argv), err)]
+    pub async fn exec_as_root(
+        &self,
+        computer_id: ComputerId,
+        argv: &[&str],
+    ) -> Result<GuestProcess<DockerFleetError>, DockerFleetError> {
+        self.exec_as(computer_id, argv, ExecUser::Root).await
+    }
+
+    async fn exec_as(
+        &self,
+        computer_id: ComputerId,
+        argv: &[&str],
+        user: ExecUser,
+    ) -> Result<GuestProcess<DockerFleetError>, DockerFleetError> {
         if self.state(computer_id).await?.is_none() {
             return Err(DockerFleetError::Missing { computer_id });
         }
         let mut child = tokio::process::Command::new("docker")
-            .args(exec_args(computer_id, argv))
+            .args(exec_args(computer_id, argv, user))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -716,14 +738,28 @@ fn labels_args(computer_id: ComputerId) -> Vec<String> {
     ]
 }
 
-/// `docker exec` of `argv` as the guest's macro user, with stdin attached and
-/// no TTY.
-fn exec_args(computer_id: ComputerId, argv: &[&str]) -> Vec<String> {
+/// Who a `docker exec` runs as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ExecUser {
+    /// The guest's macro user: every program the fleet port runs.
+    Guest,
+    /// Root, only for the agent runtime updater.
+    Root,
+}
+
+/// `docker exec` of `argv` as `user`, with stdin attached and no TTY. Root
+/// gets the macro user's environment and directory too, as a Firecracker
+/// host's root exec does.
+fn exec_args(computer_id: ComputerId, argv: &[&str], user: ExecUser) -> Vec<String> {
+    let identity = match user {
+        ExecUser::Guest => format!("{}:{}", GUEST_USER.uid, GUEST_USER.gid),
+        ExecUser::Root => "0:0".to_owned(),
+    };
     [
         "exec".to_owned(),
         "-i".to_owned(),
         "-u".to_owned(),
-        format!("{}:{}", GUEST_USER.uid, GUEST_USER.gid),
+        identity,
         "-w".to_owned(),
         GUEST_USER.home.to_owned(),
         "-e".to_owned(),

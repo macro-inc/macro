@@ -393,7 +393,10 @@ dot and when it runs, **Edit** and its switch, and a toast offers **View
 routine**. Switched off there, it reads "<name> is off" with a grey dot. A
 To do row names the item it is about, who wrote, whether a reply is drafted,
 and how long it has waited. A reply stays open until the person replies on
-its thread, however often it is opened, and has no **Mark done**. **Open
+its thread, however often it is opened, and has no **Mark done**. A drafted
+reply deleted in Mail, from its composer or the Drafts list, stops showing as
+drafted at once, and one sent from Mail moves its row to Done once delivered,
+without a reload; For you also reads its list each time it opens. **Open
 draft** opens the thread with the draft in its reply composer and a footer
 under it whose **Drafted by Macro** opens For you with that suggestion shown
 first, on Done once it is done (tooltip "Open in For you"). On desktop, when

@@ -55,14 +55,16 @@ export function CalendarDesktopPlacement(props: CalendarDesktopPlacementProps) {
     () =>
       props.planTask !== undefined && !model.isEdit() && !model.state().allDay
   );
+  let keepChoiceFocus = false;
   const taskTab: ComposerTaskTab = {
     available,
     active: planning,
     // The typed title seeds the search, and the search comes back as the
     // title. The draft keeps its title meanwhile, so closing from the Task
     // tab asks before discarding it, as closing from the event fields does.
-    setActive: (active) => {
+    setActive: (active, byKeys = false) => {
       if (active === planning()) return;
+      keepChoiceFocus = byKeys;
       if (active) {
         setHeldHeight(root?.getBoundingClientRect().height);
         setQuery(model.state().title);
@@ -73,11 +75,12 @@ export function CalendarDesktopPlacement(props: CalendarDesktopPlacementProps) {
       setPlanning(active);
       // The event fields mount again in place of the tab: the title takes
       // focus back, as it has when the popover opens.
-      if (!active)
+      if (!active && !byKeys)
         root
           ?.querySelector<HTMLTextAreaElement>('textarea')
           ?.focus({ preventScroll: true });
     },
+    choicesKeepFocus: () => keepChoiceFocus,
   };
   return (
     <ComposerTaskTabContext.Provider value={taskTab}>

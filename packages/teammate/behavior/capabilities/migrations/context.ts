@@ -5,6 +5,7 @@ import type { Ran } from '../../context/shell.ts';
 import type { Repository } from '../heartbeat/repository.ts';
 import { limits, settings } from './config.ts';
 import type { Available } from './pending.ts';
+import { type OwnerTelling, ownerTelling } from './tell.ts';
 
 const runnerFile = 'runner.ts';
 /** This package's root, from this file: `behavior/capabilities/migrations/`. */
@@ -32,11 +33,16 @@ export type Migrations = {
   readonly lockWaitMs: number;
   /** Raises `migrationsAvailable`. */
   readonly raise: (available: Available) => void;
+  /** DMs the owner what the agent decided on its own, one DM per batch. */
+  readonly tell: OwnerTelling;
 };
 
 /** The migrations area's context, and its source: the pending migrations, when some are due. */
 export const migrationsContext = (
-  base: Pick<Base, 'config' | 'join' | 'shell' | 'sandbox' | 'state' | 'log'>,
+  base: Pick<
+    Base,
+    'config' | 'join' | 'shell' | 'sandbox' | 'state' | 'log' | 'trace'
+  >,
   /** The agent's repository, as the heartbeat commits it. */
   repository: () => Repository
 ) => {
@@ -78,6 +84,12 @@ export const migrationsContext = (
       // Handled by the agent's own process; the check doesn't wait on it.
       void deliver(pending);
     },
+    tell: ownerTelling({
+      dm: (text) => repository().dm(text),
+      trace: base.trace,
+      failed: (error) => base.log.event(settings.log, { tell: String(error) }),
+      afterMs: limits.tellAfter,
+    }),
   };
   return behavior()
     .decorate({ migrations })

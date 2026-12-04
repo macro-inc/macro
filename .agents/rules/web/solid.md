@@ -69,7 +69,7 @@ State ownership, reactivity, state machines, and async error handling.
 - Use `Switch`/`Match` for mutually exclusive render states instead of nested `Show` fallbacks.
 - Resolve JSX children with `children(() => props.children)` before reusing or inspecting them; repeated prop reads can recreate components.
 - Omit props explicitly instead of overriding a spread prop with `undefined`; Solid's `mergeProps` falls back to the spread value.
-- Call a hook (a query, a mutation, `use*`) in the component body and pass its result, never inside a component's JSX prop (`source={useX()}`): Solid compiles that prop into a getter, so every read of `props.source` runs the hook again and starts a new query.
+- Call a hook (a query, a mutation, `use*`) in the component body and pass its result, never inside a component's JSX prop (`source={useX()}`): Solid compiles that prop into a getter, so every read of `props.source` runs the hook again and starts a new query, and a context hook read from a handler or after an `await` throws, having no owner (`id={useBlockId()}` broke deleting a project on touch).
 
 - Avoid createEffect. Legitimate uses: syncing with external/imperative systems
   (DOM APIs, third-party libs). If you're using it to derive state or trigger

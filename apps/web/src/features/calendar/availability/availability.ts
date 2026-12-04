@@ -4,6 +4,7 @@
  * is computed in the viewer's local timezone.
  */
 
+import { t } from '@app/lib/i18n';
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import type { CalendarTimeFormat } from '../types';
 import { formatCalendarTime } from '../utils/time-format';
@@ -20,10 +21,30 @@ export const AVAILABILITY_RANGE_OPTIONS: Array<{
   key: AvailabilityRangeKey;
   label: string;
 }> = [
-  { key: 'today', label: 'Today' },
-  { key: 'thisWeek', label: 'This week' },
-  { key: 'next7Days', label: 'Next 7 days' },
-  { key: 'next14Days', label: 'Next 14 days' },
+  {
+    key: 'today',
+    get label() {
+      return t('calendar.copyAvailabilityToday');
+    },
+  },
+  {
+    key: 'thisWeek',
+    get label() {
+      return t('calendar.copyAvailabilityThisWeek');
+    },
+  },
+  {
+    key: 'next7Days',
+    get label() {
+      return t('calendar.copyAvailabilityNext7Days');
+    },
+  },
+  {
+    key: 'next14Days',
+    get label() {
+      return t('calendar.copyAvailabilityNext14Days');
+    },
+  },
 ];
 
 /** Personal copy-availability preferences. Times are local 'HH:MM'. */
