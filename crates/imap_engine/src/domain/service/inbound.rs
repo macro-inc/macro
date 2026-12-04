@@ -44,11 +44,11 @@ impl ImapMailbox for Engine {
         binding: Binding,
         class: OperationClass,
         folder: &str,
-        position: Option<&str>,
+        position: Option<&JournalPosition>,
     ) -> Result<ChangePage, Error> {
         let operation = Operation::Changes {
             folder: folder.to_owned(),
-            position: position.map(str::to_owned),
+            position: position.cloned(),
         };
         match self.perform(binding, operation, class).await? {
             Reply::Changes(page) => Ok(page),
@@ -123,11 +123,11 @@ impl ImapMailbox for Engine {
         binding: Binding,
         class: OperationClass,
         id: &str,
-        part: &str,
+        part: &PartPath,
     ) -> Result<Vec<u8>, Error> {
         let operation = Operation::Attachment {
             id: id.to_owned(),
-            part: part.to_owned(),
+            part: part.clone(),
         };
         match self.perform(binding, operation, class).await? {
             Reply::Bytes(bytes) => Ok(bytes),

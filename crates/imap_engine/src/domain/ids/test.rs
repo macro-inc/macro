@@ -39,3 +39,17 @@ fn a_mod_sequence_is_nonzero_and_fits_63_bits() {
         ModSeq::new(42).unwrap()
     );
 }
+
+#[test]
+fn a_part_path_is_one_based_and_bounded() {
+    use std::str::FromStr;
+    assert_eq!(PartPath::from_str("0"), Ok(PartPath::Whole));
+    let nested = PartPath::from_str("1.2.10").unwrap();
+    assert_eq!(nested.to_string(), "1.2.10");
+    for invalid in ["", "1.", ".1", "1.0", "a", "1..2", "-1", "70000"] {
+        assert!(PartPath::from_str(invalid).is_err(), "{invalid}");
+    }
+    let deepest = vec!["1"; MAX_PART_DEPTH].join(".");
+    assert!(PartPath::from_str(&deepest).is_ok());
+    assert!(PartPath::from_str(&format!("{deepest}.1")).is_err());
+}

@@ -673,7 +673,7 @@ impl Engine {
             Operation::Changes { folder, position } => Ok(Reply::Changes(changes(
                 &a.state,
                 &folder,
-                position.as_deref(),
+                position.as_ref(),
             )?)),
             Operation::Message { id } => Ok(Reply::Message(self.read_message(a, &id).await?)),
             Operation::Organization { id } => {
@@ -691,22 +691,14 @@ impl Engine {
                     .decode(&m.mime_base64)
                     .map_err(|_| Error::ConnectionUnavailable)?;
                 let parsed = mailparse::parse_mail(&raw).map_err(|_| Error::Invalid)?;
-                let indexes = part
-                    .split('.')
-                    .map(|s| s.parse::<usize>().map_err(|_| Error::Invalid))
-                    .collect::<Result<Vec<_>, _>>()?;
-                if indexes.len() > 32 {
-                    return Err(Error::Invalid);
-                }
                 let mut p = &parsed;
-                for index in indexes {
-                    if index == 0 && part == "0" {
-                        continue;
+                if let PartPath::Nested(levels) = &part {
+                    for level in levels {
+                        p = p
+                            .subparts
+                            .get(usize::from(level.get()) - 1)
+                            .ok_or(Error::NotFound)?;
                     }
-                    p = p
-                        .subparts
-                        .get(index.checked_sub(1).ok_or(Error::Invalid)?)
-                        .ok_or(Error::NotFound)?;
                 }
                 Ok(Reply::Bytes(p.get_body_raw().map_err(|_| Error::Invalid)?))
             }

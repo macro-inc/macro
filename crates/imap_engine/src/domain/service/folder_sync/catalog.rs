@@ -97,7 +97,7 @@ impl Engine {
                 folder.progress.backfill_after = None;
             }
             if rebuilt {
-                folder.projection.generation = folder.projection.generation.saturating_add(1);
+                folder.projection.generation = folder.projection.generation.advanced();
                 folder.progress.rebuilding = true;
             }
             folder.projection.indexed_source = if folder.monitored {

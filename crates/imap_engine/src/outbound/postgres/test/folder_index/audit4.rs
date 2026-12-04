@@ -27,11 +27,11 @@ fn source(message: &FakeMessage) -> String {
 }
 
 /// An initial-listing cursor for `folder` at the state `position` was issued for.
-fn initial_cursor(position: &str) -> String {
+fn initial_cursor(position: &JournalPosition) -> JournalPosition {
     let mut cursor: serde_json::Value =
-        serde_json::from_slice(&STANDARD.decode(position).unwrap()).unwrap();
+        serde_json::from_slice(&STANDARD.decode(position.as_str()).unwrap()).unwrap();
     cursor["initial_after"] = serde_json::Value::String(String::new());
-    STANDARD.encode(serde_json::to_vec(&cursor).unwrap())
+    JournalPosition::new(STANDARD.encode(serde_json::to_vec(&cursor).unwrap()))
 }
 
 #[sqlx::test(migrations = false)]

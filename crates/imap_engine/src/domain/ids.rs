@@ -108,6 +108,98 @@ impl UidNext {
     }
 }
 
+/// An opaque journal position the engine issued for one folder. Hosts store it
+/// and hand it back; only the engine reads it, and an outdated one is refused.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct JournalPosition(String);
+
+impl JournalPosition {
+    /// A position the host stored earlier.
+    pub fn new(value: String) -> Self {
+        Self(value)
+    }
+    /// The stored form.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+    /// The stored form, owned.
+    pub fn into_string(self) -> String {
+        self.0
+    }
+}
+
+/// Deepest MIME part path an attachment read accepts.
+pub const MAX_PART_DEPTH: usize = 32;
+
+/// A MIME part addressed by its 1-based position at each level, as in
+/// `1.2.3`; `0` is the whole message.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum PartPath {
+    /// The message itself.
+    Whole,
+    /// A nested part, at most `MAX_PART_DEPTH` levels deep.
+    Nested(Vec<std::num::NonZeroU16>),
+}
+
+impl std::str::FromStr for PartPath {
+    type Err = OutOfRange;
+    fn from_str(value: &str) -> Result<Self, OutOfRange> {
+        use nom::{
+            Parser,
+            character::complete::{char, u16},
+            combinator::all_consuming,
+            multi::separated_list1,
+        };
+        if value == "0" {
+            return Ok(Self::Whole);
+        }
+        let parsed: nom::IResult<&str, Vec<u16>> =
+            all_consuming(separated_list1(char('.'), u16)).parse(value);
+        let (_, levels) = parsed.map_err(|_| OutOfRange("MIME part"))?;
+        if levels.len() > MAX_PART_DEPTH {
+            return Err(OutOfRange("MIME part"));
+        }
+        levels
+            .into_iter()
+            .map(|level| std::num::NonZeroU16::new(level).ok_or(OutOfRange("MIME part")))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Self::Nested)
+    }
+}
+
+impl std::fmt::Display for PartPath {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Whole => f.write_str("0"),
+            Self::Nested(levels) => {
+                for (index, level) in levels.iter().enumerate() {
+                    if index > 0 {
+                        f.write_str(".")?;
+                    }
+                    write!(f, "{level}")?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// A folder projection's generation. A rebuild advances it, which outdates
+/// every journal position issued before; it never goes back.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct FolderGeneration(u32);
+
+impl FolderGeneration {
+    /// The generation after a rebuild, saturating at the largest.
+    pub fn advanced(self) -> Self {
+        Self(self.0.saturating_add(1))
+    }
+}
+
 /// A CONDSTORE mod-sequence (RFC 7162 §3.1.1): a nonzero 63-bit counter that
 /// only grows within one UIDVALIDITY epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

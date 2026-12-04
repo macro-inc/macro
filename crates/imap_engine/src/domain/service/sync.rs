@@ -5,7 +5,7 @@ struct Cursor {
     folder_id: String,
     epoch: Option<UidValidity>,
     /// The feed projection generation; a rebuild outdates both cursor kinds.
-    generation: u32,
+    generation: FolderGeneration,
     sequence: u64,
     initial_after: Option<String>,
 }
@@ -23,7 +23,9 @@ pub(super) fn selection(op: &Operation) -> Result<StateSelection, Error> {
             let cursor = position
                 .as_ref()
                 .map(|p| {
-                    let bytes = STANDARD.decode(p).map_err(|_| Error::CursorOutdated)?;
+                    let bytes = STANDARD
+                        .decode(p.as_str())
+                        .map_err(|_| Error::CursorOutdated)?;
                     serde_json::from_slice::<Cursor>(&bytes).map_err(|_| Error::CursorOutdated)
                 })
                 .transpose()?;
@@ -67,13 +69,13 @@ pub(super) fn selection(op: &Operation) -> Result<StateSelection, Error> {
 pub(super) fn changes(
     state: &AccountState,
     folder: &str,
-    position: Option<&str>,
+    position: Option<&JournalPosition>,
 ) -> Result<ChangePage, Error> {
     let folder = state.folders.get(folder).ok_or(Error::NotFound)?;
     let cursor = if let Some(position) = position {
         serde_json::from_slice::<Cursor>(
             &STANDARD
-                .decode(position)
+                .decode(position.as_str())
                 .map_err(|_| Error::CursorOutdated)?,
         )
         .map_err(|_| Error::CursorOutdated)?
@@ -162,7 +164,9 @@ pub(super) fn changes(
     Ok(ChangePage {
         changed,
         removed,
-        position: STANDARD.encode(serde_json::to_vec(&next).map_err(|_| Error::Invalid)?),
+        position: JournalPosition::new(
+            STANDARD.encode(serde_json::to_vec(&next).map_err(|_| Error::Invalid)?),
+        ),
         has_more: more,
         reader_revision: 1,
     })

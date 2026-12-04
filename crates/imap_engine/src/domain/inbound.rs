@@ -43,7 +43,7 @@ pub trait ImapMailbox: Send + Sync {
         binding: Binding,
         class: OperationClass,
         folder: &str,
-        position: Option<&str>,
+        position: Option<&JournalPosition>,
     ) -> Result<ChangePage, Error>;
     /// Current message with its source, or `None` once it is gone.
     async fn message(
@@ -80,13 +80,13 @@ pub trait ImapMailbox: Send + Sync {
         class: OperationClass,
         limit: u32,
     ) -> Result<Vec<Message>, Error>;
-    /// One decoded MIME part, addressed by its dot-separated path.
+    /// One decoded MIME part.
     async fn attachment(
         &self,
         binding: Binding,
         class: OperationClass,
         id: &str,
-        part: &str,
+        part: &PartPath,
     ) -> Result<Vec<u8>, Error>;
     /// Run one synchronization pass now; `true` when it finished its scope.
     async fn sync_now(&self, binding: Binding, scope: SyncScope) -> Result<bool, Error>;

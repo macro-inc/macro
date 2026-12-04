@@ -243,7 +243,7 @@ pub struct ChangePage {
     /// Ids removed from this folder only.
     pub removed: Vec<String>,
     /// Opaque durable position.
-    pub position: String,
+    pub position: JournalPosition,
     /// More pages in this round.
     pub has_more: bool,
     /// Reader schema revision.
@@ -587,7 +587,7 @@ pub struct FolderState {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Projection {
     /// Advanced by every rebuild; cursors carry it.
-    pub generation: u32,
+    pub generation: FolderGeneration,
     /// The All Mail path and label a label feed's rows came from; None when the
     /// folder is not a feed.
     pub source: Option<ProjectionSource>,
@@ -883,7 +883,7 @@ pub(crate) enum Operation {
         /// Folder id.
         folder: String,
         /// Previous opaque position.
-        position: Option<String>,
+        position: Option<JournalPosition>,
     },
     /// Current content or null.
     Message {
@@ -909,8 +909,8 @@ pub(crate) enum Operation {
     Attachment {
         /// Message id.
         id: String,
-        /// Dot-separated MIME part path.
-        part: String,
+        /// MIME part.
+        part: PartPath,
     },
     /// Conditional desired-state write.
     Apply {

@@ -956,14 +956,14 @@ pub(super) mod audit2 {
         engine: &Engine,
         binding: Binding,
         folder: &str,
-        position: Option<String>,
+        position: Option<JournalPosition>,
     ) -> ChangePage {
         engine
             .changes(
                 binding,
                 OperationClass::Interactive,
                 folder,
-                (position).as_deref(),
+                position.as_ref(),
             )
             .await
             .unwrap()
