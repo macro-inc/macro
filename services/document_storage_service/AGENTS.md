@@ -64,7 +64,9 @@ activity), plus mounts for search, calls, CRM, time tracking and Passwords.
   `PASSWORDS_JWT_SIGNING_KEY` go together (partial config fails startup);
   values stay in OpenBao, account/membership deletion never erases items, and
   `src/outbound/passwords_vault_changes.rs` publishes committed metadata ids
-  (≤ 500) to `macro.password_vault` fire-and-forget.
+  (≤ 500) to `macro.password_vault` fire-and-forget. `passwords_viewer` in
+  `src/api/graphql_soup.rs` injects a vault actor only for a human session
+  (`CredentialOrigin::Session`), so API keys/programs/bots read no vault.
 - The `x-macro-crm-access` hint (`src/api/middleware/crm_access.rs`) is a
   cache hint only; it never authorizes a record.
 - Debug builds run 8 MiB worker stacks (`src/main.rs`); raise that rather than

@@ -74,6 +74,8 @@ values and TOTP keys. Agents use a narrower vault API for their own work.
   only right after commit, before later fallible steps (audit, provider erase
   or read); staged intents and private favorites publish nothing, and publish
   never fails or blocks the write.
+- `crates/graphql_passwords` consumes metadata reads/writes only and never
+  names value-bearing types (`rust-passwords-graphql-no-secret-types`).
 
 ## Related
 

@@ -4,7 +4,7 @@
 
 Composes the domain GraphQL adapter crates (`graphql_soup`,
 `graphql_properties`, `graphql_notification`, `graphql_email`,
-`graphql_entity_mutation`, `graphql_team_agent_mail`, and others, on `graphql_common`) into the one
+`graphql_entity_mutation`, `graphql_team_agent_mail`, `graphql_passwords`, and others, on `graphql_common`) into the one
 GraphQL schema the web client's normalized cache reads. The cache build
 checks shapes, not semantics: the conventions below are what schema review
 must check.
@@ -66,6 +66,10 @@ must check.
   contacts search page with a continuation is not exhausted (only null is).
 - `directMessageChannelId` never creates a DM; DSS HTTP and websocket requests
   insert the contexts these viewer reads need.
+
+- `GraphqlUser.passwordVault(id)` and vault mutations (`graphql_passwords`) are
+  metadata only: `src/sdl_test/passwords.rs` pins exact field allowlists and
+  rejects secret-like names on `Password*` types.
 
 ## Related
 
