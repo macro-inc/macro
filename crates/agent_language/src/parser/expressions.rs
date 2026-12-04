@@ -280,6 +280,11 @@ impl<'a> Parser<'a> {
 
         if self.at_word(i, "async") {
             let (after, _) = self.keyword(i, "async")?;
+            if self.at_punct(after, "=>") {
+                // `async => …`: a parameter named `async`.
+                let (rest, name) = self.identifier_name(i)?;
+                return self.finish_single_parameter_arrow(rest, name, false, start);
+            }
             if self.newline_before(self.offset(after)) {
                 return Ok((i, None));
             }
