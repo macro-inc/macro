@@ -378,8 +378,8 @@ const line = (top: number, size: number) =>
  * A slide with two pictures of its own, and a third its script draws in
  * front of them, so every picture in the frame sits one place later than in
  * the source. The script also adds to the caption's text, copies a note,
- * puts a copy of another note in its place that counts, and adds to a note
- * once it takes the keyboard.
+ * rewrites another's words, adds to a note once it takes the keyboard, and
+ * puts a copy of the last note in its place.
  */
 const PICTURE_SLIDE = `<section>
 <img src="${FIRST}" alt="First picture" style="${place(160)}">
@@ -389,6 +389,7 @@ const PICTURE_SLIDE = `<section>
 <p style="${line(940, 40)}">Copied note</p>
 <p style="${line(1000, 40)}">Counted note</p>
 <p style="position: absolute; left: 1000px; top: 1000px; margin: 0; font-size: 40px">Watched note</p>
+<p style="position: absolute; left: 1000px; top: 680px; margin: 0; font-size: 40px">Replaced note</p>
 <script>
 const slide = document.currentScript.parentElement;
 const drawn = document.createElement('img');
@@ -399,10 +400,7 @@ slide.prepend(drawn);
 const added = document.createElement('span');
 added.textContent = ' (drawn)';
 slide.querySelector('h2').append(added);
-const counted = slide.querySelectorAll('p')[2];
-const counter = counted.cloneNode(true);
-counter.textContent = 'Counted 3';
-counted.replaceWith(counter);
+slide.querySelectorAll('p')[2].textContent = 'Counted 3';
 const watched = slide.querySelectorAll('p')[3];
 let seen = false;
 watched.addEventListener('focusin', () => {
@@ -410,6 +408,8 @@ watched.addEventListener('focusin', () => {
   seen = true;
   setTimeout(() => watched.append(' (watched)'), 0);
 });
+const replaced = slide.querySelectorAll('p')[4];
+replaced.replaceWith(replaced.cloneNode(true));
 const copy = slide.querySelectorAll('p')[1].cloneNode(true);
 copy.style.left = '1000px';
 slide.append(copy);
@@ -518,36 +518,63 @@ test.describe('Slide pictures', () => {
     await expect(caption).not.toHaveAttribute('contenteditable');
   });
 
-  test('edits neither a note a script copied nor its original', async ({
+  test('edits the note the source has, never a copy a script made of it', async ({
     page,
   }) => {
     const notes = stage(page).getByText('Copied note');
     await expect(notes).toHaveCount(2);
-    for (const note of [notes.last(), notes.first()]) {
-      // Either could be the source's: the press picks the slide around them.
-      await expect(async () => {
-        await clickOnSlide(page, note, 2);
-        await expect(page.getByTestId('element-properties-title')).toHaveText(
-          'Slide',
-          { timeout: 2_000 }
-        );
-      }).toPass({ timeout: 30_000 });
-      await expect(note).not.toHaveAttribute('contenteditable');
-      await clickOnSlide(
-        page,
-        stage(page).getByRole('img', { name: 'First picture' })
-      );
+    // The copy stands for the slide around it.
+    await expect(async () => {
+      await clickOnSlide(page, notes.last(), 2);
       await expect(page.getByTestId('element-properties-title')).toHaveText(
-        'Image'
+        'Slide',
+        { timeout: 2_000 }
       );
-    }
+    }).toPass({ timeout: 30_000 });
+    await expect(notes.last()).not.toHaveAttribute('contenteditable');
+
+    await expect(async () => {
+      await clickOnSlide(page, notes.first(), 2);
+      await expect(notes.first()).toHaveAttribute('contenteditable', 'true', {
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.getByTestId('element-properties-title')).toHaveText(
+      'Body'
+    );
+    await page.keyboard.press('End');
+    await page.keyboard.type(' typed');
+    await page.keyboard.press('Escape');
+    await expect
+      .poll(() => pictureSlide(page))
+      .toContain('>Copied note typed</p>');
   });
 
-  test('writes none of the words a script put in a copy of a note', async ({
+  test('deletes nothing for a copy a script put in place of a note', async ({
     page,
   }) => {
+    const copy = stage(page).getByText('Replaced note');
+    await clickOnSlide(page, copy);
+    await expect(page.getByTestId('element-properties-title')).toHaveText(
+      'Slide'
+    );
+    await page.keyboard.press('Delete');
+    // Picking again goes after the key, so the key has had its effect.
+    await clickOnSlide(
+      page,
+      stage(page).getByRole('img', { name: 'First picture' })
+    );
+    await expect(page.getByTestId('element-properties-title')).toHaveText(
+      'Image'
+    );
+    await expect(copy).toBeVisible();
+    await expect(page.getByTestId('slides-pager')).toHaveText('1 / 1');
+    expect(await pictureSlide(page)).toContain('>Replaced note</p>');
+  });
+
+  test('writes none of the words a script put in a note', async ({ page }) => {
     const counter = stage(page).getByText('Counted 3', { exact: true });
-    // The copy alone has the note's place, so its words can be typed into.
+    // The note is the source's, so its words can be typed into.
     await expect(async () => {
       await clickOnSlide(page, counter, 2);
       await expect(counter).toHaveAttribute('contenteditable', 'true', {

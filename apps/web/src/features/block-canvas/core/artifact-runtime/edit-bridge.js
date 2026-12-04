@@ -61,42 +61,55 @@
   // artifact's own scripts added has no mark.
   const STAMP = 'data-macro-at';
   const STAMP_PATH = /^\d+(\.\d+)*$/;
+  // Each mark belongs to the element the parser made from the source. A copy
+  // a script makes carries the same mark, but is another element: the
+  // parser's are taken as it inserts them, in order, so each is seen before
+  // anything can copy it, and a mark goes to the first element seen with it.
+  const placed = new Map();
+  const marks = new WeakMap();
+  function hold(element, stamp) {
+    placed.set(stamp, element);
+    marks.set(element, stamp);
+  }
+  function taken(records) {
+    for (const record of records)
+      for (const node of record.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        const stamp = node.getAttribute(STAMP);
+        if (stamp && STAMP_PATH.test(stamp) && !placed.has(stamp))
+          hold(node, stamp);
+      }
+  }
+  let parsing = null;
+  if (kind !== 'component') {
+    parsing = new MutationObserver(taken);
+    parsing.observe(document, { subtree: true, childList: true });
+    document.addEventListener(
+      'DOMContentLoaded',
+      () => {
+        taken(parsing.takeRecords());
+        parsing.disconnect();
+        parsing = null;
+      },
+      { once: true }
+    );
+  }
   /**
    * The source place an element's mark names. A mark the artifact wrote
-   * itself names none, and neither does one a script copied: the copy and
-   * its original cannot be told apart.
+   * itself names none, and neither does one a script copied.
    */
   function stampOf(element) {
-    const stamp = element.getAttribute(STAMP);
-    if (!stamp || !STAMP_PATH.test(stamp)) return null;
-    if (stampCounts().get(stamp) !== 1) return null;
-    return stamp.split('.').map(Number);
+    if (parsing) taken(parsing.takeRecords());
+    const stamp = marks.get(element);
+    return stamp !== undefined && placed.get(stamp) === element
+      ? stamp.split('.').map(Number)
+      : null;
   }
-  // How many elements carry each mark, counted again after the page changes:
-  // a pick, a scroll and a style preview each ask, and a page can be large.
-  let counted = null;
-  function stampCounts() {
-    if (counted) return counted;
-    counted = new Map();
-    for (const element of document.querySelectorAll(`[${STAMP}]`)) {
-      const stamp = element.getAttribute(STAMP);
-      counted.set(stamp, (counted.get(stamp) ?? 0) + 1);
-    }
-    return counted;
-  }
-  if (kind !== 'component')
-    new MutationObserver(() => {
-      counted = null;
-    }).observe(document, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: [STAMP],
-    });
   function restamp(element, path) {
     Array.prototype.forEach.call(element.children, (child, index) => {
       const at = [...path, index];
       child.setAttribute(STAMP, at.join('.'));
+      hold(child, at.join('.'));
       restamp(child, at);
     });
   }
@@ -214,12 +227,12 @@
   const matching = (path, imported) => {
     if (kind !== 'component') {
       const container = root();
-      const element = path.length
-        ? container?.querySelector(`[${STAMP}="${path.join('.')}"]`)
-        : container;
-      // A place a copy shares with its original names neither.
-      if (!element || (path.length && !stampOf(element))) return [];
-      return [element];
+      if (!container) return [];
+      if (!path.length) return [container];
+      if (parsing) taken(parsing.takeRecords());
+      // The source's own element, never a copy, wherever it now sits.
+      const element = placed.get(path.join('.'));
+      return element && container.contains(element) ? [element] : [];
     }
     const name = imported ? 'data-dc-import' : 'data-dc-path';
     return Array.from(

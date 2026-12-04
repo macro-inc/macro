@@ -167,14 +167,16 @@ and a page built from library components is not editable. A slide's or page's
 scripts can add or move elements, so a frame composed for editing marks every
 element below the slide or the body with its place in the source
 (`stampSourcePaths`, `data-macro-at`): the bridge reports that place for what
-was picked wherever it now sits. An element a script added has no mark, and an
-element a script copied shares its original's, so neither the copy nor the
-original can be told for the source's: each stands for the nearest element
-around it whose mark is its own. Text holding such an element cannot be
-retyped (that would write the script's work into the source), and the mark
-never reaches the source. A script can also put a copy of an element in its
-place with other words in it, which then has the only mark, or change the
-text while the person types. Retyped text is written only when what the
+was picked wherever it now sits. A mark belongs to the element the parser made
+with it: the bridge, which runs before the artifact's scripts, takes each
+element as the parser inserts it, until the document is parsed, and the first
+seen with a mark holds it. An element a script added has no mark, and a copy
+of one, even one a script put in its original's place, shares the mark without
+holding it: each stands for the nearest element around it that holds its own,
+so Delete, a style or a duplicate on the copy reach no element of the source.
+Text holding such an element cannot be retyped (that would write the script's
+work into the source), and the mark never reaches the source. A script can
+also change an element's words, before or while the person types. Retyped text is written only when what the
 element showed before the typing is what its source holds there, each style
 compared by the declarations it makes (`showsSourceContent`), and when
 nothing but the person's typing, pastes and formatting changed it meanwhile
@@ -207,9 +209,10 @@ logic and imports on the canvas, and Delete inside the Edit dialog. Its slide
 pictures open `slides.html?hold`, where each upload waits until the test
 releases it: a picture the slide's script drew in front of its own picks the
 slide, a heading the script added to is picked but not retyped, a note it
-copied and its original both pick the slide, words typed into a counting
-copy a script put in a note's place, or into a note the script changes as it
-takes the keyboard, are refused, the later of
+copied picks the slide while its original is retyped, Delete on a copy it put
+in a note's place removes nothing, words typed into a note whose words the
+script rewrote, or into a note the script changes as it takes the keyboard,
+are refused, the later of
 two replacements stays whichever ends first, and a
 replacement for a picture deleted while it uploads goes into no other picture.
 
