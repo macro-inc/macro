@@ -627,6 +627,12 @@ export function Page(props: {
             focusTarget={isActive() ? calendarFocus.pendingTarget() : undefined}
             onFocusHandled={(requestId) => calendarFocus.consume(requestId)}
             onSelect={(event, element) => {
+              if (
+                composerHost?.preview() &&
+                event.id ===
+                  (composerHost.previewEvent()?.id ?? COMPOSER_PREVIEW_ID)
+              )
+                return;
               if (isActive()) calendarView.selectEvent(event, element);
             }}
           />
