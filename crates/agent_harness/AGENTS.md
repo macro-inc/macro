@@ -60,15 +60,27 @@ server several overlaid apps share once, under the first), under
 answers with a connect prompt. Every app, overlaid ones included, is
 advertised by its app slug. The `app.connected` resume check
 (`outbound/connected_apps.rs`) reads the same service's `status`. Never
-filter connections by source, flag or `enabled` here. A wake made only of
-`app.connected` events continues the owner's own work when the turn before it
-acted for the owner and each app's `<m-connect-app>` button was offered by it
-or by an earlier turn with only turns prompted for the owner since (the owner
-may ask something else before clicking the card; `recorded_turns` reads them):
-`stage_notifications` opens it as a `Program` turn for
-them (`domain/app_connections.rs` `continues_for_owner`), so their own calls
-are not held as a bot's. Any other wake, one after someone else's turn, or one
-whose button came before someone else's or a system turn, acts for nobody.
+filter connections by source, flag or `enabled` here.
+
+A wake the owner's own action caused acts for the owner, as a `Program`
+turn (their access, never their word), so its calls are not held for their
+approval (`domain/owner_wakes.rs` `wake_authority`, called from
+`stage_notifications`' `continuing_owner`). Those events: connecting an app
+(`app.connected`), deciding a review (`review.decided`, `review.settled`, with
+`by` the owner; an import's settlement uses its review's decision), and a plan
+of the owner's workspace finishing for their review (`import.planned`). Each
+must answer a connect card (`<m-connect-app>` in a turn's last prose) or review
+raised by a turn that acted for the owner (prompted for them, by them or by a
+program running for them, or a wake that met this rule), with only such turns
+since. A review traces to the turn that was running when it was created
+(`ReviewRecord::turn_id`, read from the session) through the `ReviewOrigins`
+port (`with_review_origins`, implemented in `agent_harness_service`); an
+untraceable or unreadable review grants nothing. Other owner-caused wakes are
+passed over: they neither raise anything nor break the chain. Anything else
+(another person's or a bot's turn, any other system turn, a mixed batch) breaks
+it, and a wake answering something raised before the break acts for nobody.
+Every decision logs its `reason`. `recorded_turns` supplies the turns, with
+each prompt's attached `notifications`.
 Use `external_mcp_servers` to preserve the host-reachable egress URL override.
 
 A bind of an external session first asks a live runtime for the token its

@@ -1606,6 +1606,18 @@ A classic `@Macro` reply that
 mentions an event does not share
 it by posting the chip. It asks whether to share with the channel, and a yes in that thread
 writes the same channel grant. Private and confidential events are never shared this way.
+A calendar mention's chip says when the event starts after its title, in the interface
+language and on the 12- or 24-hour clock chosen in Calendar settings: the time alone for an
+event today (`Today` for an all-day one), the weekday for one within the next six days, and the
+date (with the year outside this one) for anything further ahead or already past, so a meeting
+next Monday never reads as this week's. Outside an editor on desktop, the keyboard reaches the
+card too: focusing the chip opens it, `Tab` moves into its buttons, `Shift+Tab` from the first
+returns to the chip, `Tab` past the last goes on to what follows the chip, and `Escape`, on the
+chip or in the card, closes the card and leaves the keyboard on the chip, before the channel's
+own `Escape` would return it to the message list. A card that closes another way while the
+keyboard is in it (a scroll, the pointer leaving) leaves the keyboard on the chip too, and a
+button that goes away under it (`Ask to join` turning into `Requested`) hands it to the control
+now in its place. The label moves on with the day while the channel stays open.
 Every calendar mention's hover card shows the schedule, location, organizer and attendee
 count, plus the first lines of the event description (its links open), and no last-updated
 byline. A Macro call's generated `Join Macro call` line and a location that is only its link are

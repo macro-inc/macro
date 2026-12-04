@@ -12,12 +12,15 @@ import { formatLocation, sameExternalLocation } from '../routes/codec';
 import type { ExternalLocation } from '../routes/types';
 import type { MaybePromise } from '../utils';
 import {
+  createForgottenEntries,
   createList,
+  createPassOver,
   type HistorySlice,
   hostPath,
   normalizeBase,
   readSlice,
   revertChange,
+  sessionStorageOf,
   stateForWrite,
   toMountLocation,
 } from './shared';
@@ -52,6 +55,13 @@ export type SolidRouterHistoryOptions = {
   transformPath?: (path: string) => string;
   /** The host path a Back or Forward landed on; defaults to `window.location`. */
   landedPath?: () => string;
+  /**
+   * The history state of the entry the host is on now, which `location` lags
+   * behind while a route transition runs; defaults to `window.history.state`.
+   */
+  landedState?: () => unknown;
+  /** Where entries the router removed are remembered for the tab; defaults to `sessionStorage`. */
+  storage?: Storage;
 };
 
 type Position = { index: number; location: ExternalLocation };
@@ -92,8 +102,16 @@ export function createSolidRouterHistory(
   let queued: { location: ExternalLocation; pushed: boolean } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopObserving: (() => void) | undefined;
+  // The native apps' Back and Forward go through the panes' own histories, so
+  // `HashRouter`'s traversals keep their behavior.
+  const passesOver = options.mode !== 'hash';
+  const forgotten = createForgottenEntries(
+    passesOver ? (options.storage ?? sessionStorageOf(window)) : undefined
+  );
+  const passing = createPassOver();
 
   const hasListeners = () => listeners.items().length > 0;
+  const landedState = options.landedState ?? (() => window.history.state);
   const hostState = () => untrack(() => location.state);
   const ownSlice = () => readSlice(hostState());
 
@@ -110,6 +128,8 @@ export function createSolidRouterHistory(
     });
 
   let last: Position = { index: ownSlice()?.index ?? 0, location: read() };
+  /** The highest index known to hold an entry; a push drops those after it. */
+  let furthest = last.index;
 
   const navigateTo = (
     next: ExternalLocation,
@@ -124,6 +144,7 @@ export function createSolidRouterHistory(
     });
     // Before navigating: the write may land synchronously and must be recognized.
     last = { index, location: next };
+    furthest = replace ? Math.max(furthest, index) : index;
     writing = true;
 
     try {
@@ -183,6 +204,23 @@ export function createSolidRouterHistory(
     if (outsideBase) return;
 
     const previous = last;
+    if (landed) furthest = Math.max(furthest, landed.index);
+
+    if (passesOver && landed && forgotten.shows(next)) {
+      passing.passOver(landed, previous.index, furthest, {
+        go: (delta) => navigate(delta),
+        replace: () => navigateTo(previous.location, previous.index, true),
+        unheard: (back) => {
+          // The window, not `location`, which lags while a route transition runs.
+          const stillThere = readSlice(landedState())?.index === landed.index;
+          if (back && stillThere) {
+            navigateTo(previous.location, landed.index, true);
+          }
+        },
+      });
+      return;
+    }
+
     last = { index: landed?.index ?? previous.index + 1, location: next };
 
     const change: ExternalChange = {
@@ -194,6 +232,7 @@ export function createSolidRouterHistory(
   };
 
   const onLocationChange = () => {
+    passing.landed();
     reportChange();
     settleReverts();
   };
@@ -326,6 +365,8 @@ export function createSolidRouterHistory(
     intercept: beforeLeave
       ? (handler) => listenBeforeLeave(beforeLeave, handler)
       : undefined,
+
+    ...(passesOver && { forget: forgotten.add, skip: forgotten.skip }),
   };
 }
 

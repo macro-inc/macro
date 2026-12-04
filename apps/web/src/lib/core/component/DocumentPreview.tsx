@@ -1,3 +1,4 @@
+import type { CalendarTimeFormat } from '@app/features/calendar/types';
 import {
   parseMacroAppLink,
   sanitizeCalendarDescription,
@@ -6,6 +7,7 @@ import {
   calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from '@app/features/calendar/utils/macro-call-link';
+import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import { SharedEventActions } from '@app/features/calendar-view/components/SharedEventActions';
 import {
   type CalendarMentionTarget,
@@ -13,6 +15,7 @@ import {
   copyCalendarEventMentionTarget,
 } from '@app/features/calendar-view/copy-event-mention';
 import { calendarMentionOpen } from '@app/features/calendar-view/mention-open-target';
+import { mentionClockTime } from '@app/features/calendar-view/mention-time-label';
 import { openCalendarEventSplit } from '@app/features/calendar-view/open-calendar-event';
 import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
@@ -337,23 +340,19 @@ const CALENDAR_PREVIEW_DATE: Intl.DateTimeFormatOptions = {
   month: 'short',
   day: 'numeric',
 };
-const CALENDAR_PREVIEW_TIME: Intl.DateTimeFormatOptions = {
-  hour: 'numeric',
-  minute: '2-digit',
-};
 
 /**
  * One compact local-time schedule line for a calendar mention preview, in the
- * interface language.
+ * interface language, on the person's calendar clock.
  */
 export function calendarPreviewSchedule(
-  event: PreviewCalendarEventAccess['event']
+  event: PreviewCalendarEventAccess['event'],
+  timeFormat: CalendarTimeFormat
 ): string | undefined {
   const locale = formatLocale();
   const date = (value: Date) =>
     value.toLocaleDateString(locale, CALENDAR_PREVIEW_DATE);
-  const time = (value: Date) =>
-    value.toLocaleTimeString(locale, CALENDAR_PREVIEW_TIME);
+  const time = (value: Date) => mentionClockTime(value, timeFormat);
   if (event.time.kind === 'allDay') {
     const start = parseLocalDate(event.time.startDate);
     if (!start) return undefined;
@@ -415,6 +414,7 @@ function CalendarEventPreviewDetails(props: {
   /** Runs once Join has left the card; native apps join in-app, behind it. */
   onJoin?: () => void;
 }) {
+  const [calendarPreferences] = useCalendarPreferences();
   const organizer = () =>
     props.event.organizerName ?? props.event.organizerEmail;
   const macroMeetingUrl = () => calendarMacroCallUrl(props.event);
@@ -464,7 +464,12 @@ function CalendarEventPreviewDetails(props: {
           </MetadataInfo>
         </Match>
       </Switch>
-      <Show when={calendarPreviewSchedule(props.event)}>
+      <Show
+        when={calendarPreviewSchedule(
+          props.event,
+          calendarPreferences.timeFormat
+        )}
+      >
         {(schedule) => (
           <MetadataInfo icon={ClockIcon}>
             <Show when={props.event.isRecurring} fallback={schedule()}>
