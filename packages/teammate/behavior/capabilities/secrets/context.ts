@@ -90,6 +90,7 @@ export const secretsContext = (
       ready: () => waitForDisplay(process.env.DISPLAY),
     }),
     monotonic: () => performance.now(),
+    random: { bytes: (count) => crypto.getRandomValues(new Uint8Array(count)) },
     polling: polling(schedules),
   };
   return behavior<Base>().decorate({ secrets });

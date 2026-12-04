@@ -47,6 +47,7 @@ async fn a_channel_is_created_promoted_and_edited(pool: PgPool) {
                 is_default: true,
             },
             pause: None,
+            resumed_at: None,
             set_at: now(),
             updated_at: now(),
         }
@@ -80,13 +81,17 @@ async fn a_channel_is_created_promoted_and_edited(pool: PgPool) {
     let promoted_at = now() + Duration::minutes(10);
     assert!(
         !channels
-            .promote_candidate(&stable, &Version::parse("1.3.0").unwrap(), promoted_at)
+            .promote_candidate(&candidate, &Version::parse("1.3.0").unwrap(), promoted_at)
             .await
             .unwrap()
     );
     assert!(
         channels
-            .promote_candidate(&stable, &Version::parse("1.4.0-rc.1").unwrap(), promoted_at)
+            .promote_candidate(
+                &candidate,
+                &Version::parse("1.4.0-rc.1").unwrap(),
+                promoted_at
+            )
             .await
             .unwrap()
     );
@@ -96,15 +101,21 @@ async fn a_channel_is_created_promoted_and_edited(pool: PgPool) {
     assert_eq!(promoted.set_at, promoted_at);
     assert!(
         !channels
-            .promote_candidate(&stable, &Version::parse("1.4.0-rc.1").unwrap(), promoted_at)
+            .promote_candidate(
+                &candidate,
+                &Version::parse("1.4.0-rc.1").unwrap(),
+                promoted_at
+            )
             .await
             .unwrap(),
         "a promoted candidate is promoted once"
     );
 
+    let read = channels.get(&stable).await.unwrap().unwrap().settings;
     let edited = channels
         .update_settings(
             &stable,
+            &read,
             &ChannelSettings {
                 follow_newest: true,
                 batches: BatchPlan::all_at_once(),
@@ -132,13 +143,25 @@ async fn a_channel_is_created_promoted_and_edited(pool: PgPool) {
     let missing = ChannelName::try_new("missing").unwrap();
     assert!(matches!(
         channels
-            .update_settings(&missing, &ChannelSettings::default(), now())
+            .update_settings(
+                &missing,
+                &ChannelSettings::default(),
+                &ChannelSettings::default(),
+                now()
+            )
             .await,
         Err(ReleaseChannelError::NotFound(name)) if name == missing
     ));
     assert!(matches!(
         channels
-            .promote_candidate(&missing, &Version::parse("1.0.0").unwrap(), now())
+            .promote_candidate(
+                &ReleaseChannel {
+                    name: missing.clone(),
+                    ..candidate.clone()
+                },
+                &Version::parse("1.0.0").unwrap(),
+                now()
+            )
             .await,
         Err(ReleaseChannelError::NotFound(name)) if name == missing
     ));
@@ -208,6 +231,7 @@ async fn names_are_unique_and_only_one_channel_is_the_default(pool: PgPool) {
         channels
             .update_settings(
                 &canary,
+                &ChannelSettings::default(),
                 &ChannelSettings {
                     is_default: true,
                     ..ChannelSettings::default()
@@ -284,7 +308,9 @@ async fn a_pause_keeps_its_first_reason_and_pages_once(pool: PgPool) {
 
     // Unpausing clears the page too, so the next pause pages again.
     assert!(channels.unpause(&stable, second).await.unwrap());
-    assert_eq!(channels.get(&stable).await.unwrap().unwrap().pause, None);
+    let resumed = channels.get(&stable).await.unwrap().unwrap();
+    assert_eq!(resumed.pause, None);
+    assert_eq!(resumed.resumed_at, Some(second));
     assert!(channels.pause(&stable, &rolled_back, second).await.unwrap());
     assert!(
         channels
@@ -356,7 +382,7 @@ async fn a_page_names_the_pause_it_was_about(pool: PgPool) {
 async fn a_version_with_build_metadata_is_refused(pool: PgPool) {
     let channels = PgReleaseChannels::new(pool);
     let stable = ChannelName::try_new("stable").unwrap();
-    channels
+    let created = channels
         .create(
             NewReleaseChannel {
                 name: stable.clone(),
@@ -376,7 +402,7 @@ async fn a_version_with_build_metadata_is_refused(pool: PgPool) {
     ));
     assert!(matches!(
         channels
-            .promote_candidate(&stable, &Version::parse("1.2.0+build.5").unwrap(), now())
+            .promote_candidate(&created, &Version::parse("1.2.0+build.5").unwrap(), now())
             .await,
         Err(ReleaseChannelError::BuildMetadata(_))
     ));
@@ -422,10 +448,13 @@ async fn a_computer_is_pinned_to_a_channel_and_records_its_runtime(pool: PgPool)
         .set_computer_channel(computer, Some(&canary))
         .await
         .unwrap();
-    channels
-        .record_runtime_version(computer, &Version::parse("1.4.0").unwrap())
-        .await
-        .unwrap();
+    sqlx::query!(
+        "UPDATE hosted_runtime SET runtime_version = '1.4.0' WHERE id = $1",
+        computer.as_uuid()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let stored = sqlx::query!(
         "SELECT runtime_channel, runtime_version FROM hosted_runtime WHERE id = $1",
         computer.as_uuid(),
@@ -441,10 +470,146 @@ async fn a_computer_is_pinned_to_a_channel_and_records_its_runtime(pool: PgPool)
         channels.set_computer_channel(unknown, Some(&canary)).await,
         Err(ReleaseChannelError::UnknownComputer(id)) if id == unknown
     ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_rollout_pass_writes_only_while_the_channel_is_as_it_read_it(pool: PgPool) {
+    let channels = PgReleaseChannels::new(pool);
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings::default(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    let candidate = Version::parse("1.2.0").unwrap();
+    let rollback = Version::parse("1.0.0").unwrap();
+    let read = channels
+        .set_candidate(&stable, &candidate, now())
+        .await
+        .unwrap();
+
+    // The operator pauses it and sets a rollback candidate after the read.
+    let paused_at = now() + Duration::minutes(1);
+    let reason = PauseReason::try_new("rolling back").unwrap();
+    assert!(channels.pause(&stable, &reason, paused_at).await.unwrap());
+    channels
+        .set_candidate(&stable, &rollback, paused_at)
+        .await
+        .unwrap();
+    let operators = channels.get(&stable).await.unwrap().unwrap();
+
+    // The pass's writes from its read change nothing.
+    let later = now() + Duration::minutes(2);
+    assert!(
+        !channels
+            .halt(&read, &PauseReason::try_new("stale").unwrap(), later)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !channels
+            .promote_candidate(&read, &candidate, later)
+            .await
+            .unwrap()
+    );
+    assert_eq!(channels.get(&stable).await.unwrap().unwrap(), operators);
+    // Paused, not even a fresh read promotes.
+    assert!(
+        !channels
+            .promote_candidate(&operators, &rollback, later)
+            .await
+            .unwrap()
+    );
+
+    // Unpaused and read again, the pass promotes the rollback; a read from
+    // before that promotion halts nothing.
+    assert!(channels.unpause(&stable, later).await.unwrap());
+    let fresh = channels.get(&stable).await.unwrap().unwrap();
+    assert!(
+        channels
+            .promote_candidate(&fresh, &rollback, later)
+            .await
+            .unwrap()
+    );
+    assert!(!channels.halt(&fresh, &reason, later).await.unwrap());
+    let promoted = channels.get(&stable).await.unwrap().unwrap();
+    assert_eq!(promoted.target, Some(rollback));
+    assert_eq!(promoted.candidate, None);
+
+    // A pass halts only the channel it judged.
+    assert!(
+        channels
+            .halt(&promoted, &reason, later + Duration::minutes(1))
+            .await
+            .unwrap()
+    );
+
+    // A channel that is gone is not found, as for every write.
+    let missing = ChannelName::try_new("missing").unwrap();
     assert!(matches!(
         channels
-            .record_runtime_version(unknown, &Version::parse("1.4.0").unwrap())
+            .halt(
+                &ReleaseChannel {
+                    name: missing.clone(),
+                    ..promoted.clone()
+                },
+                &reason,
+                later
+            )
             .await,
-        Err(ReleaseChannelError::UnknownComputer(id)) if id == unknown
+        Err(ReleaseChannelError::NotFound(name)) if name == missing
     ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_edit_based_on_a_stale_read_is_refused_and_writes_nothing(pool: PgPool) {
+    let channels = PgReleaseChannels::new(pool);
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings::default(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    // Two edits read the same settings; the first one's write lands.
+    let read = channels.get(&stable).await.unwrap().unwrap().settings;
+    let follows = ChannelSettings {
+        follow_newest: true,
+        ..read.clone()
+    };
+    channels
+        .update_settings(&stable, &read, &follows, now())
+        .await
+        .unwrap();
+
+    // The second would put follow_newest back to false: refused.
+    assert!(matches!(
+        channels
+            .update_settings(
+                &stable,
+                &read,
+                &ChannelSettings {
+                    pause_on_rollback: false,
+                    ..read.clone()
+                },
+                now(),
+            )
+            .await,
+        Err(ReleaseChannelError::Changed(name)) if name == stable
+    ));
+    assert_eq!(
+        channels.get(&stable).await.unwrap().unwrap().settings,
+        follows
+    );
 }

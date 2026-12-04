@@ -56,20 +56,35 @@ it supersedes) and repo token and returns them with the computer-facing
 addresses, and that replica sends them down macrod's socket
 (`ToRuntimeMessage::ApplyAgent`). macrod stages them for the guest, which
 installs `/var/lib/macrod/agent.env` and starts the agent.
+An operator's redelivery to a running agent (`teammates_admin computers
+redeliver`) calls `.../{generation}/redeliver`: `redeliver_enrollment`
+(`domain/service/enrollment.rs`) is the same issue, except that the new
+API key is minted beside the agent's current one (`AgentApiKeys::mint_alongside`),
+which keeps working until the agent's online report presents the new key;
+the report then revokes the agent's `Brain` keys minted before the one it
+presented (`retire_superseded`, span field `retired_keys`). The repo token
+and the browser network key are single and replaced when issued.
 
 An agent's call voice lives in its repo as `config/voice.json`, not here. The
 invite's optional `voice` seeds it (`PersonaSeed.voice`; none keeps the starter
 agent's default). `GET`/`PUT /team_agents/{agent_user_id}/voice` (team admin,
 flag) read and commit it through agent_git; the agent's next call uses it.
 `domain::voice::Voices` serves the provider catalog and spoken samples to team
-admins behind the same flag; agent_harness_service implements its
-`VoiceProvider` and mounts it at `/voices`.
+admins behind the same flag, and to an agent teammate choosing its own voice
+under its creator's rollout (a team member who isn't an agent is refused);
+agent_harness_service implements its `VoiceProvider` and mounts it at
+`/voices`.
 
 `PATCH /team_agents/{agent_user_id}` (team admin, flag, as the voice routes;
 `domain/service/profile.rs`) changes any of `name`, `avatarUrl` (`null`
-removes the picture) and `jobDescription`, at least one, each checked as at
-invite (`AgentName`, the profile length, `https://`), and answers with the
-agent as the list shows it. One transaction updates the seat's
+removes the picture), `jobDescription` and `voice`, at least one, each
+checked as at invite (`AgentName`, the profile length, `https://`, an
+Aura-2 `VoiceModel`), and answers with the agent as the list shows it.
+`PATCH /team_agents/me` is the same edit by the agent itself, with its own
+key (`MemberTeamRole`; `TeamAgentService::update_own`): only its own record,
+404 for an account that isn't an agent of the receipt's team, gated by its
+creator's rollout as its online report is. Both share one apply path after
+authorization (`apply_profile_change`). One transaction updates the seat's
 `persona_seed` (only the changed keys) and the account as invite wrote it:
 `"User".name`/`"firstName"` and `macro_user_info.first_name` for the name,
 `macro_user_info.profile_picture` for the picture, which is where every names
@@ -88,7 +103,11 @@ committed to the agent's repo through agent_git (`agent.json`'s `name`,
 `config/persona.json`'s `jobDescription`, every other key kept), which the
 agent picks up as it does a voice change; a repo not created yet is skipped,
 as its seed now carries the change. A failed commit is a 502 with Macro's copy
-already saved, and saving again finishes it. An agent that has written its
+already saved, and saving again finishes it. A `voice` is kept in
+`persona_seed.voice` and committed as `config/voice.json` (`set_voice`, after
+the profile commit; a failure is a 502 `VoiceUnavailable`), which the
+agent's next call reads from its repository's main at join; a call in
+progress keeps its voice. An agent that has written its
 own identity (`state/memory/identity/identity.md`) is prompted from that
 instead of `persona.json`, so for it a job change lands in the file but not
 in its prompt until it rewrites its identity; the rename always reaches it
@@ -245,7 +264,8 @@ minutes) after its account was made, then `failed`: the invite that should
 have bought it died. The agent reports with
 its own API key: `POST /team_agents/me/online` (the starter agent calls it once
 per run when its presence socket opens) stamps `team_agents.first_online_at`
-once. Every report first tells the computer
+once, and retires the keys the presented one superseded (see redelivery
+above). Every report first tells the computer
 (`ComputerService::agent_online`, idempotent), which ends its first start and
 records its setup complete, so a computer that missed the first report catches
 up on the next. The first
@@ -264,20 +284,38 @@ the agent's team (anyone else's agent is a 404):
 `GET /team_agents/{agent_user_id}/mailbox`, `/mailbox/messages`
 (`cursor`, `limit`), `/mailbox/messages/{message_id}` read the agent's own
 mailbox through email_service's internal routes (the `AgentMailboxReader`
-port, implemented next to `AgentMailboxes` in authentication_service's
-`outbound/agent_mailboxes.rs`); reading never makes a mailbox, so `address`
-is `null` until the agent first uses email. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
+port, implemented by `outbound/email_service_mail.rs`); reading never makes
+a mailbox, so `address` is `null` until the agent first uses email. One
+message carries its HTML body sanitized (`htmlBody`, and `replylessHtmlBody` without the quoted thread),
+rendered only through an email renderer with remote images blocked; the
+agent's own routes never carry HTML. The web app's Mail pane reads the same
+oversight through GraphQL (`crates/graphql_team_agent_mail`), not these
+routes. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
 (current UTC month by default) gives every UTC day's model cost in cost
 cents, from ai_billing's `DailyUsageCostReader` (the `AgentModelCosts` port),
 priced as billing prices usage: the days and total are everything the agent
 spent (every priced `ai_usage` row; agent session usage is recorded
 uncounted), and `countedCostCents` is the part counted against the AI
 allowance (`count_usage = TRUE`). The computer's cost is not shown until its
-awake time is metered.
+awake time is metered. `GET /team_agents/me/costs` (`domain/own_costs.rs`,
+`inbound/own_costs_router.rs`) is the agent's read of its own, through the
+same `AgentModelCosts` port: today, the last 7 and the last 30 UTC days
+(`TeamAgentSpend`, each with its counted part) and each of those 30 days,
+authorized as `PATCH /team_agents/me` is (its own key, `MemberTeamRole`,
+only its own record, 404 for an account that isn't an agent of the receipt's
+team, its creator's rollout). Span `team_agents.own_costs`.
+
+`mail_index` and `mail_entry` read the agent's mailbox index (email_service's
+`/index` routes: received and sent mail, sends queued past a cap or failed,
+with `sendState`, `sendAt` and the injection risk) instead of the provider.
+DSS serves them, with `mail_message` for a message's HTML, over GraphQL
+(`crates/graphql_team_agent_mail`) behind the same admin receipt.
 
 An agent's live status line (`domain/activity.rs`) is one
 `team_agent_activity` row per agent (cascading with its `team_agents` row),
-written only when its line or kind changed, each write `pg_notify`ing
+written only when its line, kind or `listening_until` (the end of the
+listening session the agent runs, which every viewer shows until then)
+changed, each write `pg_notify`ing
 `team_agent_activity_changed` with the change in JSON
 (`outbound/pg_activity.rs`, which also holds the `LISTEN` side: it uses
 `try_recv` and sends `ActivityEvent::Resync` after each reconnect, since
@@ -312,7 +350,8 @@ and outcome.
 
 - `src/domain/service.rs`: invite, list and enrollment issuance.
 - `src/domain/service/removal.rs`: removing an agent and finishing a removal.
-- `src/domain/service/profile.rs`: an admin's edit of name, picture and job.
+- `src/domain/service/profile.rs`: an admin's or the agent's own edit of
+  name, picture, job and voice.
 - `src/domain/ports.rs`: what the service needs from other crates, and
   `TeamAgentManagers`, which other services ask who manages a teammate (its
   inviter while on its team; `PgTeamAgentsRepo` answers). The harness uses it
@@ -322,6 +361,8 @@ and outcome.
 - `src/domain/admission.rs`: agent admission for the vault.
 - `src/domain/oversight.rs` + `src/inbound/oversight_router.rs`: team
   admins' read-only mail and costs.
+- `src/domain/own_costs.rs` + `src/inbound/own_costs_router.rs`: an
+  agent's read of its own costs.
 - `src/domain/browser_network.rs`: the browser network the computer runs.
 - `src/domain/browser_proxies.rs`: the proxy pool, its leases and ports;
   `src/outbound/pg_browser_proxies.rs` stores it.

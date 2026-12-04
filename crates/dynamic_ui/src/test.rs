@@ -256,6 +256,13 @@ fn what_the_renderer_cannot_draw_is_named_by_its_place() {
             ] }] }] }),
             r#"view.widgets[0].children[0].events[0].entity is missing "channelId": the channel the message is in"#.to_owned(),
         ),
+        (
+            json!({ "widgets": [{ "type": "list", "source": { "kind": "items", "entities": [
+                { "id": "message-1", "type": "channel_message", "channelId": "channel-1" },
+                { "id": "message-2", "type": "channel_message" }
+            ] } }] }),
+            r#"view.widgets[0].source.entities[1] is missing "channelId": the channel the message is in"#.to_owned(),
+        ),
         (json!({}), r#"view is missing "widgets""#.to_owned()),
     ];
     for (view, problem) in cases {

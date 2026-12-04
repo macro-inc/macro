@@ -671,6 +671,15 @@ const piAgent = agentPi({
   shownInRequest: [conversationsSource, diagnosisEvent],
   processStopped: stops.stopped,
   notes: async (wakeId) => (await steer.deliver(wakeId, 'hook'))?.text,
+  // A job's wake can be called off (`cancelJob`): it registers its stop, then
+  // checks whether its job was called off before that.
+  stops: steer.stops,
+  calledOff: async ({ request }) => {
+    const job = await steer.running.expected(request);
+    if (job === undefined) return false;
+    const digest = await (await assistant()).decorations.jobs.read(job.taskId);
+    return digest?.cancel !== undefined;
+  },
   running: {
     started: async ({ event, request }, wakeId) => {
       // A job's run: the runner filed the job under the request it asks.

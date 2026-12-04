@@ -171,6 +171,8 @@ export type Tries = {
   readonly refusal?: Refusal;
   readonly refusals?: number;
   readonly delayUntil?: Temporal.Instant;
+  /** Its last join left to come straight back (a new voice). */
+  readonly rejoin?: boolean;
 };
 
 export const joinErrorRules: readonly {
@@ -207,19 +209,21 @@ export const insist = (join: Join, tries: Tries | undefined): Insist => {
 
 /** The agent was in this call and came out of it cleanly. */
 const answered = (tries: Tries | undefined): boolean =>
-  tries?.lastExit !== undefined && tries.failures === 0;
+  tries?.lastExit !== undefined &&
+  tries.failures === 0 &&
+  tries.rejoin !== true;
 
 /**
  * When the watcher may (re)start a join for a call. After a failed join it
  * comes back within a second or two while the call is still live, so one
  * failed token request doesn't leave the caller with nobody; after a clean
- * exit, 15 s.
+ * exit, 15 s; after one that left to come straight back, at once.
  */
 export const joinDue = (
   now: Temporal.Instant,
   tries: Tries | undefined
 ): boolean => {
-  if (tries === undefined) return true;
+  if (tries === undefined || tries.rejoin === true) return true;
   if (tries.refusal === 'refused') return false;
   if (
     tries.delayUntil !== undefined &&

@@ -10,10 +10,15 @@ import { z } from 'zod';
 /** DSS pushes this to all of a person's sessions after a time write commits. */
 const TIME_TRACKING_CHANGED_MESSAGE_TYPE = 'time_tracking_changed';
 
-/** `timer` says the person's timer changed; `taskId` names a task whose entries did. */
+/**
+ * `timer` says the person's timer changed; `taskId` names a task whose entries
+ * did; `plannedSessions` says their planned sessions did (absent from servers
+ * that predate sessions).
+ */
 const timeTrackingChangedSchema = z.object({
   timer: z.boolean(),
   taskId: z.string().nullable(),
+  plannedSessions: z.boolean().optional(),
 });
 
 export type TimeTrackingChange = z.infer<typeof timeTrackingChangedSchema>;

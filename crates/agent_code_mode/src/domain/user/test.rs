@@ -24,6 +24,38 @@ impl UserExecutionCredentials for Credentials {
     }
 }
 
+/// Modules kept in memory, by user and execution.
+#[derive(Default)]
+struct Programs(Mutex<Vec<(String, ExecutionId, String)>>);
+#[async_trait]
+impl UserPrograms for Programs {
+    async fn save(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        execution: ExecutionId,
+        module: &str,
+    ) -> Result<(), CodeModeError> {
+        self.0
+            .lock()
+            .unwrap()
+            .push((user.to_string(), execution, module.to_owned()));
+        Ok(())
+    }
+    async fn get(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        execution: ExecutionId,
+    ) -> Result<Option<String>, CodeModeError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(owner, id, _)| owner == user.as_ref() && *id == execution)
+            .map(|(_, _, module)| module.clone()))
+    }
+}
+
 struct Returns(Value);
 #[async_trait]
 impl ProgramExecutor for Returns {
@@ -71,9 +103,9 @@ fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str("macro|fixture@example.com").unwrap()
 }
 
-fn request() -> ExecuteRequest {
-    ExecuteRequest {
-        source: "export async function main() { return {data: 42}; }".into(),
+fn request() -> ProgramRequest {
+    ProgramRequest {
+        program: Program::Source("export async function main() { return {data: 42}; }".into()),
         timeout_ms: 30_000,
     }
 }
@@ -81,8 +113,11 @@ fn request() -> ExecuteRequest {
 #[tokio::test]
 async fn runs_as_the_authenticated_user_and_returns_data_with_activity() {
     let credentials = Arc::new(Credentials::default());
-    let service =
-        UserCodeModeService::new(Arc::new(Returns(json!({"data": 42}))), credentials.clone());
+    let service = UserCodeModeService::new(
+        Arc::new(Returns(json!({"data": 42}))),
+        credentials.clone(),
+        Arc::new(Programs::default()),
+    );
 
     let caller = ToolCaller::Agent(bot_id::BotId::new_from_uuid(macro_uuid::Uuid::from_u128(
         0xA1,
@@ -114,6 +149,7 @@ async fn review_references_fail_outside_a_session() {
             json!({"data": 1, "reviews": [{"kind": "email", "id": "x"}]}),
         )),
         Arc::new(Credentials::default()),
+        Arc::new(Programs::default()),
     );
 
     let receipt = service
@@ -134,16 +170,19 @@ async fn review_references_fail_outside_a_session() {
 #[tokio::test]
 async fn invalid_requests_are_rejected_before_minting_a_credential() {
     let credentials = Arc::new(Credentials::default());
-    let service =
-        UserCodeModeService::new(Arc::new(Returns(json!({"data": 1}))), credentials.clone());
+    let service = UserCodeModeService::new(
+        Arc::new(Returns(json!({"data": 1}))),
+        credentials.clone(),
+        Arc::new(Programs::default()),
+    );
 
     for request in [
-        ExecuteRequest {
-            source: " ".into(),
+        ProgramRequest {
+            program: Program::Source(" ".into()),
             timeout_ms: 1000,
         },
-        ExecuteRequest {
-            source: "export async function main() {}".into(),
+        ProgramRequest {
+            program: Program::Source("export async function main() {}".into()),
             timeout_ms: 30_001,
         },
     ] {
@@ -168,6 +207,7 @@ async fn an_empty_reviews_list_is_dropped() {
     let service = UserCodeModeService::new(
         Arc::new(Returns(json!({"data": 1, "reviews": []}))),
         Arc::new(Credentials::default()),
+        Arc::new(Programs::default()),
     );
 
     let receipt = service
@@ -216,7 +256,11 @@ impl ProgramExecutor for RejectsTypes {
 #[tokio::test]
 async fn a_program_with_type_errors_fails_before_minting_a_credential() {
     let credentials = Arc::new(Credentials::default());
-    let service = UserCodeModeService::new(Arc::new(RejectsTypes), credentials.clone());
+    let service = UserCodeModeService::new(
+        Arc::new(RejectsTypes),
+        credentials.clone(),
+        Arc::new(Programs::default()),
+    );
 
     let receipt = service
         .execute(
@@ -236,5 +280,99 @@ async fn a_program_with_type_errors_fails_before_minting_a_credential() {
             .unwrap()
             .contains("doesn't type-check against the Macro SDK")
     );
+    assert!(credentials.0.lock().unwrap().is_empty());
+}
+
+fn revise(execution: ExecutionId, old_text: &str, new_text: &str) -> ProgramRequest {
+    ProgramRequest {
+        program: Program::Revision(
+            serde_json::from_value(json!({
+                "execution_id": execution,
+                "edits": [{"old_text": old_text, "new_text": new_text}],
+            }))
+            .unwrap(),
+        ),
+        timeout_ms: 30_000,
+    }
+}
+
+/// A program that never type-checked is kept, so its fix sends only the
+/// changed line, and the revised module is kept under the new execution.
+#[tokio::test]
+async fn a_revision_runs_the_users_earlier_module_with_its_edits() {
+    let programs = Arc::new(Programs::default());
+    let service = UserCodeModeService::new(
+        Arc::new(RejectsTypes),
+        Arc::new(Credentials::default()),
+        programs.clone(),
+    );
+    let first = service
+        .execute(
+            &user(),
+            &ToolCaller::ApiKey,
+            None,
+            request(),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.status, ExecutionStatus::Failed);
+
+    let second = service
+        .execute(
+            &user(),
+            &ToolCaller::ApiKey,
+            None,
+            revise(first.execution_id, "{data: 42}", "{data: 43}"),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+
+    assert_ne!(second.execution_id, first.execution_id);
+    assert_eq!(
+        programs.get(&user(), second.execution_id).await.unwrap(),
+        Some("export async function main() { return {data: 43}; }".to_owned())
+    );
+}
+
+/// Another user's execution id reads as missing; nothing runs.
+#[tokio::test]
+async fn another_users_execution_cannot_be_revised() {
+    let programs = Arc::new(Programs::default());
+    let credentials = Arc::new(Credentials::default());
+    let service = UserCodeModeService::new(
+        Arc::new(RejectsTypes),
+        credentials.clone(),
+        programs.clone(),
+    );
+    let theirs = service
+        .execute(
+            &user(),
+            &ToolCaller::ApiKey,
+            None,
+            request(),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    let other = MacroUserIdStr::parse_from_str("macro|other@example.com").unwrap();
+
+    let refused = service
+        .execute(
+            &other,
+            &ToolCaller::ApiKey,
+            None,
+            revise(theirs.execution_id, "{data: 42}", "{data: 43}"),
+            CancellationToken::new(),
+        )
+        .await;
+
+    assert!(
+        matches!(&refused, Err(CodeModeError::Invalid(message)) if message.contains("no execution")),
+        "{:?}",
+        refused.err().map(|error| error.to_string())
+    );
+    assert_eq!(programs.0.lock().unwrap().len(), 1);
     assert!(credentials.0.lock().unwrap().is_empty());
 }

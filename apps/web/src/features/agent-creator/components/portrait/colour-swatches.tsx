@@ -1,10 +1,10 @@
 // From the agents view's New agent dialog (#12978, by Jacob).
-import { cn } from '@ui';
-import { For } from 'solid-js';
 import {
   PORTRAIT_PALETTES,
   type PortraitColour,
-} from '../../core/agent-portrait';
+} from '@macro-inc/agent-portrait';
+import { cn } from '@ui';
+import { For } from 'solid-js';
 
 /** One round swatch per portrait colour; the picked one wears a ring. */
 export function PortraitColourSwatches(props: {

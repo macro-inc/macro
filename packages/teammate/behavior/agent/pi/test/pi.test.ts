@@ -30,7 +30,12 @@ import { outOfCredits } from '../../billing.ts';
 import { showImage } from '../../content.ts';
 import type { Guard } from '../../guard.ts';
 import { passthrough, type Trace } from '../../trace.ts';
-import { spannedWakes } from '../../wake.ts';
+import {
+  cancelledError,
+  spannedWakes,
+  type WakeStops,
+  wakeStops,
+} from '../../wake.ts';
 import { currentWake } from '../../wakes.ts';
 import { agentPi, wakeEntry } from '../index.ts';
 
@@ -105,6 +110,8 @@ const rig = async ({
   notes = async () => undefined,
   now = () => Temporal.Instant.from('2026-12-03T17:04:00Z'),
   ownerZone = async () => undefined,
+  stops,
+  calledOff,
 }: {
   readonly budgetUsd?: number;
   readonly maxTurns?: number;
@@ -121,6 +128,10 @@ const rig = async ({
   /** The clock and the owner's zone every session's `<current_time>` reads. */
   readonly now?: () => Temporal.Instant;
   readonly ownerZone?: () => Promise<string | undefined>;
+  /** Where each wake registers its stop. */
+  readonly stops?: WakeStops;
+  /** Whether a wake's job was called off already. */
+  readonly calledOff?: (wake: { readonly request: string }) => Promise<boolean>;
 } = {}) => {
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
@@ -217,6 +228,8 @@ const rig = async ({
     },
     trace,
     notes,
+    ...(stops === undefined ? {} : { stops }),
+    ...(calledOff === undefined ? {} : { calledOff }),
     running: {
       started: async ({ event }, id) => {
         lifecycle.push(`started ${event.name} ${id}`);
@@ -887,6 +900,50 @@ test('a wake stops at its time limit, and the command it was running is killed',
   });
   expect(() => process.kill(pid, 0)).toThrow();
   expect(existsSync(join(root, 'marker'))).toBe(false);
+});
+
+test('a wake called off stops its session and the command it was running, and ends with the cancelled error nothing reads as a fault', async () => {
+  const stops = wakeStops();
+  const { agent, faux, recorded, spans } = await rig({ stops });
+  faux.setResponses([
+    fauxAssistantMessage(
+      fauxToolCall('bash', {
+        command: 'echo $$ > pid; sleep 30; touch marker',
+      }),
+      { stopReason: 'toolUse' }
+    ),
+    fauxAssistantMessage('never'),
+  ]);
+  const woke = agent.wake(wake());
+  const pid = Number(await written(join(root, 'pid')));
+  expect(stops.stop(wakeId)).toBe(true);
+  expect(await woke).toEqual({ kind: 'failed', error: cancelledError });
+  expect(faux.state.callCount).toBe(1);
+  expect(recorded.at(-1)).toMatchObject({ result: 'cancelled' });
+  expect(() => process.kill(pid, 0)).toThrow();
+  expect(existsSync(join(root, 'marker'))).toBe(false);
+  // Its stop goes with it.
+  expect(stops.stop(wakeId)).toBe(false);
+  const wakeSpan = spans.find(({ name }) => name === 'agent.wake');
+  expect(wakeSpan?.failed).toBeUndefined();
+});
+
+test('a wake whose job was called off before its stop was registered never asks the model', async () => {
+  const asked: string[] = [];
+  const { agent, faux } = await rig({
+    stops: wakeStops(),
+    calledOff: async ({ request }) => {
+      asked.push(request);
+      return true;
+    },
+  });
+  faux.setResponses([fauxAssistantMessage('never')]);
+  expect(await agent.wake(wake())).toEqual({
+    kind: 'failed',
+    error: cancelledError,
+  });
+  expect(asked).toEqual(['say hello']);
+  expect(faux.state.callCount).toBe(0);
 });
 
 test("a provider error fails the wake, and its prompt leaves the session's context", async () => {

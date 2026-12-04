@@ -18,8 +18,18 @@ queryClient.setQueryData(authKeys.userInfo.queryKey, {
   authenticated: true,
 });
 
+/** Where the section sent the viewer, read by tests as `__navigations`. */
+const NAVIGATIONS: { route: string; search: unknown }[] = [];
+Object.assign(window, { __navigations: NAVIGATIONS });
+
 const ROUTER = {
-  navigate: async () => ({ status: 'committed' }),
+  navigate: async (
+    to: { route: { id: string } },
+    options: { search?: unknown }
+  ) => {
+    NAVIGATIONS.push({ route: to.route.id, search: options.search });
+    return { status: 'committed' };
+  },
 } as unknown as SplitRouter;
 
 /**

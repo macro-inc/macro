@@ -12,9 +12,11 @@ import type { Base } from '../../context/index.ts';
 import { ownerTimeZoneIn, withOwnerTimeZone } from '../../context/settings.ts';
 import { aboutFacts } from './context.ts';
 import { type AboutMe, type AboutPorts, picture } from './picture.ts';
+import { type MyUsage, periodStarts, type UsagePorts, usage } from './usage.ts';
 
-export type AboutNeeds = Pick<Base, 'config' | 'trace' | 'disk'> & {
+export type AboutNeeds = Pick<Base, 'config' | 'trace' | 'disk' | 'clock'> & {
   readonly about: AboutPorts;
+  readonly usage: UsagePorts;
 };
 
 /**
@@ -26,7 +28,9 @@ export type AboutNeeds = Pick<Base, 'config' | 'trace' | 'disk'> & {
  * says what isn't, and why. Use it to answer "what can you do?", and before
  * saying you can't do something.
  */
-export const aboutMe = (context: AboutNeeds): Promise<AboutMe> =>
+export const aboutMe = (
+  context: Pick<AboutNeeds, 'about' | 'config' | 'trace'>
+): Promise<AboutMe> =>
   context.trace('agent.about', async (span) => {
     const about = await picture(context.about, aboutFacts(context));
     span.set('about.unavailable', about.unavailable.length);
@@ -57,12 +61,47 @@ export const setOwnerTimeZone = (
     return { timeZone: ownerTimeZoneIn(text) ?? timeZone };
   });
 
+/**
+ * What you cost and have done lately: Macro's meter of your model calls
+ * (today, the last 7 and the last 30 days, and the part counted against
+ * your owner's AI allowance), your own ledger of finished runs by kind of
+ * wake, your budget caps and what today's leaves, whether you are paused for
+ * AI credits, and your jobs (open now, and how those that ended in each
+ * period ended). Use it when someone asks what you cost or have done, and
+ * before taking on costly work near your caps.
+ */
+export const myUsage = (context: {
+  readonly usage: UsagePorts;
+  readonly config: Pick<Base['config'], 'budget' | 'timeZone'>;
+  readonly trace: Base['trace'];
+  readonly clock: Pick<Base['clock'], 'now'>;
+}): Promise<MyUsage> =>
+  context.trace('agent.about.usage', async (span) => {
+    const answered = await usage(context.usage, {
+      budget: context.config.budget,
+      since: periodStarts(context.clock.now(), context.config.timeZone),
+    });
+    span.set('usage.unavailable', answered.unavailable.length);
+    span.set('usage.metered', answered.metered !== undefined);
+    if (answered.runs !== undefined) {
+      span.set('usage.wakes_30_days', answered.runs.last30Days.wakes);
+      span.set(
+        'usage.kinds_30_days',
+        Object.keys(answered.runs.last30Days.byKind).length
+      );
+    }
+    if (answered.jobs !== undefined) {
+      span.set('usage.jobs_done_30_days', answered.jobs.ended.last30Days.done);
+    }
+    return answered;
+  });
+
 export const aboutModule = module({
   name: 'about',
   summary:
-    "What you are and can do right now: your computer, email, Macro, tasks, connected apps, passwords, models and budget; and your owner's time zone.",
+    "What you are and can do right now (your computer, email, Macro, tasks, connected apps, passwords, models and budget), what you cost and have done lately, and your owner's time zone.",
   file: import.meta.path,
-  functions: { aboutMe, setOwnerTimeZone },
+  functions: { aboutMe, myUsage, setOwnerTimeZone },
 });
 
 export const aboutCapabilities = behavior<AboutNeeds>().capability(aboutModule);

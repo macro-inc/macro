@@ -4,8 +4,9 @@
 //! is an entry write: it deletes the session and inserts its entry under the
 //! task's lock, then rewrites the task's Time logged, in one transaction.
 //!
-//! The lists read one person's rows, so their cost grows with how much that
-//! person planned or logged: each runs under a statement timeout.
+//! The lists read one person's rows, and a task's release reads its
+//! sessions, so their cost grows with how much was planned: each runs under a
+//! statement timeout.
 //!
 //! One session is found by its id alone and its owner compared here, never
 //! in SQL: keyed on the person as well, statistics that have not seen how
@@ -19,6 +20,7 @@ mod test;
 use chrono::{DateTime, Utc};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::{Postgres, Transaction};
+use system_properties::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use super::{
@@ -29,6 +31,7 @@ use crate::domain::{
     models::{LoggedTime, NewEntryRow, TimeEntry, TimeEntrySource},
     planned::{
         DayRange, NewSessionRow, PlannedSession, PlannedSessionCursor, SessionRange, SessionSpan,
+        earliest_start_ending_after,
     },
     ports::{
         InsertSessionOutcome, LogSessionOutcome, MoveSessionOutcome, PlannedSessionRepository,
@@ -36,9 +39,9 @@ use crate::domain::{
     },
 };
 
-/// How a list read is planned.
+/// How a timed statement is planned.
 #[derive(Clone, Copy)]
-enum ListPlan {
+enum Plan {
     /// For the values given, as Postgres plans a statement's first runs.
     Custom,
     /// From the columns' average selectivity. A person's sessions on a task
@@ -51,13 +54,13 @@ enum ListPlan {
 }
 
 impl PgTimeTrackingRepository {
-    async fn begin_list(
+    async fn begin_timed(
         &self,
-        plan: ListPlan,
+        plan: Plan,
     ) -> Result<Transaction<'static, Postgres>, PgTimeTrackingError> {
         let plan_cache_mode = match plan {
-            ListPlan::Custom => "auto",
-            ListPlan::Generic => "force_generic_plan",
+            Plan::Custom => "auto",
+            Plan::Generic => "force_generic_plan",
         };
         let mut tx = self.pool.begin().await?;
         sqlx::query!(
@@ -160,9 +163,14 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         user_id: &MacroUserIdStr<'_>,
         limit: u16,
         after: Option<PlannedSessionCursor>,
+        from: Option<DateTime<Utc>>,
     ) -> Result<Vec<PlannedSession>, Self::Err> {
         let limit = i64::from(limit);
-        let mut tx = self.begin_list(ListPlan::Generic).await?;
+        // A session ending after `from` started at most the longest session
+        // before it: the start bounds the index range, the end is tested on
+        // the rows it reaches. Without `from` both bounds are null and pass.
+        let earliest_start = from.map(earliest_start_ending_after);
+        let mut tx = self.begin_timed(Plan::Generic).await?;
         let rows = match after {
             None => {
                 sqlx::query_as!(
@@ -171,11 +179,15 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
                     SELECT id, task_id, user_id, starts_at, ends_at, created_at, updated_at
                     FROM time_planned_session
                     WHERE task_id = $1 AND user_id = $2
+                      AND starts_at >= COALESCE($3::timestamptz, '-infinity')
+                      AND ends_at > COALESCE($4::timestamptz, '-infinity')
                     ORDER BY starts_at, id
-                    LIMIT $3
+                    LIMIT $5
                     "#,
                     task_id,
                     user_id.as_ref(),
+                    earliest_start,
+                    from,
                     limit,
                 )
                 .fetch_all(&mut *tx)
@@ -189,13 +201,17 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
                     FROM time_planned_session
                     WHERE task_id = $1 AND user_id = $2
                       AND (starts_at, id) > ($3, $4)
+                      AND starts_at >= COALESCE($5::timestamptz, '-infinity')
+                      AND ends_at > COALESCE($6::timestamptz, '-infinity')
                     ORDER BY starts_at, id
-                    LIMIT $5
+                    LIMIT $7
                     "#,
                     task_id,
                     user_id.as_ref(),
                     cursor.starts_at,
                     cursor.id,
+                    earliest_start,
+                    from,
                     limit,
                 )
                 .fetch_all(&mut *tx)
@@ -221,7 +237,7 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         // A session overlapping the span ends after it starts, so it started
         // at most the longest session before the span: the start bounds the
         // index range and the end test runs on the index's included column.
-        let mut tx = self.begin_list(ListPlan::Custom).await?;
+        let mut tx = self.begin_timed(Plan::Custom).await?;
         let rows = sqlx::query_as!(
             SessionRow,
             r#"
@@ -261,7 +277,7 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         days: DayRange,
         limit: u16,
     ) -> Result<Vec<TimeEntry>, Self::Err> {
-        let mut tx = self.begin_list(ListPlan::Custom).await?;
+        let mut tx = self.begin_timed(Plan::Custom).await?;
         let rows = sqlx::query_as!(
             EntryRow,
             r#"
@@ -445,5 +461,82 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
             entry,
             total_minutes,
         }))
+    }
+
+    #[tracing::instrument(
+        name = "time.release_session_rows",
+        skip(self),
+        fields(still_closed = tracing::field::Empty, released = tracing::field::Empty),
+        err
+    )]
+    async fn release_sessions(
+        &self,
+        task_id: &str,
+        after: DateTime<Utc>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, Self::Err> {
+        let mut tx = self.begin_timed(Plan::Custom).await?;
+        // A stop locks its timer, then deletes the timer's session; the
+        // delete below locks sessions, then clears their timers' links.
+        // Locking the task's timers first gives both the same order, so a
+        // stop committing meanwhile waits instead of deadlocking.
+        sqlx::query_scalar!(
+            "SELECT user_id FROM time_timer WHERE task_id = $1 FOR UPDATE",
+            task_id,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        // A close event read late (the consumer behind, or reading it again
+        // after a restart) must not take sessions planned after the task was
+        // reopened, nor ones already under way when it closed again. So the
+        // release happens only while Status is closed, counts from that
+        // Status's last change, and holds the row until it commits.
+        let closed_since = sqlx::query_scalar!(
+            r#"
+            SELECT updated_at
+            FROM entity_properties
+            WHERE entity_id = $1
+              AND entity_type = 'TASK'
+              AND property_definition_id = $2
+              AND values->'value' ?| $3::text[]
+            FOR SHARE
+            "#,
+            task_id,
+            SystemPropertyKey::STATUS_UUID,
+            &[
+                StatusOption::COMPLETED_UUID.to_string(),
+                StatusOption::CANCELED_UUID.to_string(),
+            ],
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let current = tracing::Span::current();
+        current.record("still_closed", closed_since.is_some());
+        let Some(closed_since) = closed_since else {
+            tx.commit().await?;
+            current.record("released", 0);
+            return Ok(Vec::new());
+        };
+        let owners = sqlx::query_scalar!(
+            "DELETE FROM time_planned_session WHERE task_id = $1 AND starts_at > $2 RETURNING user_id",
+            task_id,
+            after.max(closed_since),
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        current.record("released", owners.len());
+        let mut people = owners;
+        people.sort_unstable();
+        people.dedup();
+        people
+            .into_iter()
+            .map(|person| {
+                MacroUserIdStr::parse_from_str(&person)
+                    .map(|person| person.into_owned())
+                    .map_err(|_| {
+                        PgTimeTrackingError::InvalidRow("released session user id".to_owned())
+                    })
+            })
+            .collect()
     }
 }

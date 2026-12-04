@@ -54,19 +54,19 @@ async fn fake_release_channels_keep_the_first_pause_and_promote_only_the_named_c
             .await,
         Err(ReleaseChannelError::WrongMajor { .. })
     ));
-    channels
+    let read = channels
         .set_candidate(&stable, &Version::parse("1.2.0").unwrap(), now())
         .await
         .unwrap();
     assert!(
         !channels
-            .promote_candidate(&stable, &Version::parse("1.1.0").unwrap(), now())
+            .promote_candidate(&read, &Version::parse("1.1.0").unwrap(), now())
             .await
             .unwrap()
     );
     assert!(
         channels
-            .promote_candidate(&stable, &Version::parse("1.2.0").unwrap(), now())
+            .promote_candidate(&read, &Version::parse("1.2.0").unwrap(), now())
             .await
             .unwrap()
     );
@@ -102,6 +102,7 @@ async fn fake_release_channels_keep_the_first_pause_and_promote_only_the_named_c
         channels
             .update_settings(
                 &ChannelName::try_new("missing").unwrap(),
+                &ChannelSettings::default(),
                 &ChannelSettings {
                     is_default: true,
                     ..ChannelSettings::default()
@@ -133,4 +134,98 @@ async fn fake_release_channels_keep_the_first_pause_and_promote_only_the_named_c
         channels.set_computer_channel(computer, None).await.unwrap(),
         Some(stable)
     );
+}
+
+#[tokio::test]
+async fn fake_release_channels_refuse_an_edit_based_on_a_stale_read() {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::{
+        ChannelName, ChannelSettings, NewReleaseChannel, ReleaseChannelError, RuntimeMajor,
+    };
+
+    let channels = FakeReleaseChannels::default();
+    let stable = ChannelName::try_new("stable").unwrap();
+    let read = ChannelSettings::default();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: read.clone(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    let follows = ChannelSettings {
+        follow_newest: true,
+        ..read.clone()
+    };
+    channels
+        .update_settings(&stable, &read, &follows, now())
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        channels
+            .update_settings(
+                &stable,
+                &read,
+                &ChannelSettings {
+                    pause_on_rollback: false,
+                    ..read.clone()
+                },
+                now(),
+            )
+            .await,
+        Err(ReleaseChannelError::Changed(name)) if name == stable
+    ));
+    assert_eq!(
+        channels.get(&stable).await.unwrap().unwrap().settings,
+        follows
+    );
+    // A second default is still refused after one check-and-write under one
+    // lock.
+    let canary = ChannelName::try_new("canary").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: canary.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings {
+                    is_default: true,
+                    ..ChannelSettings::default()
+                },
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        channels
+            .update_settings(
+                &stable,
+                &follows,
+                &ChannelSettings {
+                    is_default: true,
+                    ..follows.clone()
+                },
+                now(),
+            )
+            .await,
+        Err(ReleaseChannelError::DefaultTaken)
+    ));
+    assert!(matches!(
+        channels
+            .create(
+                NewReleaseChannel {
+                    name: canary.clone(),
+                    major: RuntimeMajor::try_new(1).unwrap(),
+                    settings: ChannelSettings::default(),
+                },
+                now(),
+            )
+            .await,
+        Err(ReleaseChannelError::Exists(name)) if name == canary
+    ));
 }

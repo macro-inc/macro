@@ -48,6 +48,70 @@ fn test_split_search_terms_quoted_mixed_with_unquoted() {
 }
 
 #[test]
+fn a_term_typed_in_quotes_stays_quoted_for_the_operator_readers() {
+    for (typed, read) in [
+        (
+            r#"cloudflare "OR" webhook"#,
+            vec!["cloudflare", r#""OR""#, "webhook"],
+        ),
+        (
+            "cloudflare “or” webhook",
+            vec!["cloudflare", r#""or""#, "webhook"],
+        ),
+        ("tea OR coffee", vec!["tea", "OR", "coffee"]),
+        (r#""tea or coffee""#, vec![r#""tea or coffee""#]),
+        (r#""orange""#, vec![r#""orange""#]),
+        (r#"launch "from:me""#, vec!["launch", r#""from:me""#]),
+        ("launch “from:me”", vec!["launch", r#""from:me""#]),
+        (r#""type:doc" launch"#, vec![r#""type:doc""#, "launch"]),
+        (r#"launch "-plan""#, vec!["launch", r#""-plan""#]),
+        (r#""from:me"#, vec![r#""from:me""#]),
+        (r#"from:"Ana Lima""#, vec!["from:Ana Lima"]),
+        (r#"-"team lunch""#, vec!["-team lunch"]),
+    ] {
+        assert_eq!(split_operator_terms(&[typed.to_string()]), read, "{typed}");
+    }
+    assert_eq!(
+        split_search_terms(&[r#"cloudflare "OR" webhook"#.to_string()]),
+        ["cloudflare", "OR", "webhook"],
+        "every other reader of the terms gets the word without its quotes"
+    );
+}
+
+#[test]
+fn a_quoted_term_is_searched_without_its_quotes() {
+    assert_eq!(as_searched(r#""OR""#.to_string()), "OR");
+    assert_eq!(as_searched(r#""or""#.to_string()), "or");
+    assert_eq!(as_searched("OR".to_string()), "OR");
+    assert_eq!(as_searched(r#""from:me""#.to_string()), "from:me");
+    assert_eq!(as_searched(r#""-plan""#.to_string()), "-plan");
+    assert_eq!(
+        as_searched(r#""tea or coffee""#.to_string()),
+        "tea or coffee"
+    );
+    assert_eq!(as_searched("from:me".to_string()), "from:me");
+}
+
+#[test]
+fn channel_names_drop_only_the_or_that_joins() {
+    for (typed, name) in [
+        ("postgres or mysql", "postgres mysql"),
+        ("postgres OR mysql", "postgres mysql"),
+        (r#"postgres "or" mysql"#, "postgres or mysql"),
+        (r#""postgres or mysql""#, "postgres or mysql"),
+        ("or", "or"),
+        ("OR -", "OR -"),
+        ("launch", "launch"),
+    ] {
+        assert_eq!(
+            channel_name_search_term(&typed_terms(&[typed.to_string()])),
+            name,
+            "{typed}"
+        );
+    }
+}
+
+#[test]
 fn curly_quotes_split_as_straight_quotes_do() {
     for (curly, straight) in [
         ("“team lunch”", r#""team lunch""#),

@@ -1,15 +1,18 @@
 use super::*;
+use crate::domain::own_costs::{TeamAgentOwnCostReads, TeamAgentOwnCosts};
 use crate::domain::{
     models::{AgentPortrait, ComputerId, PortraitBackground, PortraitColour, TeamAgents},
     oversight::{
-        CostMonth, MailPageRequest, TeamAgentCosts, TeamAgentMail, TeamAgentMailPage,
-        TeamAgentMailbox, TeamAgentOversight,
+        CostMonth, MailPageRequest, TeamAgentCosts, TeamAgentMail, TeamAgentMailCursor,
+        TeamAgentMailEntry, TeamAgentMailIndexPage, TeamAgentMailPage, TeamAgentMailbox,
+        TeamAgentOversight,
     },
     voice::AgentVoice,
 };
 use crate::inbound::oversight_router::{
     TeamAgentOversightRouterState, team_agent_oversight_router,
 };
+use crate::inbound::own_costs_router::{TeamAgentOwnCostsRouterState, team_agent_own_costs_router};
 use axum::{
     body::Body,
     http::{Request, header},
@@ -34,10 +37,10 @@ const USER_ID: &str = "macro|admin@example.com";
 const INTERNAL_KEY: &str = "internal-key";
 const TEAM_ID: uuid::Uuid = uuid::Uuid::from_u128(42);
 
-/// Counts every call and answers it with `NotFound`, so a request the route
-/// let through shows as 404.
+/// Counts every call, and separately an agent's edit of itself, and answers
+/// each with `NotFound`, so a request the route let through shows as 404.
 #[derive(Default)]
-struct Reached(AtomicUsize);
+struct Reached(AtomicUsize, AtomicUsize);
 
 impl Reached {
     fn reached<T>(&self) -> Result<T, TeamAgentError> {
@@ -97,9 +100,18 @@ impl TeamAgentService for Reached {
     ) -> Result<TeamAgent, TeamAgentError> {
         self.reached()
     }
+    async fn update_own(
+        &self,
+        _: EntityAccessReceipt<MemberTeamRole>,
+        _: UpdateTeamAgent,
+    ) -> Result<TeamAgent, TeamAgentError> {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        self.reached()
+    }
     async fn agent_online(
         &self,
         _: EntityAccessReceipt<MemberTeamRole>,
+        _: Option<crate::domain::models::AgentApiKey>,
     ) -> Result<(), TeamAgentError> {
         self.reached()
     }
@@ -124,6 +136,14 @@ impl TeamAgentService for Reached {
         _: EnrollmentGeneration,
     ) -> Result<Option<AgentEnrollment>, AgentEnrollmentError> {
         unreachable!("not a route")
+    }
+    async fn redeliver_enrollment(
+        &self,
+        _: ComputerId,
+        _: EnrollmentGeneration,
+    ) -> Result<Option<AgentEnrollment>, AgentEnrollmentError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Err(AgentEnrollmentError::NotFound)
     }
 }
 
@@ -462,6 +482,22 @@ impl TeamAgentOversight for OversightReached {
     ) -> Result<TeamAgentMail, TeamAgentError> {
         self.reached()
     }
+    async fn mail_index(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: Option<TeamAgentMailCursor>,
+    ) -> Result<TeamAgentMailIndexPage, TeamAgentError> {
+        self.reached()
+    }
+    async fn mail_entry(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: &str,
+    ) -> Result<TeamAgentMailEntry, TeamAgentError> {
+        self.reached()
+    }
     async fn costs(
         &self,
         _: EntityAccessReceipt<AdminTeamRole>,
@@ -590,6 +626,43 @@ async fn only_an_internal_caller_finishes_a_removal() {
     assert_eq!(service.0.load(Ordering::SeqCst), 1);
 }
 
+/// Redelivering an agent's environment hands out fresh credentials: only the
+/// internal key reaches the service.
+#[tokio::test]
+async fn only_an_internal_caller_redelivers_an_agents_enrollment() {
+    let service = Arc::new(Reached::default());
+    let internal = agent_enrollment_router(AgentEnrollmentRouterState {
+        service: service.clone(),
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    });
+    let path = format!("/team_agent_enrollment/{TEAM_ID}/3/redeliver");
+
+    let as_owner = internal
+        .clone()
+        .oneshot(
+            Request::post(&path)
+                .header(header::AUTHORIZATION, "Bearer valid")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(as_owner.status().is_client_error());
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
+
+    let as_internal = internal
+        .oneshot(
+            Request::post(&path)
+                .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(as_internal.status(), StatusCode::NOT_FOUND);
+    assert_eq!(service.0.load(Ordering::SeqCst), 1);
+}
+
 fn update(body: &str) -> Request<Body> {
     Request::patch("/macro%7Cada%40agents.macro.invalid")
         .header(header::AUTHORIZATION, "Bearer valid")
@@ -702,4 +775,166 @@ fn an_edit_reads_a_portrait_in_lowercase_and_a_null_one_as_none() {
         )
         .is_err()
     );
+}
+
+fn update_own(body: &str) -> Request<Body> {
+    Request::patch("/me")
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_owned()))
+        .unwrap()
+}
+
+/// An agent edits itself with its own credential, as a member of its team:
+/// `/me` names no agent, so the service gets only the caller's receipt, and
+/// is never routed to the admin edit of an agent called "me".
+#[tokio::test]
+async fn a_team_member_reaches_only_its_own_edit() {
+    for role in [TeamRole::Member, TeamRole::Admin, TeamRole::Owner] {
+        let service = Arc::new(Reached::default());
+
+        let response = router_as(service.clone(), role)
+            .oneshot(update_own(
+                r#"{"avatarUrl": "https://static.example.com/ada.png", "portrait": {"colour": "teal", "background": "dunes"}}"#,
+            ))
+            .await
+            .unwrap();
+
+        // Reached answers every call with not found.
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{role:?}");
+        assert_eq!(service.0.load(Ordering::SeqCst), 1, "{role:?}");
+        assert_eq!(service.1.load(Ordering::SeqCst), 1, "{role:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_own_edit_needs_a_team_and_refuses_unknown_fields() {
+    let service = Arc::new(Reached::default());
+    let no_team = team_agents_router(TeamAgentsRouterState {
+        service: service.clone(),
+        entity_access_service: Arc::new(FakeEntityAccessService::default()),
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    });
+
+    let without_team = no_team
+        .oneshot(update_own(r#"{"name": "Ada"}"#))
+        .await
+        .unwrap();
+    assert!(without_team.status().is_client_error());
+
+    let unknown = router_as(service.clone(), TeamRole::Member)
+        .oneshot(update_own(r#"{"personality": "Dry"}"#))
+        .await
+        .unwrap();
+    assert_eq!(unknown.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
+}
+
+/// Records the acting user of each own-costs read and answers with nothing
+/// spent.
+#[derive(Default)]
+struct OwnCostsReached(std::sync::Mutex<Vec<String>>);
+
+impl TeamAgentOwnCostReads for OwnCostsReached {
+    async fn own_costs(
+        &self,
+        receipt: EntityAccessReceipt<MemberTeamRole>,
+    ) -> Result<TeamAgentOwnCosts, TeamAgentError> {
+        let caller = receipt
+            .acting_user_id()
+            .map(|user| user.as_ref().to_owned())
+            .unwrap_or_default();
+        self.0.lock().unwrap().push(caller);
+        Ok(TeamAgentOwnCosts::ending(
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 4).unwrap(),
+            &[],
+        ))
+    }
+}
+
+/// The own-costs route beside the admins' oversight reads, as the auth
+/// service nests them, so `/me/costs` is never an agent called "me".
+fn own_costs_router(
+    own: Arc<OwnCostsReached>,
+    oversight: Arc<OversightReached>,
+    entity_access_service: FakeEntityAccessService,
+) -> axum::Router {
+    let entity_access_service = Arc::new(entity_access_service);
+    team_agent_own_costs_router(TeamAgentOwnCostsRouterState {
+        service: own,
+        entity_access_service: entity_access_service.clone(),
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    })
+    .merge(team_agent_oversight_router(TeamAgentOversightRouterState {
+        service: oversight,
+        entity_access_service,
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    }))
+}
+
+fn own_costs() -> Request<Body> {
+    Request::get("/me/costs")
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .body(Body::empty())
+        .unwrap()
+}
+
+/// An agent reads its own costs as a member of its team: `/me` names no
+/// agent, so the service gets only the caller's receipt.
+#[tokio::test]
+async fn a_team_member_reads_only_its_own_costs() {
+    for role in [TeamRole::Member, TeamRole::Admin, TeamRole::Owner] {
+        let own = Arc::new(OwnCostsReached::default());
+        let oversight = Arc::new(OversightReached::default());
+
+        let response = own_costs_router(
+            own.clone(),
+            oversight.clone(),
+            FakeEntityAccessService::with_membership(USER_ID, role),
+        )
+        .oneshot(own_costs())
+        .await
+        .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK, "{role:?}");
+        let body: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(body["today"]["since"], "2026-12-04", "{role:?}");
+        assert_eq!(body["last30Days"]["modelCostCents"], 0, "{role:?}");
+        assert_eq!(*own.0.lock().unwrap(), vec![USER_ID.to_owned()], "{role:?}");
+        assert_eq!(oversight.0.load(Ordering::SeqCst), 0, "{role:?}");
+    }
+}
+
+#[tokio::test]
+async fn own_costs_need_a_team_and_a_credential() {
+    let own = Arc::new(OwnCostsReached::default());
+    let oversight = Arc::new(OversightReached::default());
+
+    let without_team = own_costs_router(
+        own.clone(),
+        oversight.clone(),
+        FakeEntityAccessService::default(),
+    )
+    .oneshot(own_costs())
+    .await
+    .unwrap();
+    assert!(without_team.status().is_client_error());
+
+    let anonymous = own_costs_router(
+        own.clone(),
+        oversight,
+        FakeEntityAccessService::with_membership(USER_ID, TeamRole::Member),
+    )
+    .oneshot(Request::get("/me/costs").body(Body::empty()).unwrap())
+    .await
+    .unwrap();
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+
+    assert!(own.0.lock().unwrap().is_empty());
 }

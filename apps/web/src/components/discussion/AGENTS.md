@@ -23,6 +23,7 @@ The owning surface supplies `EntityConversation` presentation and permissions.
 - Open at the half-height snap point with `MobileDrawer.FixedContent fitSnapPoint` and `KeyboardFooter`; drag the handle/header between half, full, and dismissed without remounting the thread.
 - Expand to full height while the keyboard is open, retaining full height after it closes; reserve the translated sheet area so the pinned input remains visible.
 - Never force the thread to the bottom on resize or paging; reserve that for opening, sending, and keyboard changes without a linked target.
+- Land on a linked message only once the sheet rests open (`LandOnLinkedMessage`): while it opens, its thread has heights it will not keep.
 - Keep desktop discussion inline; only phone entry compositions use this component.
 
 ## Checks

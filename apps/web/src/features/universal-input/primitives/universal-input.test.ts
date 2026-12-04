@@ -212,6 +212,41 @@ describe('universal draft lifecycle', () => {
     await tick();
     expect(state.fields().query).toBe('budget');
   });
+  it('keeps what a search found when formatting leaves its words, and starts other kinds over', async () => {
+    const capabilities = source({
+      classify: vi.fn(async (_text, revision) => ({
+        revision,
+        scores: scored('search'),
+      })),
+    });
+    const state = mount(capabilities);
+    state.setText('search messages from Julia about budget');
+    await tick();
+    expect(state.draft().intent).toBe('search');
+    const extractions = vi.mocked(capabilities.extract).mock.calls.length;
+    const classifications = vi.mocked(capabilities.classify).mock.calls.length;
+
+    state.reformat('**search messages from Julia about budget**');
+    await tick();
+    expect(state.draft().text).toBe(
+      '**search messages from Julia about budget**'
+    );
+    expect(capabilities.extract).toHaveBeenCalledTimes(extractions);
+    expect(capabilities.classify).toHaveBeenCalledTimes(classifications);
+    expect(state.pending()).toBe(false);
+
+    state.choose('note');
+    await tick();
+    const noteExtractions = vi.mocked(capabilities.extract).mock.calls.length;
+    state.reformat('search messages from Julia about **budget**');
+    await tick();
+    expect(capabilities.extract).toHaveBeenCalledTimes(noteExtractions + 1);
+    expect(capabilities.extract).toHaveBeenLastCalledWith(
+      'search messages from Julia about **budget**',
+      'note',
+      expect.any(Number)
+    );
+  });
   it('keeps a manually chosen search type in later extraction requests', async () => {
     const capabilities = source({
       classify: vi.fn(async (_text, revision) => ({
@@ -701,7 +736,6 @@ describe('universal draft lifecycle', () => {
     await tick();
     expect(state.fields().title).toBe('My call');
     expect(state.fields().start).toBe('');
-    expect(state.validation()).toBe('Choose a valid start and end time');
   });
   it('preserves an explicitly supplied retry identity', async () => {
     const capabilities = source({

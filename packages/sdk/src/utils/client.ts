@@ -10,6 +10,7 @@ import { Sdk as NotificationSdk } from '../../generated/notification/sdk.gen';
 import { Sdk as PropertiesSdk } from '../../generated/properties/sdk.gen';
 import { Sdk as ScheduledActionSdk } from '../../generated/scheduled-action/sdk.gen';
 import { Sdk as SearchSdk } from '../../generated/search/sdk.gen';
+import { Sdk as StaticFilesSdk } from '../../generated/static-files/sdk.gen';
 import { createClient } from '../../generated/storage/client';
 import { Sdk as StorageSdk } from '../../generated/storage/sdk.gen';
 import type { Bot } from '../../generated/storage/types.gen';
@@ -124,6 +125,8 @@ export class MacroClient {
   readonly search: SearchSdk;
 
   readonly storage: StorageSdk;
+
+  readonly staticFiles: StaticFilesSdk;
 
   readonly webAppUrl: string;
 
@@ -248,6 +251,11 @@ export class MacroClient {
       'storage',
       opts.onRequest,
     );
+    this.staticFiles = observeSdk(
+      new StaticFilesSdk({ client: this.makeClient(hosts['static-files']) }),
+      'static-files',
+      opts.onRequest,
+    );
 
     const envWebhookSecret =
       typeof process !== 'undefined'
@@ -289,6 +297,23 @@ export class MacroClient {
       throw error;
     });
     return this.selfPrincipal;
+  }
+
+  /**
+   * GET a URL on one of Macro's hosts as the caller, with the credential and
+   * trace context every SDK request carries: for a file the generated
+   * clients don't serve, such as a static image's bytes.
+   */
+  async fetchAs(url: string, signal?: AbortSignal): Promise<Response> {
+    const headers = new Headers();
+    for (const [name, value] of await requestAuthHeaders(
+      this.authConfig,
+      this.requestedAs,
+    )) {
+      headers.set(name, value);
+    }
+    if (this.traceContext) injectTraceContext(headers);
+    return fetch(url, { headers, signal });
   }
 
   private makeClient(baseUrl: string) {
