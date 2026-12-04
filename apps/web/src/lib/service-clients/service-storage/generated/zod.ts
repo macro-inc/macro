@@ -5369,7 +5369,9 @@ export const reportArtifactBody = zod
   .describe('`POST \/artifacts\/{document_id}\/reports`.');
 
 /**
- * @summary The artifact's shared reads: what each shows and where it stands.
+ * @summary The artifact's shared reads: what each shows and where it stands. Not
+for someone here only by the public link: it names the owner and their
+databases.
  */
 export const listArtifactSharedReadsParams = zod.object({
   document_id: zod.string().describe('The artifact document'),

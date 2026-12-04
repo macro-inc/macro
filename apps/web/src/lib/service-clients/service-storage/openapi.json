@@ -1974,7 +1974,7 @@
     "/artifacts/{document_id}/shared": {
       "get": {
         "tags": ["artifacts"],
-        "summary": "The artifact's shared reads: what each shows and where it stands.",
+        "summary": "The artifact's shared reads: what each shows and where it stands. Not\nfor someone here only by the public link: it names the owner and their\ndatabases.",
         "operationId": "list_artifact_shared_reads",
         "parameters": [
           {
@@ -2000,6 +2000,16 @@
           },
           "401": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the artifact's link lets the caller in",
             "content": {
               "application/json": {
                 "schema": {

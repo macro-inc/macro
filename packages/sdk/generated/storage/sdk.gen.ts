@@ -414,7 +414,9 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * The artifact's shared reads: what each shows and where it stands.
+     * The artifact's shared reads: what each shows and where it stands. Not
+     * for someone here only by the public link: it names the owner and their
+     * databases.
      */
     public listArtifactSharedReads<ThrowOnError extends boolean = false>(options: Options<ListArtifactSharedReadsData, ThrowOnError>): RequestResult<ListArtifactSharedReadsResponses, ListArtifactSharedReadsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListArtifactSharedReadsResponses, ListArtifactSharedReadsErrors, ThrowOnError>({ url: '/artifacts/{document_id}/shared', ...options });
