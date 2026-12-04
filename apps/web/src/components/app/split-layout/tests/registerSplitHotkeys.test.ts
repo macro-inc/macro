@@ -119,8 +119,7 @@ describe('registerSplitHotkeys', () => {
   it('leaves Shift+Arrow to a focused control that owns arrow keys', () => {
     register();
     document.body.innerHTML =
-      '<div data-owns-arrow-keys><button id="cell"></button></div>' +
-      '<div data-owns-meta-arrow-keys tabindex="0" id="pdf"></div>';
+      '<div data-owns-arrow-keys><button id="cell"></button></div>';
     document.getElementById('cell')!.focus();
 
     const shiftDown = new KeyboardEvent('keydown', {
@@ -189,7 +188,9 @@ describe('registerSplitHotkeys', () => {
     });
 
     for (const id of ['field', 'editor', 'mention', 'cell', 'pdf']) {
-      document.getElementById(id)!.focus();
+      const element = document.getElementById(id)!;
+      element.focus();
+      expect(document.activeElement).toBe(element);
       expect(goBackHandler()?.(metaLeft)).toBe(false);
     }
     expect(goBack).not.toHaveBeenCalled();
