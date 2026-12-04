@@ -18,7 +18,9 @@ Every operation is scoped by the link and both generations. Passwords remain
 KMS ciphertext outside an immediate provider connection. The email domain owns
 user authorization and verified sender identity; the engine never accepts
 bearer access to a remote mail server. Keep the inbound ports typed: no JSON
-erasure, and the closed `Error` passes to the host unchanged. `ToSchema` stays
+erasure, and the closed `Error` passes to the host unchanged. Ids and counters
+are the newtypes in `domain/ids.rs`; read the raw value only at the IMAP wire
+and the PostgreSQL boundary. `ToSchema` stays
 only on the models the public email API exposes (discovery, settings, refusals).
 
 ## Checks

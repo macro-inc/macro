@@ -22,6 +22,18 @@ engine per process; `pubsub_workers` runs its scheduler, account actors and
 IDLE on the workers' task tracker and shutdown token, and the API builds the
 engine without running it.
 
+Identifiers and counters are distinct types in `domain/ids.rs`, from the ports
+through `sync_core` to the adapters. `Uid`, `UidValidity` and `UidNext` are
+nonzero (RFC 3501), `ModSeq` is nonzero and fits PostgreSQL's `bigint`
+(RFC 7162), and `PartPath` is a one-based MIME section path of bounded depth.
+`FolderId`, `MessageId` (drafts keep theirs when sent) and `ThreadId` are
+nonempty, bounded and free of control characters. `SyncGeneration`,
+`GrantGeneration`, `FolderGeneration` and the opaque `JournalPosition` cannot
+be swapped for one another. Raw values are read only at the IMAP wire and the
+PostgreSQL columns; a stored value outside its rule is corrupt state, and the
+email gateway treats a provider id the engine could not have issued as naming
+nothing.
+
 The public connect route requires a personal session cookie or the signed-in
 app's personal access token. The email domain
 authorizes connect and reconnect against the signed-in owner's verified
@@ -229,17 +241,23 @@ out of these spans.
   leases and explicit pause/disconnect/delete controls remain authoritative.
 - `IMAP_CREDENTIAL_KMS_KEY_ID` (email-service Doppler config) names the
   credential key, `alias/imap-credentials-<stack>`, which the email-service
-  Pulumi stack creates and grants only to the email service's task role (the
-  API, pubsub workers and focus worker share it). It is required: email_service
-  does not start without it, so the key must exist and its alias be in Doppler
-  (`dev` and `prd`) before email_service is deployed. Local stacks get
+  Pulumi stack creates and grants only to the email service's task role. The
+  API, pubsub workers and focus worker share that role, so the focus worker
+  holds the grant too (only with the `imap-credentials-v1` encryption
+  context); a role per process would narrow that. It is required:
+  email_service does not start without it. Deploy order: apply the
+  email-service Pulumi stack, which creates the key, before deploying any
+  email service; Doppler `dev` and `prd` already name the aliases. Local stacks get
   `alias/macro-local-imap-credentials` from `xtask_local`.
 - `IMAP_TEST_ENDPOINT_MAP` and `IMAP_TEST_TRUST_ROOT_PEM` support local verified
   TLS fixtures and are rejected outside `Environment::Local`.
 
 Mail traffic leaves through the email service's own security groups, which
 already allow all outbound traffic (993, 143, 465 and 587 included);
-`egress_guard` still refuses private and metadata addresses at connect time.
+`egress_guard` still refuses private and metadata addresses at connect time. Mail
+servers see the email service's shared NAT addresses: there are no dedicated
+mail egress subnets, so provider IP reputation and any allowlisting are shared
+with the rest of the email service.
 The engine uses its own pool of at most ten lazily opened connections
 (`application_name` `imap_engine`, 30-second statement timeout), separate from
 the email service's pool, in each process that builds it. Building this change
