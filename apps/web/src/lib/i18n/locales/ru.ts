@@ -539,6 +539,7 @@ export default {
     toastRestoredFromTrash: 'Восстановлено из корзины',
     toastRestoreFromTrashFailed: 'Не удалось восстановить из корзины',
     toastMoveToTrashFailed: 'Не удалось переместить в корзину',
+    toastDeleted: 'Удалено',
     toastDeleteFailed: 'Не удалось удалить',
     toastAddedToFavorites: 'Добавлено в избранное',
     toastAddedCountToFavorites: {

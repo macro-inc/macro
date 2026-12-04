@@ -517,6 +517,7 @@ export default {
     toastRestoredFromTrash: 'ट्रैश से वापस लाया गया',
     toastRestoreFromTrashFailed: 'ट्रैश से वापस नहीं लाया जा सका',
     toastMoveToTrashFailed: 'ट्रैश में नहीं ले जाया जा सका',
+    toastDeleted: 'मिटाया गया',
     toastDeleteFailed: 'मिटाया नहीं जा सका',
     toastAddedToFavorites: 'पसंदीदा में जोड़ा गया',
     toastAddedCountToFavorites: {

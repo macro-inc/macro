@@ -518,6 +518,7 @@ export default {
     toastRestoredFromTrash: 'ゴミ箱から復元しました',
     toastRestoreFromTrashFailed: 'ゴミ箱から復元できませんでした',
     toastMoveToTrashFailed: 'ゴミ箱に移動できませんでした',
+    toastDeleted: '削除しました',
     toastDeleteFailed: '削除できませんでした',
     toastAddedToFavorites: 'お気に入りに追加しました',
     toastAddedCountToFavorites: {

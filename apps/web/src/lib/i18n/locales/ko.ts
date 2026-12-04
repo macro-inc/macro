@@ -516,6 +516,7 @@ export default {
     toastRestoredFromTrash: '휴지통에서 복원했습니다',
     toastRestoreFromTrashFailed: '휴지통에서 복원하지 못했습니다',
     toastMoveToTrashFailed: '휴지통으로 이동하지 못했습니다',
+    toastDeleted: '삭제했습니다',
     toastDeleteFailed: '삭제하지 못했습니다',
     toastAddedToFavorites: '즐겨찾기에 추가했습니다',
     toastAddedCountToFavorites: {

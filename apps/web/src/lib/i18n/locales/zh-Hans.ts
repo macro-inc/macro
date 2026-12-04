@@ -503,6 +503,7 @@ export default {
     toastRestoredFromTrash: '已从回收站恢复',
     toastRestoreFromTrashFailed: '从回收站恢复失败',
     toastMoveToTrashFailed: '移到回收站失败',
+    toastDeleted: '已删除',
     toastDeleteFailed: '删除失败',
     toastAddedToFavorites: '已添加到收藏',
     toastAddedCountToFavorites: {

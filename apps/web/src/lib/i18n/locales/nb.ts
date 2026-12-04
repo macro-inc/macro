@@ -525,6 +525,7 @@ export default {
     toastRestoredFromTrash: 'Gjenopprettet fra papirkurven',
     toastRestoreFromTrashFailed: 'Kunne ikke gjenopprette fra papirkurven',
     toastMoveToTrashFailed: 'Kunne ikke flytte til papirkurven',
+    toastDeleted: 'Slettet',
     toastDeleteFailed: 'Kunne ikke slette',
     toastAddedToFavorites: 'Lagt til i favoritter',
     toastAddedCountToFavorites: {

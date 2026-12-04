@@ -508,6 +508,7 @@ export default {
     toastRestoredFromTrash: '已從垃圾桶還原',
     toastRestoreFromTrashFailed: '無法從垃圾桶還原',
     toastMoveToTrashFailed: '無法移至垃圾桶',
+    toastDeleted: '已刪除',
     toastDeleteFailed: '無法刪除',
     toastAddedToFavorites: '已加入我的最愛',
     toastAddedCountToFavorites: {

@@ -528,6 +528,7 @@ export default {
     toastRestoredFromTrash: 'Teruggezet uit prullenbak',
     toastRestoreFromTrashFailed: 'Terugzetten uit prullenbak mislukt',
     toastMoveToTrashFailed: 'Verplaatsen naar prullenbak mislukt',
+    toastDeleted: 'Verwijderd',
     toastDeleteFailed: 'Verwijderen mislukt',
     toastAddedToFavorites: 'Toegevoegd aan favorieten',
     toastAddedCountToFavorites: {

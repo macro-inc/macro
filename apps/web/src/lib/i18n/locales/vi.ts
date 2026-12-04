@@ -520,6 +520,7 @@ export default {
     toastRestoredFromTrash: 'Đã khôi phục từ Thùng rác',
     toastRestoreFromTrashFailed: 'Không thể khôi phục từ Thùng rác',
     toastMoveToTrashFailed: 'Không thể chuyển vào Thùng rác',
+    toastDeleted: 'Đã xóa',
     toastDeleteFailed: 'Không thể xóa',
     toastAddedToFavorites: 'Đã thêm vào mục yêu thích',
     toastAddedCountToFavorites: {

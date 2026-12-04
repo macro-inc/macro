@@ -526,6 +526,7 @@ export default {
     toastRestoreFromTrashFailed:
       'Det gick inte att återställa från papperskorgen',
     toastMoveToTrashFailed: 'Det gick inte att flytta till papperskorgen',
+    toastDeleted: 'Borttaget',
     toastDeleteFailed: 'Det gick inte att ta bort',
     toastAddedToFavorites: 'Tillagt i favoriter',
     toastAddedCountToFavorites: {

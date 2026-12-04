@@ -513,6 +513,7 @@ export default {
     toastRestoredFromTrash: 'กู้คืนจากถังขยะแล้ว',
     toastRestoreFromTrashFailed: 'กู้คืนจากถังขยะไม่สำเร็จ',
     toastMoveToTrashFailed: 'ย้ายไปที่ถังขยะไม่สำเร็จ',
+    toastDeleted: 'ลบแล้ว',
     toastDeleteFailed: 'ลบไม่สำเร็จ',
     toastAddedToFavorites: 'เพิ่มในรายการโปรดแล้ว',
     toastAddedCountToFavorites: {

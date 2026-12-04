@@ -536,6 +536,7 @@ export default {
     toastRestoreFromTrashFailed:
       'Wiederherstellen aus dem Papierkorb fehlgeschlagen',
     toastMoveToTrashFailed: 'Verschieben in den Papierkorb fehlgeschlagen',
+    toastDeleted: 'Gelöscht',
     toastDeleteFailed: 'Löschen fehlgeschlagen',
     toastAddedToFavorites: 'Zu Favoriten hinzugefügt',
     toastAddedCountToFavorites: {

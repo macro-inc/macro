@@ -535,6 +535,7 @@ export default {
     toastRestoredFromTrash: 'Restaurado do lixo',
     toastRestoreFromTrashFailed: 'Não foi possível restaurar do lixo',
     toastMoveToTrashFailed: 'Não foi possível mover para o lixo',
+    toastDeleted: 'Eliminado',
     toastDeleteFailed: 'Não foi possível eliminar',
     toastAddedToFavorites: 'Adicionado aos favoritos',
     toastAddedCountToFavorites: {
