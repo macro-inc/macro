@@ -4,7 +4,7 @@ use super::DocumentToolContext;
 use crate::domain::{
     create::{NewDocumentMetadata, NonMarkdownFileType},
     ports::{DocumentService, create::DocumentCreationService, editing::EditingWorkerService},
-    presentation::{EditPreview, PresentationEditOutcome, RenderedSlides},
+    presentation::{EditPreview, PresentationEditOutcome, PresentationService, RenderedSlides},
 };
 use ai_toolset::{
     AsyncTool, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations, ToolCallError,
@@ -12,14 +12,16 @@ use ai_toolset::{
 };
 use async_trait::async_trait;
 use entity_access::domain::{
-    models::{EditAccessLevel, EntityType, ViewAccessLevel},
+    models::{EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel},
     ports::EntityAccessService,
 };
+use macro_user_id::user_id::MacroUserIdStr;
 use model::document::FileType;
 use pptx_engine::EditOp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+/// The ReadPresentation tool: a deck described as text.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(
@@ -42,6 +44,7 @@ pub struct ReadPresentationResponse {
     pub content: String,
 }
 
+/// The EditPresentation tool: one atomic batch of operations.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(
@@ -59,6 +62,7 @@ pub struct EditPresentation {
     pub save_as: Option<SaveAsPresentation>,
 }
 
+/// The RenderPresentation tool: slides shown as images.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(
@@ -181,6 +185,92 @@ impl ToolAnnotated for EditPresentation {
     const ANNOTATIONS: ToolAnnotations = ToolAnnotations::destructive("Edit presentation");
 }
 
+/// What the presentation tools need from the context they run in: the
+/// presentation service, access receipts for a document, and creating an
+/// edited copy. The document toolset's context is the production host; the
+/// presentation eval runs the same tools over in-memory files.
+#[async_trait]
+pub trait PresentationToolHost: Send + Sync + 'static {
+    /// The presentation service.
+    fn presentations(&self) -> &PresentationService;
+
+    /// Proof that `user` may view `document_id`.
+    async fn view_receipt(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+    ) -> anyhow::Result<EntityAccessReceipt<ViewAccessLevel>>;
+
+    /// Proof that `user` may edit `document_id`.
+    async fn edit_receipt(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+    ) -> anyhow::Result<EntityAccessReceipt<EditAccessLevel>>;
+
+    /// Applies `tool`'s operations to a copy and creates it as a new
+    /// presentation (`saveAs`).
+    async fn save_edited_copy(
+        &self,
+        tool: &EditPresentation,
+        save_as: &SaveAsPresentation,
+        req: RequestContext,
+    ) -> ToolResult<EditPresentationResponse>;
+}
+
+#[async_trait]
+impl<D, A, W> PresentationToolHost for DocumentToolContext<D, A, W>
+where
+    D: DocumentService + DocumentCreationService,
+    A: EntityAccessService,
+    W: EditingWorkerService,
+{
+    fn presentations(&self) -> &PresentationService {
+        &self.presentations
+    }
+
+    async fn view_receipt(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+    ) -> anyhow::Result<EntityAccessReceipt<ViewAccessLevel>> {
+        Ok(self
+            .entity_access_service
+            .generate_entity_access_receipt::<ViewAccessLevel>(
+                user,
+                None,
+                document_id,
+                EntityType::Document,
+            )
+            .await?)
+    }
+
+    async fn edit_receipt(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+    ) -> anyhow::Result<EntityAccessReceipt<EditAccessLevel>> {
+        Ok(self
+            .entity_access_service
+            .generate_entity_access_receipt::<EditAccessLevel>(
+                user,
+                None,
+                document_id,
+                EntityType::Document,
+            )
+            .await?)
+    }
+
+    async fn save_edited_copy(
+        &self,
+        tool: &EditPresentation,
+        save_as: &SaveAsPresentation,
+        req: RequestContext,
+    ) -> ToolResult<EditPresentationResponse> {
+        tool.save_copy(save_as, self, req).await
+    }
+}
+
 fn failure(error: impl Into<anyhow::Error>) -> ToolCallError {
     let internal_error = error.into();
     ToolCallError {
@@ -190,28 +280,13 @@ fn failure(error: impl Into<anyhow::Error>) -> ToolCallError {
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for ReadPresentation
-where
-    D: DocumentService + DocumentCreationService,
-    A: EntityAccessService,
-    W: EditingWorkerService,
-{
+impl<H: PresentationToolHost> AsyncTool<H> for ReadPresentation {
     type Output = ReadPresentationResponse;
 
     #[tracing::instrument(skip_all, fields(user_id = ?req.user_id, document_id = %self.document_id), err)]
-    async fn call(
-        &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
-        req: RequestContext,
-    ) -> ToolResult<Self::Output> {
+    async fn call(&self, ctx: ServiceContext<H>, req: RequestContext) -> ToolResult<Self::Output> {
         let receipt = ctx
-            .entity_access_service
-            .generate_entity_access_receipt::<ViewAccessLevel>(
-                &req.user_id,
-                None,
-                &self.document_id,
-                EntityType::Document,
-            )
+            .view_receipt(&req.user_id, &self.document_id)
             .await
             .map_err(failure)?;
         let slides: Option<Vec<usize>> = self
@@ -221,35 +296,20 @@ where
         let content = tokio::select! {
             biased;
             _ = req.cancel.cancelled() => Err(failure(anyhow::anyhow!("Reading the presentation was cancelled."))),
-            result = ctx.presentations.read(receipt, slides.as_deref()) => result.map_err(failure),
+            result = ctx.presentations().read(receipt, slides.as_deref()) => result.map_err(failure),
         }?;
         Ok(ReadPresentationResponse { content })
     }
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for RenderPresentation
-where
-    D: DocumentService + DocumentCreationService,
-    A: EntityAccessService,
-    W: EditingWorkerService,
-{
+impl<H: PresentationToolHost> AsyncTool<H> for RenderPresentation {
     type Output = RenderPresentationResponse;
 
     #[tracing::instrument(skip_all, fields(document_id = %self.document_id, slides = self.slides.as_ref().map(Vec::len)), err)]
-    async fn call(
-        &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
-        req: RequestContext,
-    ) -> ToolResult<Self::Output> {
+    async fn call(&self, ctx: ServiceContext<H>, req: RequestContext) -> ToolResult<Self::Output> {
         let receipt = ctx
-            .entity_access_service
-            .generate_entity_access_receipt::<ViewAccessLevel>(
-                &req.user_id,
-                None,
-                &self.document_id,
-                EntityType::Document,
-            )
+            .view_receipt(&req.user_id, &self.document_id)
             .await
             .map_err(failure)?;
         let slides: Option<Vec<usize>> = self
@@ -259,7 +319,7 @@ where
         let rendered = tokio::select! {
             biased;
             _ = req.cancel.cancelled() => Err(failure(anyhow::anyhow!("Rendering the presentation was cancelled."))),
-            result = ctx.presentations.render(receipt, &req.user_id, slides.as_deref()) => result.map_err(failure),
+            result = ctx.presentations().render(receipt, &req.user_id, slides.as_deref()) => result.map_err(failure),
         }?;
         let (rendered, transient_model_media) = slide_images(rendered);
         Ok(RenderPresentationResponse {
@@ -271,36 +331,21 @@ where
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for EditPresentation
-where
-    D: DocumentService + DocumentCreationService,
-    A: EntityAccessService,
-    W: EditingWorkerService,
-{
+impl<H: PresentationToolHost> AsyncTool<H> for EditPresentation {
     type Output = EditPresentationResponse;
 
     #[tracing::instrument(skip_all, fields(user_id = ?req.user_id, document_id = %self.document_id, operations = self.operations.len()), err)]
-    async fn call(
-        &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
-        req: RequestContext,
-    ) -> ToolResult<Self::Output> {
+    async fn call(&self, ctx: ServiceContext<H>, req: RequestContext) -> ToolResult<Self::Output> {
         if let Some(save_as) = &self.save_as {
-            return self.save_copy(save_as, ctx, req).await;
+            return ctx.save_edited_copy(self, save_as, req).await;
         }
         let receipt = ctx
-            .entity_access_service
-            .generate_entity_access_receipt::<EditAccessLevel>(
-                &req.user_id,
-                None,
-                &self.document_id,
-                EntityType::Document,
-            )
+            .edit_receipt(&req.user_id, &self.document_id)
             .await
             .map_err(failure)?;
         // Not cancellable: once validated, the new version is written in full.
         let edit = ctx
-            .presentations
+            .presentations()
             .edit_with_preview(
                 receipt,
                 &self.operations,
@@ -327,7 +372,7 @@ impl EditPresentation {
     async fn save_copy<D, A, W>(
         &self,
         save_as: &SaveAsPresentation,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: &DocumentToolContext<D, A, W>,
         req: RequestContext,
     ) -> ToolResult<EditPresentationResponse>
     where
@@ -369,7 +414,7 @@ impl EditPresentation {
                     })?;
                 Some(project_id)
             }
-            None => original_project(&ctx, &req, &self.document_id).await,
+            None => original_project(ctx, &req, &self.document_id).await,
         };
         let (bytes, mut outcome) = ctx
             .presentations
@@ -398,7 +443,7 @@ impl EditPresentation {
 
 /// The original's project, when the caller may add documents to it.
 async fn original_project<D, A, W>(
-    ctx: &ServiceContext<DocumentToolContext<D, A, W>>,
+    ctx: &DocumentToolContext<D, A, W>,
     req: &RequestContext,
     document_id: &str,
 ) -> Option<uuid::Uuid>
