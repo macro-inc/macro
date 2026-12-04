@@ -74,7 +74,7 @@ const SESSION_WRITE_UUID_NAMESPACE = '0b8f3c52-7d0e-4a8e-9c1f-2f6d5a4e7b13';
 
 /** One of the viewer's planned sessions, as every list and reply selects it. */
 export type PlannedSession = PlannedSessionFieldsFragment;
-/** What removing a session needs: which one, its task and the span it shows on. */
+/** A session's identity and span: what removing it or listing it again needs. */
 export type PlannedSessionSpan = Pick<
   PlannedSession,
   'id' | 'taskId' | 'startsAt' | 'endsAt'
@@ -660,10 +660,13 @@ async function unlistSession(
   ]);
 }
 
+const sameInstant = (a: string, b: string) => Date.parse(a) === Date.parse(b);
+
 /**
  * List a session a start planned again on every cached read of its span and
  * task, as planning it does. The start's reply carries only its id and span,
- * so a session whose record the cache no longer holds is left to the push.
+ * so a session whose record the cache no longer holds, or holds at another
+ * span (moved elsewhere before the switch), is left to the push.
  */
 async function relistSession(
   host: TimerListsHost,
@@ -675,7 +678,13 @@ async function relistSession(
     selectRecords(PlannedSessionFieldsFragmentDoc),
     [`${SESSION_TYPENAME}:${session.id}`]
   );
-  if (!records[0]?.record) return;
+  const cached = records[0]?.record;
+  if (
+    !cached ||
+    !sameInstant(cached.startsAt, session.startsAt) ||
+    !sameInstant(cached.endsAt, session.endsAt)
+  )
+    return;
   await Promise.all([
     ...windowsOfSpan(session).map((window) =>
       editCachedList(
@@ -732,10 +741,9 @@ export async function cacheStoppedTimer(
       replacedSessionId
         ? unlistSession(host, generation, replacedSessionId)
         : undefined,
-      restoredSession
-        ? relistSession(host, generation, restoredSession)
-        : undefined,
     ]);
+    // After the unlist: both can edit the same window or task list.
+    if (restoredSession) await relistSession(host, generation, restoredSession);
   } catch (error) {
     console.warn('Stopped timer cache update failed', error);
   }

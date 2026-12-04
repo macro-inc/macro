@@ -98,13 +98,17 @@ function calendarReads(): Record<string, unknown> {
 }
 
 /**
- * A cache holding `reads` by operation and variables, the session's record
- * when `sessionCached`, and the task's list fields; it records every write.
+ * A cache holding `reads` by operation and variables, `sessionRecord` as every
+ * session's record (none when null), and the task's list fields; it records
+ * every write, and later reads see it.
  */
-function cache(reads: Record<string, unknown>, sessionCached = true) {
+function cache(
+  reads: Record<string, unknown>,
+  sessionRecord: PlannedSession | null = session
+) {
   const writes: { list: string; generation: string; data: unknown }[] = [];
   const records: Record<string, unknown> = {
-    PlannedSessionFields: sessionCached ? session : undefined,
+    PlannedSessionFields: sessionRecord ?? undefined,
     SoupItemPreviewFields: { __typename: 'GraphqlSoupDocument', id: TASK },
   };
   const host: TimerListsHost = {
@@ -113,11 +117,9 @@ function cache(reads: Record<string, unknown>, sessionCached = true) {
       return data === undefined ? { kind: 'miss' } : { kind: 'hit', data };
     },
     async writeQuery({ operationName, variables, generation, data }) {
-      writes.push({
-        list: `${operationName} ${JSON.stringify(variables)}`,
-        generation,
-        data,
-      });
+      const list = `${operationName} ${JSON.stringify(variables)}`;
+      writes.push({ list, generation, data });
+      reads[list] = data;
       return {
         affectedOps: [],
         revision: parseCacheRevision('2'),
@@ -261,7 +263,7 @@ describe('stopTimer', () => {
   });
 
   it('leaves alone the reads the cache does not hold and a session it never read', async () => {
-    const { host, writes } = cache({}, false);
+    const { host, writes } = cache({}, null);
     const { client } = server(() => stopReply(SESSION));
 
     await stopTimer({ timerId: TIMER }, { client, host });
@@ -383,7 +385,7 @@ describe('startTimer', () => {
   });
 
   it('leaves the restored session to the push when the cache no longer holds it', async () => {
-    const { host, writes } = cache(readsWithoutSession(), false);
+    const { host, writes } = cache(readsWithoutSession(), null);
     const { client } = server(() => startReply());
 
     await startTimer(
@@ -392,6 +394,78 @@ describe('startTimer', () => {
     );
 
     expect(writes).toEqual([]);
+  });
+
+  it('leaves the restored session to the push when the cache holds it at another span', async () => {
+    const moved = {
+      ...session,
+      startsAt: new Date(2026, 11, 8, 14).toISOString(),
+      endsAt: new Date(2026, 11, 8, 15).toISOString(),
+    };
+    const { host, writes } = cache(readsWithoutSession(), moved);
+    const { client } = server(() => startReply());
+
+    await startTimer(
+      { id: 'restart', taskId: TASK, restoreSession: REPLACED },
+      { client, host }
+    );
+
+    expect(writes).toEqual([]);
+  });
+
+  it('keeps both edits when a start takes one session off a list and puts another back on it', async () => {
+    const reads: Record<string, unknown> = {
+      [PLANNED]: {
+        user: {
+          id: 'viewer',
+          plannedSessions: {
+            sessions: [sessionRef(OTHER_SESSION)],
+            complete: true,
+          },
+        },
+      },
+      [TASK_LIST]: {
+        user: {
+          id: 'viewer',
+          taskPlannedSessions: {
+            sessions: [sessionRef(OTHER_SESSION)],
+            nextCursor: null,
+          },
+        },
+      },
+    };
+    const { host } = cache(reads);
+    const { client } = server(() =>
+      startReply({
+        stoppedReplacedSession: { ...REPLACED, sessionId: OTHER_SESSION },
+      })
+    );
+
+    await startTimer(
+      { id: 'restart', taskId: TASK, restoreSession: REPLACED },
+      { client, host }
+    );
+
+    expect(reads).toEqual({
+      [PLANNED]: {
+        user: {
+          id: 'viewer',
+          plannedSessions: {
+            sessions: [sessionRef(SESSION)],
+            complete: true,
+          },
+        },
+      },
+      [TASK_LIST]: {
+        user: {
+          id: 'viewer',
+          taskPlannedSessions: {
+            sessions: [sessionRef(SESSION)],
+            nextCursor: null,
+          },
+        },
+      },
+    });
   });
 
   it('sends only the session fields the input takes, whatever the reply carried', async () => {

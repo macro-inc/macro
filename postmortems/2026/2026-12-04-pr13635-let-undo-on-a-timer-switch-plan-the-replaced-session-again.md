@@ -91,7 +91,8 @@ as before. If deleting the entry then fails, Undo discards the restarted timer
 and removes the restored session, so the entry stays the one record of the
 interval. The restart's reply puts the restored block back on the cached
 planned windows and its task's list at once, as a switch's reply takes it off
-them, instead of waiting for the `plannedSessions` push.
+them, instead of waiting for the `plannedSessions` push; a session the cache
+holds at another span is left to the push.
 
 ## How it was found
 
