@@ -409,6 +409,20 @@ describe('hideSearchEntities', () => {
     expect(searchResults(loadingKey)).toEqual([[thread], [doc]]);
   });
 
+  it('puts back the copy a search refetched during the Trash returned', async () => {
+    const refetched = { ...thread, is_read: false };
+    seedSearchQuery(mockSearchCache([[thread, doc]]));
+    const search = loadSearch();
+
+    const hidden = hideSearchEntities(new Set(['thread-1']), 'email');
+    search.answer(mockSearchCache([[doc, refetched]]));
+    await search.loaded;
+    expect(searchResults(searchSeedKey)).toEqual([[doc]]);
+
+    hidden.restore();
+    expect(searchResults(searchSeedKey)).toEqual([[doc, refetched]]);
+  });
+
   it('reads again the searches it took them from, including one that landed later', async () => {
     seedSearchQuery(mockSearchCache([[thread]]));
     const search = loadSearch(loadingKey);

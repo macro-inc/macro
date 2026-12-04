@@ -242,7 +242,8 @@ export function searchEntityRestorePoint(
 /**
  * Takes entities of one type out of every cached search now, and out of each
  * search still loading once it lands, for a change the server has yet to make.
- * Its `restore` stops taking them and puts each one it took back where it was.
+ * Its `restore` stops taking them and puts each one back as the search last
+ * held it.
  */
 export function hideSearchEntities(
   entityIds: ReadonlySet<string>,
@@ -260,7 +261,8 @@ export function hideSearchEntities(
   return {
     restore: () => {
       stop();
-      for (const point of points) point.restore();
+      // Newest first: a search that landed later holds the newer copy.
+      for (const point of [...points].reverse()) point.restore();
     },
     refresh: () => {
       for (const point of points) point.refresh();
