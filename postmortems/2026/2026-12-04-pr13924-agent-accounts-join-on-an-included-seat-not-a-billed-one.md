@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13924
 title: "fix(teams): agent accounts join on an included seat, not a billed one"
 date: 2026-12-04
 area: "teams"
@@ -11,6 +11,7 @@ paths:
   - ".sqlx/query-940af38d0e018c76cf74410b55baa3e223deeca274d4c82ca442668b4d05b403.json"
   - ".sqlx/query-9584039819bb2de2102d68f52c1c6faa3b0fe4dde467b4541692b6a426f7c0cc.json"
   - "apps/web/src/features/settings/Billing.tsx"
+  - "docs/agent-guide/settings.md"
   - "crates/teams/AGENTS.md"
   - "crates/teams/src/domain/model.rs"
   - "crates/teams/src/domain/team_repo.rs"
@@ -25,7 +26,7 @@ source: written
 
 # fix(teams): agent accounts join on an included seat, not a billed one
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13924](https://github.com/macro-inc/macro/pull/13924), merged YYYY-MM-DD.
 
 ## Symptom
 
