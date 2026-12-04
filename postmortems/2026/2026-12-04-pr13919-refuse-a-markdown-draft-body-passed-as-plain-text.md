@@ -8,6 +8,7 @@ crates:
 paths:
   - "packages/sdk/src/entities/email/draft.ts"
   - "packages/sdk/src/entities/email/namespace.test.ts"
+  - "packages/sdk/src/entities/email/namespace.ts"
 severity: user-facing
 source: written
 ---
