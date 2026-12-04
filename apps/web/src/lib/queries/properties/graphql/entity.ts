@@ -4,9 +4,9 @@ import type { UrqlMutationExecutor } from '@app/lib/urql-solid/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { soupPropertyToProperty } from '@entity/extractors-property/property-helpers';
 import {
-  executeOptimisticMutation,
+  optimisticMutationContext,
   optimisticMutationDispositionOf,
-} from '@graphql-cache/index';
+} from '@graphql-cache/exchange/optimistic';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { propertyValueToApi } from '@property/api/converters';
 import type {
@@ -499,18 +499,20 @@ async function sendEntityPropertyMutation(
   };
 
   const mutationResult = await (args.optimisticProperty
-    ? executeOptimisticMutation(
-        client,
-        mutation,
-        variables,
-        { setEntityProperty: args.optimisticProperty },
-        {
-          ...args.optimisticCache,
-          authorizationEpoch,
-          uuid: entityPropertyOptimisticMutationUuid(args),
-          onEnqueued,
-        }
-      ).toPromise()
+    ? client
+        .mutation(mutation, variables, {
+          ...context,
+          ...optimisticMutationContext(
+            { setEntityProperty: args.optimisticProperty },
+            {
+              ...args.optimisticCache,
+              authorizationEpoch,
+              uuid: entityPropertyOptimisticMutationUuid(args),
+              onEnqueued,
+            }
+          ),
+        })
+        .toPromise()
     : client.mutation(mutation, variables, context).toPromise());
   const disposition = mutationDisposition(mutationResult);
   if (

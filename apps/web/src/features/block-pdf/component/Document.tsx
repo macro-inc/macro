@@ -443,10 +443,14 @@ export function Document() {
 
     element.addEventListener('copy', onCopy);
     element.addEventListener('keydown', zoomHandler);
+    // Cmd+Left/Right turns pages here, so the desktop app's Back and Forward
+    // leave the key to the PDF (registerSplitHotkeys).
+    element.setAttribute('data-owns-meta-arrow-keys', '');
 
     onCleanup(() => {
       element.removeEventListener('copy', onCopy);
       element.removeEventListener('keydown', zoomHandler);
+      element.removeAttribute('data-owns-meta-arrow-keys');
     });
   });
 
