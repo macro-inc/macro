@@ -1393,5 +1393,39 @@ export default {
     replacementConfirmFailed:
       'Tidak dapat mengonfirmasi kemajuan. Periksa operasi yang tersimpan sebelum melanjutkan.',
     replacementCheckFailed: 'Tidak dapat memeriksa kemajuan.',
+    previewNotOnCalendar: 'Dibagikan dengan Anda · tidak ada di kalender Anda',
+    previewCopyOnCalendar: 'Salinan Anda ada di kalender Anda',
+    previewInvitedOnCalendar: 'Anda diundang · ada di kalender Anda',
+    previewOnCalendar: 'Ada di kalender Anda',
+    previewRepeats: '{{schedule}} · Berulang',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Buka',
+    previewEventGone: 'Acara ini telah dihapus atau dibatalkan.',
+    askToJoin: 'Minta bergabung',
+    joinRequested: 'Diminta',
+    joinInvited: 'Diundang',
+    joinDeclined: 'Ditolak',
+    joinDeclinedNote:
+      'Orang yang membagikan acara ini menolak permintaan Anda untuk bergabung.',
+    joinCannotAddGuestsNote:
+      'Orang yang membagikan acara ini tidak dapat menambahkan tamu ke acara ini.',
+    askedToJoin: 'Meminta untuk ditambahkan sebagai tamu',
+    joinCannotAddGuests:
+      'Orang yang membagikan acara ini tidak dapat menambahkan tamu ke acara ini',
+    askDeclined: 'Orang yang membagikan acara ini menolak permintaan Anda',
+    askToJoinFailed: 'Gagal meminta bergabung ke acara',
+    addToCalendar: 'Tambahkan ke kalender',
+    addToCalendarNeedsGoogle:
+      'Untuk menambahkan acara yang dibagikan, Anda memerlukan kalender Google yang dapat ditulisi.',
+    addedToCalendar: 'Ditambahkan ke kalender Anda',
+    alreadyOnCalendar: 'Acara ini sudah ada di kalender Anda',
+    addAskedToJoin: 'Anda telah meminta bergabung ke acara ini',
+    addAskedToJoinDetail:
+      'Acara akan masuk ke kalender Anda setelah Anda ditambahkan sebagai tamu.',
+    addRefusedByGoogle:
+      'Google Calendar tidak akan menambahkan acara ini ke kalender tersebut',
+    addRefusedDetail: 'Unduh file .ics untuk menambahkannya dengan cara lain.',
+    addToCalendarFailed: 'Gagal menambahkan acara ke kalender Anda',
   },
 } satisfies PartialDictionary;

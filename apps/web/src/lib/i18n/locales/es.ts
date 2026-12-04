@@ -1538,5 +1538,39 @@ export default {
     replacementConfirmFailed:
       'No se pudo confirmar el progreso. Comprueba la operación guardada antes de continuar.',
     replacementCheckFailed: 'No se pudo comprobar el progreso.',
+    previewNotOnCalendar: 'Compartido contigo · no está en tu calendario',
+    previewCopyOnCalendar: 'Tu copia está en tu calendario',
+    previewInvitedOnCalendar: 'Estás invitado · en tu calendario',
+    previewOnCalendar: 'En tu calendario',
+    previewRepeats: '{{schedule}} · Se repite',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Abrir',
+    previewEventGone: 'Este evento se eliminó o se canceló.',
+    askToJoin: 'Pedir unirse',
+    joinRequested: 'Solicitado',
+    joinInvited: 'Invitado',
+    joinDeclined: 'Rechazado',
+    joinDeclinedNote:
+      'La persona que compartió este evento rechazó tu solicitud para unirte.',
+    joinCannotAddGuestsNote:
+      'La persona que compartió este evento no puede añadirle invitados.',
+    askedToJoin: 'Pediste que te añadan como invitado',
+    joinCannotAddGuests:
+      'La persona que compartió este evento no puede añadirle invitados',
+    askDeclined: 'La persona que compartió este evento rechazó tu solicitud',
+    askToJoinFailed: 'No se pudo pedir unirse al evento',
+    addToCalendar: 'Añadir al calendario',
+    addToCalendarNeedsGoogle:
+      'Para añadir eventos compartidos necesitas un calendario de Google en el que puedas escribir.',
+    addedToCalendar: 'Añadido a tu calendario',
+    alreadyOnCalendar: 'Este evento ya está en tu calendario',
+    addAskedToJoin: 'Pediste unirte a este evento',
+    addAskedToJoinDetail:
+      'Llegará a tu calendario cuando te añadan como invitado.',
+    addRefusedByGoogle:
+      'Google Calendar no añadirá este evento a ese calendario',
+    addRefusedDetail: 'Descarga el archivo .ics para añadirlo de otra forma.',
+    addToCalendarFailed: 'No se pudo añadir el evento a tu calendario',
   },
 } satisfies PartialDictionary;

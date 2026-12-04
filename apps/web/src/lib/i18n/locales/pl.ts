@@ -1583,5 +1583,40 @@ export default {
     replacementConfirmFailed:
       'Nie udało się potwierdzić postępu. Sprawdź zapisaną operację, zanim przejdziesz dalej.',
     replacementCheckFailed: 'Nie udało się sprawdzić postępu.',
+    previewNotOnCalendar: 'Udostępnione Tobie · nie ma w Twoim kalendarzu',
+    previewCopyOnCalendar: 'Twoja kopia jest w Twoim kalendarzu',
+    previewInvitedOnCalendar: 'Masz zaproszenie · w Twoim kalendarzu',
+    previewOnCalendar: 'W Twoim kalendarzu',
+    previewRepeats: '{{schedule}} · Powtarza się',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Otwórz',
+    previewEventGone: 'To wydarzenie zostało usunięte lub odwołane.',
+    askToJoin: 'Poproś o dołączenie',
+    joinRequested: 'Wysłano prośbę',
+    joinInvited: 'Zaproszono',
+    joinDeclined: 'Odrzucono',
+    joinDeclinedNote:
+      'Osoba, która udostępniła to wydarzenie, odrzuciła Twoją prośbę o dołączenie.',
+    joinCannotAddGuestsNote:
+      'Osoba, która udostępniła to wydarzenie, nie może dodawać do niego gości.',
+    askedToJoin: 'Wysłano prośbę o dodanie Cię jako gościa',
+    joinCannotAddGuests:
+      'Osoba, która udostępniła to wydarzenie, nie może dodawać do niego gości',
+    askDeclined:
+      'Osoba, która udostępniła to wydarzenie, odrzuciła Twoją prośbę',
+    askToJoinFailed: 'Nie udało się poprosić o dołączenie do wydarzenia',
+    addToCalendar: 'Dodaj do kalendarza',
+    addToCalendarNeedsGoogle:
+      'Aby dodawać udostępnione wydarzenia, potrzebujesz kalendarza Google z prawem zapisu.',
+    addedToCalendar: 'Dodano do Twojego kalendarza',
+    alreadyOnCalendar: 'To wydarzenie jest już w Twoim kalendarzu',
+    addAskedToJoin: 'Wysłano prośbę o dołączenie do tego wydarzenia',
+    addAskedToJoinDetail:
+      'Pojawi się w Twoim kalendarzu po dodaniu Cię jako gościa.',
+    addRefusedByGoogle:
+      'Google Calendar nie doda tego wydarzenia do tego kalendarza',
+    addRefusedDetail: 'Pobierz plik .ics, aby dodać je w inny sposób.',
+    addToCalendarFailed: 'Nie udało się dodać wydarzenia do Twojego kalendarza',
   },
 } satisfies PartialDictionary;

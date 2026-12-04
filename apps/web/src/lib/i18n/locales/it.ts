@@ -1537,5 +1537,40 @@ export default {
     replacementConfirmFailed:
       'Impossibile confermare l’avanzamento. Controlla l’operazione salvata prima di continuare.',
     replacementCheckFailed: 'Impossibile controllare l’avanzamento.',
+    previewNotOnCalendar: 'Condiviso con te · non nel tuo calendario',
+    previewCopyOnCalendar: 'La tua copia è nel tuo calendario',
+    previewInvitedOnCalendar: 'Sei invitato · nel tuo calendario',
+    previewOnCalendar: 'Nel tuo calendario',
+    previewRepeats: '{{schedule}} · Si ripete',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Apri',
+    previewEventGone: 'Questo evento è stato eliminato o annullato.',
+    askToJoin: 'Chiedi di partecipare',
+    joinRequested: 'Richiesto',
+    joinInvited: 'Invitato',
+    joinDeclined: 'Rifiutato',
+    joinDeclinedNote:
+      'La persona che ha condiviso questo evento ha rifiutato la tua richiesta di partecipazione.',
+    joinCannotAddGuestsNote:
+      'La persona che ha condiviso questo evento non può aggiungervi invitati.',
+    askedToJoin: 'Hai chiesto di essere aggiunto come invitato',
+    joinCannotAddGuests:
+      'La persona che ha condiviso questo evento non può aggiungervi invitati',
+    askDeclined:
+      'La persona che ha condiviso questo evento ha rifiutato la tua richiesta',
+    askToJoinFailed: 'Impossibile chiedere di partecipare all’evento',
+    addToCalendar: 'Aggiungi al calendario',
+    addToCalendarNeedsGoogle:
+      'Per aggiungere eventi condivisi serve un calendario Google modificabile.',
+    addedToCalendar: 'Aggiunto al tuo calendario',
+    alreadyOnCalendar: 'Questo evento è già nel tuo calendario',
+    addAskedToJoin: 'Hai chiesto di partecipare a questo evento',
+    addAskedToJoinDetail:
+      'Arriverà nel tuo calendario quando sarai aggiunto come invitato.',
+    addRefusedByGoogle:
+      'Google Calendar non aggiungerà questo evento a quel calendario',
+    addRefusedDetail: 'Scarica il file .ics per aggiungerlo in un altro modo.',
+    addToCalendarFailed: 'Impossibile aggiungere l’evento al tuo calendario',
   },
 } satisfies PartialDictionary;

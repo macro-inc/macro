@@ -1379,5 +1379,37 @@ export default {
     replacementConfirmFailed:
       '進捗を確定できませんでした。続行する前に、保存された操作を確認してください。',
     replacementCheckFailed: '進捗を確認できませんでした。',
+    previewNotOnCalendar: 'あなたと共有 · カレンダーにはありません',
+    previewCopyOnCalendar: 'あなたのコピーがカレンダーにあります',
+    previewInvitedOnCalendar: '招待されています · カレンダーにあります',
+    previewOnCalendar: 'カレンダーにあります',
+    previewRepeats: '{{schedule}} · 繰り返し',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}} {{time}}',
+    previewOpen: '開く',
+    previewEventGone: 'この予定は削除またはキャンセルされました。',
+    askToJoin: '参加をリクエスト',
+    joinRequested: 'リクエスト済み',
+    joinInvited: '招待済み',
+    joinDeclined: '拒否されました',
+    joinDeclinedNote: 'この予定を共有した人が参加リクエストを拒否しました。',
+    joinCannotAddGuestsNote: 'この予定を共有した人はゲストを追加できません。',
+    askedToJoin: 'ゲストとして追加をリクエストしました',
+    joinCannotAddGuests: 'この予定を共有した人はゲストを追加できません',
+    askDeclined: 'この予定を共有した人がリクエストを拒否しました',
+    askToJoinFailed: '予定への参加をリクエストできませんでした',
+    addToCalendar: 'カレンダーに追加',
+    addToCalendarNeedsGoogle:
+      '共有された予定を追加するには、書き込み可能な Google カレンダーが必要です。',
+    addedToCalendar: 'カレンダーに追加しました',
+    alreadyOnCalendar: 'この予定はすでにカレンダーにあります',
+    addAskedToJoin: 'この予定への参加をリクエストしました',
+    addAskedToJoinDetail:
+      'ゲストとして追加されると、カレンダーに表示されます。',
+    addRefusedByGoogle:
+      'Google Calendar はこの予定をそのカレンダーに追加できません',
+    addRefusedDetail:
+      '.ics ファイルをダウンロードして別の方法で追加してください。',
+    addToCalendarFailed: '予定をカレンダーに追加できませんでした',
   },
 } satisfies PartialDictionary;

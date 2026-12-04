@@ -1585,5 +1585,40 @@ export default {
     replacementConfirmFailed:
       'Не удалось подтвердить прогресс. Прежде чем продолжить, проверьте сохранённую операцию.',
     replacementCheckFailed: 'Не удалось проверить прогресс.',
+    previewNotOnCalendar: 'Доступно вам · нет в вашем календаре',
+    previewCopyOnCalendar: 'Ваша копия в вашем календаре',
+    previewInvitedOnCalendar: 'Вы приглашены · в вашем календаре',
+    previewOnCalendar: 'В вашем календаре',
+    previewRepeats: '{{schedule}} · Повторяется',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Открыть',
+    previewEventGone: 'Это событие удалено или отменено.',
+    askToJoin: 'Запросить участие',
+    joinRequested: 'Запрос отправлен',
+    joinInvited: 'Вы приглашены',
+    joinDeclined: 'Отклонено',
+    joinDeclinedNote:
+      'Человек, который поделился этим событием, отклонил ваш запрос на участие.',
+    joinCannotAddGuestsNote:
+      'Человек, который поделился этим событием, не может добавлять в него гостей.',
+    askedToJoin: 'Запрос на добавление в число гостей отправлен',
+    joinCannotAddGuests:
+      'Человек, который поделился этим событием, не может добавлять в него гостей',
+    askDeclined:
+      'Человек, который поделился этим событием, отклонил ваш запрос',
+    askToJoinFailed: 'Не удалось запросить участие в событии',
+    addToCalendar: 'Добавить в календарь',
+    addToCalendarNeedsGoogle:
+      'Чтобы добавлять общие события, нужен календарь Google с правом записи.',
+    addedToCalendar: 'Добавлено в ваш календарь',
+    alreadyOnCalendar: 'Это событие уже есть в вашем календаре',
+    addAskedToJoin: 'Вы запросили участие в этом событии',
+    addAskedToJoinDetail:
+      'Оно появится в вашем календаре, когда вас добавят в число гостей.',
+    addRefusedByGoogle:
+      'Google Calendar не добавит это событие в этот календарь',
+    addRefusedDetail: 'Скачайте файл .ics, чтобы добавить его другим способом.',
+    addToCalendarFailed: 'Не удалось добавить событие в ваш календарь',
   },
 } satisfies PartialDictionary;

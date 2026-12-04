@@ -1471,5 +1471,40 @@ export default {
     replacementConfirmFailed:
       'Kunne ikke bekrefte fremdriften. Sjekk den lagrede operasjonen før du fortsetter.',
     replacementCheckFailed: 'Kunne ikke sjekke fremdriften.',
+    previewNotOnCalendar: 'Delt med deg · ikke i kalenderen din',
+    previewCopyOnCalendar: 'Kopien din er i kalenderen din',
+    previewInvitedOnCalendar: 'Du er invitert · i kalenderen din',
+    previewOnCalendar: 'I kalenderen din',
+    previewRepeats: '{{schedule}} · Gjentas',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Åpne',
+    previewEventGone: 'Denne hendelsen er slettet eller avlyst.',
+    askToJoin: 'Be om å bli med',
+    joinRequested: 'Forespurt',
+    joinInvited: 'Invitert',
+    joinDeclined: 'Avslått',
+    joinDeclinedNote:
+      'Personen som delte denne hendelsen, avslo forespørselen din om å bli med.',
+    joinCannotAddGuestsNote:
+      'Personen som delte denne hendelsen, kan ikke legge til gjester i den.',
+    askedToJoin: 'Du har bedt om å bli lagt til som gjest',
+    joinCannotAddGuests:
+      'Personen som delte denne hendelsen, kan ikke legge til gjester i den',
+    askDeclined: 'Personen som delte denne hendelsen, avslo forespørselen din',
+    askToJoinFailed: 'Kunne ikke be om å bli med i hendelsen',
+    addToCalendar: 'Legg til i kalender',
+    addToCalendarNeedsGoogle:
+      'Du trenger en Google-kalender du kan skrive i, for å legge til delte hendelser.',
+    addedToCalendar: 'Lagt til i kalenderen din',
+    alreadyOnCalendar: 'Denne hendelsen er allerede i kalenderen din',
+    addAskedToJoin: 'Du har bedt om å bli med i denne hendelsen',
+    addAskedToJoinDetail:
+      'Den kommer i kalenderen din når du er lagt til som gjest.',
+    addRefusedByGoogle:
+      'Google Calendar vil ikke legge denne hendelsen til i den kalenderen',
+    addRefusedDetail:
+      'Last ned .ics-filen for å legge den til på en annen måte.',
+    addToCalendarFailed: 'Kunne ikke legge hendelsen til i kalenderen din',
   },
 } satisfies PartialDictionary;

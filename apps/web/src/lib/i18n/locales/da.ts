@@ -1472,5 +1472,40 @@ export default {
     replacementConfirmFailed:
       'Status kunne ikke bekræftes. Tjek den gemte handling, før du fortsætter.',
     replacementCheckFailed: 'Status kunne ikke tjekkes.',
+    previewNotOnCalendar: 'Delt med dig · ikke i din kalender',
+    previewCopyOnCalendar: 'Din kopi er i din kalender',
+    previewInvitedOnCalendar: 'Du er inviteret · i din kalender',
+    previewOnCalendar: 'I din kalender',
+    previewRepeats: '{{schedule}} · Gentages',
+    previewDayTime: '{{date}} · {{time}}',
+    previewDateTime: '{{date}}, {{time}}',
+    previewOpen: 'Åbn',
+    previewEventGone: 'Denne begivenhed er slettet eller aflyst.',
+    askToJoin: 'Bed om at deltage',
+    joinRequested: 'Anmodet',
+    joinInvited: 'Inviteret',
+    joinDeclined: 'Afvist',
+    joinDeclinedNote:
+      'Personen, der delte denne begivenhed, afviste din anmodning om at deltage.',
+    joinCannotAddGuestsNote:
+      'Personen, der delte denne begivenhed, kan ikke tilføje gæster til den.',
+    askedToJoin: 'Du har bedt om at blive tilføjet som gæst',
+    joinCannotAddGuests:
+      'Personen, der delte denne begivenhed, kan ikke tilføje gæster til den',
+    askDeclined: 'Personen, der delte denne begivenhed, afviste din anmodning',
+    askToJoinFailed: 'Kunne ikke bede om at deltage i begivenheden',
+    addToCalendar: 'Føj til kalender',
+    addToCalendarNeedsGoogle:
+      'Du skal have en Google-kalender, du kan skrive i, for at tilføje delte begivenheder.',
+    addedToCalendar: 'Føjet til din kalender',
+    alreadyOnCalendar: 'Denne begivenhed er allerede i din kalender',
+    addAskedToJoin: 'Du har bedt om at deltage i denne begivenhed',
+    addAskedToJoinDetail:
+      'Den kommer i din kalender, når du er tilføjet som gæst.',
+    addRefusedByGoogle:
+      'Google Calendar vil ikke føje denne begivenhed til den kalender',
+    addRefusedDetail:
+      'Download .ics-filen for at tilføje den på en anden måde.',
+    addToCalendarFailed: 'Begivenheden kunne ikke føjes til din kalender',
   },
 } satisfies PartialDictionary;
