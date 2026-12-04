@@ -675,8 +675,9 @@ Cancel / **Plan**. Arrow keys move through the tasks from the search,
 Enter or Plan plans the selected one on the slot (`usePlanSpan('calendar.popover')`)
 and closes the popover, Escape closes it as before, a slot that can't be planned
 (ended, over 24 hours, more than a year ahead) says why with Plan off, and a
-refused plan shows its reason in the popover. Focus moves to the search when
-the Task choice opens it and back to the title on Event. B on a focused row of the Tasks section plans time on that
+refused plan shows its reason in the popover. A click on the Task choice moves
+focus to the search, and one on Event back to the title; arrow keys keep it on
+the choices. B on a focused row of the Tasks section plans time on that
 task (see Planned time in the tasks walkthrough).
 
 With `enable-time-tracking` too (`useCalendarSessionsFlag`), every grid page
