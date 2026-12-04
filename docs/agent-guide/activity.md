@@ -39,7 +39,9 @@ updates should keep the page responsive without repeatedly fetching previews.
 Company pages show the same Activity section in their side panel. A company
 merge leaves one entry there on the company that stays ("merged Old Co into
 this"), with the team-visible values it dropped listed under it; each merge
-keeps its own line. Companies are not in the Activity screen's feeds.
+keeps its own line. Companies are not in the Activity screen's feeds. In the
+side panel a property change that runs short truncates the property name first
+(down to 3ch), then its values, so the new value stays readable.
 
 Activity refreshes live after recorded actions. With two pages loaded, make an
 action in another tab and verify the feed retains its page-boundary rows while

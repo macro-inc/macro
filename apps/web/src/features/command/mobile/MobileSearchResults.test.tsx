@@ -1623,6 +1623,17 @@ it('says Loading, not No results, while only rows type:doc leaves out have loade
   expect(screen.getByText('No results')).toBeTruthy();
 });
 
+it('matches names with the typed words, quotes kept and no OR', () => {
+  expect(nameSearch(searchQueryParts('"green tea" OR coffee', []))).toEqual({
+    query: '"green tea" coffee',
+    category: 'all',
+  });
+  expect(nameSearch(searchQueryParts('or', []))).toEqual({
+    query: 'or',
+    category: 'all',
+  });
+});
+
 it('searches Channels for a name written as #name', () => {
   expect(nameSearch(searchQueryParts('#battle', []))).toEqual({
     query: 'battle',

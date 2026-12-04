@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { BookingRejectedError } from '@app/features/scheduling/core/booking-error';
 import { interfaceLanguageReady } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createSignal } from 'solid-js';
@@ -49,6 +50,8 @@ const BOOKING_STEP: FormSection = {
 
 /** `?form=plain`: no booking step, so Submit ends on Preview complete. */
 const PLAIN = new URLSearchParams(location.search).get('form') === 'plain';
+/** `?form=live`: a respondent's form, whose host refuses every booking. */
+const LIVE = new URLSearchParams(location.search).get('form') === 'live';
 
 function detail(): FormDetail {
   return {
@@ -116,6 +119,18 @@ function Fixture() {
   const { context } = createMockFormContext({
     detail: detail(),
     booking: { events: EVENTS },
+    submitOutcome: {
+      kind: 'submitted',
+      responseId: 'response-1',
+      booking: LIVE
+        ? {
+            sectionId: BOOKING_STEP.id,
+            title: BOOKING_STEP.title,
+            description: BOOKING_STEP.description,
+            target: INTRO_CALL,
+          }
+        : null,
+    },
   });
   const withSource = {
     ...context,
@@ -130,7 +145,9 @@ function Fixture() {
           return sampleSlots(date);
         },
         book: async () => {
-          throw new Error('Preview books nothing');
+          throw LIVE
+            ? new BookingRejectedError()
+            : new Error('Preview books nothing');
         },
       }),
     },
@@ -154,7 +171,7 @@ function Fixture() {
           <RespondView
             detail={detail()}
             compact={false}
-            preview
+            preview={!LIVE}
             scrollContainer={() => scroller}
             refetch={async () => true}
           />

@@ -8,12 +8,18 @@ import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { render } from 'solid-js/web';
 import { TeamOooUpcomingList } from '../../calendar-view/components/CalendarSidebar';
+import { useCalendarView } from '../components/CalendarViewContext';
+import type { CalendarEvent } from '../types';
 
 declare global {
   interface Window {
     calendarFixture: {
       /** Hands the app a `refresh_calendar` frame, as its socket does. */
       refreshCalendar: (payload: unknown) => void;
+    };
+    pageFixture: {
+      /** Hides or shows the page, as switching browser tabs does. */
+      setVisible: (visible: boolean) => void;
     };
     teamCacheFixture: {
       /**
@@ -24,7 +30,22 @@ declare global {
     };
   }
 }
+let visibility: DocumentVisibilityState = 'visible';
+Object.defineProperty(document, 'visibilityState', {
+  configurable: true,
+  get: () => visibility,
+});
+Object.defineProperty(document, 'hidden', {
+  configurable: true,
+  get: () => visibility === 'hidden',
+});
 window.calendarFixture = { refreshCalendar: handleRefreshCalendar };
+window.pageFixture = {
+  setVisible: (visible) => {
+    visibility = visible ? 'visible' : 'hidden';
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  },
+};
 window.teamCacheFixture = {
   oldestAnswerAge: () => {
     const [scope, name] = calendarKeys.teamOutOfOffice._def;
@@ -44,13 +65,52 @@ window.teamCacheFixture = {
 };
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 
+/** One of the viewer's own events, as the calendar grid beside the list opens it. */
+const MY_MEETING = {
+  id: 'my-meeting',
+  eventId: 'my-meeting',
+  occurrenceKey: 'single',
+  title: 'My meeting',
+  calendar: { id: 'mine', name: 'Mine', color: '#2563eb' },
+} as CalendarEvent;
+
+function MyMeeting() {
+  const calendarView = useCalendarView();
+  return (
+    <button
+      type="button"
+      class="mt-4 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-hover"
+      aria-current={
+        calendarView.selectedEvent()?.id === MY_MEETING.id ? 'true' : undefined
+      }
+      onClick={(event) =>
+        calendarView.selectEvent(MY_MEETING, event.currentTarget)
+      }
+    >
+      My meeting
+    </button>
+  );
+}
+
+/** The title of the event whose details are open, as the details card shows it. */
+function OpenDetails() {
+  const calendarView = useCalendarView();
+  return (
+    <output aria-label="Open details" class="mt-4 text-xs">
+      {calendarView.selectedEvent()?.title ?? ''}
+    </output>
+  );
+}
+
 /** The calendar sidebar's team out-of-office list over the real queries. */
 function Fixture() {
   return (
     <QueryClientProvider client={queryClient}>
-      <main class="w-72 bg-page p-4 text-ink">
+      <main class="flex w-72 flex-col bg-page p-4 text-ink">
         <h1 class="pb-2 text-sm font-medium">Team out of office</h1>
         <TeamOooUpcomingList />
+        <MyMeeting />
+        <OpenDetails />
       </main>
     </QueryClientProvider>
   );
