@@ -171,11 +171,12 @@ The request-scoped GraphQL loader batches facts, and `setTaskProperty` returns
 normalized affected states. Status and lifecycle events refresh related tasks
 through independently authorized, batched realtime patches.
 
-A task remains blocked until every non-deleted prerequisite has Status Completed;
-Canceled is not Completed. Team admins opt into
-`team.prevent_completing_blocked_tasks` (default false). Completion admission is
-an atomic storage invariant, shared by GraphQL, REST, tools, and legacy direct
-Status writers. User-owned legacy tasks use their `team_task` team when present;
+A task remains blocked until every non-deleted prerequisite has Status Completed
+or Canceled. Team owners and admins opt into
+`team.prevent_completing_blocked_tasks` (default false) in Settings → Tasks.
+Completion admission is an atomic storage invariant shared by GraphQL, REST,
+tools, and legacy direct Status writers. User-owned legacy tasks use their
+`team_task` team when present;
 tasks without a team have enforcement off. Unavailable blocker details require
 their own access receipt and are not exposed by dependency-state reads.
 
