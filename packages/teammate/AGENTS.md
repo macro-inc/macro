@@ -177,5 +177,10 @@ in `packages/sdk`:
   cursor. Delivery is at least once: whatever failed is tried at the next
   read, and a retry may repeat a line that already went out. A reason it
   doesn't know is malformed and logged, never guessed.
+- Secrets are masked only by `behavior/redaction` (`maskSecrets`, with
+  `known` for values the teammate holds): `crates/secret_masking`'s
+  algorithm over a copy of its `shapes.json`, which
+  `redaction/test/redaction.test.ts` holds equal and runs the crate's
+  `fixtures.json` against. Change the table in the crate, then copy it.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.
