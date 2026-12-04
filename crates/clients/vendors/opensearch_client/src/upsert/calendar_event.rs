@@ -70,6 +70,13 @@ pub struct UpsertCalendarEventArgs {
     pub creator_email: Option<String>,
     /// Attendee emails, for the attendee filter
     pub attendee_emails: Vec<String>,
+    /// Every name the organizer goes by: the one the provider gives, their
+    /// Macro profile's and the one the event's inbox keeps for their address.
+    /// A typed word finds the event by any of them.
+    pub organizer_names: Vec<String>,
+    /// Every name an attendee goes by, by the same sources as
+    /// `organizer_names`.
+    pub attendee_names: Vec<String>,
     /// The created at time of the event, in milliseconds
     pub created_at_millis: EpochMillis,
     /// The updated at time of the event, in milliseconds

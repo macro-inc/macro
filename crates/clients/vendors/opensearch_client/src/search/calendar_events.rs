@@ -1,8 +1,10 @@
 use crate::{
     Result, delegate_methods,
+    error::OpensearchClientError,
     search::{
         builder::{SearchQueryBuilder, SearchQueryConfig},
         properties::build_tag_filter,
+        query::{CreateQueryParams, MIN_PREFIX_LEN, QueryKey, create_query},
     },
 };
 
@@ -22,10 +24,32 @@ impl SearchQueryConfig for CalendarEventSearchConfig {
 const SOURCE_NAMES_KEY: &str = "source_names";
 
 /// Index field holding the event's organizer, lowercased.
-const ORGANIZER_KEY: &str = "organizer_email";
+pub(crate) const ORGANIZER_KEY: &str = "organizer_email";
 
 /// Index field holding who made the event, lowercased.
 const CREATOR_KEY: &str = "creator_email";
+
+/// Index field holding the attendees' addresses, lowercased.
+pub(crate) const ATTENDEES_KEY: &str = "attendee_emails";
+
+/// Index field holding every name the organizer goes by.
+pub(crate) const ORGANIZER_NAMES_KEY: &str = "organizer_names";
+
+/// Index field holding every name an attendee goes by.
+pub(crate) const ATTENDEE_NAMES_KEY: &str = "attendee_names";
+
+/// The fields a typed term matches as a title does: the event's titles and
+/// the names of the people on it.
+const TERM_TEXT_FIELDS: [&str; 4] = [
+    CalendarEventSearchConfig::TITLE_KEY,
+    SOURCE_NAMES_KEY,
+    ORGANIZER_NAMES_KEY,
+    ATTENDEE_NAMES_KEY,
+];
+
+/// The addresses a typed term matches from their start
+/// ([`address_query`]).
+const TERM_ADDRESS_FIELDS: [&str; 2] = [ORGANIZER_KEY, ATTENDEES_KEY];
 
 pub use opensearch_types::search::calendar_events::OrganizerCalendars;
 
@@ -44,10 +68,11 @@ fn lowercased(addresses: Vec<String>) -> Vec<String> {
 /// results with near-identical rows. The relevant occurrence is resolved at
 /// enrichment time instead.
 ///
-/// Calendar events carry no indexed content, so every mode matches terms
-/// against the titles alone: `name` holds the canonical copy's title and
-/// `source_names` every copy's, so a shared calendar's bracketed re-import
-/// of a member's event is found under either. Access mirrors the soup
+/// Calendar events carry no indexed content, so each term matches a title or
+/// a person on the event ([`term_query`]): `name` holds the canonical copy's
+/// title and `source_names` every copy's, so a shared calendar's bracketed
+/// re-import of a member's event is found under either, and the organizer's
+/// and attendees' names and addresses find it by who is on it. Access mirrors the soup
 /// predicate: `owner_id == caller` or the event's `source_link_id` is one of
 /// the caller's delegated inbox links. Events shared with the caller's
 /// channels arrive as an explicit `ids_only` set instead.
@@ -229,27 +254,23 @@ impl CalendarEventQueryBuilder {
             bool_query.filter(nested);
         }
 
-        // Title match: every term must match the canonical title or one
-        // copy's title.
+        let query_key = QueryKey::from_match_type(&self.inner.match_type)?;
+
+        // Every term must match a title or a person on the event.
         let organizers_alone =
             self.lists_organizers_alone && self.no_terms && self.names_organizers();
         if !organizers_alone {
-            let mut titles = BoolQueryBuilder::new();
-            titles.minimum_should_match(1);
-            titles.should(self.inner.build_title_term_query()?);
-            titles.should(self.inner.build_field_term_query(SOURCE_NAMES_KEY)?);
-            bool_query.must(titles.build().into());
+            if self.inner.terms.is_empty() {
+                return Err(OpensearchClientError::NoTermsProvided);
+            }
+            for term in &self.inner.terms {
+                bool_query.must(term_query(query_key, term));
+            }
         }
 
-        // A term a minus left out drops every event whose title or a copy's
-        // title it would match.
-        let excluded = [
-            self.inner
-                .excluded_field_queries(CalendarEventSearchConfig::TITLE_KEY)?,
-            self.inner.excluded_field_queries(SOURCE_NAMES_KEY)?,
-        ];
-        for query in excluded.into_iter().flatten() {
-            bool_query.must_not(query);
+        // A term a minus left out drops every event it would match.
+        for term in &self.inner.excluded_terms {
+            bool_query.must_not(term_query(query_key, term));
         }
 
         Ok(bool_query)
@@ -281,6 +302,92 @@ fn organizer_query<'a>(emails: &[String], calendars: &OrganizerCalendars) -> Opt
     }
     either.should(made_on.build().into());
     Some(either.build().into())
+}
+
+/// What one typed term matches: a title, as titles always matched, the name
+/// of a guest or the organizer, by the same rules, or the start of one of
+/// their addresses ([`address_query`]). `source_names` holds the canonical
+/// title too, so a term per field matches exactly what all terms in `name` or
+/// all in `source_names` did.
+fn term_query<'a>(query_key: QueryKey, term: &str) -> QueryType<'a> {
+    let mut alternatives = BoolQueryBuilder::new();
+    alternatives.minimum_should_match(1);
+    for field in TERM_TEXT_FIELDS {
+        alternatives.should(create_query(CreateQueryParams {
+            query_key,
+            field,
+            term,
+        }));
+    }
+    if let Some(addresses) = address_query(query_key, term) {
+        alternatives.should(addresses);
+    }
+    alternatives.build().into()
+}
+
+/// The guests and organizers a term names by address, both indexed
+/// lowercased. A partial term of at least [`MIN_PREFIX_LEN`] characters, or
+/// one holding the `@` (`a@`), matches the start of an address (`teo`,
+/// `teo@ex`); a shorter one only an address whose part before the `@` it is,
+/// as a short title term matches only whole words. An exact term is a whole address or the whole part
+/// before the `@`. Never the domain alone: the searcher's own domain is in
+/// nearly every event. A term with a space or in regexp mode names no
+/// address.
+pub(crate) fn address_query<'a>(query_key: QueryKey, term: &str) -> Option<QueryType<'a>> {
+    let term = term.to_lowercase();
+    if term.is_empty() || term.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let escaped = escape_wildcard(&term);
+    let patterns = match query_key {
+        QueryKey::Regexp => return None,
+        QueryKey::MatchPhrasePrefix
+            if term.contains('@') || term.chars().count() >= MIN_PREFIX_LEN =>
+        {
+            vec![format!("{escaped}*")]
+        }
+        QueryKey::MatchPhrasePrefix => vec![format!("{escaped}@*")],
+        QueryKey::MatchPhrase if term.contains('@') => vec![escaped],
+        QueryKey::MatchPhrase => vec![format!("{escaped}@*")],
+    };
+
+    let mut addresses = BoolQueryBuilder::new();
+    addresses.minimum_should_match(1);
+    for field in TERM_ADDRESS_FIELDS {
+        for pattern in &patterns {
+            addresses.should(QueryType::wildcard(field, pattern.clone(), false));
+        }
+    }
+    Some(addresses.build().into())
+}
+
+/// The addresses any of `terms` names ([`address_query`]), for the
+/// highlighter: an organizer or attendee filter names addresses too, and
+/// without its own query the highlighter would mark those on every hit.
+pub(crate) fn addresses_named_query<'a>(
+    query_key: QueryKey,
+    terms: &[String],
+) -> Option<QueryType<'a>> {
+    let mut named = BoolQueryBuilder::new();
+    named.minimum_should_match(1);
+    let mut any = false;
+    for query in terms.iter().filter_map(|term| address_query(query_key, term)) {
+        named.should(query);
+        any = true;
+    }
+    any.then(|| named.build().into())
+}
+
+/// `text` with every character a wildcard pattern reads as syntax escaped.
+fn escape_wildcard(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for c in text.chars() {
+        if matches!(c, '*' | '?' | '\\') {
+            escaped.push('\\');
+        }
+        escaped.push(c);
+    }
+    escaped
 }
 
 /// The `_source` fields of a calendar event doc as returned by search.

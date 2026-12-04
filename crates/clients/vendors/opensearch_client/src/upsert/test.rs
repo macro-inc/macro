@@ -491,6 +491,8 @@ fn an_event_s_organizer_and_creator_are_indexed_lowercased() {
         organizer_email: address.map(str::to_string),
         creator_email: address.map(str::to_string),
         attendee_emails: Vec::new(),
+        organizer_names: Vec::new(),
+        attendee_names: Vec::new(),
         created_at_millis: EpochMillis::new(10).unwrap(),
         updated_at_millis: EpochMillis::new(20).unwrap(),
         properties: Vec::new(),

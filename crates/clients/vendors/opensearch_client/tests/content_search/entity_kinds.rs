@@ -257,6 +257,8 @@ async fn seed_and_search(
                 organizer_email: None,
                 creator_email: None,
                 attendee_emails: Vec::new(),
+                organizer_names: Vec::new(),
+                attendee_names: Vec::new(),
                 created_at_millis: at,
                 updated_at_millis: at,
                 properties: Vec::new(),

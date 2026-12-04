@@ -4,8 +4,9 @@ use crate::{
     search::{
         builder::{SearchQueryConfig, updated_at_sort},
         calendar_events::{
-            CalendarEventIndex, CalendarEventQueryBuilder, CalendarEventSearchArgs,
-            CalendarEventSearchConfig,
+            ATTENDEE_NAMES_KEY, ATTENDEES_KEY, CalendarEventIndex, CalendarEventQueryBuilder,
+            CalendarEventSearchArgs, CalendarEventSearchConfig, ORGANIZER_KEY, ORGANIZER_NAMES_KEY,
+            addresses_named_query,
         },
         call_records::{
             CallRecordIndex, CallRecordQueryBuilder, CallRecordSearchArgs, CallRecordSearchConfig,
@@ -28,7 +29,7 @@ use crate::{
             inject_fragment_size, parse_highlight_hit,
         },
         projects::{ProjectIndex, ProjectQueryBuilder, ProjectSearchArgs, ProjectSearchConfig},
-        query::Keys,
+        query::{Keys, QueryKey},
         utils::millis_to_datetime,
     },
 };
@@ -847,7 +848,36 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         .field("cc", em_field().number_of_fragments(0))
         .field("cc_names", em_field().number_of_fragments(0))
         .field("bcc", em_field().number_of_fragments(0))
-        .field("bcc_names", em_field().number_of_fragments(0));
+        .field("bcc_names", em_field().number_of_fragments(0))
+        .field(ORGANIZER_NAMES_KEY, em_field().number_of_fragments(0))
+        .field(ATTENDEE_NAMES_KEY, em_field().number_of_fragments(0));
+    // An organizer or attendee filter names addresses too, so an address is
+    // marked only where a typed word named it.
+    let named_addresses = if args
+        .search_indices
+        .contains(&OpenSearchEntityType::CalendarEvents)
+    {
+        addresses_named_query(
+            QueryKey::from_match_type(&args.match_type)?,
+            &args.calendar_event_search_args.terms,
+        )
+    } else {
+        None
+    };
+    let highlight = match named_addresses {
+        Some(named) => highlight
+            .field(
+                ORGANIZER_KEY,
+                em_field()
+                    .number_of_fragments(0)
+                    .highlight_query(named.clone()),
+            )
+            .field(
+                ATTENDEES_KEY,
+                em_field().number_of_fragments(0).highlight_query(named),
+            ),
+        None => highlight,
+    };
 
     search_request_builder.highlight(highlight);
 

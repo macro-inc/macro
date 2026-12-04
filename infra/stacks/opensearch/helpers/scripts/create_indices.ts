@@ -21,6 +21,7 @@ import {
   SHARD_SETTINGS,
   SLOWLOG_SETTINGS,
 } from '../constants';
+import { CALENDAR_PEOPLE_NAMES_MAPPING } from './add_calendar_people_names';
 import { IMPORTED_AUTHOR_MAPPING } from './add_imported_author';
 
 export type CreateIndexArgs = {
@@ -740,6 +741,7 @@ const CALENDAR_EVENTS_BODY = {
         index: true,
         doc_values: true,
       },
+      ...CALENDAR_PEOPLE_NAMES_MAPPING,
       // Master span. A timed series carries the millis pair; an all-day
       // series carries the date pair instead.
       starts_at_millis: {

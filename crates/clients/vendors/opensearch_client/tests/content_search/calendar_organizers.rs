@@ -301,6 +301,8 @@ fn upsert_args(seeded: &Event) -> anyhow::Result<UpsertCalendarEventArgs> {
         organizer_email: Some(seeded.organizer.to_string()),
         creator_email: seeded.creator.map(str::to_string),
         attendee_emails: Vec::new(),
+        organizer_names: Vec::new(),
+        attendee_names: Vec::new(),
         created_at_millis: at,
         updated_at_millis: at,
         properties: Vec::new(),

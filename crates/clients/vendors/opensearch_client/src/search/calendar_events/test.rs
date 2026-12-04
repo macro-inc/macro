@@ -33,24 +33,11 @@ fn test_build_bool_query_owner_or_delegated_link() -> anyhow::Result<()> {
     );
 
     let must = json["bool"]["must"].as_array().expect("must array");
-    assert_eq!(must.len(), 1, "one title clause per query: {must:?}");
-    // Either the canonical title or any copy's title satisfies the terms.
-    let titles = &must[0]["bool"];
-    assert_eq!(titles["minimum_should_match"], 1);
-    let fields: Vec<_> = titles["should"]
-        .as_array()
-        .expect("title should array")
-        .iter()
-        .map(|clause| {
-            clause
-                .as_object()
-                .and_then(|object| object.values().next())
-                .and_then(|inner| inner.as_object())
-                .and_then(|inner| inner.keys().next().cloned())
-                .expect("single-field title clause")
-        })
-        .collect();
-    assert_eq!(fields, ["name", "source_names"], "{titles:?}");
+    assert_eq!(
+        must,
+        &vec![exact_term("standup")],
+        "one clause per word, matching a title or a person: {must:?}"
+    );
 
     Ok(())
 }
@@ -312,4 +299,127 @@ fn organizers_left_out_drop_their_events_and_what_their_creators_made_on_a_calen
     );
     assert_eq!(alone["bool"]["must_not"], left_out);
     Ok(())
+}
+
+fn wildcard(field: &str, value: &str) -> serde_json::Value {
+    serde_json::json!({"wildcard": {field: {"value": value, "case_insensitive": false}}})
+}
+
+fn addresses(patterns: &[&str]) -> serde_json::Value {
+    let should: Vec<_> = ["organizer_email", "attendee_emails"]
+        .iter()
+        .flat_map(|field| patterns.iter().map(move |pattern| wildcard(field, pattern)))
+        .collect();
+    serde_json::json!({"bool": {"minimum_should_match": 1, "should": should}})
+}
+
+/// The clause an exact word runs: a title, a person's name, or a person's
+/// address up to the `@`.
+fn exact_term(term: &str) -> serde_json::Value {
+    let mut should: Vec<_> = ["name", "source_names", "organizer_names", "attendee_names"]
+        .iter()
+        .map(|field| serde_json::json!({"match_phrase": {*field: term}}))
+        .collect();
+    should.push(addresses(&[&format!("{term}@*")]));
+    serde_json::json!({"bool": {"minimum_should_match": 1, "should": should}})
+}
+
+/// The clause a partial word of three characters or more runs.
+fn partial_term(term: &str) -> serde_json::Value {
+    let mut should: Vec<_> = ["name", "source_names", "organizer_names", "attendee_names"]
+        .iter()
+        .map(|field| serde_json::json!({"match_bool_prefix": {*field: {"query": term}}}))
+        .collect();
+    should.push(addresses(&[&format!("{}*", term.to_lowercase())]));
+    serde_json::json!({"bool": {"minimum_should_match": 1, "should": should}})
+}
+
+#[test]
+fn each_word_matches_a_title_or_a_person_on_the_event() -> anyhow::Result<()> {
+    let builder = CalendarEventQueryBuilder::new(vec!["Teo".to_string(), "standup".to_string()])
+        .match_type("partial")
+        .user_id("user123");
+
+    let json = builder.build_bool_query()?.build().to_json();
+
+    assert_eq!(
+        json["bool"]["must"],
+        serde_json::json!([partial_term("Teo"), partial_term("standup")]),
+        "{json}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_word_left_out_drops_the_events_it_would_find() -> anyhow::Result<()> {
+    let builder = CalendarEventQueryBuilder::new(vec!["standup".to_string()])
+        .match_type("exact")
+        .user_id("user123")
+        .excluded_terms(vec!["teo".to_string()]);
+
+    let json = builder.build_bool_query()?.build().to_json();
+
+    assert_eq!(
+        json["bool"]["must_not"],
+        serde_json::json!([exact_term("teo")])
+    );
+    Ok(())
+}
+
+#[test]
+fn a_word_names_an_address_from_its_start_and_never_by_its_domain_alone() {
+    let cases: [(QueryKey, &str, Option<serde_json::Value>); 9] = [
+        (
+            QueryKey::MatchPhrasePrefix,
+            "Teo",
+            Some(addresses(&["teo*"])),
+        ),
+        (
+            QueryKey::MatchPhrasePrefix,
+            "teo@exa",
+            Some(addresses(&["teo@exa*"])),
+        ),
+        // Under three characters, only the whole part before the `@`.
+        (
+            QueryKey::MatchPhrasePrefix,
+            "jo",
+            Some(addresses(&["jo@*"])),
+        ),
+        // A short start that already holds the `@` keeps it once.
+        (QueryKey::MatchPhrasePrefix, "a@", Some(addresses(&["a@*"]))),
+        (QueryKey::MatchPhrase, "teo", Some(addresses(&["teo@*"]))),
+        (
+            QueryKey::MatchPhrase,
+            "Teo@Example.com",
+            Some(addresses(&["teo@example.com"])),
+        ),
+        // Wildcard syntax a person typed is matched as written.
+        (
+            QueryKey::MatchPhrasePrefix,
+            "a*b?",
+            Some(addresses(&["a\\*b\\?*"])),
+        ),
+        (QueryKey::MatchPhrasePrefix, "teo smith", None),
+        (QueryKey::Regexp, "te.*", None),
+    ];
+    for (query_key, term, expected) in cases {
+        let query = address_query(query_key, term).map(|query| query.to_json());
+        assert_eq!(query, expected, "{query_key:?} {term}");
+    }
+}
+
+#[test]
+fn only_typed_words_mark_addresses() {
+    let named = addresses_named_query(
+        QueryKey::MatchPhrasePrefix,
+        &["teo".to_string(), "standup sync".to_string()],
+    )
+    .map(|query| query.to_json());
+    assert_eq!(
+        named,
+        Some(
+            serde_json::json!({"bool": {"minimum_should_match": 1, "should": [addresses(&["teo*"])]}})
+        )
+    );
+    assert!(addresses_named_query(QueryKey::Regexp, &["teo".to_string()]).is_none());
 }

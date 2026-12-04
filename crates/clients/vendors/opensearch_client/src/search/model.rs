@@ -4,6 +4,7 @@ mod test;
 use std::{collections::HashMap, fmt::Display};
 
 use crate::search::{
+    calendar_events::{ATTENDEE_NAMES_KEY, ATTENDEES_KEY, ORGANIZER_KEY, ORGANIZER_NAMES_KEY},
     channels::{LINKS_KEY, link_as_written},
     query::Keys,
 };
@@ -282,20 +283,20 @@ pub(crate) fn parse_highlight_hit(
             .and_then(|v| v.first())
             .map(|v| v.to_string()),
         // A channel message found only through a link it shares has its
-        // match under `links`, so that link stands in for the text.
+        // match under `links`, so that link stands in for the text, and a
+        // calendar event found through a person on it shows that person.
         content: match highlight.get(keys.content_key) {
             Some(fragments) => fragments
                 .iter()
                 .map(|f| normalize_highlight_fragment(f))
                 .collect(),
-            None => highlight
-                .get(LINKS_KEY)
-                .map(|v| {
-                    v.iter()
-                        .map(|f| normalize_highlight_fragment(&link_as_written(f)))
-                        .collect()
-                })
-                .unwrap_or_default(),
+            None => match highlight.get(LINKS_KEY) {
+                Some(links) => links
+                    .iter()
+                    .map(|f| normalize_highlight_fragment(&link_as_written(f)))
+                    .collect(),
+                None => calendar_people_matched(&highlight),
+            },
         },
         sender: highlight
             .get("sender_name")
@@ -318,6 +319,28 @@ pub(crate) fn parse_highlight_hit(
             .map(|v| v.to_vec())
             .unwrap_or_default(),
     }
+}
+
+/// The guests and organizer a calendar event was found by, each once: by
+/// name where a name matched, as a sender's name stands in for their address,
+/// else by address. The organizer is usually a guest too, under the same
+/// name.
+fn calendar_people_matched(highlight: &HashMap<String, Vec<String>>) -> Vec<String> {
+    let matched = |keys: [&str; 2]| -> Vec<String> {
+        let mut people: Vec<String> = Vec::new();
+        for person in keys.iter().filter_map(|key| highlight.get(*key)).flatten() {
+            let person = normalize_highlight_fragment(person);
+            if !people.contains(&person) {
+                people.push(person);
+            }
+        }
+        people
+    };
+    let names = matched([ORGANIZER_NAMES_KEY, ATTENDEE_NAMES_KEY]);
+    if !names.is_empty() {
+        return names;
+    }
+    matched([ORGANIZER_KEY, ATTENDEES_KEY])
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

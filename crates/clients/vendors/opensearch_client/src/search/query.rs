@@ -68,7 +68,7 @@ pub(crate) fn create_query<'a>(params: CreateQueryParams<'_>) -> QueryType<'a> {
 /// Fewest characters a word needs before it matches as an uncapped prefix,
 /// and a content term before it matches as a prefix at all. Shorter prefixes
 /// expand to too many tokens.
-const MIN_PREFIX_LEN: usize = 3;
+pub(crate) const MIN_PREFIX_LEN: usize = 3;
 
 /// The standard tokenizer's longest token, in UTF-16 units; it splits a
 /// longer word into several tokens.

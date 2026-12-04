@@ -17,6 +17,7 @@
 //! crate.
 
 mod calendar_organizers;
+mod calendar_people;
 mod channel_links;
 mod channel_senders;
 mod cursor_ties;

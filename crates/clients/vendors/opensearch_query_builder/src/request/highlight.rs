@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::ToOpenSearchJson;
+use crate::{QueryType, ToOpenSearchJson};
 use crate::util::is_empty_slice;
 
 /// Highlight
@@ -102,6 +102,10 @@ pub struct HighlightField<'a> {
     /// Post-tags
     #[serde(skip_serializing_if = "is_empty_slice", default, borrow)]
     pub post_tags: Cow<'a, [Cow<'a, str>]>,
+    /// The query whose matches are marked in this field, in place of the
+    /// search's own query
+    #[serde(skip)]
+    pub highlight_query: Option<QueryType<'a>>,
 }
 
 impl<'a> Default for HighlightField<'a> {
@@ -119,6 +123,7 @@ impl<'a> HighlightField<'a> {
             no_match_size: None,
             pre_tags: Cow::Borrowed(&[]),
             post_tags: Cow::Borrowed(&[]),
+            highlight_query: None,
         }
     }
 
@@ -158,6 +163,12 @@ impl<'a> HighlightField<'a> {
         S: Into<Cow<'a, str>>,
     {
         self.post_tags = post_tags.into_iter().map(|s| s.into()).collect();
+        self
+    }
+
+    /// Mark only what this query matches in the field
+    pub fn highlight_query(mut self, highlight_query: QueryType<'a>) -> Self {
+        self.highlight_query = Some(highlight_query);
         self
     }
 }
@@ -203,6 +214,10 @@ impl<'a> ToOpenSearchJson for HighlightField<'a> {
                 .map(|tag| Value::String(tag.to_string()))
                 .collect();
             result.insert("post_tags".to_string(), Value::Array(post_tags));
+        }
+
+        if let Some(ref highlight_query) = self.highlight_query {
+            result.insert("highlight_query".to_string(), highlight_query.to_json());
         }
 
         Value::Object(result)
