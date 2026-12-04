@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+import type { PartialDictionary } from '../../../../lib/i18n/dictionary';
 import de from '../../../../lib/i18n/locales/de';
 import en from '../../../../lib/i18n/locales/en';
 import ja from '../../../../lib/i18n/locales/ja';
@@ -193,6 +194,90 @@ for (const { locale, messages } of LANGUAGES) {
       await expect(
         page.getByText(en.calendar.turnOffFailed, { exact: true })
       ).toBeVisible();
+    });
+  });
+}
+
+const PLACES = { device: 'Tokyo', current: 'New York' };
+
+/** Each prompt's title and buttons, as a language's messages word them. */
+const PROMPT_WORDS = [
+  {
+    prompt: 'notifications',
+    words: (messages: PartialDictionary) => {
+      const inbox = {
+        ...en.notificationsInbox,
+        ...messages.notificationsInbox,
+      };
+      return [inbox.promptTitle, inbox.promptNotNow, inbox.promptAction];
+    },
+  },
+  {
+    prompt: 'time-zone',
+    words: (messages: PartialDictionary) => {
+      const zone = { ...en.calendarPrompt, ...messages.calendarPrompt };
+      return [
+        zone.timeZoneTitle,
+        zone.notNow,
+        fill(zone.timeZoneAction, PLACES),
+      ];
+    },
+  },
+] as const;
+
+/** The prompt's title, then its buttons, read in `words`, and none in `others`. */
+async function expectWords(
+  page: Page,
+  [title, ...buttons]: readonly string[],
+  others: readonly string[]
+) {
+  await expect(page.getByText(title!, { exact: true })).toBeVisible();
+  for (const name of buttons)
+    await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+  for (const other of others.filter(
+    (word) => ![title, ...buttons].includes(word)
+  ))
+    await expect(page.getByText(other, { exact: true })).toHaveCount(0);
+}
+
+for (const { prompt, words } of PROMPT_WORDS) {
+  test.describe(`the calendar's ${prompt} prompt while the language changes`, () => {
+    test.use({
+      locale: 'de-DE',
+      timezoneId: 'Asia/Tokyo',
+      viewport: { width: 1280, height: 800 },
+    });
+
+    // Class web-cal-interface-language: when this fails, a prompt that opened
+    // before the German messages arrived keeps an English title and buttons
+    // over a German message, as on a slow first load.
+    test('reads German once the messages arrive', async ({ page }) => {
+      let release: () => void = () => undefined;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(/\/lib\/i18n\/locales\/de\.ts/, async (route) => {
+        await released;
+        await route.fallback();
+      });
+      await page.goto(`${ORIGIN}/prompts.html?prompt=${prompt}&late`);
+      await expectWords(page, words(en), []);
+      release();
+      await expectWords(page, words(de), words(en));
+    });
+
+    // Class web-cal-interface-language: when this fails, a prompt keeps the
+    // language it opened in after the interface switches, as when the
+    // account's language loads after the device's.
+    test('follows a switch to Japanese while it is open', async ({ page }) => {
+      await page.goto(`${ORIGIN}/prompts.html?prompt=${prompt}`);
+      await expectWords(page, words(de), words(en));
+      await page.evaluate(() =>
+        (
+          window as unknown as { setInterfaceLanguage: (next: 'ja') => void }
+        ).setInterfaceLanguage('ja')
+      );
+      await expectWords(page, words(ja), words(de));
     });
   });
 }

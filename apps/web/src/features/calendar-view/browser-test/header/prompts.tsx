@@ -4,7 +4,7 @@ import { TurnOffCalendarDialog } from '@app/features/calendar/components/TurnOff
 import { CalendarTimeZonePrompt } from '@app/features/calendar-time-zone/views/time-zone-prompt';
 import { NotificationToastTrigger } from '@app/features/notifications/components/BrowserNotificationModal';
 import type { SupportedNotificationSettings } from '@app/features/notifications/notification-settings';
-import { interfaceLanguageReady } from '@app/lib/i18n';
+import { interfaceLanguageReady, setInterfaceLanguage } from '@app/lib/i18n';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { Match, Switch } from 'solid-js';
@@ -20,6 +20,7 @@ document.documentElement.dataset.themeLight = 'true';
 // asks to turn on notifications, which the browser then refuses;
 // `?prompt=turn-off` confirms turning a calendar off, in English with
 // `&english` as Settings shows it. No one is signed in, so turning it off fails.
+// `&late` opens a prompt before the interface language's messages arrive.
 const params = new URLSearchParams(location.search);
 const prompt = params.get('prompt');
 const queryClient = new QueryClient({
@@ -35,8 +36,12 @@ const notifications: SupportedNotificationSettings = {
   dismissPrompt: () => {},
 };
 
-// The app's first render waits for the interface language too (`index.tsx`).
-await interfaceLanguageReady(10_000);
+// The app's first render waits for the interface language too (`index.tsx`),
+// for a second: `&late` renders at once, as the app does when that runs out.
+if (!params.has('late')) await interfaceLanguageReady(10_000);
+
+// A test switches the language as the account's setting does once it loads.
+Object.assign(window, { setInterfaceLanguage });
 
 const root = document.getElementById('root');
 if (root)
