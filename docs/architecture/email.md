@@ -697,7 +697,14 @@ session expiry loads `/welcome` as a new page, as sign-out does, because a
 cleared draft session never reopens in the same page.
 
 The server accepts the frozen message, attachment set, send attempt, and delivery
-job in one Postgres transaction. The existing recovery scanner and Gmail/Outlook
+job in one Postgres transaction. Admission and Undo run on their own task, so a
+tab closed while the request is in flight does not cancel them before they
+commit; only a request that never left the device waits for the app to open
+again. The service's `send_email`, `cancel_email_send` and `email_send_status`
+spans carry one child span per phase: `email.send.authorize`,
+`email.send.read_attempt` (with `found`), `email.send.prepare`,
+`email.send.admit` and `email.send.cancel` (with `status` and `transitioned`),
+`email.send.notify` and `email.send.hydrate_response`. The existing recovery scanner and Gmail/Outlook
 provider reconciliation continue delivery after browser closure. Attempt IDs
 provide idempotent admission, not a promise of exactly-once provider delivery:
 unknown provider outcomes remain locked and reconcile before any resend.
