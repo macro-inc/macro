@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-04-pr13661-open-the-composer-from-new-conversation-on-the-agents-page.md
+  s_eb14d7003d9f13::t_14a6fc431355c0 1-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "04aca840239cc3b54627af1f55a6724d265fd5d2",
+  "prompts": {},
+  "sessions": {
+    "s_eb14d7003d9f13": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3bb3b75e-8d68-490b-8a60-719d446ec2cd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
