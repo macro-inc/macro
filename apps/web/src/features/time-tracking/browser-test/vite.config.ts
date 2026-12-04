@@ -13,7 +13,8 @@ const workspaceDirectory = fileURLToPath(
 
 /**
  * The real Time sheet, desktop pill and panel, and B's typed line, over a
- * task's entries and planned sessions held in memory.
+ * task's entries and planned sessions held in memory. The app's pill runs over
+ * the fixture's adapters (`app-adapters.tsx`).
  */
 export default defineConfig({
   root: directory,
@@ -36,6 +37,12 @@ export default defineConfig({
         find: /^.*\/primitives\/create-task-planning$/,
         replacement: `${directory}/planning-adapter.ts`,
       },
+      ...[
+        /^.*\/time-tracking-provider$/,
+        /^.*\/entry-person$/,
+        /^.*\/task-timer-count$/,
+        /^@app\/lib\/analytics\/posthog$/,
+      ].map((find) => ({ find, replacement: `${directory}/app-adapters.tsx` })),
     ],
   },
   optimizeDeps: { rolldownOptions: { transform: { target: 'esnext' } } },

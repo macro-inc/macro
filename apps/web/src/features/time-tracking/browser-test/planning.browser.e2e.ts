@@ -84,6 +84,25 @@ test.describe('desktop pill and panel', () => {
     await expect(pill(page)).toHaveText('Time');
   });
 
+  test('the app pill plans only with calendar tasks, task start dates and time tracking on', async ({
+    page,
+  }) => {
+    await open(page, 'surface=pill');
+    await expect(pill(page)).toHaveAccessibleName(
+      /^Time logged: 1h 10m\. Next planned: Fri 10\sAM$/
+    );
+
+    for (const flag of [
+      'enable-time-tracking',
+      'enable-calendar-tasks',
+      'enable-task-start-date',
+    ]) {
+      await open(page, `surface=pill&off=${flag}`);
+      await expect(pill(page)).toHaveAccessibleName('Time logged: 1h 10m');
+      await expect(pill(page)).toHaveText('1h 10m');
+    }
+  });
+
   test('the pill shows the next planned session beside the time logged', async ({
     page,
   }) => {

@@ -9,20 +9,21 @@ import { createSignal, type JSX, Match, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
-import type { EntryPerson } from '../components/entry-list';
 import { TimeTrackingContextProvider } from '../context/time-tracking-context';
 import type { RunningTimerState } from '../primitives/running-timer';
 import type { RunningTimer } from '../queries/timer';
+import { TaskTimePill } from '../task-time-pill';
 import { TaskTimeSheet } from '../views/mobile/task-time-sheet';
 import { PlanTimeDialog } from '../views/plan-time-dialog';
 import { TaskTimeDesktop } from '../views/task-time-desktop';
+import { ENTRY_PERSON as PERSON, VIEWER } from './app-adapters';
 import type { PlanningWrite } from './planning-adapter';
 
 const params = new URLSearchParams(location.search);
 const light = params.get('theme') !== 'dark';
-/** `sheet` (the phone Time sheet), `desktop` (the pill and its panel) or `dialog` (B's typed line). */
+/** `sheet` (the phone Time sheet), `desktop` (the pill and its panel), `pill` (the app's pill, planning as its flags decide) or `dialog` (B's typed line). */
 const surface = params.get('surface') ?? 'sheet';
-/** Whether planned sessions show and time can be planned, as the calendar tasks flag decides. */
+/** Whether planned sessions show and time can be planned, as the calendar sessions flag decides. */
 const planning = params.get('planning') === '1';
 const minutes = Number(params.get('minutes') ?? 70);
 // `?refuse` answers every plan from B's line with a refusal, after a moment.
@@ -35,13 +36,6 @@ for (const [token, value] of Object.entries(theme.colorTokens)) {
 }
 document.documentElement.dataset.themeLight = String(light);
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
-
-const VIEWER = 'macro|viewer@example.com';
-
-const PERSON: EntryPerson = {
-  avatar: () => <span class="block size-4 rounded-full bg-ink-muted" />,
-  name: (userId) => (userId === VIEWER ? 'Ada Example' : 'Ben Example'),
-};
 
 const committed = () =>
   Promise.resolve(ok({ kind: 'committed' as const, data: undefined }));
@@ -149,6 +143,11 @@ function Surface(): JSX.Element {
             person={PERSON}
             planning={planning}
           />
+        </div>
+      </Match>
+      <Match when={surface === 'pill'}>
+        <div class="p-6">
+          <TaskTimePill taskId="task-1" minutes={minutes} canEdit={canEdit} />
         </div>
       </Match>
       <Match when={surface === 'dialog'}>
