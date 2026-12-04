@@ -341,8 +341,9 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Let the page act as the caller in Macro. Asked once per artifact; a new
-     * version asks nothing. Granting again keeps the first consent.
+     * Let the page act as the caller in Macro. Asked once per artifact, and
+     * again after someone other than the caller or the publisher they agreed to
+     * publishes a version. Granting again keeps a consent that still applies.
      */
     public grantArtifactConsent<ThrowOnError extends boolean = false>(options: Options<GrantArtifactConsentData, ThrowOnError>): RequestResult<GrantArtifactConsentResponses, GrantArtifactConsentErrors, ThrowOnError> {
         return (options.client ?? this.client).post<GrantArtifactConsentResponses, GrantArtifactConsentErrors, ThrowOnError>({ url: '/artifacts/{document_id}/consent', ...options });

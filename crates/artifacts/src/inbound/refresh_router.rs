@@ -311,6 +311,8 @@ where
 }
 
 /// The artifact's refreshes: which routine each runs and where it stands.
+/// Not for someone here only by the public link: it names the owner's
+/// routines.
 #[utoipa::path(
     tag = "artifacts",
     get,
@@ -320,6 +322,7 @@ where
     responses(
         (status = 200, body = RefreshesResponse),
         (status = 401, body = ErrorResponse),
+        (status = 403, description = "Only the artifact's link lets the caller in", body = ErrorResponse),
         (status = 404, body = ErrorResponse),
     )
 )]
@@ -333,6 +336,7 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
+    own_view(&state, &access).await?;
     let overview = state
         .service
         .overview(&access.entity_access_receipt)

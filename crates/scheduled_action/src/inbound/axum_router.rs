@@ -63,8 +63,8 @@ pub struct ScheduledActionResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<String>)]
     pub timezone: Option<Tz>,
-    /// The latest finished run, with what each step did. Present only in
-    /// lists, and only once the routine has finished a run.
+    /// The latest finished run, with what each step did. Present in lists
+    /// and when reading one routine, once it has finished a run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_run: Option<ActionExecutionRecord>,
 }
@@ -524,8 +524,11 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    let action = state.service.get_action(&entity_access_receipt).await?;
-    Ok(Json(action.into()))
+    let listed = state
+        .service
+        .get_listed_action(&entity_access_receipt)
+        .await?;
+    Ok(Json(listed.into()))
 }
 
 #[utoipa::path(

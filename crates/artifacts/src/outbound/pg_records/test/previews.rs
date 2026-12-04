@@ -100,3 +100,50 @@ async fn a_reader_asks_again_once_a_day_after_the_last_render(pool: PgPool) {
             .unwrap()
     );
 }
+
+/// A shared read withdrawn after a render may still be in its picture: the
+/// picture is not served until a new render, which the next reader asks for.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_shared_read_withdrawn_after_a_render_hides_the_picture_until_the_next(pool: PgPool) {
+    let records = artifact(&pool, DOCUMENT).await;
+    records.request(DOCUMENT, at(0)).await.unwrap();
+    let due = records.claim_due(at(0), at(2), 5).await.unwrap().remove(0);
+    records.rendered(&due, 1, at(1)).await.unwrap();
+    assert_eq!(records.preview_version(DOCUMENT).await.unwrap(), Some(1));
+
+    sqlx::query!(
+        r#"
+        INSERT INTO artifact_grants
+            (id, document_id, name, kind, target_id, database_id, config,
+             approved_by, approved_at, revoked_at, revoked_reason)
+        VALUES ($1, $2, 'quotas', 'shared_read', $3, $4, '{}', 'macro|ava@example.com',
+                $5, $6, 'replaced')
+        "#,
+        uuid::Uuid::now_v7(),
+        DOCUMENT,
+        uuid::Uuid::now_v7(),
+        uuid::Uuid::now_v7(),
+        at(0),
+        at(30),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(records.preview_version(DOCUMENT).await.unwrap(), None);
+    assert!(
+        records
+            .request_if_stale(DOCUMENT, at(31), at(-1440))
+            .await
+            .unwrap()
+    );
+    // A render finishing within its lease of the withdrawal may have read
+    // the rows before it; one after that has not.
+    let again = records.claim_due(at(31), at(33), 5).await.unwrap().remove(0);
+    records.rendered(&again, 1, at(31)).await.unwrap();
+    assert_eq!(records.preview_version(DOCUMENT).await.unwrap(), None);
+    records.request(DOCUMENT, at(40)).await.unwrap();
+    let last = records.claim_due(at(40), at(42), 5).await.unwrap().remove(0);
+    records.rendered(&last, 1, at(41)).await.unwrap();
+    assert_eq!(records.preview_version(DOCUMENT).await.unwrap(), Some(1));
+}

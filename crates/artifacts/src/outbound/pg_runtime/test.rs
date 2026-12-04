@@ -333,3 +333,50 @@ async fn a_person_keeps_no_more_widgets_than_the_list_reads(pool: PgPool) {
         usize::from(MAX_STORED_HOME_WIDGETS)
     );
 }
+
+async fn version(pool: &PgPool, number: i32, publisher: &MacroUserIdStr<'static>, hour: u32) {
+    sqlx::query!(
+        r#"
+        INSERT INTO artifact_versions
+            (document_id, number, files, scenes, runtime, declares, user_id, created_at)
+        VALUES ($1, $2, '{}', '{}', 'static', '{}', $3, $4)
+        "#,
+        ARTIFACT,
+        number,
+        publisher.as_ref(),
+        at(hour),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// A consent covers the versions of whoever published the one the person
+/// agreed to, and their own; a version anyone else publishes is code they
+/// never saw, so the page asks again, and a new grant covers it.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_version_someone_else_publishes_asks_again(pool: PgPool) {
+    person(&pool).await;
+    let ben = person_named(&pool, "ben@example.com").await;
+    let cy = person_named(&pool, "cy@example.com").await;
+    document(&pool, ARTIFACT, "Pipeline", "artifact").await;
+    let consents = PgViewerConsents::new(pool.clone());
+
+    version(&pool, 1, &ben, 8).await;
+    consents.grant(ARTIFACT, &ava(), at(9)).await.unwrap();
+    // The publisher she agreed to, and she herself, publish on.
+    version(&pool, 2, &ben, 10).await;
+    version(&pool, 3, &ava(), 11).await;
+    assert_eq!(
+        consents.live(ARTIFACT, &ava()).await.unwrap(),
+        Some(ViewerConsent { granted_at: at(9) })
+    );
+
+    // Someone else publishes.
+    version(&pool, 4, &cy, 12).await;
+    assert_eq!(consents.live(ARTIFACT, &ava()).await.unwrap(), None);
+
+    let again = consents.grant(ARTIFACT, &ava(), at(13)).await.unwrap();
+    assert_eq!(again, ViewerConsent { granted_at: at(13) });
+    assert_eq!(consents.live(ARTIFACT, &ava()).await.unwrap(), Some(again));
+}
