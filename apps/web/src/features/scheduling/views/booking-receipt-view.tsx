@@ -4,6 +4,7 @@ import { Button, cn } from '@ui';
 import { createEffect, createSignal, Match, on, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { formatGuestDateTime } from '../components/booking-page-text';
+import { keyboardAdrift } from '../components/keyboard-adrift';
 import { RescheduleForm } from '../components/reschedule-form';
 import type { ChangeStatus } from '../core/booking-change';
 import type { LinkFailure } from '../core/booking-error';
@@ -114,9 +115,7 @@ export function BookingReceiptView(props: {
     on(
       () => props.receipt !== undefined,
       (shown) => {
-        const active = document.activeElement;
-        if (shown && (!active || active === document.body))
-          receiptHeading?.focus();
+        if (shown && keyboardAdrift()) receiptHeading?.focus();
       }
     )
   );

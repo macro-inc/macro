@@ -30,6 +30,7 @@ import {
   guestWeekdays,
 } from './booking-page-text';
 import { Field, TextArea, TextInput, TimeZoneInput } from './fields';
+import { keyboardAdrift } from './keyboard-adrift';
 
 // The app's phone touch target; desktop keeps the compact sizes.
 const phoneTapSize = 'touch:min-h-11';
@@ -170,17 +171,12 @@ export function BookingPicker(props: {
   let finishStatus: HTMLDivElement | undefined;
   let confirmButton: HTMLButtonElement | undefined;
   // Sending disables the focused field or button, which drops the keyboard to
-  // the page. Focus moves only from there (or from the finishing status), so
-  // a late answer never takes it from where the visitor has since gone.
-  const keyboardAdrift = () => {
-    const active = document.activeElement;
-    return !active || active === document.body || active === finishStatus;
-  };
+  // the page: the finishing status holds it, then Try again.
   createEffect(
     on(
       flow.finishState,
       (state) => {
-        if (!state || !keyboardAdrift()) return;
+        if (!state || !keyboardAdrift(finishStatus)) return;
         if (state === 'paused') confirmButton?.focus();
         else finishStatus?.focus();
       },
@@ -220,9 +216,14 @@ export function BookingPicker(props: {
     const receipt = flow.receipt();
     if (receipt) props.onReceipt(receipt);
     if (!flow.finishing()) setHeld(undefined);
-    if (receipt || flow.finishing() || !keyboardAdrift()) return;
-    // A refused booking keeps the details, with its alert above them.
-    if (sentFrom instanceof HTMLElement && sentFrom.isConnected)
+    if (receipt || flow.finishing() || !keyboardAdrift(finishStatus)) return;
+    // A refused booking keeps the details, with its alert above them. A click
+    // in Safari focuses nothing, so the details' heading takes the keyboard.
+    if (
+      sentFrom instanceof HTMLElement &&
+      sentFrom !== document.body &&
+      sentFrom.isConnected
+    )
       sentFrom.focus();
     else detailsHeading?.focus();
   };
