@@ -697,6 +697,17 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
       return true;
     }
 
+    // A project already open moves to the comment instead of only coming forward.
+    if (event.shiftKey && type === 'initiative') {
+      openBlockDocument(
+        type,
+        props.documentInfo.id,
+        props.documentInfo.params,
+        true
+      );
+      return true;
+    }
+
     if (event.shiftKey) {
       splitManager.openWithSplit(
         { type, id: props.documentInfo.id, params: props.documentInfo.params },
@@ -818,6 +829,15 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
     if (!splitManager) return false;
 
     const type = targetBlockType();
+    if (type === 'initiative') {
+      openBlockDocument(
+        type,
+        props.documentInfo.id,
+        props.documentInfo.params,
+        true
+      );
+      return true;
+    }
     const existing = splitManager.getSplitByContent(
       type,
       props.documentInfo.id
