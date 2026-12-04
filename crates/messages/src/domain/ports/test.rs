@@ -69,3 +69,23 @@ fn live_activity_finds_the_timeline_its_reads_would_show() {
     );
     assert_eq!(timeline_parent(&task), None);
 }
+
+#[test]
+fn a_channel_timeline_shows_an_agents_request_inline() {
+    let request = activity::Action::AgentRequested(activity::AgentRequest {
+        request_id: uuid::Uuid::from_u128(1),
+        agent_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
+            "macro|agent@example.com".to_string(),
+        )
+        .expect("valid user id"),
+        kind: activity::AgentRequestKind::Credential {
+            need: activity::AgentCredentialNeed::Login,
+            host: None,
+        },
+        purpose: "Sign in to the billing site".into(),
+        expires_at: "2026-12-04T12:00:00Z".parse().expect("valid time"),
+        addressed_to: vec![],
+    });
+    assert!(CHANNEL_TIMELINE.includes(&request));
+    assert!(!CHANNEL_TIMELINE.includes(&activity::Action::Messaged));
+}
