@@ -224,7 +224,7 @@ async fn a_malformed_use_is_an_invalid_request_after_admission() {
 const REQUESTS: &str = "/teams/00000000-0000-0000-0000-00000000007e/credential-requests";
 const CHANNEL: &str = "00000000-0000-0000-0000-000000000c4a";
 
-fn review_app(vault: passwords_core::agent::test::Vault) -> Router {
+fn review_app(vault: crate::test_support::agent_vault::Vault) -> Router {
     review_router(AgentRouterState {
         service: Arc::new(vault.service),
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
@@ -247,7 +247,7 @@ fn ask_request(csrf: bool) -> Request<Body> {
 }
 
 /// An admitted key user in the channel, with one open request of its own.
-async fn asked() -> (passwords_core::agent::test::Vault, Uuid) {
+async fn asked() -> (crate::test_support::agent_vault::Vault, Uuid) {
     let vault = vault();
     *vault.directory.agent.lock().unwrap() = Some(key_user_agent(0x7e));
     vault
