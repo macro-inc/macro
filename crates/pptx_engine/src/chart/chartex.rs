@@ -6,7 +6,9 @@
 //!   (`SeriesModel::spans`), with connector lines between the bars;
 //! - histogram: a bar per bin (or per category when aggregated), touching;
 //! - pareto: the histogram's bars largest first, under a line of their
-//!   running share of the total on a secondary percent axis.
+//!   running share of the total on a secondary percent axis;
+//! - funnel: horizontal bars centered on a hidden value axis, the first
+//!   category on top.
 //!
 //! Kinds the engine doesn't draw yet return `None`, and the caller draws
 //! the picture PowerPoint stored as the chart's fallback.
@@ -37,6 +39,8 @@ const VAL_AXIS: u32 = 1;
 const PERCENT_AXIS: u32 = 2;
 /// Histogram and pareto bars touch (Excel's default gap).
 const HISTOGRAM_GAP: f32 = 0.0;
+/// Funnel bars nearly touch (Excel's default gap, 6%).
+const FUNNEL_GAP: f32 = 6.0;
 /// Width of a pareto's cumulative line (points).
 const PARETO_LINE_WIDTH: f32 = 2.25;
 /// Waterfall bar gap when `cx:catScaling` sets none (Excel's default, 50%).
@@ -155,10 +159,25 @@ pub(crate) fn parse(part: &ChartPart<'_>) -> Option<ChartModel> {
         ChartExKind::Histogram | ChartExKind::Pareto => {
             histogram(&cx, first, &data, &palette, kind == ChartExKind::Pareto)?
         }
+        ChartExKind::Funnel => vec![funnel(&cx, first, &data)?],
         _ => return None,
     };
-    // A pareto line needs its percent axis even when the part names none.
     let mut axes = axes;
+    if kind == ChartExKind::Funnel {
+        // Categories down the left, first on top; the value axis is hidden.
+        for a in &mut axes {
+            if a.kind == AxisKind::Cat {
+                a.side = Side::Left;
+                a.reversed = true;
+            }
+        }
+        if !axes.iter().any(|a| a.id == VAL_AXIS) {
+            let mut a = default_axis(VAL_AXIS, AxisKind::Val, Side::Bottom);
+            a.cross_ax = Some(CAT_AXIS);
+            axes.push(a);
+        }
+    }
+    // A pareto line needs its percent axis even when the part names none.
     if groups.iter().any(|g| g.ax_ids.contains(&PERCENT_AXIS))
         && !axes.iter().any(|a| a.id == PERCENT_AXIS)
     {
@@ -785,6 +804,37 @@ fn histogram(
         groups.push(g);
     }
     Some(groups)
+}
+
+/// A funnel: each value a horizontal bar centered on zero, labeled inside.
+fn funnel(cx: &Cx<'_>, node: NodeId, data: &[(u32, Vec<Dim>)]) -> Option<GroupModel> {
+    let id = data_id(cx, node);
+    let val = dim_of(data, id, "val")?.clone();
+    let spans = val
+        .nums
+        .iter()
+        .map(|v| v.filter(|v| *v > 0.0).map(|v| (-v / 2.0, v / 2.0)))
+        .collect();
+    let mut labels = data_labels(cx, node);
+    if let Some(l) = &mut labels {
+        l.all.pos = Some(LabelPos::Center);
+    }
+    let series = SeriesModel {
+        name: series_name(cx, node),
+        shape: cx.shape(node),
+        labels,
+        cat: dim_of(data, id, "cat").cloned(),
+        val: Some(val),
+        spans: Some(spans),
+        ..SeriesModel::default()
+    };
+    let gap = cx
+        .kids_named(cx.kid(cx.kid(cx.doc.root(), "chart")?, "plotArea")?, "axis")
+        .into_iter()
+        .find_map(|a| cx.kid(a, "catScaling"));
+    let mut g = bar_group(series, gap_width(cx, gap, FUNNEL_GAP));
+    g.horizontal = true;
+    Some(g)
 }
 
 /// A series' name (`cx:tx/cx:txData/cx:v`).

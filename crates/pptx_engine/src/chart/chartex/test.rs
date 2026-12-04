@@ -245,7 +245,7 @@ fn every_office_2016_fixture_parses_or_falls_back() {
         (include_str!("fixtures/waterfall.xml"), true),
         (include_str!("fixtures/clusteredColumn.xml"), true),
         (include_str!("fixtures/clusteredColumn_pareto.xml"), true),
-        (include_str!("fixtures/funnel.xml"), false),
+        (include_str!("fixtures/funnel.xml"), true),
         (include_str!("fixtures/boxWhisker.xml"), false),
         (include_str!("fixtures/treemap.xml"), false),
         (include_str!("fixtures/sunburst.xml"), false),
@@ -266,6 +266,7 @@ fn shots() {
             "pareto",
             include_str!("fixtures/clusteredColumn_pareto.xml"),
         ),
+        ("funnel", include_str!("fixtures/funnel.xml")),
     ] {
         let bytes = crate::test_support::deck_with_media(
             &[&chart_ex_slide(&crate::test_support::text_box(
