@@ -16,6 +16,12 @@ pub const DOCUMENTATION: &str =
 /// label, HTTP method, path and whether it can write, as JSON.
 pub const OPERATIONS: &str = include_str!(concat!(env!("CODE_MODE_ASSETS"), "/operations.json"));
 
+/// The SDK kind table (`kinds.json`): every receiver an agent's program can
+/// hold and every member an instance has, with what it returns, whether it
+/// makes a request and its hint class, stamped with the SDK fingerprint, as
+/// JSON. `sdk_catalog` parses it.
+pub const KINDS: &str = include_str!(concat!(env!("CODE_MODE_ASSETS"), "/kinds.json"));
+
 /// Every service the SDK can reach, per environment (`dev`, `prod`, `local`),
 /// keyed by its name in the SDK, with its host there, as JSON.
 pub const HOSTS: &str = include_str!(concat!(env!("CODE_MODE_ASSETS"), "/hosts.json"));

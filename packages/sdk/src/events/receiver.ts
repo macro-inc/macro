@@ -134,6 +134,7 @@ function hydrate(
  * Obtain via `macro.events` — do not construct directly.
  *
  * @mcp-exclude Registers live event handlers and listeners; MCP calls carry JSON only.
+ * @agent-exclude Live event handlers outlive an agent's program, which reads what it needs instead.
  */
 export class MacroEvents {
   private readonly handlers = new Map<EventName, Set<AnyHandler>>();

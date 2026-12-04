@@ -394,6 +394,7 @@ export class RoutineNamespace {
    * longer fits; suggestions are never rewritten.
    *
    * @mcp-exclude only a routines generation session may call it
+   * @readonly
    */
   async review(): Promise<{
     suggestions: RoutineSuggestion[];
