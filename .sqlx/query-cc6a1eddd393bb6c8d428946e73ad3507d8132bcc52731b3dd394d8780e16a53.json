@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE release_channel\n            SET candidate_runtime_version = $2, updated_at = $3\n            WHERE channel = $1\n            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, set_at, updated_at\n            ",
+  "query": "\n            UPDATE release_channel\n            SET candidate_runtime_version = $2, updated_at = $3\n            WHERE channel = $1\n            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -65,11 +65,16 @@
       },
       {
         "ordinal": 12,
-        "name": "set_at",
+        "name": "resumed_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 13,
+        "name": "set_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
         "name": "updated_at",
         "type_info": "Timestamptz"
       }
@@ -94,9 +99,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "a589c29dd15a5190355cfaf44cd20ca98fa921b9f38510f69b40e20eaf301861"
+  "hash": "cc6a1eddd393bb6c8d428946e73ad3507d8132bcc52731b3dd394d8780e16a53"
 }

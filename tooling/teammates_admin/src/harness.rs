@@ -1,7 +1,7 @@
 //! agent_harness_service's internal routes, as this environment's internal
 //! caller: `INTERNAL_API_KEY` at `AgentHarnessServiceUrl`. Areas whose
-//! service holds the database, AWS grants or keys (`proxies`, `computers`)
-//! go through here, so the operator holds only that key.
+//! service holds the database, AWS grants or keys (`proxies`, `computers`,
+//! `channels`, `runtime`) go through here, so the operator holds only that key.
 
 use std::time::Duration;
 
@@ -56,6 +56,15 @@ impl Harness {
         body: Option<&Body>,
     ) -> Result<Answer, rootcause::Report> {
         self.call(Method::POST, path, body).await
+    }
+
+    /// `PUT path` with `body` as JSON.
+    pub async fn put<Body: Serialize, Answer: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &Body,
+    ) -> Result<Answer, rootcause::Report> {
+        self.call(Method::PUT, path, Some(body)).await
     }
 
     async fn call<Body: Serialize, Answer: DeserializeOwned>(
