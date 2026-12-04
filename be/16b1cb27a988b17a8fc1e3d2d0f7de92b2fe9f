@@ -1,0 +1,21 @@
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_b00f9a45b1b057::t_cd50a9657e8f13 199-212
+apps/web/src/vite-env.d.ts
+  s_b00f9a45b1b057::t_07e5d345558e6e 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "be16b1cb27a988b17a8fc1e3d2d0f7de92b2fe9f",
+  "prompts": {},
+  "sessions": {
+    "s_b00f9a45b1b057": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c0d9937-5832-4fbe-940a-bb4ef36c37e2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
