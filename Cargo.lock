@@ -954,6 +954,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent_mail_realtime"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_mail_events",
+ "broadcast",
+ "kafka_util",
+ "macro_event_broker",
+ "macro_user_id",
+ "opentelemetry",
+ "rdkafka",
+ "rootcause",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "agent_mailbox"
 version = "0.1.0"
 dependencies = [
@@ -1137,6 +1156,7 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "schemars 1.2.1",
+ "secret_masking",
  "serde",
  "serde_json",
  "share_permission_db_utils",
@@ -4289,6 +4309,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "strum 0.27.2",
  "teams",
  "thiserror 2.0.18",
  "tokio",
@@ -4976,6 +4997,7 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "rustix 1.1.6",
+ "secret_masking",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5292,11 +5314,13 @@ dependencies = [
  "graphql_initiative",
  "graphql_notification",
  "graphql_notification_inbox",
+ "graphql_passwords",
  "graphql_permission",
  "graphql_properties",
  "graphql_registered_work",
  "graphql_scheduled_action",
  "graphql_soup",
+ "graphql_team_agent_mail",
  "graphql_time_tracking",
  "graphql_work_feed",
  "item_filters",
@@ -7205,6 +7229,7 @@ dependencies = [
  "agent_changes",
  "agent_correlation",
  "agent_credentials",
+ "agent_mail_realtime",
  "agent_session",
  "agent_session_realtime",
  "ai_billing",
@@ -7278,8 +7303,10 @@ dependencies = [
  "graphql_crm",
  "graphql_databases",
  "graphql_initiative",
+ "graphql_passwords",
  "graphql_scheduled_action",
  "graphql_soup",
+ "graphql_team_agent_mail",
  "graphql_time_tracking",
  "harnesses",
  "hex",
@@ -7332,6 +7359,7 @@ dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
  "password_events",
+ "password_realtime",
  "passwords",
  "project_templates",
  "projects",
@@ -10274,6 +10302,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "graphql_passwords"
+version = "0.1.0"
+dependencies = [
+ "async-graphql",
+ "async-stream",
+ "broadcast",
+ "chrono",
+ "futures",
+ "graphql_common",
+ "macro_user_id",
+ "password_events",
+ "password_realtime",
+ "passwords",
+ "tokio",
+ "tracing",
+ "tracing-opentelemetry",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "graphql_permission"
 version = "0.1.0"
 dependencies = [
@@ -10400,6 +10449,30 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "uuid",
+]
+
+[[package]]
+name = "graphql_team_agent_mail"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_mail_realtime",
+ "async-graphql",
+ "async-stream",
+ "base64 0.22.1",
+ "broadcast",
+ "chrono",
+ "entity_access",
+ "futures",
+ "graphql_common",
+ "macro_user_id",
+ "rootcause",
+ "serde_json",
+ "team_agents",
+ "tokio",
+ "tracing",
+ "tracing-opentelemetry",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -16241,6 +16314,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "password_realtime"
+version = "0.1.0"
+dependencies = [
+ "broadcast",
+ "kafka_util",
+ "macro_event_broker",
+ "opentelemetry",
+ "password_events",
+ "rdkafka",
+ "rootcause",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "passwords"
 version = "0.1.0"
 dependencies = [
@@ -16248,6 +16339,7 @@ dependencies = [
  "agent_wake",
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "feature_flags",
  "futures",
@@ -19391,6 +19483,7 @@ dependencies = [
  "lazy-regex",
  "proptest",
  "regex",
+ "rootcause",
  "serde",
  "serde_json",
  "strum 0.27.2",
@@ -21816,6 +21909,9 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_git",
+ "agent_mail_events",
+ "agent_mailbox",
+ "ai_billing",
  "aws-sdk-kms",
  "axum",
  "bot_id",
@@ -21855,9 +21951,11 @@ dependencies = [
  "tower 0.5.3",
  "tracing",
  "url",
+ "urlencoding",
  "user_api_key",
  "utoipa",
  "uuid",
+ "wiremock",
  "workspace-hack",
  "zeroize",
 ]

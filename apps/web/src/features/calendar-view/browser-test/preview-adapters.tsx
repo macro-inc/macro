@@ -1,10 +1,7 @@
 import type { IUser } from '@core/user/types';
 import { Avatar } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import {
-  FORWARD_INVITATION_INSTEAD,
-  GUEST_INVITES_RESTRICTED,
-} from '../../calendar/utils/event-guest-editing';
+import { guestInviteRestrictionMessage } from '../../calendar/utils/event-guest-editing';
 
 export { sanitizeCalendarDescription } from '../../calendar/utils/calendar-description-sanitizer';
 export const parseMacroAppLink = () => undefined;
@@ -142,7 +139,7 @@ export function createGuestInviteController() {
     canForward: () => guestAction === 'forward',
     restrictedReason: () =>
       guestAction === 'forward'
-        ? `${GUEST_INVITES_RESTRICTED} ${FORWARD_INVITATION_INSTEAD}`
+        ? guestInviteRestrictionMessage('organizer-only', true)
         : undefined,
     send: (invitation: { guests: { email: string }[] }) => {
       setEditorOpen(false);

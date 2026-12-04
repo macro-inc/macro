@@ -30,6 +30,7 @@ import {
   guestWeekdays,
 } from './booking-page-text';
 import { Field, TextArea, TextInput, TimeZoneInput } from './fields';
+import { keyboardAdrift, returnKeyboard } from './keyboard-adrift';
 
 // The app's phone touch target; desktop keeps the compact sizes.
 const phoneTapSize = 'touch:min-h-11';
@@ -53,6 +54,7 @@ function finishHint(state: FinishState) {
 function flowErrorMessage(error: BookingFlowError) {
   return match(error)
     .with('rejected', () => t('bookingPage.requestRejected'))
+    .with('taken', () => t('bookingPage.timeTaken'))
     .exhaustive();
 }
 
@@ -167,6 +169,22 @@ export function BookingPicker(props: {
   let refreshButton: HTMLButtonElement | undefined;
   let detailsHeading: HTMLHeadingElement | undefined;
   let timesList: HTMLDivElement | undefined;
+  let flowAlert: HTMLParagraphElement | undefined;
+  let finishStatus: HTMLDivElement | undefined;
+  let confirmButton: HTMLButtonElement | undefined;
+  // Sending disables the focused field or button, which drops the keyboard to
+  // the page: the finishing status holds it, then Try again.
+  createEffect(
+    on(
+      flow.finishState,
+      (state) => {
+        if (!state || !keyboardAdrift(finishStatus)) return;
+        if (state === 'paused') confirmButton?.focus();
+        else finishStatus?.focus();
+      },
+      { defer: true }
+    )
+  );
   // Each step replaces the other, so the keyboard follows: to the details
   // step's heading, and back to the time that was chosen.
   const chooseTime = (startsAt: string) => {
@@ -188,6 +206,7 @@ export function BookingPicker(props: {
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     if (props.preview) return;
+    const sentFrom = document.activeElement;
     const booking = event();
     setHeld(booking);
     await flow.submit(booking.id, {
@@ -199,11 +218,18 @@ export function BookingPicker(props: {
     const receipt = flow.receipt();
     if (receipt) props.onReceipt(receipt);
     if (!flow.finishing()) setHeld(undefined);
+    if (receipt || flow.finishing()) return;
+    // A time no longer free goes back to the day's times, and the keyboard to
+    // the alert above them, which a phone would otherwise scroll out of view;
+    // another refusal keeps the details, under its alert.
+    if (flow.error() === 'taken') {
+      if (keyboardAdrift()) flowAlert?.focus();
+    } else returnKeyboard(sentFrom, detailsHeading, finishStatus);
   };
   return (
     <section class="@container overflow-hidden rounded-2xl border border-edge-muted bg-surface-1 text-ink">
       <div class="grid @3xl:grid-cols-[260px_minmax(0,1fr)]">
-        <aside class="border-b border-edge-muted bg-surface-0 p-5 @md:p-7 @3xl:border-r @3xl:border-b-0">
+        <aside class="border-b border-edge-muted bg-surface-0 p-5 touch:@max-md:px-3 @md:p-7 @3xl:border-r @3xl:border-b-0">
           <Show when={props.profile.name}>
             <p class="mb-2 text-sm text-ink-muted">{props.profile.name}</p>
           </Show>
@@ -251,7 +277,7 @@ export function BookingPicker(props: {
         <div class="min-w-0">
           <ol
             aria-label={t('bookingPage.progress')}
-            class="flex items-center gap-5 border-b border-edge-muted px-5 py-4 text-xs @md:px-7"
+            class="flex items-center gap-5 border-b border-edge-muted px-5 py-4 text-xs touch:@max-md:px-3 @md:px-7"
           >
             <li
               aria-current={!flow.selected() ? 'step' : undefined}
@@ -276,12 +302,14 @@ export function BookingPicker(props: {
               {t('bookingPage.yourDetails')}
             </li>
           </ol>
-          <div class="@container/booking-content p-5 @md:p-7">
+          <div class="@container/booking-content p-5 touch:@max-md:px-3 @md:p-7">
             <Show when={flow.error()}>
               {(error) => (
                 <p
+                  ref={flowAlert}
                   role="alert"
-                  class="mb-5 rounded-lg bg-surface-0 p-3 text-sm text-failure"
+                  tabIndex={-1}
+                  class="mb-5 rounded-lg bg-surface-0 p-3 text-sm text-failure outline-none"
                 >
                   {flowErrorMessage(error())}
                 </p>
@@ -290,8 +318,10 @@ export function BookingPicker(props: {
             <Show when={flow.finishState()}>
               {(state) => (
                 <div
+                  ref={finishStatus}
                   role="status"
-                  class="mb-5 flex items-start gap-3 rounded-lg bg-surface-0 p-3 text-sm"
+                  tabIndex={-1}
+                  class="mb-5 flex items-start gap-3 rounded-lg bg-surface-0 p-3 text-sm outline-none"
                 >
                   <Show when={state() !== 'paused'}>
                     <Spinner decorative size="sm" class="mt-0.5" />
@@ -370,6 +400,7 @@ export function BookingPicker(props: {
                     )}
                   </For>
                   <Button
+                    ref={confirmButton}
                     type="submit"
                     variant="primary"
                     class={phoneTapSize}
@@ -446,7 +477,7 @@ export function BookingPicker(props: {
                           </CorvuCalendar.Nav>
                         </div>
                       </div>
-                      <CorvuCalendar.Table class="mt-3 w-full table-fixed border-collapse">
+                      <CorvuCalendar.Table class="mt-3 w-full table-fixed border-collapse touch:@max-md:-mx-1 touch:@max-md:w-[calc(100%+0.5rem)]">
                         <thead>
                           <tr>
                             <Index each={guestWeekdays()}>
@@ -467,7 +498,7 @@ export function BookingPicker(props: {
                               <tr>
                                 <Index each={week()}>
                                   {(day) => (
-                                    <CorvuCalendar.Cell class="p-0.5">
+                                    <CorvuCalendar.Cell class="p-0.5 touch:@max-md:p-0">
                                       <Show
                                         when={
                                           day().getMonth() ===
@@ -544,7 +575,12 @@ export function BookingPicker(props: {
                               <Button
                                 type="button"
                                 variant="secondary"
-                                class={phoneTapSize}
+                                // A secondary Button shows keyboard focus only
+                                // as darker text, so the times take the days' ring.
+                                class={cn(
+                                  phoneTapSize,
+                                  'focus-visible:ring-2 focus-visible:ring-accent'
+                                )}
                                 data-starts-at={slot.startsAt}
                                 onClick={() => chooseTime(slot.startsAt)}
                               >

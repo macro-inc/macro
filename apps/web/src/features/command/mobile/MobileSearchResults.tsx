@@ -87,7 +87,7 @@ import {
   MobileSearchStarters,
   MobileSearchSuggestionRows,
 } from './MobileSearchStarters';
-import type { MobileSearchSession } from './mobileSearchState';
+import { type MobileSearchSession, SearchState } from './mobileSearchState';
 import { useTypedSearch } from './use-typed-search';
 
 /** The name a channel result shows, which names the channel it opens until
@@ -127,7 +127,8 @@ export function nameSearch(parts: SearchQueryParts): NameSearch | undefined {
       : only && searchIndexCategory(only);
   if (!category) return undefined;
   // Typed words keep their quotes, which rank exact names first.
-  const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
+  const query =
+    parts.read.operators === 0 ? parts.nameServiceText : parts.nameText;
   const leaveOut = only && searchIndexLeavesOut(only);
   return channelNameSearch(
     leaveOut ? { query, category, leaveOut } : { query, category }
@@ -678,7 +679,12 @@ export function MobileSearchResults() {
               <Show
                 when={!typedSearch() || !suggestions.showing()}
                 fallback={
-                  <MobileSearchSuggestionRows suggestions={suggestions} />
+                  <MobileSearchSuggestionRows
+                    suggestions={suggestions}
+                    front={() =>
+                      SearchState.isOpen() && SearchState.session() === session
+                    }
+                  />
                 }
               >
                 <Switch>

@@ -67,3 +67,262 @@ test('keeps the typed words in Search for when extraction fails', async ({
     '"query":"find the frogs doc that teo shared with me last week"'
   );
 });
+
+/** Opens Command K again from the page, as Cmd+K would. */
+async function reopen(page: Page) {
+  await page
+    .getByRole('button', { name: 'Open Command K', exact: true })
+    .click();
+  return page.getByRole('dialog');
+}
+
+test('brings a search closed with Escape back, selected, when Command K opens again', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  await search.fill('Scope');
+  await search.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await reopen(page);
+  const again = page.getByPlaceholder('Search...', { exact: true });
+  await expect(again).toBeFocused();
+  await expect(again).toHaveValue('Scope');
+  expect(
+    await again.evaluate((element: HTMLTextAreaElement) => [
+      element.selectionStart,
+      element.selectionEnd,
+    ])
+  ).toEqual([0, 'Scope'.length]);
+
+  // Typing replaces it.
+  await page.keyboard.type('Atlas');
+  await expect(again).toHaveValue('Atlas');
+});
+
+test('brings an edited Search for back after Escape closes its suggestions, then Command K', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  const text = 'search messages from julia about budget';
+  await search.fill(text);
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await query.fill('type:channel budget from:');
+  const rows = dialog.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option').first()).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  const again = await reopen(page);
+  const input = again.getByRole('textbox', { name: 'Your input', exact: true });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveText(text);
+  await expect(
+    again.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel budget from:');
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+    text
+  );
+});
+
+test('reads a restored draft afresh once typing replaces its selected text', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  await search.fill('search messages from julia about budget');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await query.fill('type:channel budget from:');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  const again = await reopen(page);
+  const input = again.getByRole('textbox', { name: 'Your input', exact: true });
+  await expect(input).toBeFocused();
+  await page.keyboard.type('search all recent messages from julia');
+
+  await expect(input).toHaveText('search all recent messages from julia');
+  await expect(
+    again.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel from:julia@macro.com');
+});
+
+/** Leaves a draft whose Search for was edited by hand, and opens it again. */
+async function reopenEditedDraft(page: Page) {
+  const { dialog, search } = await commandK(page, '');
+  await search.fill('search messages from julia about budget');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await query.fill('type:channel budget from:');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  const again = await reopen(page);
+  const input = again.getByRole('textbox', { name: 'Your input', exact: true });
+  await expect(input).toBeFocused();
+  return {
+    input,
+    query: again.getByRole('textbox', { name: 'Search for', exact: true }),
+  };
+}
+
+test('reads a restored draft afresh when pasted text replaces its selected text, however alike', async ({
+  page,
+}) => {
+  const { input, query } = await reopenEditedDraft(page);
+  await input.evaluate((element, text) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    element.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  }, 'search messages from julia about forecast');
+
+  await expect(input).toHaveText('search messages from julia about forecast');
+  await expect(query).toHaveText('type:channel from:julia@macro.com forecast');
+});
+
+test("keeps a restored draft's fields when its first edit leaves the rest of its text", async ({
+  page,
+}) => {
+  const { input, query } = await reopenEditedDraft(page);
+  await page.keyboard.press('End');
+  await page.keyboard.type(' today');
+
+  await expect(input).toHaveText(
+    'search messages from julia about budget today'
+  );
+  await expect(query).toHaveText('type:channel budget from:');
+});
+
+test("keeps a restored draft's fields when its selected text is formatted", async ({
+  page,
+}) => {
+  const { input, query } = await reopenEditedDraft(page);
+  await page.keyboard.press('ControlOrMeta+b');
+
+  await expect(input.locator('strong, b')).toHaveText(
+    'search messages from julia about budget'
+  );
+  await expect(query).toHaveText('type:channel budget from:');
+});
+
+test('opens a cleared restored composer afresh when the same text comes back', async ({
+  page,
+}) => {
+  const { input } = await reopenEditedDraft(page);
+  await page.keyboard.press('Backspace');
+  await expect(input).toBeHidden();
+  const search = page.getByPlaceholder('Search...', { exact: true });
+  await expect(search).toHaveValue('');
+
+  await search.fill('search messages from julia about budget');
+  await expect(
+    page
+      .getByRole('dialog')
+      .getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel from:julia@macro.com budget');
+});
+
+test.describe('with an input method on Firefox', () => {
+  // Lexical, reading the user agent, starts a composition over a selection by
+  // putting a no-break space in its place, as on Firefox and Safari.
+  test.use({
+    userAgent:
+      'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+  });
+
+  test('keeps the restored composer open while a composition starts over its text, and closes it when one ends with nothing typed', async ({
+    page,
+  }) => {
+    const { input } = await reopenEditedDraft(page);
+    await input.evaluate((element) =>
+      element.dispatchEvent(
+        new CompositionEvent('compositionstart', { data: '', bubbles: true })
+      )
+    );
+    // Lexical's placeholder, then the zero-width space it ends composing text with.
+    await expect
+      .poll(() => input.evaluate((element) => element.textContent))
+      .toBe('\u00a0\u200b');
+    await expect(input).toBeVisible();
+    await expect(input).toBeFocused();
+
+    await input.evaluate((element) => {
+      element.dispatchEvent(
+        new CompositionEvent('compositionend', { data: '', bubbles: true })
+      );
+      element.dispatchEvent(
+        new InputEvent('input', {
+          inputType: 'insertCompositionText',
+          data: null,
+          bubbles: true,
+        })
+      );
+    });
+    await expect(input).toBeHidden();
+    await expect(
+      page.getByPlaceholder('Search...', { exact: true })
+    ).toHaveValue('');
+  });
+
+  test('keeps none of the text a composition replaced when Command K closes during it', async ({
+    page,
+  }) => {
+    const { input } = await reopenEditedDraft(page);
+    await input.evaluate((element) =>
+      element.dispatchEvent(
+        new CompositionEvent('compositionstart', { data: '', bubbles: true })
+      )
+    );
+    await expect
+      .poll(() => input.evaluate((element) => element.textContent))
+      .toBe('\u00a0\u200b');
+    await page.mouse.click(5, 5);
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    await reopen(page);
+    await expect(
+      page.getByPlaceholder('Search...', { exact: true })
+    ).toHaveValue('');
+  });
+});
+
+test('opens empty after a search was acted on', async ({ page }) => {
+  const { dialog, search } = await commandK(page, '');
+  await search.fill('Scope');
+  await search.press('Escape');
+  await reopen(page);
+  const again = page.getByPlaceholder('Search...', { exact: true });
+  await expect(again).toHaveValue('Scope');
+  await again.press('Enter');
+  await expect(dialog).toBeHidden();
+
+  await reopen(page);
+  await expect(page.getByPlaceholder('Search...', { exact: true })).toHaveValue(
+    ''
+  );
+});

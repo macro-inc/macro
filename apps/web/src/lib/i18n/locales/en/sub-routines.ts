@@ -27,4 +27,33 @@ export default {
     other: 'The {{count}} routines it created will be deleted too.',
   },
   runCreated: 'Created or spawned again',
+  definitionLabel: 'Sub-routine {{name}}',
+  nameLabel: 'Sub-routine name',
+  namePlaceholder: 'Sub-routine name',
+  changeIcon: 'Change sub-routine icon',
+  onceDynamic: 'Once · dynamic time',
+  onceDynamicDetails: 'Runs once, at the time the step that starts it gives',
+  onceAfterMinutes: {
+    one: 'Once · {{count}} min later',
+    other: 'Once · {{count}} min later',
+  },
+  onceAfterHours: {
+    one: 'Once · {{count}} hour later',
+    other: 'Once · {{count}} hours later',
+  },
+  onceAfterDetails:
+    'Runs once, this long after it starts, unless the step that starts it gives a time',
+  repeats: 'Repeats · {{schedule}}',
+  repeatsDetails:
+    'Repeats on its schedule, in {{timezone}}, until it is paused or deleted',
+  once: 'Once',
+  repeating: 'Repeats',
+  startedByEvent: 'On an event',
+  inputs: 'Started with',
+  unreadable:
+    'Its steps can’t be shown here. Show the code of the step that starts it.',
+  notSpawned: 'Sub-routines no step starts yet',
+  unnamed: 'Unnamed routine',
+  inlineNote:
+    'Created in this step’s code. Ask AI to define it as a sub-routine to change it here.',
 };

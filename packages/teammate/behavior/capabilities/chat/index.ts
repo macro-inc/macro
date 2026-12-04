@@ -6,7 +6,7 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { type Viewed, viewed } from './attachment.ts';
 import type { ChatContext } from './context.ts';
-import type { Line, Posted } from './macro.ts';
+import type { Line, Picture, Posted } from './macro.ts';
 import { answerOnce } from './receipts.ts';
 
 /**
@@ -31,6 +31,53 @@ const answer = async (
 };
 
 type Receipt = Parameters<ChatContext['receipts']['record']>[0];
+
+/** A screenshot to show below a message, as the browser's `screenshot` returns it. */
+type Screenshot = {
+  readonly path: string;
+  readonly width: number;
+  readonly height: number;
+};
+
+/** Where a message with screenshots went, for its span. */
+type SentTo = 'post' | 'reply' | 'dm';
+
+const screenshotsSpan = 'chat.screenshots.send';
+/** The span records how many screenshots went, how big, and where: never their paths or pixels. */
+const screenshotsAttributes = {
+  count: 'chat.screenshots.count',
+  bytes: 'chat.screenshots.bytes',
+  to: 'chat.screenshots.to',
+} as const;
+
+/**
+ * Sends a message with its screenshots read from disk; with none, just the
+ * message. The span is the reading and the send together.
+ */
+const withScreenshots = async (
+  { readPicture, trace }: ChatContext,
+  to: SentTo,
+  screenshots: readonly Screenshot[] | undefined,
+  send: (pictures: readonly Picture[]) => Promise<Posted>
+): Promise<Posted> => {
+  if (screenshots === undefined || screenshots.length === 0) return send([]);
+  return trace(screenshotsSpan, async (span) => {
+    span.set(screenshotsAttributes.to, to);
+    span.set(screenshotsAttributes.count, screenshots.length);
+    const pictures = await Promise.all(
+      screenshots.map(async ({ path, width, height }) => ({
+        bytes: await readPicture(path),
+        width,
+        height,
+      }))
+    );
+    span.set(
+      screenshotsAttributes.bytes,
+      pictures.reduce((total, { bytes }) => total + bytes.length, 0)
+    );
+    return send(pictures);
+  });
+};
 
 /** The Macro channels you are in, with their ids. */
 export const listChannels = ({ chat }: ChatContext) => chat.channels();
@@ -60,15 +107,26 @@ export const leaveChannel = async (
  * thread with replyInThread. You must have joined a team channel
  * (joinChannel) before posting in it. Text is Macro markdown; mention people
  * and Macro things with mention tags, not URLs. `text` mustn't be empty or a
- * flag.
+ * flag. `screenshots` (from the browser's `screenshot`) show below the
+ * text.
  */
 export const postMessage = async (
   context: ChatContext,
-  { channelId, text }: { readonly channelId: string; readonly text: string }
+  {
+    channelId,
+    text,
+    screenshots,
+  }: {
+    readonly channelId: string;
+    readonly text: string;
+    readonly screenshots?: readonly Screenshot[];
+  }
 ): Promise<Posted> => {
   const body = message(text);
   const posted = await answerOnce(context.receipts, channelId, undefined, () =>
-    context.chat.send(channelId, body)
+    withScreenshots(context, 'post', screenshots, (pictures) =>
+      context.chat.send(channelId, body, pictures)
+    )
   );
   await answer(context, {
     kind: 'post',
@@ -82,7 +140,8 @@ export const postMessage = async (
  * Reply in the thread of a Macro message.
  *
  * `root` is the message's `root` field, or its `id` when it has no root.
- * `text` mustn't be empty or a flag.
+ * `text` mustn't be empty or a flag. `screenshots` (from the browser's
+ * `screenshot`) show below the text.
  */
 export const replyInThread = async (
   context: ChatContext,
@@ -90,15 +149,19 @@ export const replyInThread = async (
     channelId,
     root,
     text,
+    screenshots,
   }: {
     readonly channelId: string;
     readonly root: string;
     readonly text: string;
+    readonly screenshots?: readonly Screenshot[];
   }
 ): Promise<Posted> => {
   const body = message(text);
   const posted = await answerOnce(context.receipts, channelId, root, () =>
-    context.chat.reply(channelId, root, body)
+    withScreenshots(context, 'reply', screenshots, (pictures) =>
+      context.chat.reply(channelId, root, body, pictures)
+    )
   );
   await answer(context, {
     kind: 'reply',
@@ -142,11 +205,14 @@ export const react = async (
 const dmOnce = async (
   context: ChatContext,
   userId: string,
-  body: string
+  body: string,
+  screenshots: readonly Screenshot[] | undefined
 ): Promise<Posted> => {
   const channelId = await context.chat.dmChannel(userId);
   const posted = await answerOnce(context.receipts, channelId, undefined, () =>
-    context.chat.send(channelId, body)
+    withScreenshots(context, 'dm', screenshots, (pictures) =>
+      context.chat.send(channelId, body, pictures)
+    )
   );
   await context.receipts.record({ kind: 'post', ...posted });
   return posted;
@@ -154,28 +220,41 @@ const dmOnce = async (
 
 /**
  * DM your owner. It notifies them, so only for what needs them. `text`
- * mustn't be empty or a flag.
+ * mustn't be empty or a flag. `screenshots` (from the browser's
+ * `screenshot`) show below the text.
  */
 export const dmOwner = async (
   context: ChatContext,
-  { text }: { readonly text: string }
+  {
+    text,
+    screenshots,
+  }: { readonly text: string; readonly screenshots?: readonly Screenshot[] }
 ): Promise<Posted> => {
-  return dmOnce(context, context.config.owner, message(text));
+  return dmOnce(context, context.config.owner, message(text), screenshots);
 };
 
 /**
  * DM someone in Macro, by their Macro id.
  *
  * The id looks like `macro|name@example.com`. `text` mustn't be empty or a
- * flag.
+ * flag. `screenshots` (from the browser's `screenshot`) show below the
+ * text.
  */
 export const dmPerson = async (
   context: ChatContext,
-  { userId, text }: { readonly userId: string; readonly text: string }
+  {
+    userId,
+    text,
+    screenshots,
+  }: {
+    readonly userId: string;
+    readonly text: string;
+    readonly screenshots?: readonly Screenshot[];
+  }
 ): Promise<Posted> => {
   if (!userId.startsWith('macro|'))
     throw new Error('userId: must start with "macro|"');
-  return dmOnce(context, userId, message(text));
+  return dmOnce(context, userId, message(text), screenshots);
 };
 
 /**

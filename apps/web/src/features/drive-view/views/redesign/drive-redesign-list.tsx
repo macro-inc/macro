@@ -826,9 +826,6 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
       if (browse.hasSelection()) {
         event.preventDefault();
         clearSelection();
-      } else if (state.value().search) {
-        event.preventDefault();
-        state.setSearch('');
       }
       return true;
     }

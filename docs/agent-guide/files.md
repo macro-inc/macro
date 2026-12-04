@@ -26,6 +26,19 @@ Folder paths, list filters, and other open splits are not included.
 PDF location links retain the selected page or annotation without unrelated
 query parameters from the surrounding view.
 
+`Cmd+F` (`Ctrl+F` off a Mac) in an open PDF opens its find bar. Closing it
+(Escape, its close button, `Cmd+F` again) gives the focus back to what had it
+when the bar opened, or to what the person clicked while it was open before
+coming back to its field. A page takes it back without the PDF moving from
+where the search left it, so `Cmd+F` and Page Down reach the PDF again; when
+that element is gone, the viewer takes it. This is the channel find
+bar's rule (`createFindBarFocus`). On a phone the bar sits as the channel's
+does: below the floating top bar (`--mobile-content-inset-top`) and no wider
+than the pane, so its close button takes a tap wherever the PDF opened
+(Drive, Home, Search). Both are checked by
+`bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`
+(its `phone` project runs on an iPhone viewport, which finds with `Cmd+F`).
+
 Supported file/folder/chat moves, trash,
 restore, permanent deletion, duplication, and share-policy changes use GraphQL
 mutations. Verify moving into a folder and back to root, opening the returned
@@ -457,7 +470,25 @@ document, **Download** only: no retry would show it, so the location wait stops
 at the first failed answer. A `failed` answer without a `failure` is treated as
 `pending`. The Word editor shows the same panel instead of opening such a
 document. On touch both panels sit under the phone header, with the file's
-name and its menu (Share, Rename, Move, Delete).
+name and its menu (Share, Rename, Move, Delete). A block's panel on desktop
+(the Word editor, `/app/write/<id>`, or the PDF block, opened on its own and
+not as a card in a document) puts the same name and
+menu in the split's title, read from the document's metadata and access
+queries, since the block's own header is not rendered. In Drive's and Home's desktop
+file views the header names the file beside either panel, and beside a file
+of any type that failed to load, with the same menu (Rename, Move to folder,
+Delete; `UnavailableFileMenu`) read the same way. A touch view that shows the
+file beside its list (Drive on a tablet) puts the file's icon, name and that
+menu, with Share, in its header there.
+
+A PDF whose bytes pdf.js can't read (a damaged file, or another format named
+`.pdf`) shows **This PDF couldn’t be displayed.** with **Try again** and
+**Download**: in the Drive file view, and in the PDF block (the standalone
+`/app/pdf/<id>` view a phone opens), where the block's load answers
+`UNREADABLE` instead of throwing to the app's error page. On touch the panel
+sits under the phone header. **Download** saves the file as Drive's row menu
+does, since there is no open viewer to bake markup and comments in: a `.docx`
+previewed as a PDF rebuilt from its stored parts, any other file as stored.
 
 The unzip step (`docx_unzip_handler`) reads a `.docx` upload by its first
 bytes. An encrypted compound file is marked failed as `password_protected`,
@@ -469,7 +500,11 @@ as before, since the conversion opens files by their content, and stays
 `{owner}/{document_id}/original.docx` in document storage (the upload bucket
 expires objects after a day), and **Download** (`/documents/{id}/export`)
 serves that copy whenever the document has no parts. Nothing writes
-`not_word_document` yet.
+`not_word_document` yet. The Word editor opens such an upload as its PDF
+preview: when the export's bytes aren't a Word package (a zip with
+`[Content_Types].xml` and `word/` parts, so not a `.doc`, a PDF or a
+spreadsheet), it shows the PDF view under its own header instead of the
+editor, and its **Download** still saves the original.
 
 A Word document uploaded before originals were kept can have neither parts
 nor an original. Once it is more than a day old (the upload bucket's expiry),
@@ -558,7 +593,12 @@ existing workspace intact when the flag is off.
   chips. Right-clicking a List row or a Grid card opens the item's actions
   menu (the same Soup entity menu in both layouts); right-clicking the empty
   space around them, outside Trash and Starred, opens the **New** menu's
-  choices, creating in the open folder.
+  choices, creating in the open folder. A desktop pane too narrow for the
+  header's actions hides **List**, **Grid** and **Sort**, then the **Browse** /
+  **All files** tabs, before **New** or **Search Drive** would leave the pane;
+  each comes back once there is room. The sidebar's **My folders** search icon
+  is **Search folders**: it filters the folder tree, while **Search Drive** is
+  the header's.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**
   (opens an agent chat about the open folder, the Drive tab, or the selected
   items), then **Filter files** (the app's shared filter menu, with **Tags**

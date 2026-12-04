@@ -10,6 +10,7 @@ import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
 import { type Dialog, chromium as playwright } from 'playwright-core';
 import { passthrough } from '../../../agent/trace.ts';
 import { keyHeader, startRelay } from '../../../context/relay.ts';
+import { defaultSettings } from '../../settings/registry.ts';
 import { bridgeClient, bridgeHandler, routeName } from '../bridge.ts';
 import { nothingPastedMark, type Step, type Stepped, step } from '../browse.ts';
 import { connectTo } from '../context.ts';
@@ -40,6 +41,10 @@ const pages: Readonly<Record<string, string>> = {
       <a href="/receipt" target="_blank">Receipt</a>`,
   '/receipt': `<a href="/receipt.txt" download>Download receipt</a>`,
   '/token': `<label>Bot token <input readonly id="token" value="${'xoxb-'}1234567890-abcdefghijklmnopqrstuvwx"></label>`,
+  '/pay': `<style>input { background: #fff; color: #000; font: 32px sans-serif; width: 400px; height: 60px }</style>
+      <label>Name <input id="name" value="Ada Lovelace"></label>
+      <label>Card number <input id="card" autocomplete="cc-number" value="4242 4242 4242 4242"></label>
+      <label>Note <input id="note"></label>`,
   '/upload': `<input type="file" id="f" style="display:none" onchange="out.textContent = this.files[0].name"><button onclick="f.click()">Choose file</button><p id="out"></p>`,
 };
 
@@ -73,6 +78,8 @@ beforeAll(async () => {
     downloads: join(profile, 'downloads'),
     snapshots: join(profile, 'snapshots'),
     join,
+    captureScreen: () => Promise.reject(new Error('no screen in this test')),
+    keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
   });
 });
 
@@ -249,9 +256,86 @@ test.skipIf(!available)(
     const shot = join(profile, 'page.png');
     const stepped = await run({ kind: 'screenshot', path: shot });
     expect(stepped.path).toBe(shot);
+    expect(stepped.shot?.bytes).toBe((await Bun.file(shot).bytes()).length);
     expect([...(await Bun.file(shot).bytes()).subarray(1, 4)]).toEqual([
       0x50, 0x4e, 0x47,
     ]);
+  }
+);
+
+/** Whether every pixel of a PNG is black: what a masked field looks like. */
+const allBlack = async (png: Uint8Array): Promise<boolean> => {
+  const { default: sharp } = await import('sharp');
+  const pixels = await sharp(png).removeAlpha().raw().toBuffer();
+  return pixels.every((channel) => channel < 16);
+};
+
+/** The session's tab at `path`, through a connection of the test's own. */
+const tabAt = async (path: string) => {
+  const browser = await playwright.connectOverCDP(endpoint);
+  const context = browser.contexts()[0];
+  const tab = context?.pages().find((each) => each.url() === at(path));
+  if (context === undefined || tab === undefined) throw new Error('no page');
+  return { browser, context, tab };
+};
+
+test.skipIf(!available)(
+  'a screenshot blacks out a card field and a field a vault value was pasted into, and nothing else',
+  async () => {
+    await run({ kind: 'open', url: at('/pay') });
+    const { browser, context, tab } = await tabAt('/pay');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await tab.bringToFront();
+    await tab.evaluate("navigator.clipboard.writeText('s3cret-value')");
+    await run({ kind: 'paste', target: { label: 'Note' } });
+    await browser.close();
+
+    const shotOf = async (label: string) => {
+      const path = join(profile, `${label}.png`);
+      const stepped = await run({
+        kind: 'screenshot',
+        path,
+        element: { label },
+      });
+      expect(stepped.shot?.masked).toBe(2);
+      return Bun.file(path).bytes();
+    };
+    expect(await allBlack(await shotOf('Card number'))).toBe(true);
+    expect(await allBlack(await shotOf('Note'))).toBe(true);
+    expect(await allBlack(await shotOf('Name'))).toBe(false);
+  }
+);
+
+test.skipIf(!available)(
+  "a screen capture sees the page's secret fields blacked out, and the page is as it was after",
+  async () => {
+    await run({ kind: 'open', url: at('/pay') });
+    const { browser, tab } = await tabAt('/pay');
+    const box = await tab.locator('#card').boundingBox();
+    if (box === null) throw new Error('no card field');
+    // The display, as the screen capture reads it: the tab as it is drawn.
+    const screened = browserSession({
+      endpoint,
+      downloads: join(profile, 'downloads'),
+      snapshots: join(profile, 'snapshots'),
+      join,
+      captureScreen: () => tab.screenshot({ clip: box }),
+      keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
+    });
+    const path = join(profile, 'screen.png');
+    const stepped = await step(
+      {
+        driver: async () => ({ kind: 'agent' }),
+        session: screened.step,
+        trace: passthrough,
+      },
+      { kind: 'screenshot', path, area: { kind: 'screen' } }
+    );
+    expect(stepped.shot?.masked).toBe(1);
+    expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
+    expect(await allBlack(await tab.screenshot({ clip: box }))).toBe(false);
+    await screened.close();
+    await browser.close();
   }
 );
 
@@ -356,6 +440,42 @@ test.skipIf(!available)(
 );
 
 test.skipIf(!available)(
+  'typing reads the key delay at each type step, so a changed setting holds from the next field on',
+  async () => {
+    let delay = 0;
+    const typist = browserSession({
+      endpoint,
+      downloads: join(profile, 'downloads'),
+      snapshots: join(profile, 'snapshots'),
+      join,
+      captureScreen: () => Promise.reject(new Error('no screen in this test')),
+      keyDelayMs: () => Promise.resolve(delay),
+    });
+    try {
+      await typist.step({ kind: 'open', url: at('/form') });
+      const fast = await typist.step({
+        kind: 'type',
+        target: { label: 'User' },
+        text: 'ada',
+      });
+      expect(fast.keyDelayMs).toBe(0);
+      delay = 120;
+      const started = Date.now();
+      const slow = await typist.step({
+        kind: 'type',
+        target: { label: 'User' },
+        text: 'ada',
+      });
+      expect(slow.keyDelayMs).toBe(120);
+      // Three keys, two gaps or more between them.
+      expect(Date.now() - started).toBeGreaterThanOrEqual(240);
+    } finally {
+      await typist.close();
+    }
+  }
+);
+
+test.skipIf(!available)(
   'a read that fails shows the page as it is now, like a failed action',
   async () => {
     await run({ kind: 'open', url: at('/form') });
@@ -416,6 +536,8 @@ test.skipIf(!available)(
       snapshots: join(profile, 'snapshots'),
       join,
       places: { writes: [mine], reads: [mine] },
+      captureScreen: () => Promise.reject(new Error('no screen in this test')),
+      keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
     });
     const go = (action: Step) =>
       step(

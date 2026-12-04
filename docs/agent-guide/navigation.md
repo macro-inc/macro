@@ -855,10 +855,10 @@ opened. Every other view searches from the expandable Search icon in its list
 header.
 That header field hands the keyboard to the results: `ArrowDown` or `Enter`
 moves to the first row, where `j`/`k` and the arrows continue, and `Escape`
-leaves the field with the search still on screen. `Escape` in the list then
-steps back one level at a time: it clears a selection first, then the search.
-`Cmd/Ctrl+F` returns to the field with the query selected;
-only the field's X clears from inside it. An empty field collapses on `Escape`.
+leaves the field with the search still on screen. `Escape` in the list clears
+a selection but never the search, in every list header (Email, Tasks, Drive,
+Home, Reviews, CRM, Bookings and the rest): only the field's X ends it.
+`Cmd/Ctrl+F` returns to the field with the query selected. An empty field collapses on `Escape`.
 Check it in Email, Tasks, Drive, and Projects, which land on the first row and
 scroll it into view; a list without the shared list keys keeps the row it was
 on. Where the view has no keyboard list on screen (Passwords, the booking
@@ -868,9 +868,9 @@ search loads counts as having no rows until they arrive. `Enter` on one of Email
 searches still moves to the list, which lands on the first row once that
 search's rows arrive.
 Home's, Chat's and Agents' sidebar search fields follow the same rules, landing
-on the first matching row of the sidebar list; emptying the field from the list
-collapses it back to the Search icon. An `Escape` pressed in the preview or
-conversation beside the sidebar leaves the search alone. Home's and Agents'
+on the first matching row of the sidebar list; `Escape` on an empty field
+collapses it back to the Search icon, and no `Escape`, in the list or in the
+preview or conversation beside it, clears the search. Home's and Agents'
 fields stay open while their query filters the list, including after the
 sidebar remounts (a window narrowed and widened again), and the Search icon
 then closes the field and clears the query, as the field's X does in a list
@@ -1413,7 +1413,34 @@ menu has **Keep as my routine**, which moves it to the main list and stops it
 pausing or being deleted with its creator. Switching a creator off pauses its
 sub-routines and switching it on resumes only those; deleting it deletes them,
 and the delete dialog says **The N routines it created will be deleted too.**
-In a run's details, **Created** lists the sub-routines that run created.
+In a run's details, **Created or spawned again** lists the sub-routines that
+run created or replaced by key.
+
+A routine with steps can define the sub-routines its runs start (its task's
+`sub_routines`; code starts one with `subRoutines.<id>.spawn(...)`). Its
+**Steps** section shows each definition indented under the first code step
+that starts it, as a group named **Sub-routine <name>**: its icon (a button
+that opens the icon picker when routine appearance is on), its name (edited in
+place), a pill for what starts it (**Once · dynamic time**, **Once · N min
+later**, **Repeats · <schedule>**), **Started with** and the inputs each spawn
+gives it, then its own step cards, whose knobs, Ask AI instructions, order and
+**Show code** work as the routine's own, with no **Add step**; its last step
+can't be deleted, and an Ask AI step can't be duplicated (here or in the
+routine). A step that starts a sibling with `macro.routines.spawn('<id>', ...)`
+places that definition too. Definitions no step starts follow the steps under
+**Sub-routines no step starts yet**. Edits save with the routine; removing the
+last definition sends `sub_routines: []`, and a spawned routine's `inputs` are
+sent back as stored. A drafted routine whose sub-routine code fails the type
+check shows the problems on that sub-routine's step and can't be saved until it
+is drafted again. A step whose code still creates a routine inline with
+`macro.routines.create({...})` shows that routine read-only under it (name,
+**Once** / **Repeats**, its prompt) with a note to ask AI to define it as a
+sub-routine.
+Adding sub-routines to a routine that doesn't define any yet needs the owner's
+`enable-routine-sub-routines` flag (on locally without it); without it the save
+is refused with a note to start follow-up routines with
+`macro.routines.create` instead. A routine that already defines sub-routines
+saves its edits either way.
 
 The list's top bar has **Routines** with **All** / **On** tabs (each with a
 count) on the left and **Create routine** and search on the right;
@@ -1867,7 +1894,15 @@ any text with a search operator (`type:task`, `from:me`, `type:doc frogs`), leav
 `MCP setup`. Keys: Tab cycles category, Esc closes; clicking a category, the
 selected one too, leaves focus in the field, so typing goes on there (arrow
 keys on a focused category still move between categories); the menu opens on All again,
-except that a category shortcut opens it on its category. Enter and Shift+Enter
+except that a category shortcut opens it on its category. Esc, a click outside
+and Cmd+K again (`CommandState.dismiss`) keep what was typed, with the
+composer's draft (Search for included); the next opening on All shows it again
+with its text selected (decided as it opens, `beginOpening`), so typing
+replaces it, and a composer draft typed over starts afresh instead of keeping
+its type and fields (`typesOverKeptText`). Choosing a row or finishing in the
+composer (`close`) uses it up, as does closing while the composer sends; a
+category shortcut, entity actions and a command scope open without it and
+leave it for later. Enter and Shift+Enter
 never add a line break to the field, rows or not. The category strip and
 footer have transparent backgrounds.
 

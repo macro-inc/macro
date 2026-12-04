@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { EntityMessageCreateData } from '../../../generated/storage/types.gen';
 import { MacroError } from '../../utils';
 import type { MacroClient } from '../../utils/client';
+import { StaticAudio } from '../audio/audio';
 import { Document } from '../documents/document';
 import { StaticImage } from '../images/image';
 import { Channel } from './channel';
@@ -134,6 +135,20 @@ describe('silent posts', () => {
 
     expect(webhookBodies).toEqual([
       { content: 'build finished', notification_policy: 'Silent' },
+    ]);
+  });
+});
+
+describe('channel.send with audio', () => {
+  test('attaches audio to play inline, as a voice memo is', async () => {
+    const { client, bodies } = recordingClient();
+
+    await Channel.byId(client, 'channel').send('How Thalia sounds', {
+      audio: [StaticAudio.byId(client, 'thalia')],
+    });
+
+    expect(bodies.map((body) => body.attachments)).toEqual([
+      [{ entity_type: 'static/audio', entity_id: 'thalia' }],
     ]);
   });
 });

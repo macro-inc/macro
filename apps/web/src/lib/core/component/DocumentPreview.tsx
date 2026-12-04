@@ -16,6 +16,7 @@ import { calendarMentionOpen } from '@app/features/calendar-view/mention-open-ta
 import { openCalendarEventSplit } from '@app/features/calendar-view/open-calendar-event';
 import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
+import { projectCommentUrl } from '@app/features/projects/project-content';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { URL_PARAMS as URL_PARAMS_CANVAS } from '@block-canvas/constants';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
@@ -40,6 +41,7 @@ import {
   itemToBlockName,
   resolveBlockAlias,
 } from '@core/constant/allBlocks';
+import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { copyBranchNameToClipboard } from '@core/util/branchName';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -203,6 +205,10 @@ export const mentionsAccessories = (
 
     const comment = params[URL_PARAMS_MD.commentId];
     if (comment?.trim()) {
+      return { icon: 'message', note: 'Comment' };
+    }
+  } else if (blockName === 'initiative') {
+    if (params[COMMENT_LINK_PARAM]?.trim()) {
       return { icon: 'message', note: 'Comment' };
     }
   }
@@ -691,6 +697,17 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
       return true;
     }
 
+    // A project already open moves to the comment instead of only coming forward.
+    if (event.shiftKey && type === 'initiative') {
+      openBlockDocument(
+        type,
+        props.documentInfo.id,
+        props.documentInfo.params,
+        true
+      );
+      return true;
+    }
+
     if (event.shiftKey) {
       splitManager.openWithSplit(
         { type, id: props.documentInfo.id, params: props.documentInfo.params },
@@ -756,6 +773,13 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
   const documentLink = () => {
     const mentionTarget = calendarMentionTarget();
     if (mentionTarget) return calendarEventDeepLink(mentionTarget);
+    const projectComment =
+      targetBlockType() === 'initiative'
+        ? props.documentInfo.params?.[COMMENT_LINK_PARAM]
+        : undefined;
+    if (projectComment) {
+      return projectCommentUrl(props.documentInfo.id, projectComment);
+    }
     return buildSimpleEntityUrl(
       { type: targetBlockType(), id: props.documentInfo.id },
       props.documentInfo.params
@@ -805,6 +829,15 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
     if (!splitManager) return false;
 
     const type = targetBlockType();
+    if (type === 'initiative') {
+      openBlockDocument(
+        type,
+        props.documentInfo.id,
+        props.documentInfo.params,
+        true
+      );
+      return true;
+    }
     const existing = splitManager.getSplitByContent(
       type,
       props.documentInfo.id

@@ -187,7 +187,7 @@ per-entity-type search plus a unified search across them — mounted into
 
 - Typed Mail search operators are read out of the query by the service, so
   Mail's search field, the API, the SDK and the AI tools search the same way
-  (`api/search/email_operators.rs`, after `split_search_terms`): `subject:`,
+  (`api/search/email_operators.rs`, after `split_operator_terms`): `subject:`,
   `from:` (`from:me` is `EmailQuery::from_me`: mail from any address of the
   caller's own inboxes, resolved in `simple/filter.rs` `email_search` and
   matched as whole addresses through `EmailSenderCondition`, never the word
@@ -242,10 +242,10 @@ per-entity-type search plus a unified search across them — mounted into
   candidates since an unnamed group matches by one member's name) to
   channels and calls. Where the request reaches channels, calls or calendar
   events and the other operators leave them, `from:` reads; `in:` reads only
-  where they leave channels or calls. With no `type:` and no email left for
-  Mail's operators, both read even where the others leave none of their
-  kinds (`reads_beside_other_kinds`), and the search matches nothing
-  (`from:me assignee:me`). There, `in:<name>` without a `#` (not one of Mail's
+  where they leave channels or calls. With no email left for Mail's
+  operators, both read even where the others or a `type:` leave none of
+  their kinds (`reads_beside_other_kinds`), and the search matches nothing
+  (`from:me assignee:me`, `type:task from:me`). There, `in:<name>` without a `#` (not one of Mail's
   views or `focus`, `names_mail_view`) names the same channels and Mail's
   label of that name (`EmailLabelMatch`), and `from:` with `me`, an address
   or a name names who sent it: channel senders, call speakers, and mail
@@ -276,8 +276,7 @@ per-entity-type search plus a unified search across them — mounted into
   the caller's own inboxes stand in for `me`, every group holding. Beside
   `type:email` it is read here too, unless the request reaches only email
   (Mail's own field), and so is a `-from:` joined by `OR`
-  (`Group::leaves_out_senders`), which Mail's operators would keep as two
-  senders and the word `OR`. Elsewhere (Mail's own field, a single `from:` or
+  (`Group::leaves_out_senders`). Elsewhere (Mail's own field, a single `from:` or
   `in:` beside `type:email`, `-in:`) both stay Mail's, which
   the email operators read. A sender makes channel and call names stop
   matching (a name says nothing of who posted or spoke). Alone, with no
@@ -298,11 +297,21 @@ per-entity-type search plus a unified search across them — mounted into
   per-viewer reads as `contactsNamedBy` (`ContactsPeopleNames`), and the web
   asks the same rule. A people group holding a name applies in
   `apply_names`, assignees as a property filter it returns. `OR` (in any case) between two of the same
-  operator joins their values, and an `OR` beside an operator that joins
-  nothing is dropped; repeated without it, each must hold, and kinds that
+  operator joins their values, and every other `OR` is dropped from the
+  terms unless no other word is left to find (`OR -draft`): `tea OR coffee`
+  searches both words, so no row marks "or". A term typed in quotes from
+  its start (`"OR"`, `"from:me"`, `"-draft"`, `TypedTerm::is_quoted`) is
+  text to find: `split_operator_terms` keeps its quotes through both
+  operator readers and the minus, and `limited_terms` searches it without
+  them (`as_searched`). Chat and company names match
+  their words as one phrase, so `name_search_term` puts back an `OR` between
+  two words; channel names match word by word and drop it, from the terms as
+  typed so a quoted one stays (`channel_name_search_term`), in `/search` and
+  in the agents' `/search/channel/name`. Repeated without it, each must hold, and kinds that
   cannot meet them all are left out, except `type:`, `status:` and
   `priority:` (`takes_one_value`), which an item has one of: their repeated
-  values join the group of their name as alternatives. A value with a
+  values join the group of their name as alternatives. Mail's operators never
+  join: repeated with or without `OR`, each must hold. A value with a
   space is quoted; the Search field quotes a known multi-word tag or
   channel name for the caller. Status and priority need no lookup, nor
   people by `me` or address; tag, inbox, channel and people's names
