@@ -35,6 +35,8 @@ type PageProps = {
   stop(): void;
   /** Receives the stopped page's Back, where focus lands after its prompts. */
   stoppedBack?: (element: HTMLButtonElement) => void;
+  /** The stopped page is counting what only this mailbox added. */
+  checking?: boolean;
 };
 
 export function EmailPolicyNotices(props: {
@@ -666,7 +668,12 @@ export function EmailPolicyPages(props: PageProps) {
               {t('crm.policyInboxConnected')}
             </p>
           </SettingsSection>
-          <div class="flex justify-end">
+          <div class="flex flex-wrap items-center justify-end gap-3">
+            <Show when={props.checking}>
+              <p class="text-sm text-ink-muted" role="status">
+                {t('crm.removalChecking')}
+              </p>
+            </Show>
             <Button
               ref={(element) => props.stoppedBack?.(element)}
               variant="secondary"

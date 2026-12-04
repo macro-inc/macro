@@ -33,7 +33,7 @@ import type { AgentScreenModel } from '../views/shared/agent-screen-model';
  * `capabilities`),
  * `?width=<px>` for the desktop split, `?theme=dark`, `?secret` (a driver's copy
  * brings nothing back, as when a vault secret is on the guest's clipboard),
- * `?activity=working|idle|long` for the agent's status line.
+ * `?activity=working|idle|long|listening` for the agent's status line.
  */
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.themeLight = String(
@@ -52,24 +52,33 @@ const agentName = params.get('name') ?? 'Eve';
 /** The agent's status line, as the harness sends it with each state. */
 function activity(): ScreenState['activity'] {
   const at = '2026-12-01T10:00:00Z';
-  return match(params.get('activity'))
-    .returnType<ScreenState['activity']>()
-    .with('working', () => ({
-      line: 'Solving the CAPTCHA on the sign-in page…',
-      kind: 'working',
-      at,
-    }))
-    .with('idle', () => ({
-      line: 'Next: Weekly report, Monday 9:00',
-      kind: 'idle',
-      at,
-    }))
-    .with('long', () => ({
-      line: 'Comparing the three quarterly vendor invoices against the purchase orders in the shared folder',
-      kind: 'working',
-      at,
-    }))
-    .otherwise(() => null);
+  return (
+    match(params.get('activity'))
+      .returnType<ScreenState['activity']>()
+      .with('working', () => ({
+        line: 'Solving the CAPTCHA on the sign-in page…',
+        kind: 'working',
+        at,
+      }))
+      .with('idle', () => ({
+        line: 'Next: Weekly report, Monday 9:00',
+        kind: 'idle',
+        at,
+      }))
+      // A listening session that ends an hour from now.
+      .with('listening', () => ({
+        line: 'Listening to a recording',
+        kind: 'working',
+        at,
+        listeningUntil: new Date(Date.now() + 3_600_000).toISOString(),
+      }))
+      .with('long', () => ({
+        line: 'Comparing the three quarterly vendor invoices against the purchase orders in the shared folder',
+        kind: 'working',
+        at,
+      }))
+      .otherwise(() => null)
+  );
 }
 
 function serverState(): ScreenState {

@@ -46,6 +46,8 @@ export type ConfirmDialogProps = ManagedDialogProps &
   ConfirmDialogDisplayProps & {
     onConfirm: () => void;
     pending?: boolean;
+    /** Which choice is pending, shown with a spinner on phones: confirm by default. */
+    pendingAction?: 'confirm' | 'cancel';
   };
 
 /** Controlled confirmation UI: a dialog on desktop, a drawer on mobile. */

@@ -54,7 +54,8 @@ import { addressing, agentTurns, logSession, type Turns } from '../session.ts';
 import type { Emit } from '../types.ts';
 import { sessionOptions, type Voice } from '../voices.ts';
 import { clipFrameMs, clipFrames, type WorkingTime } from '../working.ts';
-import { gatewayStt, gatewayTts, type SpeechRelay } from './speech.ts';
+import { gatewayStt, gatewayTts } from './speech.ts';
+import type { SpeechRelay } from './speech-socket.ts';
 
 /**
  * The session won't reply without an LLM object. Replies come from

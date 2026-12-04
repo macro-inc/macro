@@ -130,6 +130,7 @@ export function createMockFormContext(options: {
     updateMetadata: () => okAsync(undefined),
     renameForm: () => okAsync(undefined),
     trashForm: () => okAsync(undefined),
+    announceTrashed: () => {},
     confirm: async () => true,
     columns: () => writes,
     responses: {

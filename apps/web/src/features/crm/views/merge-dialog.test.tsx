@@ -269,6 +269,11 @@ const KEPT = {
   identifiers: ['kept.example.com'],
 };
 const OLD = { id: 'old', name: 'Old Co', identifiers: ['old.example.com'] };
+/** What a finished merge announces: the records as its review named them. */
+const MERGED = {
+  survivor: { id: 'kept', name: 'Kept Co' },
+  merged: [{ id: 'old', name: 'Old Co' }],
+};
 
 function review(overrides: Partial<MergeReview> = {}): MergeReview {
   return {
@@ -415,10 +420,7 @@ it('reviews the merge into the company kept and commits that review', async () =
     }),
     expect.any(Function)
   );
-  expect(onMerged).toHaveBeenCalledWith({
-    survivor: KEPT,
-    merged: [OLD],
-  });
+  expect(onMerged).toHaveBeenCalledWith(MERGED);
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
@@ -1688,9 +1690,7 @@ it('while a confirm waits for the connection, says so and closes; the merge stil
 
   setOnline(true);
   answer({ ok: true, value: { survivorId: 'kept', mergedIds: ['old'] } });
-  await vi.waitFor(() =>
-    expect(onMerged).toHaveBeenCalledWith({ survivor: KEPT, merged: [OLD] })
-  );
+  await vi.waitFor(() => expect(onMerged).toHaveBeenCalledWith(MERGED));
   expect(commit).toHaveBeenCalledOnce();
   expect(onOpenChange).toHaveBeenCalledOnce();
   expect(onMerged).toHaveBeenCalledOnce();
@@ -1971,9 +1971,7 @@ it('says so once a merge held online has waited a while, and closes; the merge s
   vi.useRealTimers();
 
   answer({ ok: true, value: { survivorId: 'kept', mergedIds: ['old'] } });
-  await vi.waitFor(() =>
-    expect(onMerged).toHaveBeenCalledWith({ survivor: KEPT, merged: [OLD] })
-  );
+  await vi.waitFor(() => expect(onMerged).toHaveBeenCalledWith(MERGED));
   expect(commit).toHaveBeenCalledOnce();
   expect(onOpenChange).toHaveBeenCalledOnce();
 });

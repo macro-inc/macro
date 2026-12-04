@@ -102,11 +102,55 @@ impl AutomaticDeclineRepository for PgCalendarRepository {
         lease: &OutlookCalendarLease,
         id: Uuid,
         confirmed: bool,
-    ) -> Result<(), Report> {
+    ) -> Result<bool, Report> {
+        let target = lease
+            .target
+            .as_ref()
+            .ok_or_else(|| rootcause::report!("Calendar target missing"))?;
         let mut tx = self.pool.begin().await.map_err(report)?;
+        let mut log = ChangeLogBatch::default();
         fence(&mut tx, lease).await?;
-        sqlx::query!("UPDATE calendar_outlook_declines SET confirmed_at=CASE WHEN $3 THEN now() ELSE confirmed_at END,next_check_at=now()+interval '120 seconds' WHERE id=$1 AND mailbox_key=calendar_outlook_mailbox_key($2)",id,lease.binding.link_id,confirmed).execute(&mut *tx).await.map_err(report)?;
-        tx.commit().await.map_err(report)
+        // The issue shows from the observation that finds the reply still
+        // unconfirmed past its timeout, so that write can log it.
+        let changed = sqlx::query_scalar!(
+            r#"
+            WITH previous AS (
+                SELECT id, confirmed_at IS NULL AND unconfirmed_at IS NOT NULL AS shown
+                FROM calendar_outlook_declines
+                WHERE id = $1 AND mailbox_key = calendar_outlook_mailbox_key($2)
+                FOR UPDATE
+            )
+            UPDATE calendar_outlook_declines d
+            SET confirmed_at = CASE WHEN $3 THEN now() ELSE d.confirmed_at END,
+                unconfirmed_at = CASE
+                    WHEN NOT $3 AND d.unconfirmed_at IS NULL
+                        AND d.submitted_at < now() - interval '5 minutes'
+                    THEN now()
+                    ELSE d.unconfirmed_at
+                END,
+                next_check_at = now() + interval '120 seconds'
+            FROM previous
+            WHERE d.id = previous.id
+            RETURNING previous.shown
+                IS DISTINCT FROM (d.confirmed_at IS NULL AND d.unconfirmed_at IS NOT NULL)
+                AS "changed!"
+            "#,
+            id,
+            lease.binding.link_id,
+            confirmed
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(report)?
+        .unwrap_or(false);
+        if changed {
+            log.record(
+                lease.binding.link_id,
+                CalendarChangeOp::UpsertCalendar(target.calendar_id),
+            );
+        }
+        log.commit(tx).await?;
+        Ok(changed)
     }
 
     async fn defer_away_submission(

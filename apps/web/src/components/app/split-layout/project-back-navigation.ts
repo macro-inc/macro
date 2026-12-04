@@ -1,8 +1,20 @@
 import { isProjectSection } from '@app/features/projects/core/project';
 import { parseProjectRoute } from '@app/features/projects/core/route';
-import { isRecord } from '@app/lib/split-router';
+import { type Entry, isRecord, type PaneId } from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';
 import type { SplitContent, SplitHandle } from './layoutManager';
+
+type PaneHistories = Record<
+  'goBackTo' | 'removeEntries',
+  (
+    pane: PaneId,
+    predicate: (entry: Entry) => boolean
+  ) => boolean | Promise<boolean>
+> & {
+  panes(): readonly PaneId[];
+  entry(pane: PaneId): Entry | undefined;
+  settled(): Promise<void>;
+};
 
 function projectDetails(match: unknown) {
   if (!isRecord(match) || match.id !== 'tasks-project') return;
@@ -26,9 +38,12 @@ export function projectLocation(content: SplitContent | null) {
     }
   }
 
-  const metadata = content?.entryMetadata;
-  if (!isRecord(metadata) || !isRecord(metadata.route)) return;
-  const matches = metadata.route.matches;
+  return routedProjectLocation(content?.entryMetadata);
+}
+
+function routedProjectLocation(location: unknown) {
+  if (!isRecord(location) || !isRecord(location.route)) return;
+  const matches = location.route.matches;
   if (!Array.isArray(matches)) return;
   const leaf: unknown = matches.at(-1);
   if (!isRecord(leaf)) return;
@@ -100,4 +115,42 @@ export function runProjectBack(
   if (navigated) return;
   const next = projectBackFallback(handle.content());
   if (next) handle.replace({ next, mergeHistory: true });
+}
+
+/** Whether an entry shows a project: its route, or a legacy project entry. */
+function showsProject(entry: Entry, projectId: string) {
+  const leaf = entry.location.route.matches.at(-1);
+  if (leaf?.id === 'legacy-content') {
+    const { type, id } = leaf.params;
+    if (type === 'initiative') return id === projectId;
+    return (
+      type === 'component' &&
+      typeof id === 'string' &&
+      parseProjectRoute(id)?.id === projectId
+    );
+  }
+  const location = routedProjectLocation(entry.location);
+  return location?.kind !== 'list' && location?.projectId === projectId;
+}
+
+/**
+ * After a project is deleted, leaves the page that still shows it the way its
+ * Back does, or for the Projects list when nothing came before it, then drops
+ * the project from every pane's history so neither Back nor Forward reopens it.
+ */
+export async function leaveDeletedProject(
+  router: PaneHistories,
+  projectId: string,
+  page?: { pane: PaneId; openProjects(): unknown }
+) {
+  const shows = (entry: Entry) => showsProject(entry, projectId);
+  if (page && !(await router.goBackTo(page.pane, (entry) => !shows(entry)))) {
+    // Also false when another navigation superseded the way back: let it land.
+    await router.settled();
+    const current = router.entry(page.pane);
+    if (current && shows(current)) await page.openProjects();
+  }
+  // Removing a pane's entries cancels the navigation it has in flight.
+  await router.settled();
+  for (const pane of router.panes()) await router.removeEntries(pane, shows);
 }

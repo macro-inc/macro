@@ -20,7 +20,6 @@ export default {
   viewModeLabel: 'View mode',
   viewList: 'List',
   viewGrid: 'Grid',
-  viewColumns: 'Columns',
   foldersFirst: 'Folders first',
   sortBy: 'Sort files',
   sortDirectionAsc: 'Ascending',
@@ -122,6 +121,7 @@ export default {
 
   // Search & filters
   searchDrivePlaceholder: 'Search Drive',
+  searchFolders: 'Search folders',
   searchFolderPlaceholder: 'Search in {{name}}',
   searchTrashPlaceholder: 'Search Trash',
   searchStarredPlaceholder: 'Search Starred',
@@ -129,6 +129,7 @@ export default {
   searchAllDrive: 'Search all of Drive',
   clearSearch: 'Clear search',
   clearAllFilters: 'Clear all',
+  filterFiles: 'Filter files',
   activeFilterRemove: 'Remove {{label}} filter',
   filterTypeLabel: 'Type',
   filterTypeDatabase: 'Database',
@@ -146,6 +147,7 @@ export default {
   filterTypeOther: 'Other',
   filterTagLabel: 'Tag',
   filterTagsLabel: 'Tags',
+  filterTagsSearchPlaceholder: 'Search tags…',
   filterCreatorLabel: 'People',
   filterModifiedLabel: 'Modified',
   filterSourceLabel: 'Source',
@@ -273,11 +275,8 @@ export default {
   loadFailed: 'Drive items couldn’t be loaded.',
   tryAgain: 'Try again',
   loadMore: 'Load more',
-
-  // Columns view
-  columnRootTitle: 'My Drive',
-  columnEmpty: 'Empty folder',
-  columnPreviewHeading: 'Preview',
-  columnsPreviewOwner: 'Owner',
-  columnsPreviewKind: 'Kind',
+  loadMoreInSection: 'Load more in {{section}}',
+  tryAgainInSection: 'Try again loading {{section}}',
+  sharedSectionLoadFailed: 'This section couldn’t be loaded.',
+  folderEmpty: 'Empty folder',
 };

@@ -9,6 +9,7 @@ import {
   clearOwnTouchFloors,
   ownTouchStamp,
 } from '@queries/soup/normalized-cache/own-touch';
+import type { CodeReviewStack } from '@service-storage/generated/schemas';
 import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import fc from 'fast-check';
@@ -263,6 +264,54 @@ function goldenInputs(
     );
 }
 
+describe('stored PR stack snapshots', () => {
+  it('keeps source-scoped IDs and provider order, including a confirmed removal', async () => {
+    const { groups } = readGoldenGroups<GoldenCase>(
+      await readFile(GOLDENS, 'utf8')
+    );
+    const record = groups.SoupItemFields.find(
+      ({ record }) => record.__typename === 'GraphqlSoupForeignEntity'
+    )?.record;
+    if (!record || record.__typename !== 'GraphqlSoupForeignEntity') {
+      throw new Error('The recorded corpus must include a PR record');
+    }
+    const stack: CodeReviewStack = {
+      id: 'native-stack',
+      source: 'provider_native',
+      position: 2,
+      items: [
+        {
+          providerId: 'provider-base',
+          number: 1,
+          title: 'Base change',
+          status: 'merged',
+          url: 'https://github.com/owner/repo/pull/1',
+        },
+        {
+          providerId: 'provider-tip',
+          macroPrId: '00000000-0000-7000-8000-000000000002',
+          number: 2,
+          title: 'Tip change',
+          status: 'draft',
+          url: 'https://github.com/owner/repo/pull/2',
+        },
+      ],
+    };
+    expect(
+      graphqlSoupEntity({ ...record, sourceMetadata: { stack } })
+    ).toMatchObject({
+      metadata: { stack },
+    });
+    expect(
+      graphqlSoupEntity({ ...record, sourceMetadata: { stack: null } })
+    ).toMatchObject({
+      metadata: { stack: null },
+    });
+    expect(graphqlSoupEntity({ ...record, sourceMetadata: {} })).toMatchObject({
+      metadata: { stack: undefined },
+    });
+  });
+});
 describe('the recorded Soup entity goldens', () => {
   it('records or reads one case set per document', async () => {
     if (process.env.RECORD_SOUP_ENTITY_GOLDENS) {

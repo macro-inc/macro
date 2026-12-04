@@ -16,7 +16,7 @@ use tracing::Instrument;
 use super::{AgentMailboxService, MailboxAddress, internal};
 use crate::domain::models::{AgentMailboxError, MailboxSetup, ProvisionFailure, Reconciled};
 use crate::domain::ports::{
-    AgentDirectory, AgentMailboxRepository, MailProvider, TeammatesRollout,
+    AgentDirectory, AgentMailboxRepository, MailChanges, MailProvider, TeammatesRollout,
 };
 
 /// Most agents one reconcile round makes mailboxes for, and most it
@@ -82,13 +82,14 @@ fn count(name: &'static str, outcome: &str) {
         .add(1, &[KeyValue::new("outcome", outcome.to_owned())]);
 }
 
-impl<Repository, Provider, Directory, Rollout>
-    AgentMailboxService<Repository, Provider, Directory, Rollout>
+impl<Repository, Provider, Directory, Rollout, Changes>
+    AgentMailboxService<Repository, Provider, Directory, Rollout, Changes>
 where
     Repository: AgentMailboxRepository,
     Provider: MailProvider,
     Directory: AgentDirectory,
     Rollout: TeammatesRollout,
+    Changes: MailChanges,
 {
     /// Make the agent's mailbox now, as its invite does. A failure is
     /// recorded for the reconciler's retry and shown to its team admins;

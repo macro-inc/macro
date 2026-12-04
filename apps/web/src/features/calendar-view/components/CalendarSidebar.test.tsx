@@ -143,18 +143,23 @@ vi.mock('@core/context/user', () => ({
   },
   useEmail: () => () => 'viewer@example.com',
 }));
-vi.mock('@core/user', () => ({
-  getDisplayName: (id: string) =>
+vi.mock('@core/user', () => {
+  const getDisplayName = (id: string) =>
     id === 'macro|jackson@macro.com'
       ? 'Jackson Kustec'
-      : `Teammate ${id.slice('macro|teammate-'.length, id.indexOf('@'))}`,
-  tryMacroId: (id: string) => id,
-  macroIdToEmail: (id: string) => id.slice('macro|'.length),
-  getShownEmailFor: (id: string) => id.slice('macro|'.length),
-  useAugmentUserWithDmActivity:
-    () => (user: { id: string; email: string; name?: string }) =>
-      user,
-}));
+      : `Teammate ${id.slice('macro|teammate-'.length, id.indexOf('@'))}`;
+  return {
+    getDisplayName,
+    idToDisplayName: getDisplayName,
+    tryMacroId: (id: string) => id,
+    macroIdToEmail: (id: string) => id.slice('macro|'.length),
+    idToEmail: (id: string) => id.slice('macro|'.length),
+    getShownEmailFor: (id: string) => id.slice('macro|'.length),
+    useAugmentUserWithDmActivity:
+      () => (user: { id: string; email: string; name?: string }) =>
+        user,
+  };
+});
 vi.mock('@core/component/UserIcon', () => ({
   UserIcon: () => <span />,
 }));
@@ -326,6 +331,10 @@ vi.mock('@app/features/calendar/components/CalendarViewContext', () => ({
     sourcesReady: () => true,
     teamOooMembers: () => teamMemberIds.map((user_id) => ({ user_id })),
     teamOooMemberIds: () => new Set(chosenMembers()),
+    teamOooDefaultMemberIds: () => new Set(teamMemberIds.slice(0, 5)),
+    setTeamOooMembers: (ids: readonly string[]) =>
+      setChosenMembers(teamMemberIds.filter((id) => ids.includes(id))),
+    resetTeamOooMembers: () => setChosenMembers(teamMemberIds.slice(0, 5)),
     selectedEvent,
     selectedEventAnchor,
     selectEvent,
@@ -345,7 +354,7 @@ vi.mock('@app/features/calendar/context/calendar-navigation-context', () => ({
   }),
 }));
 vi.mock('../calendar-focus-target', () => ({
-  useCalendarFocus: () => ({ focusOccurrence }),
+  useCalendarFocus: () => ({ focusOccurrence, pendingTarget: () => undefined }),
 }));
 vi.mock('@app/components/view-shell', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

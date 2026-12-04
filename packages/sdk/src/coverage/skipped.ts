@@ -47,8 +47,6 @@ export const agentHarnessExcluded = [
   'completeClaudeSignIn', // Computer account credentials are managed in the app.
   'getClaudeMode', // Computer account credentials are managed in the app.
   'startClaudeSignIn', // Computer account credentials are managed in the app.
-  'getAgentVoices', // The agent voice picker is an admin app flow.
-  'getAgentVoiceSample', // The agent voice picker is an admin app flow.
   // An agent teammate's computer keeps its browser network: it reads it,
   // renews its residential proxy lease and reports a failing proxy.
   'getOwnTeamAgentBrowserNetwork',
@@ -359,7 +357,6 @@ export const staticFilesExcluded = [
   'handleBulkDeleteFile',
   'handleDeleteFile',
   'handleGetMetadata',
-  'putPresignedUrl',
 ] as const satisfies readonly (keyof StaticFilesSdk)[];
 
 export const staticFilesBacklog =
@@ -543,17 +540,8 @@ export const storageExcluded = [
   'whatsappStartLookup',
 ] as const satisfies readonly (keyof StorageSdk)[];
 
-export const storageBacklog = [
-  // A person's planned sessions on a task; wrapped on Task (planTime) and the
-  // time namespace with the agent docs that say when to plan and when to log.
-  'deletePlannedSession',
-  'getPlannedSession',
-  'listPlannedSessions',
-  'listTaskPlannedSessions',
-  'logPlannedSession',
-  'planTime',
-  'updatePlannedSession',
-] as const satisfies readonly (keyof StorageSdk)[];
+export const storageBacklog =
+  [] as const satisfies readonly (keyof StorageSdk)[];
 
 export const unfurlExcluded = [
   'proxyRequestHandler',

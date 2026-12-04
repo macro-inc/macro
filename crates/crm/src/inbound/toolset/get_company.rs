@@ -5,9 +5,7 @@ use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use entity_access::domain::{
-    models::{
-        Entity, EntityAccessReceipt, EntityPermission, EntityType, TeamRole, ViewAccessLevel,
-    },
+    models::{EntityAccessReceipt, EntityType, ViewAccessLevel},
     ports::EntityAccessService,
 };
 use models_properties::DataType;
@@ -23,10 +21,7 @@ use crate::domain::{
     service::CrmService,
 };
 
-use super::{
-    CrmToolContext, ToolCompanyStage, company_receipt, crm_error, extract_company_crm_props,
-    load_stage_option_catalog,
-};
+use super::{CrmToolContext, company_receipt, crm_error};
 
 /// A contact belonging to the company.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -107,20 +102,10 @@ pub struct GetCompanyResponse {
     pub first_interaction: DateTime<Utc>,
     /// Most recent known email interaction with this company.
     pub last_interaction: DateTime<Utc>,
-    /// The company's own Stage property, if set; separate from any
-    /// pipeline entry's stage.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub stage: Option<ToolCompanyStage>,
-    /// Macro user id of the company's owner, if set.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub owner_user_id: Option<String>,
-    /// The company's revenue (dollars), if set.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub revenue: Option<f64>,
     /// Contacts attached to this company.
     pub contacts: Vec<CompanyContactItem>,
-    /// All properties attached to this company (builtin Stage / Owner /
-    /// Revenue plus custom ones), with current values and select options.
+    /// The team's custom properties attached to this company, with current
+    /// values and select options.
     pub properties: Vec<CompanyPropertyItem>,
     /// Human-readable summary.
     pub summary: String,
@@ -130,7 +115,7 @@ pub struct GetCompanyResponse {
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[schemars(
     title = "GetCompany",
-    description = "Fetch one of the team's CRM companies by id, with its domains, contacts, its own Stage / Owner / Revenue properties (not a pipeline deal's), and all attached property values (including custom properties and the valid stage options). Use ListCompanies to find company ids. To change one of the company's own properties (its Stage, Owner, Revenue or a custom property) call SetEntityProperty with entity_type=company, the company id, and a property_definition_id / option id from this response. Deals in a pipeline have their own stage and fields: find them with FindPipelineEntries (recordIds = this company's id) and change them with UpdatePipelineEntries."
+    description = "Fetch one of the team's CRM companies by id, with its domains, contacts and custom property values (with select options). Use ListCompanies to find company ids. To change a custom property call SetEntityProperty with entity_type=company, the company id, and a property_definition_id / option id from this response. A company's deals (stage, owner, revenue) live on its pipeline entries: find them with FindPipelineEntries (recordIds = this company's id) and change them with UpdatePipelineEntries."
 )]
 pub struct GetCompany {
     /// The CRM company id to fetch.
@@ -159,7 +144,7 @@ where
     ) -> ToolResult<Self::Output> {
         tracing::info!(params=?self, "Get CRM company");
 
-        let (receipt, team_id) = company_receipt::<ViewAccessLevel, _>(
+        let receipt = company_receipt::<ViewAccessLevel, _>(
             &*service_context.entity_access_service,
             &request_context,
             self.company_id,
@@ -190,36 +175,10 @@ where
                 internal_error: e.into(),
             })?;
 
-        // `company_receipt` resolved `team_id` from the
-        // ownership row that granted access, so the caller's membership of
-        // that team is proven; Member is the floor every member satisfies.
-        let team_receipt = EntityAccessReceipt::try_new_authenticated_user(
-            request_context.user_id.clone(),
-            Entity {
-                entity_id: team_id.to_string(),
-                entity_type: EntityType::Team,
-            },
-            EntityPermission::TeamRole {
-                role: TeamRole::Member,
-            },
-        )
-        .map_err(|e| ToolCallError {
-            description: "failed to verify access to the CRM company".to_string(),
-            internal_error: e.into(),
-        })?;
-        let stage_catalog =
-            load_stage_option_catalog(&*service_context.properties, &team_receipt).await?;
-        let crm_props = extract_company_crm_props(&properties, &stage_catalog);
-
         let name = record.name.clone();
         let summary = format!(
-            "CRM company {}{} with {} contact{}, {} propert{}.",
+            "CRM company {} with {} contact{}, {} propert{}.",
             name.as_deref().unwrap_or("(unnamed)"),
-            crm_props
-                .stage
-                .as_ref()
-                .map(|s| format!(" in stage {}", s.label))
-                .unwrap_or_default(),
             record.contacts.len(),
             if record.contacts.len() == 1 { "" } else { "s" },
             properties.len(),
@@ -244,9 +203,6 @@ where
             // row-lifecycle timestamps.
             first_interaction: record.company.created_at,
             last_interaction: record.company.updated_at,
-            stage: crm_props.stage,
-            owner_user_id: crm_props.owner_user_id,
-            revenue: crm_props.revenue,
             contacts: record.contacts.into_iter().map(Into::into).collect(),
             properties: properties.into_iter().map(to_property_item).collect(),
             summary,

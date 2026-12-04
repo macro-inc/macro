@@ -1,3 +1,4 @@
+import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createEffect, createMemo, on } from 'solid-js';
 import type {
@@ -5,19 +6,80 @@ import type {
   OutgoingEmail,
 } from '../../email-compose/context/compose-capabilities';
 import type { EmailMessage } from '../../email-message/core/email-message';
+import { operationDescription } from '../../email-message/core/message-operation';
 import type { EmailThreadSource } from '../context/email-thread-context';
 import type { EmailThread } from '../core/email-thread';
 import { messageTime } from '../core/thread-messages';
 
-type PendingSend = { send: OutgoingEmail; shownAt: string };
+type PendingSend = {
+  send: OutgoingEmail;
+  shownAt: string;
+  /** The messages the thread read held when the send was first shown. */
+  before: readonly string[];
+};
 type SentMessage = { sendAttemptId: string; messageIds: readonly string[] };
+
+/**
+ * The server accepted it and holds it until its undo window ends, with no
+ * problem to report about the send.
+ */
+const heldForDelivery = (message: EmailMessage) =>
+  !message.is_draft &&
+  !message.internal_date_ts &&
+  (message.scheduled_send_time != null ||
+    message.scheduled_send_status != null) &&
+  !(message.operation && operationDescription(message.operation));
+
+/**
+ * Gives each send one of its candidate copies and each copy to one send, so
+ * that every send that can have a copy gets one: a send shown later can see
+ * fewer copies than one shown before it.
+ */
+function claimCopies(candidates: ReadonlyMap<PendingSend, readonly string[]>) {
+  const claimedBy = new Map<string, PendingSend>();
+  const claim = (entry: PendingSend, tried: Set<string>): boolean => {
+    for (const id of candidates.get(entry) ?? []) {
+      if (tried.has(id)) continue;
+      tried.add(id);
+      const holder = claimedBy.get(id);
+      if (holder && !claim(holder, tried)) continue;
+      claimedBy.set(id, entry);
+      return true;
+    }
+    return false;
+  };
+  for (const entry of candidates.keys()) claim(entry, new Set());
+  return [...claimedBy.keys()];
+}
+
+const deliveredCopy = (message: EmailMessage) =>
+  !message.is_draft && !heldForDelivery(message);
+
+/**
+ * The server's copy of a send the outbox has no answer for yet, which it
+ * names only once that answer arrives: new since Send, held, from the
+ * send's inbox and replying to the same message.
+ */
+const unansweredCopy = (entry: PendingSend, message: EmailMessage) =>
+  entry.send.sendTime === undefined &&
+  !entry.send.delivered &&
+  heldForDelivery(message) &&
+  !entry.before.includes(message.db_id) &&
+  message.link_id === entry.send.inboxId &&
+  (message.replying_to_id ?? null) ===
+    (entry.send.message.replying_to_id ?? null);
 
 /** Show approved sends as sent in this surface until the thread read catches up. */
 export function createOptimisticThreadSend(
   source: EmailThreadSource,
   compose: Pick<EmailComposeContext, 'delivery' | 'accounts' | 'viewerEmail'>
 ): EmailThreadSource {
-  const outgoing = createMemo(() => compose.delivery.outgoing?.() ?? []);
+  // The outbox lists every send again each time it checks on one. A sent
+  // reply's card must keep its message while nothing changed: its operation
+  // notice remounts with it, and a remount restarts that notice's poll.
+  const outgoing = createMemo(() => compose.delivery.outgoing?.() ?? [], [], {
+    equals: deepEqual,
+  });
   const tracked = createMemo(
     (previous: { pending: PendingSend[]; confirmed: Set<string> }) => {
       const messages = source.thread()?.messages ?? [];
@@ -36,22 +98,25 @@ export function createOptimisticThreadSend(
           ),
       ]) {
         if (confirmed.has(send.sendAttemptId)) continue;
+        // Until delivery the server's copy has no date: this one stands in,
+        // unless that copy reports a problem with the send.
         if (
           messages.some(
             (message) =>
-              !message.is_draft && send.messageIds.includes(message.db_id)
+              deliveredCopy(message) && send.messageIds.includes(message.db_id)
           )
         ) {
           // Once the read shows it, a later deletion must not resurrect it.
           confirmed.add(send.sendAttemptId);
           continue;
         }
+        const shown = previous.pending.find(
+          (entry) => entry.send.sendAttemptId === send.sendAttemptId
+        );
         pending.push({
           send,
-          shownAt:
-            previous.pending.find(
-              (entry) => entry.send.sendAttemptId === send.sendAttemptId
-            )?.shownAt ?? new Date().toISOString(),
+          shownAt: shown?.shownAt ?? new Date().toISOString(),
+          before: shown?.before ?? messages.map((message) => message.db_id),
         });
       }
       return { pending, confirmed };
@@ -137,6 +202,30 @@ export function createOptimisticThreadSend(
     );
     if (!sends.length) return current;
     const ids = new Set(sends.flatMap(({ send }) => send.messageIds));
+    const known = new Set(sent().flatMap((entry) => entry.messageIds));
+    const candidates = new Map(
+      sends
+        .filter(
+          (entry) =>
+            !current.messages.some(
+              (message) =>
+                !message.is_draft &&
+                entry.send.messageIds.includes(message.db_id)
+            )
+        )
+        .map((entry) => [
+          entry,
+          current.messages
+            .filter(
+              (message) =>
+                !ids.has(message.db_id) &&
+                !known.has(message.db_id) &&
+                unansweredCopy(entry, message)
+            )
+            .map((message) => message.db_id),
+        ])
+    );
+    for (const id of claimCopies(candidates)) ids.add(id);
     const shown = current.messages.filter((message) => !ids.has(message.db_id));
     // A send sorts at the time it goes out. Until the server accepts it and
     // says when, it goes out after everything the thread shows and every
@@ -149,7 +238,7 @@ export function createOptimisticThreadSend(
         ...sends.map(({ send }) => Date.parse(send.sendTime ?? '')),
       ].filter((time) => Number.isFinite(time))
     );
-    const sent = sends.map((entry) => {
+    const projected = sends.map((entry) => {
       const goesOut =
         entry.send.sendTime ??
         new Date(Math.max(Date.parse(entry.shownAt), latest + 1)).toISOString();
@@ -157,7 +246,7 @@ export function createOptimisticThreadSend(
       if (Number.isFinite(at)) latest = Math.max(latest, at);
       return sentMessage(current, entry, goesOut);
     });
-    return { ...current, messages: [...shown, ...sent] };
+    return { ...current, messages: [...shown, ...projected] };
   };
 
   // A delivered send leaves the outbox, but its message is still the reader's.

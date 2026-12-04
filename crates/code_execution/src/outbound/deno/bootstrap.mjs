@@ -258,6 +258,11 @@ try {
         return [name, handle(item.id)];
       }));
     }
+    // A routine's sub-routines arrive as their ids; code gets a `spawn` for
+    // each, which creates one through the SDK.
+    args.subRoutines = Object.fromEntries((Array.isArray(args.subRoutines) ? args.subRoutines : [])
+      .map((id) => [id, {spawn: (options) => macro.routines.spawn(id, options)}]));
+    args.inputs ??= {};
     value = await main(args);
   } else {
     const session = context.sessionId ? macro.agentSessions.byId(context.sessionId) : undefined;

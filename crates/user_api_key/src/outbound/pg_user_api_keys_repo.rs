@@ -222,6 +222,35 @@ impl UserApiKeysRepo for PgUserApiKeysRepo {
     }
 
     #[tracing::instrument(err, skip_all)]
+    async fn delete_keys_named_before(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        name: &str,
+        hash: &[u8; 32],
+    ) -> Result<u64, Self::Err> {
+        // The key is found by its unique hash; the user's keys by
+        // (user_id, created_at), a user holding at most a few dozen.
+        let result = sqlx::query!(
+            r#"
+            DELETE FROM "UserApiKey" AS older
+            USING "UserApiKey" AS kept
+            WHERE kept.hash = $3
+              AND kept.user_id = $1
+              AND kept.name = $2
+              AND older.user_id = $1
+              AND older.name = $2
+              AND older.created_at < kept.created_at
+            "#,
+            user_id.as_ref(),
+            name,
+            &hash[..],
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
+    #[tracing::instrument(err, skip_all)]
     async fn find_user_id_by_key(
         &self,
         key: &UserApiKey,

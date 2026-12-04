@@ -837,8 +837,12 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	font-size: var(--text-xxs);
 }
 
+/* The all-day row's label is hidden: the hour labels alone set the gutter's width, whatever the label says in the interface language. */
 .calendar-view .fc .fc-timegrid-axis-cushion {
 	opacity: 0;
+	max-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
 }
 
 .calendar-view .fc .fc-timegrid-axis,
@@ -1111,4 +1115,141 @@ html[data-touch-device="true"] .calendar-view-content {
 	width: 100%;
 	min-width: 0;
 	color: var(--fc-event-text-color);
+}
+
+/* A task's time on the grid. Planned time is set aside, not taken: the
+   surface with a thin outline. Logged time is the same shape in a quiet
+   tint, and a planned block that passed unlogged fades to a dashed outline
+   with no fill. The timer's red edges a block while it times it. */
+.calendar-view .fc .fc-event.calendar-task-session,
+.calendar-agenda-session {
+	--fc-event-bg-color: var(--color-surface);
+	--fc-event-border-color: var(--color-ink-extra-muted);
+	--fc-event-text-color: var(--color-ink);
+	font-size: var(--text-xs);
+	line-height: var(--text-xs--line-height);
+}
+
+.calendar-agenda-session {
+	border-color: var(--fc-event-border-color);
+	background-color: var(--fc-event-bg-color);
+	color: var(--fc-event-text-color);
+}
+
+.calendar-view .fc .fc-event.calendar-task-session-logged,
+.calendar-agenda-session[data-session-kind="logged"] {
+	--fc-event-bg-color: var(--color-accent-bg);
+	--fc-event-border-color: var(--color-accent-bg);
+}
+
+.calendar-view .fc .fc-event.calendar-task-session-missed,
+.calendar-agenda-session[data-session-kind="missed"] {
+	--fc-event-bg-color: transparent;
+	--fc-event-text-color: var(--color-ink-muted);
+	border-style: dashed;
+}
+
+.calendar-view .fc .fc-event.calendar-task-session:has([data-timing]),
+.calendar-agenda-session[data-timing] {
+	--fc-event-border-color: var(--color-failure);
+}
+
+.calendar-view .fc .fc-event.calendar-task-session:has([data-completed]),
+.calendar-agenda-session[data-completed] {
+	--fc-event-text-color: var(--color-ink-muted);
+}
+
+@media (hover: hover) {
+	.calendar-view .fc .fc-event.calendar-task-session:hover {
+		filter: none;
+		background-image: linear-gradient(var(--color-hover), var(--color-hover));
+	}
+}
+
+.calendar-view .fc .fc-event.calendar-task-session > .fc-event-main {
+	width: 100%;
+	min-width: 0;
+	color: var(--fc-event-text-color);
+}
+
+.calendar-view .fc .calendar-more-link-content {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+/* "+N more" carries the due flag while it folds a task's due flag away, the
+   overdue one when any of those tasks is overdue. FullCalendar keeps folded
+   items in their day cell, invisible, so the cell knows what its link hides. */
+.calendar-view .fc .calendar-more-due-flag,
+.calendar-view .fc .calendar-more-overdue-flag {
+	display: none;
+}
+
+.calendar-view
+	.fc
+	.fc-daygrid-day:has(
+		.fc-daygrid-event-harness[style*="visibility: hidden"]
+			[data-calendar-task-due]
+	)
+	.calendar-more-due-flag {
+	display: flex;
+}
+
+.calendar-view
+	.fc
+	.fc-daygrid-day:has(
+		.fc-daygrid-event-harness[style*="visibility: hidden"]
+			[data-calendar-task-due][data-overdue]
+	)
+	.calendar-more-due-flag {
+	display: none;
+}
+
+.calendar-view
+	.fc
+	.fc-daygrid-day:has(
+		.fc-daygrid-event-harness[style*="visibility: hidden"]
+			[data-calendar-task-due][data-overdue]
+	)
+	.calendar-more-overdue-flag {
+	display: flex;
+}
+
+/* A day too narrow for "+NN more" and the flag (a phone's week, a narrow
+   month) shows "+N" beside the flag; screen readers still read "+N more".
+   8em is Month's link, the widest, at two digits. */
+.calendar-view .fc .fc-daygrid-day-bottom {
+	container-type: inline-size;
+}
+
+.calendar-view .fc .calendar-more-short-text {
+	display: none;
+}
+
+@container (width < 8em) {
+	.calendar-view
+		.fc
+		.fc-daygrid-day:has(
+			.fc-daygrid-event-harness[style*="visibility: hidden"]
+				[data-calendar-task-due]
+		)
+		.calendar-more-text {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.calendar-view
+		.fc
+		.fc-daygrid-day:has(
+			.fc-daygrid-event-harness[style*="visibility: hidden"]
+				[data-calendar-task-due]
+		)
+		.calendar-more-short-text {
+		display: inline;
+	}
 }

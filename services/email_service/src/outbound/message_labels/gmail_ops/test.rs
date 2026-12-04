@@ -166,6 +166,92 @@ fn message_ids(payload: &ModifyMessageLabelsBatchPayload) -> Vec<Uuid> {
         .collect()
 }
 
+/// Stages `write_id` on `provider_label_id` of each message, after every
+/// write already staged.
+async fn stage(pool: &PgPool, messages: &[u128], provider_label_id: &str, write_id: Uuid) {
+    let ids: Vec<Uuid> = messages.iter().copied().map(Uuid::from_u128).collect();
+    pending_writes::mark_pending_label_writes(
+        pool,
+        Uuid::from_u128(0xa1),
+        &ids,
+        provider_label_id,
+        true,
+        write_id,
+    )
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("gmail_ops_label_revert"))
+)]
+async fn newer_writes_count_the_messages_with_a_live_later_write_on_each_label(pool: PgPool) {
+    let trash = Uuid::from_u128(0xf3);
+    let expired = Uuid::from_u128(0xf4);
+    let spam = Uuid::from_u128(0xf5);
+    let unread = Uuid::from_u128(0xf6);
+    stage(&pool, &[0xa, 0xb], "TRASH", trash).await;
+    stage(&pool, &[0xc], "TRASH", expired).await;
+    sqlx::query!(
+        "UPDATE email_gmail_pending_label_writes SET expires_at = now() - interval '1 minute' WHERE write_id = $1",
+        expired
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    stage(&pool, &[0xb], "SPAM", spam).await;
+    stage(&pool, &[0xa], "UNREAD", unread).await;
+    let gmail_ops = PgGmailOps(pool.clone());
+    let folders = ["TRASH".to_string(), "SPAM".to_string()];
+
+    let archive = ids(&[0xa, 0xb, 0xc]);
+    assert_eq!(
+        gmail_ops
+            .newer_writes(&archive, &folders, ARCHIVE)
+            .await
+            .unwrap(),
+        [
+            NewerLabelWrites {
+                provider_label_id: "SPAM".into(),
+                messages: 1,
+            },
+            NewerLabelWrites {
+                provider_label_id: "TRASH".into(),
+                messages: 2,
+            },
+        ]
+    );
+    assert_eq!(
+        gmail_ops
+            .newer_writes(&ids(&[0xc]), &folders, ARCHIVE)
+            .await
+            .unwrap(),
+        [],
+        "an expired write is not counted"
+    );
+    assert_eq!(
+        gmail_ops
+            .newer_writes(&ids(&[0xa, 0xb]), &["INBOX".to_string()], trash)
+            .await
+            .unwrap(),
+        [],
+        "the archive was staged before the Trash"
+    );
+    assert_eq!(
+        gmail_ops
+            .newer_writes(&archive, &folders, Uuid::from_u128(0xff))
+            .await
+            .unwrap(),
+        [],
+        "a write with no rows has nothing newer"
+    );
+}
+
+fn ids(values: &[u128]) -> Vec<Uuid> {
+    values.iter().copied().map(Uuid::from_u128).collect()
+}
+
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("gmail_ops_label_revert"))

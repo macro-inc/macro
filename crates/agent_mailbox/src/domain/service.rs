@@ -23,13 +23,14 @@ use uuid::Uuid;
 use crate::domain::models::{
     AgentMailbox, AgentMailboxError, CreateMailbox, IndexCursor, IndexPage, IndexedMessage,
     InjectionRisk, LocalPart, MailMessage, MailboxSetup, MailboxWalk, MessageDirection,
-    MessageList, MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId,
-    ProvisionedMailbox, QueueEntry, ReplyMessage, SendCaps, SendLimits, SendOutcome, SendRecord,
-    SendReservation, SendState, SentMessage, VendorMode, WakeArrivals, WalkOutcome, WalkRound,
-    preview,
+    MessageList, MessagePage, OutgoingMessage, OverseenMailMessage, ProviderMailboxId,
+    ProviderMessageId, ProvisionedMailbox, QueueEntry, ReplyMessage, SendCaps, SendLimits,
+    SendOutcome, SendRecord, SendReservation, SendState, SentMessage, VendorMode, WakeArrivals,
+    WalkOutcome, WalkRound, preview,
 };
 use crate::domain::ports::{
-    AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError, TeammatesRollout,
+    AgentDirectory, AgentMailboxRepository, MailChanges, MailProvider, ProviderError,
+    TeammatesRollout,
 };
 
 /// Most sends a mailbox makes in an hour, counted by Macro and held by the
@@ -88,11 +89,12 @@ const RESERVED_DISPLAY_WORDS: &[&str] = &[
 const DISPLAY_NAME_PUNCTUATION: [char; 6] = ['.', '-', '\'', '(', ')', '&'];
 
 /// The agent mailbox service.
-pub struct AgentMailboxService<Repository, Provider, Directory, Rollout> {
+pub struct AgentMailboxService<Repository, Provider, Directory, Rollout, Changes> {
     repository: Repository,
     provider: Provider,
     directory: Directory,
     rollout: Rollout,
+    changes: Changes,
     vendor_mode: VendorMode,
 }
 
@@ -144,13 +146,14 @@ fn provider_key(mailbox: &AgentMailbox, operation: &[u8]) -> Uuid {
     Uuid::new_v5(&mailbox.create_key, operation)
 }
 
-impl<Repository, Provider, Directory, Rollout>
-    AgentMailboxService<Repository, Provider, Directory, Rollout>
+impl<Repository, Provider, Directory, Rollout, Changes>
+    AgentMailboxService<Repository, Provider, Directory, Rollout, Changes>
 where
     Repository: AgentMailboxRepository,
     Provider: MailProvider,
     Directory: AgentDirectory,
     Rollout: TeammatesRollout,
+    Changes: MailChanges,
 {
     /// Compose the service.
     pub fn new(
@@ -158,6 +161,7 @@ where
         provider: Provider,
         directory: Directory,
         rollout: Rollout,
+        changes: Changes,
         vendor_mode: VendorMode,
     ) -> Self {
         Self {
@@ -165,6 +169,7 @@ where
             provider,
             directory,
             rollout,
+            changes,
             vendor_mode,
         }
     }
@@ -373,12 +378,13 @@ where
         &self,
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
-    ) -> Result<MailMessage, AgentMailboxError> {
+    ) -> Result<OverseenMailMessage, AgentMailboxError> {
         let provisioned = self
             .existing(agent)
             .await?
             .ok_or(AgentMailboxError::NotFound)?;
-        self.confined_message(&provisioned.id, message).await
+        let found = self.confined_message(&provisioned.id, message).await?;
+        Ok(OverseenMailMessage::from(found))
     }
 
     /// A page of a mailbox, keeping only what the provider says is in it.
@@ -408,7 +414,7 @@ where
     }
 
     /// One of the agent's messages.
-    #[tracing::instrument(skip_all, err)]
+    #[tracing::instrument(skip_all, fields(agent_mailbox.text_from_html), err)]
     pub async fn read_message(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -433,7 +439,7 @@ where
             tracing::error!("provider returned a message from another mailbox");
             return Err(AgentMailboxError::NotFound);
         }
-        Ok(found)
+        Ok(found.readable())
     }
 
     /// Send a new message from the agent's mailbox, or queue it when a cap is
@@ -582,6 +588,8 @@ where
                     .index_message(agent, mailbox, &indexed, Some(send_key))
                     .await
                     .map_err(internal)?;
+                self.changes
+                    .changed(agent, std::slice::from_ref(&indexed.message_id));
                 Ok(SendOutcome::Sent(sent))
             }
             Err(ProviderError::SendLimit) => {
@@ -619,6 +627,8 @@ where
             .await
             .map_err(internal)?
             .ok_or(AgentMailboxError::QueueFull)?;
+        self.changes
+            .changed(agent, std::slice::from_ref(&entry.message.message_id));
         answered(record)
     }
 
@@ -670,7 +680,7 @@ where
     /// indexed without one (a walk lists no bodies) is read from the
     /// provider on its first open and its body stored, so later opens are
     /// local; a provider failure is an error, never a message without a body.
-    #[tracing::instrument(skip_all, fields(agent_mailbox.body_fetched), err)]
+    #[tracing::instrument(skip_all, fields(agent_mailbox.body_fetched, agent_mailbox.text_from_html), err)]
     pub async fn indexed_message(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -682,7 +692,12 @@ where
             .await
             .map_err(internal)?
             .ok_or(AgentMailboxError::NotFound)?;
-        let fetch = found.text_body.is_none();
+        // A blank body is fetched again: one stored before HTML-only mail got
+        // its HTML's text was stored empty.
+        let fetch = found
+            .text_body
+            .as_deref()
+            .is_none_or(|text| text.trim().is_empty());
         tracing::Span::current().record("agent_mailbox.body_fetched", fetch);
         if !fetch {
             return Ok(found);
@@ -705,6 +720,9 @@ where
             .index_message(agent, &provisioned.id, &filled, None)
             .await
             .map_err(internal)?;
+        // Its preview is now the body's.
+        self.changes
+            .changed(agent, std::slice::from_ref(&filled.message_id));
         Ok(filled)
     }
 
@@ -790,12 +808,14 @@ where
 
     /// Index one page of the provider's listing of a mailbox. Refreshes the
     /// content of messages already indexed, never their wake. Messages from
-    /// another mailbox are dropped and logged.
+    /// another mailbox are dropped and logged. The page's indexed messages
+    /// are one change hint.
     async fn index_listed(
         &self,
         walk: &MailboxWalk,
         messages: &[MailMessage],
     ) -> Result<(), AgentMailboxError> {
+        let mut indexed = Vec::with_capacity(messages.len());
         for message in messages {
             if message.mailbox != walk.mailbox {
                 tracing::error!("provider listed a message from another mailbox");
@@ -816,6 +836,10 @@ where
                 )
                 .await
                 .map_err(internal)?;
+            indexed.push(message.id.clone());
+        }
+        if !indexed.is_empty() {
+            self.changes.changed(&walk.agent, &indexed);
         }
         Ok(())
     }
@@ -1031,7 +1055,7 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
         &self,
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
-    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send;
+    ) -> impl Future<Output = Result<OverseenMailMessage, AgentMailboxError>> + Send;
     /// See [`AgentMailboxService::send`].
     fn send(
         &self,
@@ -1093,13 +1117,14 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
     ) -> impl Future<Output = Result<IndexedMessage, AgentMailboxError>> + Send;
 }
 
-impl<Repository, Provider, Directory, Rollout> AgentMailboxUseCases
-    for AgentMailboxService<Repository, Provider, Directory, Rollout>
+impl<Repository, Provider, Directory, Rollout, Changes> AgentMailboxUseCases
+    for AgentMailboxService<Repository, Provider, Directory, Rollout, Changes>
 where
     Repository: AgentMailboxRepository,
     Provider: MailProvider,
     Directory: AgentDirectory,
     Rollout: TeammatesRollout,
+    Changes: MailChanges,
 {
     fn address(
         &self,
@@ -1143,7 +1168,7 @@ where
         &self,
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
-    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send {
+    ) -> impl Future<Output = Result<OverseenMailMessage, AgentMailboxError>> + Send {
         AgentMailboxService::existing_message(self, agent, message)
     }
 

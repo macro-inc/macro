@@ -6,10 +6,13 @@ mod test;
 use async_graphql::{ID, InputObject, MaybeUndefined};
 use chrono::{DateTime, NaiveDate, Utc};
 use graphql_common::parse_id;
-use time_tracking::domain::models::{
-    DEFAULT_PAGE_LIMIT, FieldEdit, MAX_PAGE_LIMIT, NewTimeEntry, StartTimer, StopTimer,
-    TimeEntryChanges, TimeEntryCursor, TimeEntryPageRequest, TimeTrackingError, TimerEnding,
-    parse_time_zone,
+use time_tracking::domain::{
+    models::{
+        DEFAULT_PAGE_LIMIT, FieldEdit, MAX_PAGE_LIMIT, NewTimeEntry, StartTimer, StopTimer,
+        TimeEntryChanges, TimeEntryCursor, TimeEntryPageRequest, TimeTrackingError, TimerEnding,
+        parse_time_zone,
+    },
+    planned::ReplacedSession,
 };
 use uuid::Uuid;
 
@@ -71,6 +74,35 @@ pub struct StartTimerInput {
     pub time_zone: Option<String>,
     /// An earlier start, RFC 3339, within the last 24 hours; only Undo on a switch sends it.
     pub started_at: Option<String>,
+    /// The viewer's planned session on the task to work from; the entry the
+    /// timer saves replaces it.
+    pub planned_session_id: Option<ID>,
+    /// The session the switch being undone replaced (that start's
+    /// `stoppedReplacedSession`), planned again and worked from; only Undo
+    /// sends it, never with `plannedSessionId`.
+    pub restore_session: Option<RestoreSessionInput>,
+}
+
+/// A planned session to plan again under its id, as a start's
+/// `stoppedReplacedSession` gave it.
+#[derive(InputObject)]
+pub struct RestoreSessionInput {
+    /// The session's id.
+    pub session_id: ID,
+    /// When it was planned to start, RFC 3339.
+    pub starts_at: String,
+    /// When it was planned to end, RFC 3339.
+    pub ends_at: String,
+}
+
+impl RestoreSessionInput {
+    fn into_domain(self) -> async_graphql::Result<ReplacedSession> {
+        Ok(ReplacedSession {
+            id: parse_id(self.session_id, "restoreSession.sessionId")?,
+            starts_at: parse_instant(&self.starts_at, "restoreSession.startsAt")?,
+            ends_at: parse_instant(&self.ends_at, "restoreSession.endsAt")?,
+        })
+    }
 }
 
 /// The viewer's timer to stop, and what to log for it.
@@ -98,7 +130,7 @@ pub(crate) fn parse_instant(value: &str, field: &str) -> async_graphql::Result<D
         .map_err(|_| bad_input(format!("{field} must be an RFC 3339 timestamp")))
 }
 
-fn parse_optional_instant(
+pub(crate) fn parse_optional_instant(
     value: Option<&str>,
     field: &str,
 ) -> async_graphql::Result<Option<DateTime<Utc>>> {
@@ -181,6 +213,14 @@ impl StartTimerInput {
                 id: Some(parse_id(self.id, "id")?),
                 time_zone: parse_time_zone(self.time_zone.as_deref()).map_err(time_zone_error)?,
                 started_at: parse_optional_instant(self.started_at.as_deref(), "startedAt")?,
+                planned_session_id: self
+                    .planned_session_id
+                    .map(|id| parse_id(id, "plannedSessionId"))
+                    .transpose()?,
+                restore_session: self
+                    .restore_session
+                    .map(RestoreSessionInput::into_domain)
+                    .transpose()?,
             },
         ))
     }

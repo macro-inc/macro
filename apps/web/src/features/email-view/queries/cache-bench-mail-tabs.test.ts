@@ -18,7 +18,6 @@ vi.mock('@entity', async () => ({
   ...(await import('@entity/types/entity')),
   ...(await import('@entity/utils/notification')),
   ...(await import('@entity/utils/task-properties')),
-  ...(await import('@entity/utils/company-properties')),
 }));
 vi.mock('@notifications', async () => await import('@notifications/types'));
 vi.mock('@service-storage/websocket', () => ({

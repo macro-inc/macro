@@ -11,13 +11,6 @@ export { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from './identifiers';
 export const NUMBER_DECIMAL_PLACES = 4;
 
 /**
- * Reserved display name of the team-scoped CRM deal-stage definition
- * (unique per team). Managed exclusively from CRM settings, so generic
- * property pickers must not offer it.
- */
-export const CRM_TEAM_STAGE_DEFINITION_NAME = 'Deal Stage';
-
-/**
  * Builtin property definition IDs by block type.
  * These properties are automatically attached to entities of this block type
  * and cannot be removed. Order matches backend (display order).
@@ -37,11 +30,6 @@ const BUILTIN_PROPERTIES_BY_BLOCK: Partial<
     SYSTEM_PROPERTY_IDS.STORY_POINTS,
     SYSTEM_PROPERTY_IDS.RELEVANT_DOCUMENTS,
   ],
-  company: [
-    SYSTEM_PROPERTY_IDS.STAGE,
-    SYSTEM_PROPERTY_IDS.COMPANY_OWNER,
-    SYSTEM_PROPERTY_IDS.REVENUE,
-  ],
 } as const;
 
 /**
@@ -56,11 +44,6 @@ const DEFAULT_PINNED_PROPERTIES_BY_BLOCK: Partial<
     SYSTEM_PROPERTY_IDS.PRIORITY,
     SYSTEM_PROPERTY_IDS.ASSIGNEES,
     SYSTEM_PROPERTY_IDS.DUE_DATE,
-  ],
-  company: [
-    SYSTEM_PROPERTY_IDS.STAGE,
-    SYSTEM_PROPERTY_IDS.COMPANY_OWNER,
-    SYSTEM_PROPERTY_IDS.REVENUE,
   ],
 } as const;
 

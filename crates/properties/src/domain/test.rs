@@ -1,5 +1,6 @@
 //! Unit tests for PropertiesServiceImpl using mockall-generated repo.
 
+mod company_deal_fields;
 mod database_rows;
 mod initiatives;
 mod options_batch;
@@ -3910,12 +3911,16 @@ async fn bulk_entity_property_event_cross_entity_preserves_outcomes_and_source_a
 async fn bulk_entity_property_event_cross_entity_invalid_type_does_not_publish() {
     use crate::domain::model::EntityOptionUpdateOutcome;
 
-    let property_definition_id = SystemPropertyKey::STAGE_UUID;
+    let property_definition_id = SystemPropertyKey::PARENT_TASK_UUID;
+    let task_id = Uuid::from_u128(0xB204);
     let requested_option_id = Uuid::from_u128(0xB201);
     let company_final_option_id = Uuid::from_u128(0xB202);
     let company_entity_property_id = Uuid::from_u128(0xB203);
 
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_document_sub_types().returning(move |_| {
+        Box::pin(async move { Ok(HashMap::from([(task_id, DocumentSubType::Task)])) })
+    });
     repo.expect_get_property_definition().return_once(move |_| {
         Box::pin(async move { Ok(Some(multi_select_definition(property_definition_id, true))) })
     });
@@ -3923,13 +3928,13 @@ async fn bulk_entity_property_event_cross_entity_invalid_type_does_not_publish()
         .return_once(|_, _| Box::pin(async { Ok(1) }));
     repo.expect_bulk_update_entity_property_options()
         .times(1)
-        .withf(|entity_id, _, _| entity_id == "company1")
+        .withf(move |entity_id, _, _| entity_id == task_id.to_string())
         .return_once(move |_, _, _| {
             Box::pin(async move {
                 Ok(vec![entity_property_option_selection_for_event(
                     company_entity_property_id,
-                    "company1",
-                    EntityType::Company,
+                    &task_id.to_string(),
+                    EntityType::Task,
                     property_definition_id,
                     vec![company_final_option_id],
                 )])
@@ -3939,7 +3944,7 @@ async fn bulk_entity_property_event_cross_entity_invalid_type_does_not_publish()
     let service = service_with_event_broker(repo, event_broker.clone());
     let receipts = vec![
         edit_receipt("doc1", EntityType::Document),
-        edit_receipt("company1", EntityType::Company),
+        edit_receipt(&task_id.to_string(), EntityType::Document),
     ];
 
     let outcomes = service
@@ -3962,8 +3967,8 @@ async fn bulk_entity_property_event_cross_entity_invalid_type_does_not_publish()
             if option_ids == &[company_final_option_id]
     ));
     let published = only_published_property_event(&event_broker);
-    assert_eq!(published.key, "company1");
-    assert_eq!(published.envelope["metadata"]["entity_type"], "COMPANY");
+    assert_eq!(published.key, task_id.to_string());
+    assert_eq!(published.envelope["metadata"]["entity_type"], "TASK");
 }
 
 #[tokio::test]
@@ -4339,8 +4344,9 @@ async fn test_bulk_update_entities_is_best_effort_on_per_entity_write_failure() 
 async fn test_bulk_update_entities_fails_entity_that_rejects_property_type() {
     use crate::domain::model::{EntityOptionUpdateOutcome, EntityPropertyOptionSelection};
 
-    // A company-only property (Stage) applies to a company but not a document.
-    let def_id = SystemPropertyKey::STAGE_UUID;
+    // A task-only property (Parent Task) applies to a task but not a document.
+    let def_id = SystemPropertyKey::PARENT_TASK_UUID;
+    let task_id = Uuid::from_u128(0xB3);
     let add_id = Uuid::from_u128(0xB2);
 
     let mut repo = MockPropertiesRepo::new();
@@ -4349,12 +4355,13 @@ async fn test_bulk_update_entities_fails_entity_that_rejects_property_type() {
     });
     repo.expect_count_valid_property_options()
         .returning(|_, _| Box::pin(async { Ok(1) }));
-    repo.expect_get_document_sub_types()
-        .returning(|_| Box::pin(async { Ok(HashMap::new()) }));
-    // Only the company is a valid target, so exactly one write is attempted.
+    repo.expect_get_document_sub_types().returning(move |_| {
+        Box::pin(async move { Ok(HashMap::from([(task_id, DocumentSubType::Task)])) })
+    });
+    // Only the task is a valid target, so exactly one write is attempted.
     repo.expect_bulk_update_entity_property_options()
         .times(1)
-        .withf(|entity_id, _, _| entity_id == "company1")
+        .withf(move |entity_id, _, _| entity_id == task_id.to_string())
         .returning(move |_, _, _| {
             Box::pin(async move {
                 Ok(vec![EntityPropertyOptionSelection {
@@ -4372,7 +4379,7 @@ async fn test_bulk_update_entities_fails_entity_that_rejects_property_type() {
     );
 
     let receipts = vec![
-        edit_receipt("company1", EntityType::Company),
+        edit_receipt(&task_id.to_string(), EntityType::Document),
         edit_receipt("doc1", EntityType::Document),
     ];
     let outcomes = service

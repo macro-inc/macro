@@ -14,6 +14,8 @@ export function RecordingChangeDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
+  /** Where focus goes once it closes. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const copy = () =>
     match(props.change)
@@ -35,6 +37,7 @@ export function RecordingChangeDialog(props: {
       open={props.open}
       onOpenChange={props.onOpenChange}
       onConfirm={props.onConfirm}
+      onCloseAutoFocus={props.onCloseAutoFocus}
       title={copy().title}
       body={copy().body}
       confirmLabel={copy().confirm}

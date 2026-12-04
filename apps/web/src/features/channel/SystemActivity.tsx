@@ -14,6 +14,7 @@ import { getBotDisplayName } from '@queries/messages/message-sender';
 import type { ChannelAccessDecision } from '@service-storage/generated/schemas/channelAccessDecision';
 import { Match, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
+import { AgentRequestActivity } from '../agent-requests/agent-request';
 import {
   AccessRequestActivityRow,
   type AccessRequestOutcome,
@@ -52,12 +53,17 @@ export function SystemActivity(props: {
         { kind: 'call_ended' },
         { kind: 'unknown' },
         { kind: 'access_requested' },
+        { kind: 'agent_requested' },
         () => 'a participant'
       )
       .exhaustive();
   const accessRequest = () =>
     props.event.action.kind === 'access_requested'
       ? props.event.action
+      : undefined;
+  const agentRequest = () =>
+    props.event.action.kind === 'agent_requested'
+      ? props.event.action.request
       : undefined;
   return (
     <Switch
@@ -77,6 +83,11 @@ export function SystemActivity(props: {
             requesterName={request().requesterName}
             event={props.event}
           />
+        )}
+      </Match>
+      <Match when={agentRequest()}>
+        {(request) => (
+          <AgentRequestActivity eventId={props.event.id} request={request()} />
         )}
       </Match>
     </Switch>

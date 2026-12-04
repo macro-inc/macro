@@ -2,8 +2,13 @@ import type {
   Chat,
   EmailLine,
   Line,
+  Picture,
   Posted,
 } from '../behavior/capabilities/chat/macro.ts';
+
+/** A message's pictures in `said`, only when it showed some, so a plain message reads as before. */
+const shows = (pictures: readonly Picture[]) =>
+  pictures.length === 0 ? {} : { pictures };
 
 export type FakeChat = Chat & {
   /** What the agent said, in order: posts, DMs, replies and reactions. */
@@ -13,13 +18,25 @@ export type FakeChat = Chat & {
 };
 
 export type Said =
-  | { readonly kind: 'send'; readonly channelId: string; readonly text: string }
-  | { readonly kind: 'dm'; readonly userId: string; readonly text: string }
+  | {
+      readonly kind: 'send';
+      readonly channelId: string;
+      readonly text: string;
+      /** The pictures it showed, when it showed any. */
+      readonly pictures?: readonly Picture[];
+    }
+  | {
+      readonly kind: 'dm';
+      readonly userId: string;
+      readonly text: string;
+      readonly pictures?: readonly Picture[];
+    }
   | {
       readonly kind: 'reply';
       readonly channelId: string;
       readonly root: string;
       readonly text: string;
+      readonly pictures?: readonly Picture[];
     }
   | {
       readonly kind: 'react';
@@ -57,17 +74,17 @@ export const fakeChat = ({
     channels: async () => [...lines.keys()].map((id) => ({ id, name: id })),
     join: async () => undefined,
     leave: async () => undefined,
-    send: async (channelId, text) => {
-      said.push({ kind: 'send', channelId, text });
+    send: async (channelId, text, pictures = []) => {
+      said.push({ kind: 'send', channelId, text, ...shows(pictures) });
       return posted(channelId);
     },
-    dm: async (userId, text) => {
-      said.push({ kind: 'dm', userId, text });
+    dm: async (userId, text, pictures = []) => {
+      said.push({ kind: 'dm', userId, text, ...shows(pictures) });
       return posted(`dm:${userId}`);
     },
     dmChannel: async (userId) => `dm:${userId}`,
-    reply: async (channelId, root, text) => {
-      said.push({ kind: 'reply', channelId, root, text });
+    reply: async (channelId, root, text, pictures = []) => {
+      said.push({ kind: 'reply', channelId, root, text, ...shows(pictures) });
       return posted(channelId);
     },
     react: async (channelId, messageId, emoji, on) => {

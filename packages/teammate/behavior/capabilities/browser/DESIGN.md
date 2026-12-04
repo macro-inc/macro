@@ -36,7 +36,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   saved, dialogs), and an open dialog, which holds every other step until `answerDialog` (unless
   someone else answered it: the browser says so, and a page that runs a probe has none open).
   Titles and a prompt's default are wrapped as untrusted too. `type` replaces a field's value like
-  `fill`, key by key.
+  `fill`, key by key, the agent's `typingKeyDelayMs` setting apart (read at each `type`, so "type
+  faster" holds from the next field; the step's span records it as `browser.key_delay_ms`).
 - **Downloads** are the browser's own (`Browser.setDownloadBehavior`): Playwright doesn't take
   them over in a browser it attached to. Each lands in the run state's `downloads/`.
 - **One driver at a time.** Every step first checks `driver.ts`: while the owner has taken over
@@ -143,9 +144,14 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   the code off it locally, never through a model (`codeIn`: the code-shaped token a label such as
   "code" or "verification" comes shortly before, or the only one; 4 to 8 digits, or two dashed
   groups of capitals and digits such as `TVA-DEW`), and types it key by key, for codes split over
-  one box per character. A code once entered is never given again, so a second code field waits
+  one box per character: `typingKeyDelayMs` apart, but never under 40 ms, since each key moves focus. A code once entered is never given again, so a second code field waits
   for its own email; one a stale step didn't type is offered again. A password field hands back
-  (`secret_field`) for `pasteInto`. A code is never repeated in `steps`, to Jev, or in the final
+  (`secret_field`) for `pasteInto`, and so does DONE while a password field in view is still
+  empty (the decision model has called a sign-up done after the name and email). `pasteInto`
+  checks the field grew (read again 300 ms later, for pages that set it in their own paste
+  handler; a field gone by then took it) and fails `nothing_pasted:` when it didn't: a clipboard
+  past its one paste or 20 seconds pastes nothing, silently, and some pages refuse pastes into a
+  confirmation field. A code is never repeated in `steps`, to Jev, or in the final
   `page`, whose snapshot shows a placeholder for it. The mailbox is opened as the subgoal starts,
   but only an email or code field waits on it: if it can't be read, that field hands back
   (`no_mailbox`) and other work isn't held up.

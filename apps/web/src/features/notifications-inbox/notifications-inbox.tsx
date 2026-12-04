@@ -26,6 +26,7 @@ import {
   type NotificationsInboxContext,
   NotificationsInboxProvider,
 } from './context/notifications-inbox-context';
+import { createAppRowMenu } from './create-app-row-menu';
 import { inboxSearchFor, useInboxShownRowLocation } from './inbox-location';
 import { useNotificationsCalendarPreview } from './notifications-calendar-preview';
 import {
@@ -75,6 +76,7 @@ function createAppNotificationsInboxContext(
 ): NotificationsInboxContext {
   return {
     requests: { resolveAccessRequest, answerJoinRequest },
+    createRowMenu: createAppRowMenu,
     createFeed: (scope) =>
       createNotificationInboxSource({
         client: getGraphqlSoupClient,
@@ -150,9 +152,10 @@ export function NotificationsInbox() {
               isOpen: calendarPreview.isOpen,
               refocus: calendarPreview.refocus,
             }}
-            onOpen={(row, { newSplit, notification }) =>
+            onOpen={(row, { newSplit, newTab, notification }) =>
               openNotificationInSplit(row, {
                 newSplit,
+                newTab,
                 notification,
                 splitHandle: panel.handle,
                 passwords,

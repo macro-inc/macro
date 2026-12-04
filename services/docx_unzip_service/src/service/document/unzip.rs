@@ -9,7 +9,7 @@ use crate::models::DocumentBomPart;
 
 #[tracing::instrument(skip(document_content))]
 /// Create a list of document bom parts from a document key parts and a bucket.
-pub fn unzip(document_content: Vec<u8>) -> Result<Vec<DocumentBomPart>, anyhow::Error> {
+pub fn unzip(document_content: &[u8]) -> Result<Vec<DocumentBomPart>, anyhow::Error> {
     let reader = Cursor::new(document_content);
     let mut zip = ZipArchive::new(reader)?;
 
@@ -51,7 +51,7 @@ mod tests {
             Err(e) => panic!("unable to load file into vec {:?}", e),
         };
 
-        let result = unzip(bytes).unwrap();
+        let result = unzip(&bytes).unwrap();
         assert_eq!(result.len(), 9);
         let result_sha_paths: Vec<(&str, &str)> = result
             .iter()

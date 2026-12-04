@@ -30,7 +30,6 @@ import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
 } from '@property/identifiers';
-import { rescheduledStartDue } from '@property/utils/start-due';
 import { Button, ButtonGroup, Dropdown, Input } from '@ui';
 import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
 import { ProjectCollectionControls } from '../components/project-collection-controls';
@@ -54,8 +53,8 @@ import {
 } from '../queries/project-group-move';
 import {
   projectTimelineDates,
+  projectTimelineRescheduledEnds,
   projectTimelineTimed,
-  projectTimelineWholeDay,
   projectTimelineWholeDayEnd,
 } from '../queries/project-timeline';
 import { createProjectRowMenus } from './project-row-menus';
@@ -280,16 +279,9 @@ export function ProjectsCollection(props: {
         (property) =>
           property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.START_DATE
       ) ?? buildStartDateDefaultProperty();
-    const dates = projectTimelineDates(row, true);
-    if (dates.start == null) throw new Error('Project has no start to move');
-    const ends = rescheduledStartDue(
-      {
-        start: new Date(dates.start),
-        due: dates.end ? new Date(dates.end) : null,
-        wholeDay: projectTimelineWholeDay(row),
-      },
-      range
-    );
+    if (projectTimelineDates(row, true).start == null)
+      throw new Error('Project has no start to move');
+    const ends = projectTimelineRescheduledEnds(row, range);
     if (!ends.length) return;
     await commands.saveProperties(
       ends.map(({ field, value, hasTime }) => ({
