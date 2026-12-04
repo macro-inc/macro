@@ -70,6 +70,11 @@ The Tasks dock button stays selected while browsing projects. The project list's
 floating **Project** action opens the initiative composer, not the Drive folder
 dialog. Search and filters sit on the right of the header, with navigation on the
 left; the Search projects hotkey focuses the same expandable field.
+On desktop, Enter on a focused button beside the project rows (the header's
+Sort, Group, Filter, layout and Search buttons, the selection toolbar's
+**Clear**) or on **Load more projects** does what a click does instead of
+opening the highlighted project, and the arrow keys bring the keyboard back
+into the list (the list controller's `element` option).
 The filter button
 opens Sort, Group, Status, Priority, Assignee, and Due date controls. Project rows
 keep Status, Priority, Assignees, Due date, and Updated columns on desktop/tablet.
@@ -731,9 +736,11 @@ a bar starts at the task's Start Date, or at Created at for a task without one,
 and a task whose dates have times draws at those times, with the hours zoom
 available. Bars without a due date fade to transparent at the right edge.
 The fade affects only the bar fill; labels remain visible.
-Their displayed tail is a visual placeholder, not a saved deadline. Invalid or
-missing start dates and due dates before creation are identified rather than
-silently displayed as valid intervals.
+Their displayed tail is a visual placeholder, not a saved deadline. A task
+without a Start Date that was due before it was created starts at its due date,
+as if created then: a one-day bar on that day, or, with start dates on, a short
+mark at a due date's time, with no hint. Invalid dates, and a Start Date after
+the due date, are identified rather than silently displayed as valid intervals.
 The calendar fills the available pane width and height, including empty space
 below loaded rows. Zooming, pane resizing, and loading earlier items preserve the
 visible calendar position. On first load, the chart centers on today after its
@@ -820,10 +827,11 @@ groups does not shift its dates. With the flag on, a bar with a due date can be
 dragged across to move both dates, or by either edge to move one; a drag that
 starts mostly up or down still moves it to another group. Only the ends that
 moved are saved, the due date first when the new start passes the saved one. A
-task without a Start Date gains one only when its start edge moves. Whole days
-move by days; a bar with times moves by the zoom's step (days at week and month
-zoom), keeping each end's time of day, and an end saved without a time stays a
-whole day.
+task without a Start Date gains one only when its start edge moves, or, for a
+bar drawn from its due date, when its due date moves, so its start stays where
+it was drawn. Whole days move by days; a bar with times moves by the zoom's
+step (days at week and month zoom), keeping each end's time of day, and an end
+saved without a time stays a whole day.
 
 When grouped by Status, Priority, Assignee, or Project, drag a task's list item or
 bar into another visible group to change that property. Projects support Status,

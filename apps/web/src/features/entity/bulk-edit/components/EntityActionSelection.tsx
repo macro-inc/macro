@@ -31,7 +31,11 @@ export function EntityActionSelection(props: {
                 fallback={<EntitySelectionBadge entity={entity} />}
               >
                 {(item) => (
-                  <ItemPreview {...item()} class="min-w-0 max-w-48 shrink" />
+                  <ItemPreview
+                    {...item()}
+                    class="min-w-0 max-w-48 shrink"
+                    fallback={<EntitySelectionBadge entity={entity} />}
+                  />
                 )}
               </Show>
             )}

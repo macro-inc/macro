@@ -1041,4 +1041,14 @@ export default {
     confirmNewTime: 'Bekräfta ny tid',
     keepCurrentTime: 'Behåll nuvarande tid',
   },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} till',
+      other: '+{{count}} till',
+    },
+    showMoreEvents: {
+      one: 'Visa {{count}} händelse till',
+      other: 'Visa {{count}} händelser till',
+    },
+  },
 } satisfies PartialDictionary;

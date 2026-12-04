@@ -62,6 +62,8 @@ const mocks = vi.hoisted(() => ({
   contexts: [] as Partial<OperationContext>[],
   /** Queues a write answered 'queued-later'. */
   enqueues: [] as (() => void)[],
+  /** Holds the server's answer to a write the cache queued and sent. */
+  answered: undefined as Promise<void> | undefined,
   /** Runs as each write is sent, before it is answered. */
   onSend: undefined as ((value: boolean) => void) | undefined,
   /** Reads every active list the cache cannot keep current again. */
@@ -214,6 +216,7 @@ function mutation(
   return {
     toPromise: async () => {
       await queuedLater;
+      if (answer === 'answer') await mocks.answered;
       return answer === 'queued' || answer === 'queued-later'
         ? withOptimisticMutationDisposition(
             { operation, data: {}, stale: false, hasNext: false },
@@ -454,6 +457,32 @@ describe('setEmailMailboxFolderStates', () => {
     expect(
       mocks.readRecordsByKeys.mock.calls.map(([, , keys]) => keys.length)
     ).toEqual([32, 8]);
+  });
+
+  it('queues every batch of a large Trash before the server answers the first', async () => {
+    mocks.readRecordsByKeys.mockResolvedValue({ records: [] });
+    let answer = () => {};
+    mocks.answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const ids = Array.from({ length: 70 }, (_, index) => `thread-${index}`);
+    onTestFinished(() => {
+      mocks.answered = undefined;
+      emailTrashHoldsOf(ids)(ids);
+    });
+    const lastQueued = Promise.withResolvers<void>();
+
+    const trashed = setEmailMailboxFolderStates(ids, 'TRASHED', true, {
+      restorePoint: emailTrashRestorePoint(),
+      onDispatched: lastQueued.resolve,
+    });
+    await lastQueued.promise;
+    expect(mocks.events).toEqual(['send true', 'send true', 'send true']);
+
+    answer();
+    const outcomes = await trashed;
+    expect(outcomes).toHaveLength(70);
+    expect(outcomes.every(({ status }) => status === 'fulfilled')).toBe(true);
   });
 
   it('reads, batch by batch, only the threads no Mail list shows', async () => {

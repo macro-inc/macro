@@ -181,6 +181,7 @@ function MillerColumnPane(props: {
                     props.folderId
                   );
                   if (id) props.onSelectFolder(id);
+                  return id !== undefined;
                 })
               }
               onCancel={inlineEdit.cancelCreateFolder}
@@ -335,7 +336,7 @@ function MillerColumnPane(props: {
                               disabled={inlineEdit.isPending()}
                               onCommit={(nextName) =>
                                 inlineEdit.runCommit(async () => {
-                                  await host.renameEntityInline(
+                                  return host.renameEntityInline(
                                     entity(),
                                     nextName
                                   );

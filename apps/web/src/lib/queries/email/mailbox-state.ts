@@ -193,7 +193,6 @@ export async function setEmailMailboxFolderStates(
   // The client's exchange routes through this host; they are made together.
   const client = getGraphqlSoupClient();
   const host = getGraphqlCacheHost();
-  const outcomes = new Map<string, PromiseSettledResult<void>>();
   // Only through the cache's queue: sent on without it, a restore under its
   // Trash's uuid could overtake the Trash.
   const batches = folderBatches(
@@ -202,10 +201,19 @@ export async function setEmailMailboxFolderStates(
       ? options.restorePoint
       : undefined
   );
+  const outcomes: {
+    batch: readonly string[];
+    settled: Promise<PromiseSettledResult<void>[]>;
+  }[] = [];
   for (const [index, { threadIds: batch, replaces }] of batches.entries()) {
     const last = index === batches.length - 1;
-    try {
-      const settled = await context.run(() =>
+    let queued!: () => void;
+    const inQueue = new Promise<void>((resolve) => {
+      queued = resolve;
+    });
+    const settled = settleBatch(
+      batch,
+      context.run(() =>
         setEmailMailboxFolderState(
           client,
           host,
@@ -213,7 +221,10 @@ export async function setEmailMailboxFolderStates(
           context,
           {
             ...options,
-            onDispatched: last ? options?.onDispatched : undefined,
+            onDispatched: () => {
+              queued();
+              if (last) options?.onDispatched?.();
+            },
             heldUntilAnswered: batch
               .map(String)
               .filter((id) => unpredicted.has(id)),
@@ -223,23 +234,41 @@ export async function setEmailMailboxFolderStates(
             replaces,
           }
         )
-      );
-      for (const [at, id] of batch.entries())
-        outcomes.set(String(id), settled[at]);
-    } catch (reason) {
-      for (const id of batch)
-        outcomes.set(String(id), { status: 'rejected', reason });
-    }
+      )
+    );
+    outcomes.push({ batch, settled });
+    // A batch in the cache's queue is replayed by the next tab if this one
+    // closes, so the next batch is queued at once rather than after the
+    // server answers this one; the queue still runs them in order. Without
+    // the queue each batch is sent once the one before it is answered.
+    await Promise.race([inQueue, settled]);
+  }
+  const byThread = new Map<string, PromiseSettledResult<void>>();
+  for (const { batch, settled } of outcomes) {
+    const results = await settled;
+    for (const [at, id] of batch.entries())
+      byThread.set(String(id), results[at]);
   }
   // A restore the cache never queued shows them once it is sent or answered.
   showPredicted();
   return threadIds.map(
     (id) =>
-      outcomes.get(String(id)) ?? {
+      byThread.get(String(id)) ?? {
         status: 'rejected',
         reason: new Error('Mailbox write was not sent'),
       }
   );
+}
+
+async function settleBatch(
+  batch: readonly string[],
+  write: Promise<PromiseSettledResult<void>[]>
+): Promise<PromiseSettledResult<void>[]> {
+  try {
+    return await write;
+  } catch (reason) {
+    return batch.map(() => ({ status: 'rejected' as const, reason }));
+  }
 }
 
 /** The returned thread updates local Mail membership. Server-owned lists,
