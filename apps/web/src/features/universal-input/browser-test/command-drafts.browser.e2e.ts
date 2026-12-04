@@ -319,6 +319,81 @@ test('keeps the format bar closed when a restored composer with mixed formatting
   await expect(formatBar(page)).toBeVisible();
 });
 
+test('closes the format bar on the first Escape and Command K on the next', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  const text = 'search messages from julia about budget';
+  await search.fill(text);
+  const input = dialog.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
+  await expect(input).toBeFocused();
+  await expect(
+    dialog.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel from:julia@macro.com budget');
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(formatBar(page)).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(formatBar(page)).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveText(text);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  const again = await reopen(page);
+  await expect(
+    again.getByRole('textbox', { name: 'Your input', exact: true })
+  ).toHaveText(text);
+});
+
+test('keeps the extracted Search for while formatting leaves the words as they were', async ({
+  page,
+}) => {
+  // A second extraction would take a minute, showing the typed words meanwhile.
+  const { dialog, search } = await commandK(page, '&later-extract-delay=60000');
+  await search.fill('search messages from julia about budget');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  const input = dialog.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(input.locator('strong, b')).toHaveText(
+    'search messages from julia about budget'
+  );
+
+  await page.waitForTimeout(500);
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+});
+
+test('extracts Search for again when an edit changes the words', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  await search.fill('search messages from julia about budget');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await page.keyboard.press('End');
+  for (let i = 0; i < 'budget'.length; i++) {
+    await page.keyboard.press('Backspace');
+  }
+  await page.keyboard.type('forecast');
+
+  await expect(query).toHaveText('type:channel from:julia@macro.com forecast');
+});
+
 test('opens a cleared restored composer afresh when the same text comes back', async ({
   page,
 }) => {

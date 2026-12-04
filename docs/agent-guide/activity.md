@@ -75,8 +75,11 @@ same-entity, same-action events within a day read as one line with a count (`You
 5 times · 2h`; property changes read the net change, `changed Status from A to C on Doc X · 3
 changes · 2h`; a change to several options shows one option, the one added or removed when
 there is one, and a `+N` count, with a tooltip naming every option that hover or keyboard focus opens; where the feed is narrower
-than 640px (a phone, a narrow split) or on touch, the line ends at the property name and the
-options are listed under it as the side panel does, and the property name gives way first), so the row count is lower than the event count (`[data-activity-run-size]`
+than 640px (a phone, a narrow split) or on touch, the line of every property change ends at the property name and its
+record, and its values are listed under it as the side panel does (`to 3` too), so the line names its record on a 390px
+phone; short of room on a line, the property name gives way first, then an inline value and the record share what is
+left, each keeping its first letters and the record its icon; where even those floors don't fit, as beside a long
+teammate name on the Team tab, the line clips at its right edge, record included), so the row count is lower than the event count (`[data-activity-run-size]`
 carries the fold size). The whole page is one virtualized list: only rows near the viewport
 are in the DOM, and scrolling near the bottom fetches the next page automatically (a
 `Loading…` tail appears while it lands). If a page fails, the tail reads `Couldn't load more.`
@@ -90,8 +93,8 @@ space between week columns opens up, its cells shrink from 14px to 8px as the pa
 below that (a phone) the week area scrolls sideways with the month letters, opened on the newest
 week and with no visible scrollbar. Under ~672px the four stats read as a two-column grid; under
 ~448px (a phone) the legend drops its `Fewer`/`More` words, each stat stacks its label over its
-value, and chips shorten. Each row's line stays on one line at every width (a change to several
-options lists them under it where the feed is narrow). On touch devices the list rests
+value, and chips shorten. Each row's line stays on one line at every width (a property change
+lists its values under it where the feed is narrow). On touch devices the list rests
 below the floating page title and above the bottom toolbar.
 
 With Databases on, databases are activity entities too: creating, renaming, trashing,

@@ -88,7 +88,9 @@ until the grid replaces it. A local copy, new or moved, shows no
 occurrences. A refused save shows
 `Failed to create event` or `Failed to update event` afterwards, and a refused
 create leaves the grid. An edit that adds a new Macro call still waits for the
-call to be linked. Over REST the composer closes when the provider answers.
+call to be linked. Over REST the composer closes when the provider answers;
+a create sent before the cache has answered a read still shows the same local
+copy at once, until the week is read again after the provider answers.
 
 A moved event keeps its id, but its occurrence is keyed by its start, so the
 server's answer to a drag or a time edit that changes the start replaces the
@@ -1213,7 +1215,9 @@ meeting countdown, and flag-gated team sharing. The Settings page places its car
 at Layer depth 2 over the page surface in both themes, including the busy-calendar subpage.
 Its Back action uses the shared circular mobile-header control. Cards use the
 32px radius token and consistent 8px vertical row padding, including account
-connection actions and the Busy calendars drill-in.
+connection actions and the Busy calendars drill-in. While a persistent prompt
+such as Enable notifications shows, both pages leave room under their last row
+for it, so that row scrolls above the prompt instead of sitting under it.
 
 On desktop, clicking or dragging empty grid time opens the event composer.
 While an event's details are open, a press on empty grid time closes them and

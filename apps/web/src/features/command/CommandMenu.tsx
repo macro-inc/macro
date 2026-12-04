@@ -341,8 +341,12 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
               ? keptComposer
               : undefined;
           keptComposer = undefined;
+          let closeEditorMenu: ((event: KeyboardEvent) => boolean) | undefined;
           return (
-            <CommandComposerMenu {...props}>
+            <CommandComposerMenu
+              {...props}
+              closeEditorMenu={(event) => closeEditorMenu?.(event) ?? false}
+            >
               <Suspense
                 fallback={
                   <p class="text-sm text-ink-muted">Opening composer…</p>
@@ -354,6 +358,7 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
                   draft={draft}
                   onDraftChange={CommandState.setComposerDraft}
                   onSendingChange={CommandState.setComposerSending}
+                  registerEscape={(close) => (closeEditorMenu = close)}
                   layout={CommandComposerLayout}
                   onTextChange={(text, edit) => {
                     CommandState.setQuery(text.trim() ? text : '');
@@ -375,7 +380,11 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
 }
 
 function CommandComposerMenu(
-  props: CommandMenuInnerProps & { children: JSX.Element }
+  props: CommandMenuInnerProps & {
+    children: JSX.Element;
+    /** Closes the composer's open menu, if any, and says whether one closed. */
+    closeEditorMenu: (event: KeyboardEvent) => boolean;
+  }
 ) {
   // Back in the search field, there is no composer draft to keep.
   onCleanup(() => CommandState.setComposerDraft(undefined));
@@ -388,6 +397,8 @@ function CommandComposerMenu(
     hide: true,
     keyDownHandler: (event) => {
       if (event?.isComposing) return false;
+      // This runs before the editor sees the key: its open menu closes first.
+      if (event && props.closeEditorMenu(event)) return true;
       CommandState.dismiss();
       return true;
     },

@@ -41,8 +41,14 @@ export function NotificationToastTrigger(props: {
   onMount(() => {
     const toastId = toast.custom(
       {
-        title: t('notificationsInbox.promptTitle'),
-        dismissLabel: t('notificationsInbox.promptNotNow'),
+        // Read as the toast renders, so a language that arrives or changes
+        // after the prompt opens reaches its title and buttons too.
+        get title() {
+          return t('notificationsInbox.promptTitle');
+        },
+        get dismissLabel() {
+          return t('notificationsInbox.promptNotNow');
+        },
         icon: Bell,
         color: 'var(--color-accent)',
         content: () => (
@@ -52,7 +58,9 @@ export function NotificationToastTrigger(props: {
         ),
         actions: [
           {
-            label: t('notificationsInbox.promptAction'),
+            get label() {
+              return t('notificationsInbox.promptAction');
+            },
             onClick: async () => {
               try {
                 await props.settings.toggle(true);

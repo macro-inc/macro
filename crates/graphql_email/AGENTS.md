@@ -70,11 +70,13 @@ types, the `EmailThread` edge resolvers, and draft mutations.
   committing locally and handing off to the provider.
   `markEmailThreadSeen`, `markEmailThreadUnread`, `setEmailThreadState`,
   `setEmailThreadArchived`, `setEmailThreadsArchived`,
-  `updateEmailThreadLabel`, `setEmailThreadFolderStates` and
-  `deleteEmailDraft` run their writes through `run_on_own_task` in
-  `src/mutation.rs`, which finishes them anyway. `saveEmailDraft`,
-  `sendEmailMessage`, `resolveEmailMessageOperation`, `sendEmailAttempt` and
-  `cancelEmailSend` still run inline in the request.
+  `updateEmailThreadLabel`, `setEmailThreadFolderStates`,
+  `deleteEmailDraft`, `sendEmailAttempt` and `cancelEmailSend` run their
+  writes through `run_on_own_task` in `src/mutation.rs`, which finishes them
+  anyway. `saveEmailDraft`, `sendEmailMessage` and
+  `resolveEmailMessageOperation` still run inline in the request. Resolver
+  tests prove a write outlives its request with the `WriteGate` in
+  `src/test_support.rs`.
 
 ## Related
 

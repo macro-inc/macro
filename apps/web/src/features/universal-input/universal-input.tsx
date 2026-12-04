@@ -139,6 +139,7 @@ function InputContent(props: {
             disabled={controller.sending()}
             onChange={onDraftEdit}
             initialSelection={session.selection}
+            registerEscape={session.registerEscape}
             onSubmit={() =>
               fireAndForget(controller.submit(), 'universal-input')
             }

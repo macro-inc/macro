@@ -38,6 +38,36 @@ export default {
   // translated yet.
   bookingLinksConnectCalendar: 'Connect calendar',
   copyAvailability: 'Copy availability',
+  // The Copy availability dialog. Settings keeps its own keys for the same
+  // fields (settingsStartTime, excludeWeekends) while it isn't translated.
+  copyAvailabilityClose: 'Close availability dialog',
+  copyAvailabilitySettings: 'Availability settings',
+  copyAvailabilityStartTime: 'Start time',
+  copyAvailabilityEndTime: 'End time',
+  copyAvailabilityExcludeWeekends: 'Exclude weekends',
+  copyAvailabilityLoadFailed: 'Could not load availability.',
+  copyAvailabilityToday: 'Today',
+  copyAvailabilityThisWeek: 'This week',
+  copyAvailabilityNext7Days: 'Next 7 days',
+  copyAvailabilityNext14Days: 'Next 14 days',
+  // Why a range's button can't copy, in its tooltip and its name.
+  copyAvailabilityCheckFailed: 'Could not check availability',
+  copyAvailabilityChecking: 'Checking availability…',
+  copyAvailabilityNoFreeTime: 'No free time in this range',
+  // A range's button, named by its range: Today, This week, Next 7 days…
+  copyAvailabilityForRange: 'Copy availability for {{range}}',
+  copyAvailabilityForRangeBlocked:
+    'Copy availability for {{range}}: {{reason}}',
+  copyAvailabilityCopyingRange: 'Copying availability for {{range}}',
+  copyAvailabilityRangeCopied: '{{range}} availability copied',
+  copyAvailabilityCopying: 'Copying…',
+  copyAvailabilityCopied: 'Copied',
+  copyAvailabilityCopyingStatus: 'Copying availability',
+  copyAvailabilityCopiedStatus: 'Availability copied',
+  copyAvailabilityLoadToast: 'Failed to load availability',
+  copyAvailabilitySyncing: 'Calendar is still syncing. Try again shortly.',
+  copyAvailabilityNoFreeTimeToast: 'No free time in that range',
+  copyAvailabilityCopyFailed: 'Failed to copy availability',
   // The sidebar's tutorial entry, in the calendar's own words while the
   // tutorials aren't translated.
   watchTutorial: 'Watch tutorial',
