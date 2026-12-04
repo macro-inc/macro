@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 /// Provider model pinned for consistent cache and pricing.
-pub const MODEL: &str = "google/gemini-3.8-flash";
+pub const MODEL: &str = "google/gemini-4-hydrogen";
 /// Change this when translation instructions or payload format change.
 pub const PROMPT_VERSION: &str = "2";
 const MAX_SEGMENTS: usize = 64;
