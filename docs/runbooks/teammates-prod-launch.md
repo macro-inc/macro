@@ -43,6 +43,9 @@ full checks live in the detailed runbooks; this page only orders them:
 | A4 | Production release containing #13270, #13273 (in `v2026.12.3.2`) and #13418 | Approver | the normal release; `git merge-base --is-ancestor <commit> <tag>` | ATP §0.1 prints `contained` for each | redeploy the previous tag | Yes |
 | A5 | Control plane (#13858 and its area PRs) | Control plane workers | — | merged | revert | No |
 
+#13974 is ordered at C9b, not here: deployed before production has a staged,
+desired image for each family, every create fails.
+
 A5 is not a gate. Until it merges, hosts are registered and opened with the
 hand SQL in ATP §2 and §4; once its `Hosts` area runs on production behind
 its own operator key, use `teammates_admin hosts` instead and drop the SQL
@@ -80,6 +83,8 @@ missing. Run it before staff use Passwords.
 | C7 | Redeploy both services on the release tag | Driver | ATP §3.3 | one deployment each; host row reports capacity within 2 min (ATP §2 Verify) | redeploy after reverting C5/C6 | Yes |
 | C8 | Open the host (`admitting = true`); the flag still blocks purchases | Driver | ATP §4.2 | row `admitting` true | set it false | Yes |
 | C9 | Image rollout to prod with no computers: the dev-proven version and commit | Driver | ATP §4.1, §4.3 (`environment=prod`, the approver approves the run in the `firecracker-image-rollout-prod` environment) | `image and its goldens ready on every host`; `image_missing` 0 | roll back to the previous image (ATP §8.4) | Yes |
+| C9a | Make the staged version both families' desired image (needs #13934 on production) | Driver | `doppler run --project agent-harness-service --config prd -- env ENVIRONMENT=prod cargo run -p teammates_admin -- images releases`, then `... images set-desired agent <version>` and `... images set-desired regular <version>` | `images releases` shows the version staged and desired for both families | `images set-desired` back to the previous version | Yes |
+| C9b | Merge #13974 (new computers boot their family's desired image; the harness stops reading `COMPUTERS_IMAGE`), then a production release | Driver | `can-merge` only after C9a holds; release as in A4 | a staff create (E4) boots the desired image | revert and redeploy; keep `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` in `prd` until no rollback target reads them | Yes (release) |
 | C10 | Production monitors exist (`computers.ts`, `firecracker.ts`, `computer-capacity.ts`) | Driver | ATP §7; apply `infra/stacks/monitoring` if missing | each `[PROD]` monitor found in Datadog | `pulumi up` of the previous commit | Yes (if an apply is needed) |
 | C11 | Load the production residential IPs (the five reserved for production, never dev's) into the harness's browser proxy pool | Driver | `doppler run --project agent-harness-service --config prd -- env ENVIRONMENT=prod cargo run -p teammates_admin -- proxies import <prod list> --country US`, then `... proxies status` ([teammates_admin](../../tooling/teammates_admin/AGENTS.md)); the list file stays on the operator's machine, one `host:port:username:password` per line | `status` counts 5 free proxies; output has counts only | the rows sit unused until a teammate leases one; removing them is a database write | Yes |
 
