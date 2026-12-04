@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13634
 title: "fix(calendar): show changes made elsewhere when their live update is lost"
 date: 2026-12-04
 area: "calendar"
@@ -19,7 +19,7 @@ source: written
 
 # fix(calendar): show changes made elsewhere when their live update is lost
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#13634](https://github.com/macro-inc/macro/pull/13634).
 
 ## Symptom
 
