@@ -1,6 +1,5 @@
 //! `firecracker-host serve --config <file>`: the Firecracker host agent.
-//! `firecracker-host client --endpoint <file> [--transport grpc] <request>`:
-//! call one.
+//! `firecracker-host client --endpoint <file> <request>`: call one.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -24,8 +23,6 @@ use firecracker_host::outbound::probe::ProcProbe;
 use firecracker_host::outbound::replication::{TcpPeers, ZfsReplicas};
 use firecracker_host::outbound::store::FileStore;
 use firecracker_host::outbound::zfs::Datasets;
-use hyper_util::rt::{TokioExecutor, TokioIo};
-use hyper_util::service::TowerToHyperService;
 use macro_entrypoint::MacroEntrypoint;
 use rootcause::Report;
 use tokio_util::sync::CancellationToken;
@@ -58,13 +55,9 @@ enum Command {
     /// Call an agent.
     Client {
         /// TOML with `url`, `client_certificate`, `client_key` and
-        /// `server_certificate` (PEM paths), and `grpc_url` for
-        /// `--transport grpc`.
+        /// `server_certificate` (PEM paths).
         #[arg(long)]
         endpoint: PathBuf,
-        /// REST or gRPC.
-        #[arg(long, value_enum, default_value_t = inbound::cli::Transport::Rest)]
-        transport: inbound::cli::Transport,
         #[command(subcommand)]
         command: inbound::cli::ClientCommand,
     },
@@ -85,11 +78,7 @@ fn main() -> Result<(), Report> {
             }
             config
         }
-        Command::Client {
-            endpoint,
-            transport,
-            command,
-        } => {
+        Command::Client { endpoint, command } => {
             rustls::crypto::aws_lc_rs::default_provider()
                 .install_default()
                 .map_err(|_| {
@@ -98,7 +87,7 @@ fn main() -> Result<(), Report> {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
-            let code = runtime.block_on(inbound::cli::run(endpoint, transport, command))?;
+            let code = runtime.block_on(inbound::cli::run(endpoint, command))?;
             std::process::exit(code);
         }
     };
@@ -153,12 +142,11 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
     let layout = Layout::new(root.clone(), config.storage.images_dir.clone());
     let slots = config.network.slots;
     // One slot past the computers' is the golden builds'.
-    // REST, and gRPC when served: the agent's tables admit both only from
-    // `network.api_sources`.
-    let api_ports = std::iter::once(config.listen.port())
-        .chain(config.grpc_port)
-        .collect();
-    let network = Network::new(config.network.clone(), api_ports, config.jail.uid_base);
+    let network = Network::new(
+        config.network.clone(),
+        config.listen.port(),
+        config.jail.uid_base,
+    );
     network.set_up(slots + 1).await?;
 
     let tasks = TaskTracker::new();
@@ -207,7 +195,6 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
             concurrent_launches: config.guest.concurrent_launches,
             slot_count: slots,
             move_address: config.moves.as_ref().map(|moves| moves.listen.to_string()),
-            grpc_port: config.grpc_port,
         },
         tasks.clone(),
     )
@@ -233,10 +220,6 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
             zfs_dataset: zfs_dataset.clone(),
         },
     });
-    let mut router = inbound::axum_router::host_router(inbound::axum_router::HostRouterState::new(
-        Arc::clone(&service),
-    ))
-    .merge(inbound::health::router(Arc::clone(&health)));
     let shutdown = CancellationToken::new();
     let mut grpc = firecracker_host_rpc::server::add_control(
         macro_rpc::server::ServerBuilder::new(macro_rpc::server::ServerSettings::default()),
@@ -253,7 +236,6 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
             .await
             .map_err(|error| rootcause::report!("starting moves: {error}"))?,
         );
-        router = router.merge(inbound::moves::router(Arc::clone(&moves)));
         grpc = firecracker_host_rpc::server::add_moves(
             grpc,
             Arc::new(inbound::grpc::GrpcMoves::new(Arc::clone(&moves))),
@@ -271,20 +253,12 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
     }
 
     let tls = Arc::new(inbound::tls::server_config(&config.tls)?);
-    // The same API over gRPC, at the REST listener's address with the same
-    // certificates, on its own port; its accept loop, connections and calls
-    // are tracked tasks that drain with the REST ones on a stop signal.
-    if let Some(port) = config.grpc_port {
-        let listen = std::net::SocketAddr::new(config.listen.ip(), port);
-        let listener = tokio::net::TcpListener::bind(listen).await?;
-        let grpc = grpc
-            .build()
-            .await
-            .map_err(|error| rootcause::report!("building the gRPC server: {error}"))?;
-        tracing::info!(listen = %listen, "firecracker host agent gRPC listening");
-        tasks.spawn(grpc.serve_tls(listener, Arc::clone(&tls), tasks.clone(), shutdown.clone()));
-    }
-    let acceptor = tokio_rustls::TlsAcceptor::from(tls);
+    let grpc = grpc
+        .build()
+        .await
+        .map_err(|error| rootcause::report!("building the gRPC server: {error}"))?;
+    // Not ready until the first upkeep pass says so.
+    firecracker_host_rpc::server::report_ready(&grpc, false).await;
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     tracing::info!(listen = %config.listen, "firecracker host agent listening");
 
@@ -304,51 +278,12 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
         Arc::clone(&health.service),
         shutdown.clone(),
     ));
-    tasks.spawn(inbound::upkeep::run(health, shutdown.clone()));
-
-    loop {
-        let (stream, peer) = tokio::select! {
-            () = shutdown.cancelled() => break,
-            accepted = listener.accept() => match accepted {
-                Ok(accepted) => accepted,
-                Err(error) => {
-                    tracing::warn!(error = %error, "accept failed");
-                    continue;
-                }
-            },
-        };
-        let acceptor = acceptor.clone();
-        let router = router.clone();
-        let shutdown = shutdown.clone();
-        tasks.spawn(async move {
-            let stream = match acceptor.accept(stream).await {
-                Ok(stream) => stream,
-                Err(error) => {
-                    tracing::warn!(peer = %peer, error = %error, "TLS handshake refused");
-                    return;
-                }
-            };
-            let builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
-            let connection = builder.serve_connection_with_upgrades(
-                TokioIo::new(stream),
-                TowerToHyperService::new(router),
-            );
-            let mut connection = std::pin::pin!(connection);
-            // On a stop signal the connection takes no new requests, but the
-            // ones in flight finish: dropping one mid-operation would leave
-            // a launch or hibernation for the next start to reconcile.
-            let result = tokio::select! {
-                result = connection.as_mut() => result,
-                () = shutdown.cancelled() => {
-                    connection.as_mut().graceful_shutdown();
-                    connection.await
-                }
-            };
-            if let Err(error) = result {
-                tracing::debug!(peer = %peer, error = %error, "connection ended");
-            }
-        });
-    }
+    tasks.spawn(inbound::upkeep::run(health, grpc.clone(), shutdown.clone()));
+    // The accept loop, connections and calls are tracked tasks: on a stop
+    // signal the server takes no new calls, and the ones in flight finish
+    // (dropping one mid-operation would leave a launch or hibernation for
+    // the next start to reconcile).
+    grpc.serve_tls(listener, tls, tasks.clone(), shutdown).await;
 
     // VMs keep running: they are not the agent's children, and the unit
     // only kills the agent's own process. In-flight requests get a moment;

@@ -1,11 +1,13 @@
 //! The agent's periodic upkeep: reconcile computers no operation holds,
-//! run the health checks, and record the gauges. The gauges double as the
-//! heartbeat (`firecracker_host.ready`), so a pass runs at least as often
-//! as the meter exports.
+//! run the health checks, report them on the gRPC health service, and
+//! record the gauges. The gauges double as the heartbeat
+//! (`firecracker_host.ready`), so a pass runs at least as often as the
+//! meter exports.
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use macro_rpc::server::RpcServer;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 
@@ -18,9 +20,14 @@ use crate::inbound::health::Health;
 /// Between passes: the meter's export interval.
 pub const INTERVAL: Duration = Duration::from_secs(60);
 
-/// Run passes every [`INTERVAL`], the first at once, until `shutdown`.
-pub async fn run<S, D, G, M, P>(health: Arc<Health<S, D, G, M, P>>, shutdown: CancellationToken)
-where
+/// Run passes every [`INTERVAL`], the first at once, until `shutdown`;
+/// after each, `server`'s `grpc.health.v1` reports `HostControl` serving
+/// only while the host is ready.
+pub async fn run<S, D, G, M, P>(
+    health: Arc<Health<S, D, G, M, P>>,
+    server: RpcServer,
+    shutdown: CancellationToken,
+) where
     S: Store,
     D: Disks,
     G: Goldens,
@@ -34,12 +41,13 @@ where
             () = shutdown.cancelled() => return,
             _ = ticks.tick() => {}
         }
-        pass(&health)
+        let ready = pass(&health)
             .instrument(tracing::info_span!(
                 "firecracker_host.upkeep",
                 ready = tracing::field::Empty
             ))
             .await;
+        firecracker_host_rpc::server::report_ready(&server, ready).await;
     }
 }
 
@@ -105,8 +113,8 @@ pub async fn run_squeeze<S, D, G, M, P>(
     }
 }
 
-/// One pass.
-pub async fn pass<S, D, G, M, P>(health: &Health<S, D, G, M, P>)
+/// One pass; whether the host is ready.
+pub async fn pass<S, D, G, M, P>(health: &Health<S, D, G, M, P>) -> bool
 where
     S: Store,
     D: Disks,
@@ -131,4 +139,5 @@ where
         tracing::warn!(failed = ?failed, "host not ready");
     }
     health.service.record_sample(storage, &report);
+    report.ready
 }

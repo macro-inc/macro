@@ -30,7 +30,6 @@ let
     name:
     pkgs.writeText "${name}-endpoint.toml" ''
       url = "https://192.168.1.2:8444"
-      grpc_url = "https://192.168.1.2:8445"
       client_certificate = "${credentials}/${name}.crt"
       client_key = "${credentials}/${name}.key"
       server_certificate = "/tmp/server.crt"
@@ -204,10 +203,7 @@ pkgs.testers.runNixOSTest {
           prefixLength = 24;
         }
       ];
-      environment.systemPackages = [
-        package
-        pkgs.curl
-      ];
+      environment.systemPackages = [ package ];
     };
     elsewhere = {
       networking.interfaces.eth1.ipv4.addresses = lib.mkForce [
@@ -216,7 +212,6 @@ pkgs.testers.runNixOSTest {
           prefixLength = 24;
         }
       ];
-      environment.systemPackages = [ pkgs.curl ];
     };
   };
 
@@ -230,7 +225,6 @@ pkgs.testers.runNixOSTest {
     host.wait_for_unit("firecracker-host.service")
     try:
         host.wait_until_succeeds("ss -ltn | grep -q '192.168.1.2:8444'", timeout=120)
-        host.wait_until_succeeds("ss -ltn | grep -q '192.168.1.2:8445'", timeout=120)
     except Exception:
         print(host.execute("journalctl -b --no-pager -u firecracker-host -u firecracker-host-storage | tail -n 80")[1])
         raise
@@ -306,12 +300,6 @@ pkgs.testers.runNixOSTest {
         info = json.loads(client("host"))
         assert info["networkSlots"] == {"total": 4, "free": 4}, info
         assert info["firecrackerVersion"] == "v1.18.0", info
-        assert info["grpcPort"] == 8445, info
-
-    with subtest("the same API answers over gRPC"):
-        grpc_info = json.loads(client("--transport grpc host"))
-        assert grpc_info["networkSlots"] == info["networkSlots"], grpc_info
-        assert json.loads(client("--transport grpc list")) == json.loads(client("list"))
 
     with subtest("an image the host lacks is a permanent, typed refusal"):
         output = controlPlane.fail(
@@ -321,15 +309,13 @@ pkgs.testers.runNixOSTest {
 
     with subtest("another client certificate is refused"):
         controlPlane.fail("firecracker-host client --endpoint ${strangerEndpoint} host")
-        controlPlane.fail("firecracker-host client --endpoint ${strangerEndpoint} --transport grpc host")
 
-    with subtest("the API ports are closed to everyone but the control plane"):
-        # A TCP connect, not a request: a request fails at mTLS anyway, so it
-        # would not show whether the firewall let the connection through.
-        for port in [8444, 8445]:
-            connect = f"timeout 3 bash -c 'exec 3<>/dev/tcp/192.168.1.2/{port}'"
-            controlPlane.succeed(connect)
-            elsewhere.fail(connect)
+    with subtest("the API port is closed to everyone but the control plane"):
+        # A TCP connect, not a call: a call fails at mTLS anyway, so it would
+        # not show whether the firewall let the connection through.
+        connect = "timeout 3 bash -c 'exec 3<>/dev/tcp/192.168.1.2/8444'"
+        controlPlane.succeed(connect)
+        elsewhere.fail(connect)
 
     with subtest("the health check answers, and restarts an agent that stops answering"):
         host.wait_until_succeeds("systemctl show -P Result firecracker-host-health | grep -qx success", timeout=180)
@@ -349,14 +335,15 @@ pkgs.testers.runNixOSTest {
             # The control plane's limits carry the sold /home sizes; the
             # agent is ready once the golden's snapshot holds an empty /home
             # of each.
-            curl = "curl --fail --silent --show-error --cert ${credentials}/client.crt --key ${credentials}/client.key --cacert /tmp/server.crt"
             controlPlane.succeed(
-                f"{curl} -X PUT -H 'content-type: application/json' https://192.168.1.2:8444/v1/host/limits"
-                " --data '{\"guestMemoryMaxBytes\": 2147483648, \"squeezeAboveBytes\": 68719476736, \"squeezeBelowBytes\": 103079215104, \"homeDiskGib\": [1]}'"
+                "echo '{\"guestMemoryMaxBytes\": 2147483648, \"squeezeAboveBytes\": 68719476736, \"squeezeBelowBytes\": 103079215104, \"homeDiskGib\": [1]}' > /tmp/limits.json"
             )
+            client("set-limits --request-file /tmp/limits.json")
             # The squeeze window (far above this VM's memory, so it never
             # squeezes) needs swap: ready only because zram is there.
-            controlPlane.wait_until_succeeds(f"{curl} https://192.168.1.2:8444/health", timeout=300)
+            controlPlane.wait_until_succeeds(
+                "firecracker-host client --endpoint ${endpoint} health", timeout=300
+            )
             golden = "tank/firecracker/goldens/test/1v-512m"
             snapshot = host.succeed(f"zfs list -H -t snapshot -o name -s createtxg {golden} | tail -n 1").strip()
             host.succeed(
@@ -374,7 +361,6 @@ pkgs.testers.runNixOSTest {
             host.succeed(f"test -f {home}/home.ext4 && ! ls {home} | grep -q '^home-'")
             assert host.succeed("zpool get -H -p -o value bcloneused tank").strip() == bclone_before
             client("exec ${computerId} --root test -e /run/macro-restored")
-            client("--transport grpc exec ${computerId} --root test -e /run/macro-restored")
             # Its VM's cgroup is among the series Alloy scrapes.
             host.wait_until_succeeds("curl -sf http://127.0.0.1:12345/api/v0/component/prometheus.exporter.cadvisor.computers/metrics | grep -q 'container_cpu_usage_seconds_total{.*vms/c-${lib.replaceStrings [ "-" ] [ "" ] computerId}\"'")
             client("exec ${computerId} --root sh -c 'echo kept > /home/marker && sync'")

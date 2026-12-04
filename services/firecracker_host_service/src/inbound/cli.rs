@@ -1,24 +1,21 @@
 //! `firecracker-host client ...`: drive an agent from a shell (operators,
-//! the end-to-end harness), through `firecracker_host_rpc`'s traits: over
-//! gRPC (`--transport grpc`, the endpoint file's `grpc_url`) or REST.
+//! the end-to-end harness), over gRPC through `firecracker_host_rpc`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::Subcommand;
-use firecracker_host_api::client::{HostClient, HostEndpoint};
 use firecracker_host_api::exec::ExecRequest;
 use firecracker_host_api::moves::{
     AdoptComputer, ExpectMove, MoveTicket, Replicate, ReplicationState,
 };
 use firecracker_host_api::{
     Action, ComputerId, ComputerResources, ComputerRole, ControlPlaneId, CreateComputer,
-    EnrollmentDocument, EnrollmentGeneration, GoldenKey, GuestImage, PairingId, ReplaceSystemDisk,
-    SetEnrollment, StageImage,
+    EnrollmentDocument, EnrollmentGeneration, GoldenKey, GuestImage, HostLimits, PairingId,
+    ReplaceSystemDisk, SetEnrollment, StageImage,
 };
 use firecracker_host_rpc::client::HostRpcClient;
-use firecracker_host_rpc::rest::RestHost;
 use firecracker_host_rpc::{CallError, ExecInput, ExecOutput, HostControl, HostMoves};
 use futures::StreamExt;
 use rootcause::Report;
@@ -42,23 +39,11 @@ const REPLICATION_POLL: Duration = Duration::from_millis(250);
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EndpointFile {
+    /// The agent's listener, e.g. `https://10.150.0.17:8444`.
     url: String,
-    /// The agent's gRPC listener, e.g. `https://10.150.0.17:8445`; needed
-    /// for `--transport grpc`.
-    #[serde(default)]
-    grpc_url: Option<String>,
     client_certificate: PathBuf,
     client_key: PathBuf,
     server_certificate: PathBuf,
-}
-
-/// `--transport`: how the CLI reaches the agent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
-pub enum Transport {
-    /// The REST API (`url`).
-    Rest,
-    /// gRPC (`grpc_url`).
-    Grpc,
 }
 
 /// `--role`.
@@ -75,6 +60,16 @@ pub enum Role {
 pub enum ClientCommand {
     /// Host capacity, memory, goldens.
     Host,
+    /// Whether the host can take computers now (its health checks, on the
+    /// gRPC health service): prints `{"ready": ...}`, exits 1 when not.
+    Health,
+    /// Set the host's memory limits from a JSON `HostLimits`
+    /// (`guestMemoryMaxBytes`, `squeezeAboveBytes`, `squeezeBelowBytes`,
+    /// `homeDiskGib`).
+    SetLimits {
+        #[arg(long)]
+        request_file: PathBuf,
+    },
     /// Every golden.
     Goldens,
     /// Build a golden unless it exists.
@@ -250,16 +245,10 @@ impl From<serde_json::Error> for CommandError {
     }
 }
 
-/// Run `command` against the agent in `endpoint` over `transport`;
-/// returns the exit code.
-pub async fn run(
-    endpoint: PathBuf,
-    transport: Transport,
-    command: ClientCommand,
-) -> Result<i32, Report> {
-    let result = match connect(&endpoint, transport) {
-        Ok(Connected::Rest(host)) => run_command(&host, command).await,
-        Ok(Connected::Grpc(host)) => run_command(host.as_ref(), command).await,
+/// Run `command` against the agent in `endpoint`; returns the exit code.
+pub async fn run(endpoint: PathBuf, command: ClientCommand) -> Result<i32, Report> {
+    let result = match connect(&endpoint) {
+        Ok(host) => run_command(&host, command).await,
         Err(error) => Err(error),
     };
     match result {
@@ -269,54 +258,36 @@ pub async fn run(
     }
 }
 
-enum Connected {
-    Rest(RestHost),
-    Grpc(Box<HostRpcClient>),
-}
-
-fn connect(endpoint: &std::path::Path, transport: Transport) -> Result<Connected, CommandError> {
+fn connect(endpoint: &std::path::Path) -> Result<HostRpcClient, CommandError> {
     let text = std::fs::read_to_string(endpoint)?;
     let file: EndpointFile = toml::from_str(&text)?;
     let client_certificate_pem = std::fs::read_to_string(&file.client_certificate)?;
     let client_key_pem = std::fs::read_to_string(&file.client_key)?.into();
     let server_certificate_pem = std::fs::read_to_string(&file.server_certificate)?;
-    Ok(match transport {
-        Transport::Rest => Connected::Rest(RestHost(
-            HostClient::new(&HostEndpoint {
-                url: file.url,
-                client_certificate_pem,
-                client_key_pem,
-                server_certificate_pem,
-                connect_timeout: CONNECT_TIMEOUT,
-                request_timeout: REQUEST_TIMEOUT,
-            })
-            .map_err(|error| rootcause::report!("{error}"))?,
-        )),
-        Transport::Grpc => {
-            let url = file.grpc_url.ok_or_else(|| {
-                rootcause::report!("--transport grpc needs grpc_url in the endpoint file")
-            })?;
-            let endpoint = macro_rpc::client::Endpoint {
-                url,
-                client_certificate_pem,
-                client_key_pem,
-                server_certificate_pem,
-                connect_timeout: CONNECT_TIMEOUT,
-            };
-            Connected::Grpc(Box::new(
-                HostRpcClient::new(&endpoint, REQUEST_TIMEOUT)
-                    .map_err(|error| rootcause::report!("{error}"))?,
-            ))
-        }
-    })
+    let endpoint = macro_rpc::client::Endpoint {
+        url: file.url,
+        client_certificate_pem,
+        client_key_pem,
+        server_certificate_pem,
+        connect_timeout: CONNECT_TIMEOUT,
+    };
+    Ok(HostRpcClient::new(&endpoint, REQUEST_TIMEOUT)
+        .map_err(|error| rootcause::report!("{error}"))?)
 }
 
-async fn run_command<Host>(client: &Host, command: ClientCommand) -> Result<i32, CommandError>
-where
-    Host: HostControl + HostMoves,
-{
+async fn run_command(client: &HostRpcClient, command: ClientCommand) -> Result<i32, CommandError> {
     let printed = match command {
         ClientCommand::Host => json(&client.host().await.map_err(host_error)?)?,
+        ClientCommand::Health => {
+            let ready = client.ready().await.map_err(host_error)?;
+            println!("{}", json(&serde_json::json!({ "ready": ready }))?);
+            return Ok(if ready { 0 } else { 1 });
+        }
+        ClientCommand::SetLimits { request_file } => {
+            let limits: HostLimits = serde_json::from_slice(&std::fs::read(request_file)?)?;
+            client.set_host_limits(limits).await.map_err(host_error)?;
+            String::new()
+        }
         ClientCommand::Goldens => json(&client.goldens().await.map_err(host_error)?)?,
         ClientCommand::BuildGolden {
             image,

@@ -53,10 +53,6 @@ let
   credentials = "/run/credentials/firecracker-host.service";
   zfsPool = builtins.head (lib.splitString "/" cfg.storage.zfsDataset);
   apiUrl = "https://${cfg.listenAddress}:${toString cfg.port}";
-  # The API ports: REST, and gRPC when served. Both admit the same sources.
-  apiPorts = lib.concatStringsSep ", " (
-    map toString ([ cfg.port ] ++ lib.optional (cfg.grpcPort != null) cfg.grpcPort)
-  );
   disks =
     {
       zfs = {
@@ -113,9 +109,6 @@ let
         concurrent_launches = 8;
       };
     }
-    // lib.optionalAttrs (cfg.grpcPort != null) {
-      grpc_port = cfg.grpcPort;
-    }
     // lib.optionalAttrs (cfg.moves != null) {
       moves = {
         listen = "${movesAddress}:${toString cfg.moves.port}";
@@ -146,13 +139,7 @@ in
       type = lib.types.port;
       # Also the default of infra/stacks/firecracker-host's `agentPort`.
       default = 8444;
-      description = "Agent API port.";
-    };
-    grpcPort = lib.mkOption {
-      type = lib.types.nullOr lib.types.port;
-      # Also the default of infra/stacks/firecracker-host's `grpcPort`.
-      default = 8445;
-      description = "Port the agent also serves its API on over gRPC, at `listenAddress` with the same certificates and open to the same sources as `port`; the agent advertises it, and the control plane uses gRPC where it is advertised. `null` serves REST only.";
+      description = "Agent API port (gRPC over mTLS).";
     };
     apiSources = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -454,10 +441,6 @@ in
     {
       assertions = [
         {
-          assertion = cfg.grpcPort != cfg.port;
-          message = "The agent's gRPC port must differ from its REST port.";
-        }
-        {
           assertion =
             !(builtins.elem cfg.listenAddress [
               "0.0.0.0"
@@ -613,7 +596,7 @@ in
               if cfg.tunnel != null then
                 "ip saddr { ${lib.concatStringsSep ", " cfg.tunnel.peer.endpointSources} } udp dport ${toString cfg.tunnel.listenPort} accept"
               else
-                "ip saddr { ${lib.concatStringsSep ", " cfg.apiSources} } tcp dport { ${apiPorts} } accept"
+                "ip saddr { ${lib.concatStringsSep ", " cfg.apiSources} } tcp dport ${toString cfg.port} accept"
             }
             ${lib.optionalString (cfg.moves != null && cfg.moves.peers != [ ])
               "ip saddr { ${lib.concatStringsSep ", " movesEndpointSources} } udp dport ${toString cfg.moves.listenPort} accept"
@@ -633,7 +616,7 @@ in
           ${lib.optionalString (cfg.tunnel != null) ''
             chain tunnel_to_host {
               ct state established,related accept
-              ip saddr ${cfg.tunnel.peer.address} tcp dport { ${apiPorts} } accept
+              ip saddr ${cfg.tunnel.peer.address} tcp dport ${toString cfg.port} accept
               counter drop
             }
           ''}

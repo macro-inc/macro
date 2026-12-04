@@ -1,5 +1,5 @@
-//! The API over gRPC (`firecracker_host_rpc`), beside the REST router and
-//! over the same services: [`GrpcHost`] implements its `HostControl` over
+//! The agent's API over gRPC (`firecracker_host_rpc`), on its mTLS
+//! listener: [`GrpcHost`] implements its `HostControl` over
 //! [`HostOperations`], [`GrpcMoves`] its `HostMoves` over
 //! [`MoveOperations`]. They map [`HostError`] to the contract's
 //! [`ErrorResponse`] and bridge exec to the guest's vsock stream;
@@ -11,7 +11,7 @@ mod test;
 
 use std::sync::Arc;
 
-use firecracker_host_api::exec::{ExecRequest, Frame, read_frame, write_frame};
+use firecracker_host_api::exec::{ExecRequest, Frame, MAX_FRAME_BYTES, read_frame, write_frame};
 use firecracker_host_api::moves::{AdoptComputer, ExpectMove, MoveHolding, Replicate, Replication};
 use firecracker_host_api::{
     Action, Computer, ComputerId, CreateComputer, ErrorCode, ErrorResponse, GoldenImage, GoldenKey,
@@ -26,10 +26,9 @@ use tokio::time::Instant;
 use crate::domain::moves::MoveOperations;
 use crate::domain::ports::HostOperations;
 use crate::domain::service::HostError;
-use crate::inbound::axum_router::stamp_trace_id;
 
 /// The contract's answer for `error`; an internal one is logged with its
-/// cause, as the REST router does.
+/// cause.
 fn error_response(error: HostError) -> ErrorResponse {
     let code = error.code();
     if code == ErrorCode::Internal {
@@ -314,5 +313,19 @@ impl<Moves: MoveOperations> HostMoves for GrpcMoves<Moves> {
             .adopt(computer_id, request)
             .await
             .map_err(error_response)
+    }
+}
+
+/// Put the agent's trace id on `request`, unless its start frame would then
+/// exceed [`MAX_FRAME_BYTES`]: the exec runs untraced rather than not at all.
+/// Without the id the start fits: `firecracker_host_rpc`'s conversion
+/// refuses a larger start.
+fn stamp_trace_id(request: &mut ExecRequest, trace_id: Option<String>) {
+    request.trace_id = trace_id;
+    let fits = Frame::Start(request.clone())
+        .encode()
+        .is_ok_and(|encoded| encoded.len() <= MAX_FRAME_BYTES as usize);
+    if !fits {
+        request.trace_id = None;
     }
 }

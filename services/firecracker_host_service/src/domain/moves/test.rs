@@ -660,18 +660,41 @@ async fn request_lines_have_a_size_limit() {
     assert!(matches!(read, Err(HostError::MoveRefused(_))));
 }
 
-/// The one client against the real move routes: a path, method or
-/// body that drifts between them fails here.
+/// The gRPC client against the real move service: a call, field or
+/// conversion that drifts between them fails here.
 #[tokio::test]
-async fn the_client_and_the_move_routes_agree() {
-    use firecracker_host_api::client::HostClient;
+async fn the_client_and_the_move_service_agree() {
+    use firecracker_host_rpc::HostMoves;
+    use firecracker_host_rpc::client::HostRpcClient;
+    use tokio_util::sync::CancellationToken;
 
-    async fn serve(service: Arc<Service>) -> HostClient {
-        let router = crate::inbound::moves::router(service);
+    async fn serve(service: Arc<Service>) -> HostRpcClient {
+        let server = firecracker_host_rpc::server::add_moves(
+            macro_rpc::server::ServerBuilder::new(macro_rpc::server::ServerSettings::default()),
+            Arc::new(crate::inbound::grpc::GrpcMoves::new(service)),
+        )
+        .build()
+        .await
+        .unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        tokio::spawn(async move { axum::serve(listener, router).await });
-        HostClient::over_plain_http(&format!("http://{address}")).unwrap()
+        tokio::spawn(async move {
+            let tasks = TaskTracker::new();
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let server = server.clone();
+                let connection_tasks = tasks.clone();
+                tasks.spawn(async move {
+                    server
+                        .serve_connection(stream, connection_tasks, CancellationToken::new())
+                        .await
+                });
+            }
+        });
+        let channel = tonic::transport::Channel::from_shared(format!("http://{address}"))
+            .unwrap()
+            .connect_lazy();
+        HostRpcClient::over_channel(channel, std::time::Duration::from_secs(5))
     }
 
     let hosts = hosts().await;
@@ -682,7 +705,7 @@ async fn the_client_and_the_move_routes_agree() {
     let expected = target
         .expect_move(
             hosts.computer_id,
-            &ExpectMove {
+            ExpectMove {
                 ticket: MoveTicket::new(TICKET.to_owned()),
                 expires_at: Utc::now() + Duration::hours(1),
             },
@@ -694,7 +717,10 @@ async fn the_client_and_the_move_routes_agree() {
         source.replication(hosts.computer_id).await.unwrap().state,
         ReplicationState::Idle
     );
-    source.replicate(hosts.computer_id, &request).await.unwrap();
+    source
+        .replicate(hosts.computer_id, request.clone())
+        .await
+        .unwrap();
     hosts.source_tasks.close();
     hosts.source_tasks.wait().await;
     hosts.source_tasks.reopen();
@@ -705,7 +731,10 @@ async fn the_client_and_the_move_routes_agree() {
 
     let released = source.release(hosts.computer_id).await.unwrap();
     assert!(released.staged);
-    source.replicate(hosts.computer_id, &request).await.unwrap();
+    source
+        .replicate(hosts.computer_id, request.clone())
+        .await
+        .unwrap();
     hosts.source_tasks.close();
     hosts.source_tasks.wait().await;
     assert!(
@@ -719,7 +748,7 @@ async fn the_client_and_the_move_routes_agree() {
     let adopted = target
         .adopt(
             hosts.computer_id,
-            &AdoptComputer {
+            AdoptComputer {
                 control_plane_id: ControlPlaneId::try_new("plane").unwrap(),
                 generation: EnrollmentGeneration::new(3),
             },

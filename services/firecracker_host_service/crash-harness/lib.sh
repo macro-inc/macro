@@ -97,18 +97,13 @@ expect_exec() {
   client exec "$1" -- true || fail "exec in $1 failed"
 }
 
-health() {
-  curl -sS --cacert "$ROOT/tls/server.crt" --cert "$ROOT/tls/client.crt" \
-    --key "$ROOT/tls/client.key" "https://127.0.0.1:$PORT/health"
-}
-
 # What must hold after every case: the host is ready (the reconcile left
-# nothing), Firecracker processes are exactly those of running or paused
-# computers, and so are the jails and the taken network slots.
+# nothing; `client health` exits 1 otherwise), Firecracker processes are
+# exactly those of running or paused computers, and so are the jails and the
+# taken network slots.
 check_invariants() {
   local report live jails processes slots_free
-  report=$(health)
-  [ "$(jq -r .ready <<<"$report")" = true ] || fail "not ready: $report"
+  report=$(client health) || fail "not ready: $report"
   live=$(client list | jq '[.[] | select(.state == "running" or .state == "paused")] | length')
   local vms="/sys/fs/cgroup/system.slice/$UNIT.service/vms"
   processes=$(sudo sh -c "cat $vms/*/cgroup.procs 2>/dev/null" | grep -c . || true)

@@ -24,9 +24,9 @@ FIRECRACKER=... JAILER=... IMAGE_SOURCE=<image dir> \
 
 Each case runs one operation with the agent armed at a point, restarts the
 agent unarmed, checks the state below, retries the operation where the
-client would, and checks the invariants: `/health` ready (the reconcile
-left nothing), and Firecracker processes, jails and taken network slots
-each equal the running or paused computers. Then the computer is destroyed
+client would, and checks the invariants: `client health` ready (the
+reconcile left nothing), and Firecracker processes, jails and taken network
+slots each equal the running or paused computers. Then the computer is destroyed
 and its dataset must be gone.
 
 | Point | Operation | State after restart | Then |

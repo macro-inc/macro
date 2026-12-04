@@ -5,10 +5,9 @@
 Macro computers on Firecracker: the agent on each Firecracker host. It
 restores computers from golden snapshots into jailed Firecracker processes
 and serves `crates/firecracker_host_api` over mTLS to the control plane's
-`FirecrackerFleet` (`crates/hosted_runtimes`): as REST, and with `grpc_port`
-in the config also as gRPC (`crates/firecracker_host_rpc`) on that port of
-the same address. `GET /v1/host` advertises the port (`grpcPort`); the
-fleet uses gRPC where it is advertised. Incus hosts don't run it.
+`FirecrackerFleet` (`crates/hosted_runtimes`) as gRPC
+(`crates/firecracker_host_rpc`) on its one API port (`listen`). Incus hosts
+don't run it.
 
 ## How it works
 
@@ -20,7 +19,8 @@ vsock. Power actions follow `domain::power::plan`. One record per computer
 on the durable disk; at startup the agent adopts live processes, settles the
 rest and removes jails no record holds (`domain/service/reconcile.rs`); a
 60 s upkeep (`inbound/upkeep.rs`) repeats that for idle computers, runs the
-`/health` checks and records the `firecracker_host.*` gauges. Design:
+health checks (`inbound/health.rs`; `grpc.health.v1` reports `HostControl`
+serving only while they pass, `firecracker-host client health`) and records the `firecracker_host.*` gauges. Design:
 `docs/architecture/firecracker-computers.md`; threat model:
 `docs/architecture/firecracker-computers-security.md`.
 
@@ -33,17 +33,11 @@ mesh: pre-copy while it runs, then a final round after `release`), then
 
 ## Start here
 
-- `src/inbound/axum_router.rs`: every route (utoipa paths; `ApiDoc` in
-  `inbound/swagger.rs`, `cargo run --bin firecracker_host_openapi`), generic
-  over the `HostOperations` port; `axum_router/test.rs` has the router tests
-  and the client/server contract test.
-- `src/inbound/grpc.rs`: the same API over gRPC (`HostControl`,
-  `HostMoves` over the same ports); `grpc/test.rs` is the contract test
-  over gRPC. Its listener (`main.rs`) shares the REST listener's
-  certificates and `TaskTracker`.
-- `src/inbound/cli.rs`: `firecracker-host client`, written against the
-  `firecracker_host_rpc` traits: `--transport grpc` uses the endpoint
-  file's `grpc_url`.
+- `src/inbound/grpc.rs`: the API (`HostControl` over the `HostOperations`
+  port, `HostMoves` over `MoveOperations`); `grpc/test.rs` is the
+  client/server contract test. `main.rs` serves it over mTLS on `listen`.
+- `src/inbound/cli.rs`: `firecracker-host client`, the gRPC client
+  (`firecracker_host_rpc`) for operators and the harnesses.
 - `src/domain/power.rs`: state × action → steps.
 - `src/domain/service/reconcile.rs`: what each crash point leaves and how it
   is settled; one test per crash point in `reconcile/test.rs`.
@@ -64,7 +58,7 @@ mesh: pre-copy while it runs, then a final round after `release`), then
   goldens, host limits, info and image staging; `service/enrollment.rs`
   enrollment; `service/system_disk.rs` moving a computer to another image
   (and back) with its `/home` kept.
-- `src/outbound/image_staging.rs`: `POST /v1/images` downloads (zstd,
+- `src/outbound/image_staging.rs`: `StageImage` downloads (zstd,
   SHA-256 checked) into `images_dir/+staging/`, then renames into place.
 - `src/outbound/jails.rs`: jailer, chroot, Firecracker calls; `jails/machines.rs`: the `Machines` port; `jails/golden_build.rs`: golden builds.
 - `src/outbound/network.rs`: netns slots and nftables.
@@ -105,7 +99,7 @@ mesh: pre-copy while it runs, then a final round after `release`), then
   than a low one). The control plane keeps it per minute for
   the graphs in Settings, and Alloy on the host reads the same cgroups for
   Grafana; neither needs anything in the guest.
-- `GET /v1/host` reports `agentVersion` from `FIRECRACKER_HOST_COMMIT` at
+- `GetHost` reports `agentVersion` from `FIRECRACKER_HOST_COMMIT` at
   build time (`main.rs` `AGENT_VERSION`); the Nix package
   (`nix/tauri-desktop.nix`, `firecracker-host`) sets it to the flake's rev.
 - Config is one TOML file written by `nix/hosts/_nixos/firecracker-host.nix`
@@ -124,8 +118,7 @@ mesh: pre-copy while it runs, then a final round after `release`), then
 ## Checks
 
 - `cargo test -p firecracker_host`
-- A route or RPC change keeps both contract tests green
-  (`axum_router/test.rs`, `inbound/grpc/test.rs`).
+- An RPC change keeps the contract test (`inbound/grpc/test.rs`) green.
 - After changing an operation's steps or recovery: `crash-harness/run.sh` on
   a Firecracker host (kills the agent at every crash point; see its README).
   A new step between two saves gets a `CrashPoint` and a harness case.
