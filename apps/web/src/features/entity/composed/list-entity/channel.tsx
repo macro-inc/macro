@@ -110,7 +110,7 @@ export function ChannelMessageSingleLine(props: {
         })}
       </span>
       <Show when={props.entity.senderId}>
-        {(id) => <UserIcon id={id()} size="sm" />}
+        {(id) => <UserIcon id={id()} size="sm" suppressClick />}
       </Show>
       <Show when={hit()}>
         {(h) => (
@@ -144,7 +144,7 @@ export function ChannelMessageNarrowBody(props: {
           <>
             <span class="text-ink-muted text-xs flex items-center gap-1">
               <Show when={props.entity.senderId}>
-                {(id) => <UserIcon id={id()} size="sm" />}
+                {(id) => <UserIcon id={id()} size="sm" suppressClick />}
               </Show>
               <SearchSender hit={h()} />
             </span>
@@ -203,7 +203,7 @@ export function ChannelMessageWideContent(props: {
           })}
         </span>
         <Show when={props.entity.senderId}>
-          {(id) => <UserIcon id={id()} size="sm" />}
+          {(id) => <UserIcon id={id()} size="sm" suppressClick />}
         </Show>
         <Show when={hit()}>
           {(h) => (
