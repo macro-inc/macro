@@ -71,6 +71,8 @@ export type VoiceNeeds = {
   readonly makeShare?: MakeShare;
   readonly work: Work;
   /** The jobs a call starts: read, steered and stopped from the call. */
+  /** Its voices, and changing its own. */
+  readonly voices: BrainPorts['voices'];
   readonly jobs: BrainPorts['jobs'] & {
     readonly digest: (id: string) => Promise<Digest | undefined>;
   };
@@ -204,6 +206,7 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
         },
         place: needs.place,
         postChat: needs.api.postChat,
+        voices: needs.voices,
         elapsed: monotonic,
       },
       brainNeeds

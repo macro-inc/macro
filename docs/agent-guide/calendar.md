@@ -634,9 +634,13 @@ With `enable-calendar-tasks` (read with `enable-task-start-date` by
 the mini calendar, above Booking links: the viewer's open tasks (the Tasks view's
 My tasks, default statuses), soonest due first and undated last, five rows and then
 `More tasks`, which pages through the rest. The header's `Assigned to me` is a fixed
-label, not a menu. A row's circle completes the task (as the Tasks list does) and
-the row opens it in a new split beside the calendar, or focuses the split already
-showing it; on touch it opens in place. Each task with a due date, completed ones
+label, not a menu. A row's circle completes the task (as the Tasks list does): it
+ticks at once and the row stays until the list drops it (about a second), or
+unticks if the save is refused. When a row that holds keyboard focus leaves,
+focus moves to the next row's circle, else the previous row's, else the section
+header (the phone drawer's `Tasks` heading); focus a mouse press left there is not
+moved. The row opens the task in a new split beside
+the calendar, or focuses the split already showing it; on touch it opens in place. Each task with a due date, completed ones
 included and canceled ones not, also shows on its local due day as an all-day item
 with a flag (red once overdue): a chip in Day, 3-day and Week's all-day row (timed
 dues too), a bar in phone Month whose day sheet lists it with its checkbox, and a

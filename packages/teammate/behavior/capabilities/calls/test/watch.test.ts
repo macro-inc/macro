@@ -12,7 +12,7 @@ import {
 } from '../arbiter.ts';
 import { after, callsPaths, placePrefix } from '../config.ts';
 import { running } from '../context/processes.ts';
-import type { JoinInput } from '../join.ts';
+import { type JoinInput, rejoinExit } from '../join.ts';
 import type { CallApi } from '../macro.ts';
 import type { AskRow, NewAskRow, NewPlaceRow, Placed } from '../types.ts';
 import {
@@ -552,4 +552,24 @@ test('rows the watcher adds fit the ledger', () => {
   const row: NewAskRow = { id: 'x', event: 'moved' };
   const read: Pick<AskRow, 'id' | 'event'> = row;
   expect(read.event).toBe('moved');
+});
+
+test('a join that left to come straight back (a new voice) is started again at once, told it is a rejoin; its next exit is an ordinary one', async () => {
+  const { ports, exits, started, move } = fakes();
+  const state = watchState();
+  const w = base({ calls: [dm('a', cy)] });
+  await tick(w, state, ports);
+  move(60_000);
+  exits[0]?.(rejoinExit);
+  await settle();
+  expect(state.tries.get('a')).toMatchObject({ failures: 0, rejoin: true });
+  await tick(w, state, ports);
+  expect(started).toEqual([
+    { kind: 'channel', id: 'ch-a', callId: 'a' },
+    { kind: 'channel', id: 'ch-a', callId: 'a', rejoined: true },
+  ]);
+  move(60_000);
+  exits[1]?.(0);
+  await settle();
+  expect(state.tries.get('a')).toMatchObject({ failures: 0, rejoin: false });
 });
