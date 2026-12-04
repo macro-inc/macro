@@ -5,11 +5,17 @@
  * left to the model: the owner message for one that changed the brain, the
  * reason for one declined.
  *
- * Answers are gathered and sent as one DM: when the migrations wake that
- * made them ends (`during`), or, for one answered in another wake, a short
- * while after the last one (`limits.tellAfter`). They are held in memory
- * only: a process that stops before the DM goes doesn't send it.
+ * Answers go into an outbox file under the agent's run state, never
+ * committed, so one made in any process reaches the owner: the agent's own
+ * (a capability script) or a `bin/agent applyMigration` its shell ran,
+ * which exits before any DM could go. The agent's process sends what the
+ * outbox holds as one DM when the migrations wake that made them ends
+ * (`during`), at each migrations check (at start and daily), and a short
+ * while after the last answer it made itself (`limits.tellAfter`). A DM
+ * that fails stays in the outbox for the next send.
  */
+import { appendFile, mkdir, readFile, rename, rm } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import type { Trace } from '../../agent/trace.ts';
 import { folderOf, type Status } from './manifest.ts';
 
@@ -23,11 +29,11 @@ export type Told = {
 };
 
 export type OwnerTelling = {
-  /** Adds an answer to the next DM. */
-  readonly add: (told: Told) => void;
+  /** Adds an answer to the next DM, in the outbox. */
+  readonly add: (told: Told) => Promise<void>;
   /** Runs `work` (a wake), sending what it answered as one DM when it ends. */
   readonly during: <Value>(work: () => Promise<Value>) => Promise<Value>;
-  /** Sends what is gathered now. */
+  /** Sends what the outbox holds now. */
   readonly flush: () => Promise<void>;
 };
 
@@ -44,11 +50,14 @@ export const toldText = (batch: readonly Told[]): string =>
   ].join('\n\n');
 
 export const ownerTelling = ({
+  outbox,
   dm,
   trace,
   failed,
   afterMs,
 }: {
+  /** The outbox file: one answer per line, shared by every process of the agent. */
+  readonly outbox: string;
   readonly dm: (text: string) => Promise<void>;
   readonly trace: Trace;
   /** Records a DM that couldn't be sent; never throws. */
@@ -56,17 +65,48 @@ export const ownerTelling = ({
   /** How long after the last answer outside a wake the DM goes. */
   readonly afterMs: number;
 }): OwnerTelling => {
-  let gathered: Told[] = [];
+  /** What is being sent: the outbox's lines are moved here first, so an answer added meanwhile waits for the next send. */
+  const sending = `${outbox}.sending`;
   let holding = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let flushing = Promise.resolve();
 
-  const flush = async (): Promise<void> => {
+  const take = async (): Promise<void> => {
+    const moved = `${outbox}.${Bun.randomUUIDv7()}`;
+    try {
+      await rename(outbox, moved);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw error;
+    }
+    await appendFile(sending, await readFile(moved));
+    await rm(moved);
+  };
+
+  const pending = async (): Promise<readonly Told[]> => {
+    const text = await readFile(sending, 'utf8').catch((error) => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+      throw error;
+    });
+    return text
+      .split('\n')
+      .flatMap((line): readonly Told[] => {
+        // A line cut short by a process that stopped mid-write is dropped.
+        try {
+          return line.trim() === '' ? [] : [JSON.parse(line) as Told];
+        } catch {
+          return [];
+        }
+      });
+  };
+
+  const send = async (): Promise<void> => {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
-    if (gathered.length === 0) return;
-    const batch = gathered;
-    gathered = [];
     try {
+      await take();
+      const batch = await pending();
+      if (batch.length === 0) return;
       await trace('agent.migration.tell_owner', async (span) => {
         span.set('agent.migration.told', batch.length);
         span.set(
@@ -75,14 +115,22 @@ export const ownerTelling = ({
         );
         await dm(toldText(batch));
       });
+      await rm(sending, { force: true });
     } catch (error) {
       await failed(error);
     }
   };
 
+  // One send at a time in this process.
+  const flush = (): Promise<void> => {
+    flushing = flushing.then(send);
+    return flushing;
+  };
+
   return {
-    add: (told) => {
-      gathered.push(told);
+    add: async (told) => {
+      await mkdir(dirname(outbox), { recursive: true });
+      await appendFile(outbox, `${JSON.stringify(told)}\n`);
       if (holding > 0) return;
       if (timer !== undefined) clearTimeout(timer);
       timer = setTimeout(() => void flush(), afterMs);

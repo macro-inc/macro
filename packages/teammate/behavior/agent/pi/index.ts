@@ -31,6 +31,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { match } from 'ts-pattern';
 import { Type } from 'typebox';
 import { z } from 'zod';
+import { traceparentVariable } from '../../context/telemetry.ts';
 import { wakeHeader } from '../../context/wake-header.ts';
 import { maskSecrets } from '../../redaction/index.ts';
 import {
@@ -388,10 +389,13 @@ export const agentPi = ({
       roles.brain;
     span.set('gen_ai.conversation.id', where.id);
     span.set('agent.session.kind', where.kind);
+    const parent = span.traceparent();
     const env = Object.fromEntries(
-      Object.entries(await environment()).flatMap(([name, value]) =>
-        value === undefined ? [] : [[name, value]]
-      )
+      Object.entries({
+        ...(await environment()),
+        // A `bin/agent` the wake's shell runs joins the wake's trace.
+        ...(parent === undefined ? {} : { [traceparentVariable]: parent }),
+      }).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]]))
     );
     const gate = toolGate({
       guards,
