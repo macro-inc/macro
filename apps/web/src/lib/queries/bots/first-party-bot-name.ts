@@ -4,6 +4,10 @@ import { isMacroAgentId, MACRO_AGENT_NAME } from '@core/constant/macroAgent';
 import { isMacroCoderId, MACRO_CODER_NAME } from '@core/constant/macroCoder';
 import { isMacroNewId } from '@core/constant/macroNew';
 import { isMacroSystemId, MACRO_SYSTEM_NAME } from '@core/constant/macroSystem';
+import {
+  isTeammateReportsId,
+  TEAMMATE_REPORTS_NAME,
+} from '@core/constant/teammateReports';
 
 /**
  * Display name for a first-party bot (bare UUID or `bot|<uuid>`), resolved
@@ -17,5 +21,6 @@ export function firstPartyBotName(id: string): string | undefined {
   if (isCodexBotId(id)) return CODEX_BOT_NAME;
   if (isCursorBotId(id)) return CURSOR_BOT_NAME;
   if (isMacroSystemId(id)) return MACRO_SYSTEM_NAME;
+  if (isTeammateReportsId(id)) return TEAMMATE_REPORTS_NAME;
   return undefined;
 }

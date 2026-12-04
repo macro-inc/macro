@@ -128,6 +128,17 @@ pub const CODEX_NAME: &str = "Codex";
 /// Stable handle for the autonomous Macro platform principal.
 pub const MACRO_SYSTEM_HANDLE: &str = "macro-system";
 
+/// Stable [`BotId`] for "Teammate Reports", which posts the problems agent
+/// teammates report about Macro into the engineers' channel.
+pub const TEAMMATE_REPORTS_BOT_ID: BotId =
+    BotId::new_from_uuid(Uuid::from_u128(0x0000_0000_0000_0000_0000_0000_0000_7e3a));
+
+/// Stable handle for the "Teammate Reports" system bot.
+pub const TEAMMATE_REPORTS_HANDLE: &str = "teammate-reports";
+
+/// Display name for the "Teammate Reports" system bot.
+pub const TEAMMATE_REPORTS_NAME: &str = "Teammate Reports";
+
 /// A first-party bot.
 ///
 /// System bots live here rather than in the `bots` table. Their ids are
@@ -190,6 +201,14 @@ pub const SYSTEM_BOTS: &[SystemBot] = &[
         id: MACRO_SYSTEM_BOT_ID,
         name: MACRO_SYSTEM_NAME,
         handle: MACRO_SYSTEM_HANDLE,
+        has_agent: false,
+    },
+    // Posts agent teammates' reports; like the system bot, nothing mentions
+    // it and it opens no sessions.
+    SystemBot {
+        id: TEAMMATE_REPORTS_BOT_ID,
+        name: TEAMMATE_REPORTS_NAME,
+        handle: TEAMMATE_REPORTS_HANDLE,
         has_agent: false,
     },
 ];
