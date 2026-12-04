@@ -206,7 +206,8 @@ struct Message {
     text_body: Option<String>,
     html_body: Option<String>,
     created_at: Option<chrono::DateTime<chrono::Utc>>,
-    /// `none`, `low`, `medium` or `high`; absent on providers that don't scan.
+    /// `none`, `low`, `medium` or `high` on inbound mail; absent on outbound
+    /// mail, which the provider does not scan.
     #[serde(default)]
     injection_risk: Option<String>,
     /// Header name to value (a string, or a list for a repeated header).
@@ -233,14 +234,16 @@ fn headers(raw: serde_json::Map<String, serde_json::Value>) -> BTreeMap<String, 
         .collect()
 }
 
-/// The provider's verdict; an unknown one counts as the riskiest, so a
-/// renamed level never lets mail through the screen.
-fn injection_risk(raw: Option<&str>) -> InjectionRisk {
-    match raw {
-        None | Some("none") => InjectionRisk::None,
-        Some("low") => InjectionRisk::Low,
-        Some("medium") => InjectionRisk::Medium,
-        Some(_) => InjectionRisk::High,
+/// The provider's verdict. It scans inbound mail only, so outbound mail has
+/// none and reads as no risk; inbound mail without one, or with an unknown
+/// level, counts as the riskiest, so neither an unscanned message nor a
+/// renamed level lets mail through the screen.
+fn injection_risk(direction: MessageDirection, raw: Option<&str>) -> InjectionRisk {
+    match (direction, raw) {
+        (_, Some("none")) | (MessageDirection::Outbound, None) => InjectionRisk::None,
+        (_, Some("low")) => InjectionRisk::Low,
+        (_, Some("medium")) => InjectionRisk::Medium,
+        (MessageDirection::Inbound, None) | (_, Some(_)) => InjectionRisk::High,
     }
 }
 
@@ -264,7 +267,7 @@ impl TryFrom<Message> for MailMessage {
             text_body: message.text_body,
             html_body: message.html_body,
             created_at: message.created_at,
-            injection_risk: injection_risk(message.injection_risk.as_deref()),
+            injection_risk: injection_risk(direction, message.injection_risk.as_deref()),
             headers: headers(message.headers),
         })
     }
