@@ -1554,6 +1554,9 @@ controls are disabled while saving. The controls overlay the canvas without a
 separate header bar, divider, or reserved header height.
 Edit mode places outlined Display name and Introduction inputs where guests see
 the heading and description.
+A page never named (blank, or the old default `My calendar`) opens with the
+owner's name, or the team's on a team page, and guests see the same; clearing
+Display name and saving brings it back. An owner with no name shows no heading.
 The outlines sit four pixels outside the text boxes, adding visual padding without
 changing text positions or moving the meeting cards. Introduction grows with its
 text and uses the preview's typography. Preview mode removes the inputs, outlines,

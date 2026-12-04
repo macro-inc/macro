@@ -77,6 +77,10 @@ MacroDB migrations.
   inbox's primary calendar and never fall back to another, so the booker
   never sees the primary address the owner chose to hide. Booker-facing
   responses drop `hosts` for the same reason.
+- A page name that is blank, or exactly the old default "My calendar", is
+  unset: `Service::named` gives every read (settings, save, public page) the
+  team's or owner's name instead. Never store a default name; it would show
+  untranslated to every visitor.
 
 ## Related
 
