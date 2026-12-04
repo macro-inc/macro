@@ -1,10 +1,12 @@
 //! Pipeline metadata and grants, composed with the database domain's writer.
 
+use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest};
 use crate::domain::pipeline_commercial::CommercialFields;
 use crate::domain::pipelines::requirements::StageRequirement;
 use crate::domain::pipelines::{
-    Pipeline, PipelineBlueprint, PipelineRecordType, PipelineReference, PipelineRepo,
-    PipelineRowMatch, PipelineSharing, records::PipelineRecord,
+    ImportReadLock, ImportRefusal, ImportWriteLock, LockedImportRequest, LockedMember, Pipeline,
+    PipelineBlueprint, PipelineCreated, PipelineRecordType, PipelineReference, PipelineRepo,
+    PipelineRowMatch, PipelineSharing, Reservation, records::PipelineRecord,
 };
 use chrono::{DateTime, Utc};
 use databases::domain::provisioning::DatabaseStorageProvisioner;
@@ -99,7 +101,21 @@ where
         &self,
         transaction: &mut Transaction<'static, Postgres>,
         blueprint: &PipelineBlueprint,
-    ) -> Result<(), PipelineRepoError> {
+    ) -> Result<PipelineCreated, PipelineRepoError> {
+        // The caller holds the team-share guard, which team deletion also
+        // takes: a team deleted since the import's preflight is gone now, not
+        // a foreign-key failure later.
+        if blueprint.import.is_some()
+            && sqlx::query_scalar!(
+                "SELECT id FROM team WHERE id = $1 FOR KEY SHARE",
+                blueprint.team_id
+            )
+            .fetch_optional(&mut **transaction)
+            .await?
+            .is_none()
+        {
+            return Ok(PipelineCreated::Refused(ImportRefusal::TeamChanged));
+        }
         self.database
             .create_storage_in(transaction, &blueprint.database)
             .await
@@ -129,7 +145,47 @@ where
             )
             .await?;
         }
-        Ok(())
+        let Some(import) = &blueprint.import else {
+            return Ok(PipelineCreated::Created);
+        };
+        // After the provisioning's writes, just before it commits: the member
+        // must still be in the request's team with CRM access, and stays so
+        // until the commit. Only this lock and the stamp after it are bounded
+        // by the five-second lock_timeout set here; the provisioning's own
+        // waits before it are not.
+        if let Some(member) = &import.member {
+            sqlx::query!("SET LOCAL lock_timeout = '5s'")
+                .execute(&mut **transaction)
+                .await?;
+            let teams = match super::import_requests::lock_member(&mut **transaction, member).await
+            {
+                Ok(teams) => teams,
+                Err(error) if is_lock_contention(&error) => {
+                    return Ok(PipelineCreated::Refused(ImportRefusal::Contended));
+                }
+                Err(error) => return Err(error.into()),
+            };
+            match teams
+                .iter()
+                .find(|(team_id, _)| *team_id == import.request.team_id)
+            {
+                Some((_, true)) => {}
+                Some((_, false)) => {
+                    return Ok(PipelineCreated::Refused(ImportRefusal::AccessDenied));
+                }
+                None => return Ok(PipelineCreated::Refused(ImportRefusal::TeamChanged)),
+            }
+        }
+        match super::import_requests::mark(&mut **transaction, import).await {
+            Ok(true) => {}
+            Ok(false) => return Ok(PipelineCreated::Refused(ImportRefusal::AlreadyMade)),
+            // Another write of the request held its receipt past the timeout.
+            Err(error) if is_lock_contention(&error) => {
+                return Ok(PipelineCreated::Refused(ImportRefusal::Contended));
+            }
+            Err(error) => return Err(error.into()),
+        }
+        Ok(PipelineCreated::Created)
     }
 }
 
@@ -467,6 +523,62 @@ where
         Ok(row.map(|_| tx))
     }
 
+    async fn lock_live_for_import(
+        &self,
+        id: Uuid,
+    ) -> Result<ImportReadLock<Self::Guard>, Self::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let row = sqlx::query!(
+            "SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR SHARE",
+            id
+        )
+        .fetch_optional(&mut *tx)
+        .await;
+        Ok(match row {
+            Ok(Some(_)) => ImportReadLock::Locked(tx),
+            Ok(None) => ImportReadLock::Gone,
+            Err(error) if is_lock_contention(&error) => ImportReadLock::Contended,
+            Err(error) => return Err(error.into()),
+        })
+    }
+
+    async fn lock_import_write(
+        &self,
+        id: Uuid,
+        team: Uuid,
+    ) -> Result<ImportWriteLock<Self::Guard>, Self::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        // The team row before the pipeline row: a team deletion locks it
+        // first too, then cascades.
+        let team =
+            match sqlx::query_scalar!(r#"SELECT id FROM team WHERE id = $1 FOR KEY SHARE"#, team,)
+                .fetch_optional(&mut *tx)
+                .await
+            {
+                Ok(team) => team,
+                Err(error) if is_lock_contention(&error) => return Ok(ImportWriteLock::Contended),
+                Err(error) => return Err(error.into()),
+            };
+        if team.is_none() {
+            return Ok(ImportWriteLock::TeamGone);
+        }
+        let row = match sqlx::query!("SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR NO KEY UPDATE", id).fetch_optional(&mut *tx).await {
+            Ok(row) => row,
+            Err(error) if is_lock_contention(&error) => return Ok(ImportWriteLock::Contended),
+            Err(error) => return Err(error.into()),
+        };
+        Ok(match row {
+            Some(_) => ImportWriteLock::Locked(tx),
+            None => ImportWriteLock::PipelineGone,
+        })
+    }
+
     async fn lock_write(&self, id: Uuid) -> Result<Option<Self::Guard>, Self::Error> {
         let mut tx = self.pool.begin().await?;
         // Queued writers must release connections so the holder can use storage.
@@ -527,12 +639,87 @@ where
     }
 
     #[tracing::instrument(skip_all, err)]
-    async fn create(&self, blueprint: &PipelineBlueprint) -> Result<(), Self::Error> {
+    async fn reserve_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Reservation, Self::Error> {
+        Ok(
+            match super::import_requests::reserve(&self.pool, request, kind).await? {
+                None => Reservation::TeamGone,
+                Some(receipt) if receipt.kind != kind => Reservation::OtherKind,
+                Some(receipt) => Reservation::Reserved(receipt),
+            },
+        )
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn read_import_request(
+        &self,
+        request: &ImportRequest,
+    ) -> Result<Option<ImportReceipt>, Self::Error> {
+        Ok(super::import_requests::read(&self.pool, request).await?)
+    }
+
+    async fn current_member_access(
+        &self,
+        user_id: &str,
+    ) -> Result<Option<(Uuid, bool)>, crate::domain::model::CrmError> {
+        super::member_access::current_member_access(&self.pool, user_id).await
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn lock_import_request_in(
+        &self,
+        guard: &mut Self::Guard,
+        request: &ImportRequest,
+    ) -> Result<LockedImportRequest, Self::Error> {
+        match super::import_requests::read_for_update(&mut **guard, request).await {
+            Ok(receipt) => Ok(LockedImportRequest::Locked(receipt)),
+            // The guard's lock_timeout: another write holds the receipt.
+            Err(error) if is_lock_contention(&error) => Ok(LockedImportRequest::Contended),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn lock_member_in(
+        &self,
+        guard: &mut Self::Guard,
+        user: &str,
+    ) -> Result<LockedMember, Self::Error> {
+        // The guard's transaction already bounds lock waits at five seconds.
+        match super::import_requests::lock_member(&mut **guard, user).await {
+            Ok(teams) => Ok(LockedMember::Current(teams.first().copied())),
+            Err(error) if is_lock_contention(&error) => Ok(LockedMember::Contended),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn mark_import_in(
+        &self,
+        guard: &mut Self::Guard,
+        mark: &ImportMark,
+    ) -> Result<bool, Self::Error> {
+        Ok(super::import_requests::mark(&mut **guard, mark).await?)
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn commit_write(&self, guard: Self::Guard) -> Result<(), Self::Error> {
+        Ok(guard.commit().await?)
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn create(&self, blueprint: &PipelineBlueprint) -> Result<PipelineCreated, Self::Error> {
         let mut transaction = self.pool.begin().await?;
         entity_access_db_utils::team_share::acquire_guard(&mut transaction).await?;
-        self.create_in(&mut transaction, blueprint).await?;
-        transaction.commit().await?;
-        Ok(())
+        let created = self.create_in(&mut transaction, blueprint).await?;
+        // A refused import rolls back with the dropped transaction.
+        if created == PipelineCreated::Created {
+            transaction.commit().await?;
+        }
+        Ok(created)
     }
 
     #[tracing::instrument(skip_all, err)]
@@ -615,3 +802,19 @@ impl<Database: Send + Sync> crate::domain::auth::CrmMemberAccess for PgPipelineR
         super::member_access::member_has_crm_access(&self.pool, team_id, user_id).await
     }
 }
+
+/// Whether `error` is a lock wait that ran past the transaction's
+/// `lock_timeout` (SQLSTATE 55P03).
+fn is_lock_timeout(error: &sqlx::Error) -> bool {
+    error.as_database_error().and_then(|e| e.code()).as_deref() == Some("55P03")
+}
+
+/// [`is_lock_timeout`], or a deadlock victim (40P01): a safety net behind
+/// the import write's lock order, so the import retries instead of failing.
+fn is_lock_contention(error: &sqlx::Error) -> bool {
+    is_lock_timeout(error)
+        || error.as_database_error().and_then(|e| e.code()).as_deref() == Some("40P01")
+}
+
+#[cfg(test)]
+mod test;

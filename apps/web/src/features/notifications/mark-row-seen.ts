@@ -41,7 +41,10 @@ export function markRowNotificationsSeenOnOpen(
   if (entity.type === 'foreign' && !isGithubPrEntity(entity)) return;
 
   if (entity.type === 'email' && !entity.isRead && markEmailReadOnOpen()) {
-    fireAndForget(markEmailThreadSeen({ threadId: entity.id }), 'email-read');
+    fireAndForget(
+      markEmailThreadSeen({ threadId: entity.id, unread: true }),
+      'email-read'
+    );
   }
 
   const hasLoadedNotifications =

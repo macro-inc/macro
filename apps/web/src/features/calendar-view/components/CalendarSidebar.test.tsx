@@ -3,11 +3,20 @@
  */
 
 import 'fake-indexeddb/auto';
+import { ViewSidebar } from '@app/components/view-shell';
 import type { CalendarOccurrenceDataOptions } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
 import {
   type CalendarEvent,
   TEAM_OOO_SOURCE_ID,
 } from '@app/features/calendar/types';
+import type { SchedulingCapabilities } from '@app/features/scheduling/context/scheduling-context';
+import { SchedulingProvider } from '@app/features/scheduling/context/scheduling-context';
+import {
+  type EventType,
+  newEventType,
+  newSchedule,
+  type SchedulingProfile,
+} from '@app/features/scheduling/core/types';
 import type { TeamOutOfOfficeItem } from '@service-storage/generated/schemas/teamOutOfOfficeItem';
 import {
   cleanup,
@@ -24,9 +33,10 @@ import {
 } from '@tanstack/solid-query';
 import userEvent from '@testing-library/user-event';
 import { addDays, format } from 'date-fns';
-import { createSignal, type JSX } from 'solid-js';
+import { createSignal, type JSX, type ParentProps } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarFocusOccurrence } from '../calendar-focus-target';
+import { CalendarBookingLinksSection } from '../views/booking-links-section';
 import {
   CalendarMiniCalendar,
   CalendarSourcesSection,
@@ -39,26 +49,119 @@ const requests = vi.hoisted(() => ({
   userId: 'viewer',
 }));
 
+const booking = vi.hoisted(() => ({
+  profile: undefined as SchedulingProfile | undefined,
+  navigate: vi.fn(async () => {}),
+  copy: vi.fn(async () => {}),
+  calendarReady: true as boolean | undefined,
+}));
+const [userRevision, setUserRevision] = createSignal(0);
+const [profileRevision, setProfileRevision] = createSignal(0);
+const bookingCapabilities: SchedulingCapabilities = {
+  userId: () => {
+    userRevision();
+    return requests.userId;
+  },
+  scopes: () => [],
+  members: () => [],
+  bookingAccounts: () => [],
+  canTakeBookings: () => booking.calendarReady,
+  connectCalendar: () => {},
+  copyLink: booking.copy,
+  link: (_profile, slug) => `/app/book/owner/${slug}`,
+  createBookingLinkWithAgent: async () => {},
+  openTeamSettings: () => {},
+  manageBooking: async () => {},
+  createSource: () => ({
+    profile: () => {
+      profileRevision();
+      return booking.profile;
+    },
+    bookings: () => [],
+    loading: () => false,
+    error: () => undefined,
+    saving: () => false,
+    save: async (value) => {
+      booking.profile = value;
+    },
+    approve: async () => {},
+    cancel: async () => {},
+    loadInsights: async () => [],
+    setAttendance: async () => {},
+    reload: () => {},
+  }),
+};
+vi.mock('@app/features/scheduling/scheduling', () => ({
+  SchedulingHost: (props: ParentProps) => (
+    <SchedulingProvider value={bookingCapabilities}>
+      {props.children}
+    </SchedulingProvider>
+  ),
+}));
+vi.mock('@app/features/scheduling/views/event-editor-view', () => ({
+  EventEditor: (props: {
+    event: EventType;
+    dialogTitle: string;
+    onCancel: () => void;
+  }) => (
+    <div role="dialog" aria-label={props.dialogTitle}>
+      <span>{props.event.title}</span>
+      <button onClick={props.onCancel}>Close editor</button>
+    </div>
+  ),
+}));
+vi.mock('@app/features/scheduling/views/event-details-view', () => ({
+  EventDetailsDialog: (props: {
+    event: EventType;
+    opener?: HTMLElement;
+    onClose: () => void;
+    onEdit: (event: EventType, opener?: HTMLElement) => void;
+  }) => (
+    <div role="dialog" aria-label="Booking link details">
+      <span>{props.event.title}</span>
+      <button onClick={props.onClose}>Close details</button>
+      <button
+        onClick={() => {
+          props.onClose();
+          props.onEdit(props.event, props.opener);
+        }}
+      >
+        Edit details
+      </button>
+    </div>
+  ),
+}));
+vi.mock('@app/lib/split-router', async (original) => ({
+  ...(await original<typeof import('@app/lib/split-router')>()),
+  useNavigate: () => booking.navigate,
+}));
+
 vi.mock('@core/context/user', () => ({
-  useUserId: () => () => requests.userId,
+  useUserId: () => () => {
+    userRevision();
+    return requests.userId;
+  },
   useEmail: () => () => 'viewer@example.com',
 }));
-vi.mock('@core/user', () => ({
-  getDisplayName: (id: string) =>
+vi.mock('@core/user', () => {
+  const getDisplayName = (id: string) =>
     id === 'macro|jackson@macro.com'
       ? 'Jackson Kustec'
-      : `Teammate ${id.slice('macro|teammate-'.length, id.indexOf('@'))}`,
-  tryMacroId: (id: string) => id,
-  macroIdToEmail: (id: string) => id.slice('macro|'.length),
-  useAugmentUserWithDmActivity:
-    () => (user: { id: string; email: string; name?: string }) =>
-      user,
-}));
+      : `Teammate ${id.slice('macro|teammate-'.length, id.indexOf('@'))}`;
+  return {
+    getDisplayName,
+    idToDisplayName: getDisplayName,
+    tryMacroId: (id: string) => id,
+    macroIdToEmail: (id: string) => id.slice('macro|'.length),
+    idToEmail: (id: string) => id.slice('macro|'.length),
+    getShownEmailFor: (id: string) => id.slice('macro|'.length),
+    useAugmentUserWithDmActivity:
+      () => (user: { id: string; email: string; name?: string }) =>
+        user,
+  };
+});
 vi.mock('@core/component/UserIcon', () => ({
   UserIcon: () => <span />,
-}));
-vi.mock('@app/features/scheduling/calendar-actions', () => ({
-  CalendarSchedulingActions: () => null,
 }));
 
 // Keep the real people picker and ordering; replace only unrelated directory sources.
@@ -228,6 +331,10 @@ vi.mock('@app/features/calendar/components/CalendarViewContext', () => ({
     sourcesReady: () => true,
     teamOooMembers: () => teamMemberIds.map((user_id) => ({ user_id })),
     teamOooMemberIds: () => new Set(chosenMembers()),
+    teamOooDefaultMemberIds: () => new Set(teamMemberIds.slice(0, 5)),
+    setTeamOooMembers: (ids: readonly string[]) =>
+      setChosenMembers(teamMemberIds.filter((id) => ids.includes(id))),
+    resetTeamOooMembers: () => setChosenMembers(teamMemberIds.slice(0, 5)),
     selectedEvent,
     selectedEventAnchor,
     selectEvent,
@@ -296,6 +403,19 @@ const toggle = () =>
 
 const scrollIntoView = vi.fn();
 beforeEach(() => {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(
+        private callback: (entries: { isIntersecting: boolean }[]) => void
+      ) {}
+      observe() {
+        this.callback([{ isIntersecting: true }]);
+      }
+      disconnect() {}
+      unobserve() {}
+    }
+  );
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -788,5 +908,185 @@ describe('TeamOooUpcomingList', () => {
     expect(selectEvent).toHaveBeenCalledTimes(1);
     expect(selectEvent.mock.calls[0][1]).toBe(row);
     expect(selectEvent.mock.calls[0][2]).toBe('agenda');
+  });
+});
+
+describe('calendar sidebar booking dialogs', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    booking.navigate.mockClear();
+    booking.copy.mockClear();
+    booking.calendarReady = true;
+    const schedule = newSchedule('UTC');
+    booking.profile = {
+      id: 'owner',
+      name: 'Owner',
+      description: '',
+      revision: 1,
+      schedules: [schedule],
+      eventTypes: Array.from({ length: 12 }, (_, index) => ({
+        ...newEventType(schedule.id, ['viewer'], false),
+        id: `link-${index}`,
+        title: `Meeting ${index}`,
+        slug: `meeting-${index}`,
+        enabled: true,
+      })),
+    };
+  });
+
+  it.each([
+    'row',
+    'edit',
+    'more row',
+    'more edit',
+    'plus',
+    'empty',
+    'more create',
+  ])('opens the existing dialog in place from %s', async (entry) => {
+    if (entry === 'empty' && booking.profile) booking.profile.eventTypes = [];
+    render(() => (
+      <ViewSidebar.Root>
+        <ViewSidebar.Content>
+          <CalendarBookingLinksSection />
+        </ViewSidebar.Content>
+      </ViewSidebar.Root>
+    ));
+    const user = userEvent.setup();
+    if (entry.startsWith('more'))
+      await user.click(screen.getByRole('button', { name: /more/i }));
+    if (entry === 'row' || entry === 'more row') {
+      await user.click(
+        screen
+          .getAllByRole('button', { name: 'View booking link: Meeting 0' })
+          .at(-1)!
+      );
+      expect(
+        await screen.findByRole('dialog', { name: 'Booking link details' })
+      ).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Edit details' }));
+      expect(
+        await screen.findByRole('dialog', { name: 'Edit booking link' })
+      ).toBeTruthy();
+    } else if (entry === 'edit' || entry === 'more edit') {
+      await user.click(
+        screen
+          .getAllByRole('button', { name: 'Edit booking link: Meeting 0' })
+          .at(-1)!
+      );
+      expect(
+        await screen.findByRole('dialog', { name: 'Edit booking link' })
+      ).toBeTruthy();
+    } else {
+      const name =
+        entry === 'empty'
+          ? 'No booking links Create'
+          : entry === 'more create'
+            ? 'Create booking link'
+            : 'New booking link';
+      await user.click(screen.getByRole('button', { name }));
+      expect(
+        await screen.findByRole('dialog', { name: 'New personal booking link' })
+      ).toBeTruthy();
+    }
+    await user.click(screen.getByRole('button', { name: 'Close editor' }));
+    expect(
+      screen.queryByRole('dialog', {
+        name: /booking link details|edit booking link|new personal booking link/i,
+      })
+    ).toBeNull();
+    expect(booking.navigate).not.toHaveBeenCalled();
+    if (entry.startsWith('more'))
+      expect(
+        screen.getByRole('searchbox', { name: 'Booking links' })
+      ).toBeTruthy();
+  });
+
+  it('keeps copy separate, limits inline rows, and searches all overflow links', async () => {
+    render(() => (
+      <ViewSidebar.Root>
+        <ViewSidebar.Content>
+          <CalendarBookingLinksSection />
+        </ViewSidebar.Content>
+      </ViewSidebar.Root>
+    ));
+    const user = userEvent.setup();
+    expect(
+      screen.getAllByRole('button', { name: /^View booking link/ })
+    ).toHaveLength(5);
+    await user.click(
+      screen.getByRole('button', { name: 'Copy link: Meeting 0' })
+    );
+    expect(booking.copy).toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /more/i }));
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Booking links' }),
+      'Meeting 11'
+    );
+    expect(
+      screen.getByRole('button', { name: 'View booking link: Meeting 11' })
+    ).toBeTruthy();
+    const profile = booking.profile;
+    if (!profile) throw new Error('Missing booking profile');
+    for (const count of [10, 6, 5]) {
+      booking.profile = {
+        ...profile,
+        eventTypes: profile.eventTypes.slice(0, count),
+      };
+      setProfileRevision((value) => value + 1);
+      expect(
+        screen.getByRole('searchbox', { name: 'Booking links' })
+      ).toHaveProperty('value', 'Meeting 11');
+    }
+    await user.clear(screen.getByRole('searchbox', { name: 'Booking links' }));
+    expect(
+      screen.getAllByRole('button', { name: 'View booking link: Meeting 4' })
+    ).toHaveLength(2);
+    await user.click(
+      screen.getByRole('button', { name: 'Manage all booking links' })
+    );
+    expect(booking.navigate).toHaveBeenCalledOnce();
+  });
+
+  it('waits for calendar prerequisites before opening a new link', async () => {
+    booking.calendarReady = undefined;
+    if (booking.profile) {
+      booking.profile.revision = 0;
+      booking.profile.eventTypes = [];
+    }
+    render(() => (
+      <ViewSidebar.Root>
+        <CalendarBookingLinksSection />
+      </ViewSidebar.Root>
+    ));
+    const create = screen.getByRole('button', { name: 'New booking link' });
+    expect(create).toHaveProperty('disabled', true);
+    await userEvent.setup().click(create);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('clears overflow and search when the account changes', async () => {
+    render(() => (
+      <ViewSidebar.Root>
+        <CalendarBookingLinksSection />
+      </ViewSidebar.Root>
+    ));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /more/i }));
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Booking links' }),
+      'Meeting 11'
+    );
+    requests.userId = 'another-viewer';
+    setUserRevision((value) => value + 1);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('searchbox', { name: 'Booking links' })
+      ).toBeNull()
+    );
+    await user.click(screen.getByRole('button', { name: /more/i }));
+    expect(
+      screen.getByRole('searchbox', { name: 'Booking links' })
+    ).toHaveProperty('value', '');
   });
 });

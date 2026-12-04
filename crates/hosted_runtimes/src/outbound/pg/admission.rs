@@ -7,6 +7,7 @@ use crate::domain::overcommit::{
     self, AwakeAllocation, HostCapacity, HostHardware, HostOvercommit, LiveMemoryLimits,
     MemoryReport, OvercommitPolicy, Percent, Refusal, WakeAdmission, Watermarks,
 };
+use crate::domain::spec::DiskGib;
 
 /// The overcommit columns of a host row.
 pub(super) struct PolicyColumns {
@@ -290,6 +291,25 @@ impl OvercommitRepo for PgComputerRepo {
         .await?
         .map(HostOvercommitRow::into_domain)
         .transpose()
+    }
+
+    #[tracing::instrument(name = "computer.overcommit.held_disk", skip_all, fields(sizes = tracing::field::Empty), err)]
+    async fn held_disk_gib(&self) -> Result<Vec<DiskGib>, PgComputerError> {
+        let sizes = sqlx::query_scalar!(
+            r#"
+            SELECT disk_gib AS "disk_gib!" FROM hosted_runtime
+            WHERE (state->'phase'->>'phase') <> 'destroying'
+            UNION
+            SELECT disk_gib FROM computer_reservation
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(|gib| u32::try_from(gib).map(DiskGib::new))
+        .collect::<Result<Vec<_>, _>>()?;
+        tracing::Span::current().record("sizes", sizes.len());
+        Ok(sizes)
     }
 
     #[tracing::instrument(name = "computer.overcommit.record_report", skip_all, fields(host_id = %host, resident_memory_mib = report.resident_memory_mib), err)]

@@ -28,6 +28,9 @@ pub(crate) const FAKE_GITHUB_LINK_PAGE: &str = "https://app.fake.test/app/connec
 /// Bytes buffered each way between a fake MCP server and its client.
 const SESSION_BUFFER: usize = 64 * 1024;
 
+/// The account a fake connection's credential is for unless set.
+pub(crate) const DEFAULT_ACCOUNT: &str = "fake";
+
 /// One stored connection.
 #[derive(Clone, Debug)]
 pub(crate) struct FakeRow {
@@ -45,6 +48,22 @@ pub(crate) struct FakeRow {
     pub(crate) response: (http::StatusCode, String),
     /// Answers given one per API call, in order, before `response`.
     pub(crate) in_turn: Arc<Mutex<VecDeque<ApiResponse>>>,
+    /// Answers each API call from the call itself once `in_turn` is empty,
+    /// before `response`.
+    pub(crate) responder: Option<Responder>,
+    /// The vendor account its credential is for, as `credential_identity`
+    /// reports it.
+    pub(crate) account: String,
+}
+
+/// Answers an API call from what it asks for, as a model of a vendor API.
+#[derive(Clone)]
+pub struct Responder(pub Arc<dyn Fn(&ApiCall) -> ApiResponse + Send + Sync>);
+
+impl std::fmt::Debug for Responder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Responder")
+    }
 }
 
 impl FakeRow {
@@ -67,6 +86,8 @@ impl FakeRow {
             tools: Vec::new(),
             response: (http::StatusCode::OK, "{}".to_owned()),
             in_turn: Arc::default(),
+            responder: None,
+            account: DEFAULT_ACCOUNT.to_owned(),
         }
     }
 }
@@ -121,6 +142,9 @@ impl FakeSource {
                 key: row.key.clone(),
                 response: row.response.clone(),
                 in_turn: row.in_turn.clone(),
+                responder: row.responder.clone(),
+                // Macro Connect names no credential, as `ConnectApp` does not.
+                account: (row.source != SourceKind::Connect).then(|| row.account.clone()),
                 store: self.store.clone(),
             }) as Arc<dyn ApiConnection>
         });
@@ -463,39 +487,48 @@ impl rmcp::ServerHandler for FakeServer {
 }
 
 /// An API connection that records each call and answers with the next
-/// queued response, or else the same way every time.
+/// queued response, else its responder, else the same way every time.
 struct FakeApi {
     key: ConnectorKey,
     response: (http::StatusCode, String),
     in_turn: Arc<Mutex<VecDeque<ApiResponse>>>,
+    responder: Option<Responder>,
+    account: Option<String>,
     store: SharedStore,
 }
 
 #[async_trait::async_trait]
 impl ApiConnection for FakeApi {
     fn credential_identity(&self) -> Option<&str> {
-        Some("fake")
+        self.account.as_deref()
     }
 
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report> {
-        lock(&self.store).api_calls.push(ApiCall {
+        let call = ApiCall {
             key: self.key.clone(),
             method: request.method,
             url: request.url,
             headers: request.headers,
             body: request.body,
-        });
+        };
+        lock(&self.store).api_calls.push(call.clone());
 
         let queued = self
             .in_turn
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .pop_front();
+        if let Some(queued) = queued {
+            return Ok(queued);
+        }
+        if let Some(responder) = &self.responder {
+            return Ok((responder.0)(&call));
+        }
 
-        Ok(queued.unwrap_or_else(|| ApiResponse {
+        Ok(ApiResponse {
             status: self.response.0,
             headers: http::HeaderMap::new(),
             body: self.response.1.clone(),
-        }))
+        })
     }
 }

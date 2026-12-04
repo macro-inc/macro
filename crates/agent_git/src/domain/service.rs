@@ -18,7 +18,12 @@ use crate::domain::models::{
 use crate::domain::ports::{
     AgentGitService, GitBackend, PushRateLimiter, RepoRepository, RepoStore, TeamAdmins,
 };
-use crate::domain::template::{PersonaSeed, RenderError, WorkspaceTemplate};
+use crate::domain::profile::{
+    JOB_COMMIT_MESSAGE, ProfileChange, RENAME_COMMIT_MESSAGE, persona_with_job, renamed_settings,
+};
+use crate::domain::template::{
+    PERSONA_PATH, PersonaSeed, RenderError, SETTINGS_PATH, WorkspaceTemplate,
+};
 use crate::domain::voice::{VOICE_PATH, VoiceConfig};
 
 /// The adapters [`AgentGitServiceImpl`] runs on.
@@ -341,6 +346,64 @@ where
             .map_err(internal)
     }
 
+    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(name = "agent_git.profile.set", skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id, rename = change.name.is_some(), job_description = change.job_description.is_some()), err))]
+    async fn set_profile(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        change: &ProfileChange,
+    ) -> Result<(), AgentGitError> {
+        // Serialized with delete, pushes and voice changes on every replica,
+        // so an edit never revives a repo. Each file is read and written back
+        // with one key changed; a push between the two may be overwritten in
+        // that file, which an admin's edit is meant to win anyway.
+        let _lock = self
+            .adapters
+            .repos
+            .lock_repo(agent_user_id)
+            .await
+            .map_err(internal)?;
+        self.team_repo(agent_user_id, team_id).await?;
+
+        if let Some(name) = &change.name {
+            let settings = self
+                .adapters
+                .store
+                .read_file(agent_user_id, SETTINGS_PATH)
+                .await
+                .map_err(internal)?;
+            let contents = renamed_settings(settings.as_deref(), name).map_err(internal)?;
+            self.adapters
+                .store
+                .commit_file(
+                    agent_user_id,
+                    SETTINGS_PATH,
+                    &contents,
+                    RENAME_COMMIT_MESSAGE,
+                )
+                .await
+                .map_err(internal)?;
+        }
+
+        if let Some(job_description) = &change.job_description {
+            let persona = self
+                .adapters
+                .store
+                .read_file(agent_user_id, PERSONA_PATH)
+                .await
+                .map_err(internal)?;
+            let contents =
+                persona_with_job(persona.as_deref(), job_description).map_err(internal)?;
+            self.adapters
+                .store
+                .commit_file(agent_user_id, PERSONA_PATH, &contents, JOB_COMMIT_MESSAGE)
+                .await
+                .map_err(internal)?;
+        }
+
+        Ok(())
+    }
+
     #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(name = "agent_git.clone_token.mint", skip_all, fields(repo_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), minted_by = %agent_credentials::telemetry_id(minted_by.as_ref())), err))]
     async fn mint_clone_token(
         &self,
@@ -604,7 +667,7 @@ where
         let Some(listing) = self
             .adapters
             .store
-            .job_digests(agent_user_id)
+            .job_files(agent_user_id)
             .await
             .map_err(internal)?
         else {

@@ -24,6 +24,8 @@ const cardStateSchema = z.object({
   fix: z
     .object({
       kind: z.enum(['enable', 'stopped', 'reconnect']),
+      provider: z.enum(['GMAIL', 'OUTLOOK']),
+      linkId: z.string(),
       emailAddress: z.string(),
       scopes: scopesSchema,
     })
@@ -63,6 +65,8 @@ export function ConnectCalendarsPromotion(props: { class?: string }) {
           attention && attention.action !== 'turnOff'
             ? {
                 kind: attention.stoppedSyncing ? 'stopped' : attention.action,
+                provider: attention.provider,
+                linkId: attention.linkId,
                 emailAddress: attention.emailAddress,
                 scopes: attention.consentScopes,
               }
@@ -95,7 +99,10 @@ export function ConnectCalendarsPromotion(props: { class?: string }) {
         // A brand-new account needs the mailbox scopes alongside calendar.
         onClick: () =>
           fireAndForget(
-            startAddInbox({ scopes: 'gmail_and_calendar' }),
+            startAddInbox({
+              scopes: 'gmail_and_calendar',
+              purpose: 'calendar',
+            }),
             'sidebar-promotion.calendar'
           ),
       };
@@ -106,7 +113,10 @@ export function ConnectCalendarsPromotion(props: { class?: string }) {
         fireAndForget(
           startAddInbox({
             scopes: fix.scopes,
+            provider: fix.provider,
+            reconnectLinkId: fix.linkId,
             emailAddress: fix.emailAddress,
+            purpose: 'calendar',
           }),
           'sidebar-promotion.calendar'
         ),

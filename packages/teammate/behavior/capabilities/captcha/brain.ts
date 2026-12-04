@@ -63,6 +63,8 @@ const runResult = z.discriminatedUnion('outcome', [
     expiresAt: z.string(),
     modelCalls: z.number().int(),
     solves: z.number().int(),
+    /** How many recognitions the run allows; the harness's own count. */
+    recognitions: z.number().int().optional(),
   }),
   z.object({
     outcome: z.literal('budgetExceeded'),
@@ -165,12 +167,20 @@ export type SolveRequest = {
   readonly solveId: string;
   readonly pageUrl: string;
   readonly challenge: Challenge;
+  /** The browser's user agent: the harness sends it with a solve through the agent's own exit. */
+  readonly userAgent?: string;
 };
 
 /** The request body the route takes. */
-export const solveBody = ({ solveId, pageUrl, challenge }: SolveRequest) => ({
+export const solveBody = ({
+  solveId,
+  pageUrl,
+  challenge,
+  userAgent,
+}: SolveRequest) => ({
   solveId,
   challenge: { ...challenge, pageUrl },
+  ...(userAgent === undefined ? {} : { userAgent }),
 });
 
 /** Asks the harness to solve one challenge. A refusal is a value, never a throw. */
@@ -189,4 +199,87 @@ export const requestSolve = (
     },
     solveBody(request),
     solveResult
+  );
+
+/** The relay's path to the route that reads an image of a check (`POST /brain/captcha/recognize`). */
+export const recognizeRoute = 'brain/captcha/recognize';
+
+/** What one recognize asks: an element's screenshot, as base64 PNG, and what to read off it. */
+export type RecognizeTask =
+  | {
+      readonly kind: 'recaptchaTiles';
+      readonly image: string;
+      readonly question: string;
+      readonly grid: '3x3' | '4x4';
+    }
+  | {
+      readonly kind: 'vision';
+      /** The vision module the harness runs, e.g. a slider's or a rotation's. */
+      readonly module: string;
+      readonly image: string;
+      readonly imageBackground?: string;
+      readonly question?: string;
+    }
+  | {
+      readonly kind: 'imageToText';
+      readonly image: string;
+      readonly module?: string;
+    };
+
+const recognizeResult = z.discriminatedUnion('outcome', [
+  z.object({
+    outcome: z.literal('recognized'),
+    taskId: z.string(),
+    answer: z.discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal('recaptchaTiles'),
+        /** Row-major, from 0. */
+        tiles: z.array(z.number().int().nonnegative()),
+      }),
+      z.object({
+        kind: z.literal('vision'),
+        distance: z.number().optional(),
+        angle: z.number().optional(),
+        /** Exactly four numbers when present. */
+        box: z.array(z.number()).length(4).optional(),
+      }),
+      z.object({ kind: z.literal('imageToText'), text: z.string() }),
+    ]),
+  }),
+  z.object({ outcome: z.literal('unrecognized') }),
+  z.object({
+    outcome: z.literal('vendorError'),
+    kind: z.enum(vendorErrorKinds),
+  }),
+  z.object({
+    outcome: z.literal('budgetExceeded'),
+    limit: z.enum(['concurrent', 'hourly', 'daily']),
+  }),
+]);
+
+/** What the harness read off an image, or why not. */
+export type RecognizeResult = z.infer<typeof recognizeResult>;
+
+export type RecognizeRequest = {
+  readonly traceparent?: string;
+  readonly runId: string;
+  readonly recognizeId: string;
+  readonly pageUrl: string;
+  readonly task: RecognizeTask;
+};
+
+/** Asks the harness to read one image. A refusal is a value, never a throw. */
+export const requestRecognize = (
+  relay: Relay,
+  { traceparent, runId, recognizeId, pageUrl, task }: RecognizeRequest
+): Promise<RecognizeResult | Refused> =>
+  post(
+    relay,
+    recognizeRoute,
+    {
+      [runHeader]: runId,
+      ...(traceparent === undefined ? {} : { traceparent }),
+    },
+    { recognizeId, pageUrl, ...task },
+    recognizeResult
   );

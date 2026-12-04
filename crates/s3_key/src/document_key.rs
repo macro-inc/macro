@@ -22,6 +22,10 @@ pub const DOCX_EXTENSION: &str = "docx";
 /// `.xls` → `upgraded.xlsx`).
 pub const UPGRADED_DOCUMENT_FILE_NAME: &str = "upgraded";
 
+/// The file name a Word upload that could not be read is kept under, so it
+/// can still be downloaded.
+pub const ORIGINAL_DOCUMENT_FILE_NAME: &str = "original";
+
 /// The OpenXML format a legacy Office document is upgraded to.
 #[derive(Eq, PartialEq, Debug, Clone, Copy)]
 pub enum UpgradedOfficeFormat {
@@ -60,6 +64,8 @@ impl UpgradedOfficeFormat {
 /// - `ConvertedPdf`: `{owner}/{document_id}/converted.pdf` — a DOCX converted to PDF
 /// - `UpgradedOffice`: `{owner}/{document_id}/upgraded.{docx|pptx|xlsx}` — a legacy
 ///   Office file converted to OpenXML
+/// - `OriginalDocx`: `{owner}/{document_id}/original.docx` — a Word upload that
+///   could not be read, kept for download
 /// - `TempDocx`: `temp_files/{document_id}.docx` — a temporary DOCX export
 /// - `SyncServiceSnapshot`: `sync_service_snapshot/{document_id}` — a cached CRDT snapshot
 /// - `BomPart`: `{sha}` — a content-addressable BOM part from DOCX uploads
@@ -93,6 +99,14 @@ pub enum DocumentKey {
         document_id: String,
         /// The upgraded format.
         format: UpgradedOfficeFormat,
+    },
+    /// A Word upload that could not be read, kept for download:
+    /// `{owner}/{document_id}/original.docx`
+    OriginalDocx {
+        /// The owner segment, an owner principal string.
+        owner_segment: String,
+        /// The document ID.
+        document_id: String,
     },
     /// A temporary DOCX export: `temp_files/{document_id}.docx`
     TempDocx {
@@ -174,12 +188,18 @@ impl DocumentKey {
 
                 let converted_pdf_suffix =
                     format!("{CONVERTED_DOCUMENT_FILE_NAME}.{PDF_EXTENSION}");
+                let original_docx_tail = format!("{ORIGINAL_DOCUMENT_FILE_NAME}.{DOCX_EXTENSION}");
                 let upgraded_format = tail
                     .strip_prefix(UPGRADED_DOCUMENT_FILE_NAME)
                     .and_then(|rest| rest.strip_prefix('.'))
                     .and_then(UpgradedOfficeFormat::from_extension);
                 if tail == converted_pdf_suffix {
                     Ok(Self::ConvertedPdf {
+                        owner_segment,
+                        document_id,
+                    })
+                } else if tail == original_docx_tail {
+                    Ok(Self::OriginalDocx {
                         owner_segment,
                         document_id,
                     })
@@ -215,6 +235,7 @@ impl DocumentKey {
             Self::Versioned { document_id, .. }
             | Self::ConvertedPdf { document_id, .. }
             | Self::UpgradedOffice { document_id, .. }
+            | Self::OriginalDocx { document_id, .. }
             | Self::TempDocx { document_id }
             | Self::SyncServiceSnapshot { document_id } => Some(document_id),
             Self::BomPart { .. } => None,
@@ -226,7 +247,8 @@ impl DocumentKey {
         match self {
             Self::Versioned { owner_segment, .. }
             | Self::ConvertedPdf { owner_segment, .. }
-            | Self::UpgradedOffice { owner_segment, .. } => Some(owner_segment),
+            | Self::UpgradedOffice { owner_segment, .. }
+            | Self::OriginalDocx { owner_segment, .. } => Some(owner_segment),
             Self::TempDocx { .. } | Self::SyncServiceSnapshot { .. } | Self::BomPart { .. } => None,
         }
     }
@@ -261,6 +283,11 @@ impl DocumentKey {
         matches!(self, Self::UpgradedOffice { .. })
     }
 
+    /// Returns `true` if this is a kept Word upload that could not be read.
+    pub fn is_original_docx(&self) -> bool {
+        matches!(self, Self::OriginalDocx { .. })
+    }
+
     /// Returns the version ID as a string suitable for `SearchExtractorMessage`.
     ///
     /// - `Versioned` → the integer version ID as a string
@@ -271,6 +298,7 @@ impl DocumentKey {
             Self::Versioned { version_id, .. } => Some(version_id.to_string()),
             Self::ConvertedPdf { .. } => Some(CONVERTED_DOCUMENT_FILE_NAME.to_string()),
             Self::UpgradedOffice { .. }
+            | Self::OriginalDocx { .. }
             | Self::TempDocx { .. }
             | Self::SyncServiceSnapshot { .. }
             | Self::BomPart { .. } => None,
@@ -303,6 +331,15 @@ impl DocumentKey {
                 document_id,
                 UPGRADED_DOCUMENT_FILE_NAME,
                 Some(format.extension()),
+            ),
+            Self::OriginalDocx {
+                owner_segment,
+                document_id,
+            } => build_document_key_from_segment(
+                owner_segment,
+                document_id,
+                ORIGINAL_DOCUMENT_FILE_NAME,
+                Some(DOCX_EXTENSION),
             ),
             Self::TempDocx { document_id } => build_temp_docx_key(document_id),
             Self::SyncServiceSnapshot { document_id } => {
@@ -382,6 +419,17 @@ pub fn build_upgraded_office_document_key(
         document_id,
         UPGRADED_DOCUMENT_FILE_NAME,
         Some(format.extension()),
+    )
+}
+
+/// Builds the document storage key a Word upload that could not be read is
+/// kept under. Format: `{owner}/{document_id}/original.docx`
+pub fn build_original_docx_key(owner: &Owner, document_id: &str) -> String {
+    build_document_key_from_segment(
+        &owner_segment(owner),
+        document_id,
+        ORIGINAL_DOCUMENT_FILE_NAME,
+        Some(DOCX_EXTENSION),
     )
 }
 

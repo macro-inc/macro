@@ -12,6 +12,7 @@ feature_flags = { path = "../feature_flags" }
 import_linear = { path = "../import_linear" }
 import_clickup = { path = "../import_clickup" }
 import_hubspot = { path = "../import_hubspot" }
+import_attio = { path = "../import_attio" }
 import_jira = { path = "../import_jira" }
 import_asana = { path = "../import_asana" }
 
@@ -82,7 +83,7 @@ lexical_mention_extractor = { path = "../lexical_mention_extractor" }
 macro_aws_config = { path = "../macro_aws_config" }
 macro_env_var = { path = "../macro_env_var" }
 macro_event_broker = { path = "../macro_event_broker" }
-messages = { path = "../messages", features = ["ai_tools", "broker", "delivery"] }
+messages = { path = "../messages", features = ["ai_tools", "broker", "delivery", "static_media"] }
 macro_queues = { path = "../macro_queues" }
 macro_user_id = { path = "../macro_user_id" }
 connectors = { path = "../connectors" }

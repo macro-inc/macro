@@ -6,7 +6,7 @@ use chrono::Utc;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::events::ActivityTopicEvent;
+use crate::domain::events::{ActivityTopicEvent, PurgeRecipient};
 use crate::domain::models::{Actor, CommonAction};
 
 #[derive(Clone, Default)]
@@ -351,17 +351,113 @@ async fn bounds_total_delivery_latency_and_concurrency_for_a_large_audience() {
 }
 
 #[tokio::test]
-async fn purge_invalidation_needs_no_deleted_entity_audience() {
+async fn purge_reaches_subjects_with_their_entity_ids_and_teammates_without() {
     let publisher = RecordingPublisher::default();
     let announcements = ActivityAnnouncements::new(publisher.clone(), FailingAudience);
-    announcements.publish_invalidated().await;
+    let author = user("author");
+    let mover = user("mover");
+    let teammate = user("teammate");
+    let purged = PurgedActivity {
+        subjects: [
+            (
+                author.as_ref().to_owned(),
+                [(EntityType::Document, "doc-1".to_owned())].into(),
+            ),
+            // A task moved into a project its mover never saw: the project's
+            // id stays private.
+            (
+                mover.as_ref().to_owned(),
+                [
+                    (EntityType::Initiative, "hidden-project".to_owned()),
+                    (EntityType::Document, "doc-1".to_owned()),
+                ]
+                .into(),
+            ),
+            // Nothing can subscribe as a bot.
+            (
+                "bot|00000000-0000-0000-0000-000000000001".to_owned(),
+                [(EntityType::Document, "doc-1".to_owned())].into(),
+            ),
+        ]
+        .into(),
+        teammates: [author.as_ref().to_owned(), teammate.as_ref().to_owned()].into(),
+    };
+
+    announcements.publish_purged(&purged).await;
+
+    let recipient = |user: &MacroUserIdStr<'static>, ids: &[&str]| PurgeRecipient {
+        user_id: user.as_ref().to_owned(),
+        entity_ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+    };
     assert_eq!(
         publisher.recorded_events(),
         vec![(
-            "activity-invalidated".into(),
-            ActivityTopicEvent::Invalidated
+            "activity-purged".into(),
+            ActivityTopicEvent::Purged {
+                recipients: vec![
+                    recipient(&author, &["doc-1"]),
+                    recipient(&mover, &["doc-1"]),
+                    recipient(&teammate, &[]),
+                ],
+            }
         )]
     );
+}
+
+#[tokio::test]
+async fn a_large_purge_is_split_into_events_well_under_the_broker_limit() {
+    // A folder purge of 1,000 documents that 30 people each worked on: one
+    // event naming them all serialized to over 1 MB, which the producer refuses.
+    let publisher = RecordingPublisher::default();
+    let announcements = ActivityAnnouncements::new(publisher.clone(), FailingAudience);
+    let documents: std::collections::HashSet<_> = (0..1_000)
+        .map(|_| (EntityType::Document, uuid::Uuid::new_v4().to_string()))
+        .collect();
+    let subjects: Vec<_> = (0..30).map(|n| user(&format!("subject{n}"))).collect();
+    let purged = PurgedActivity {
+        subjects: subjects
+            .iter()
+            .map(|subject| (subject.as_ref().to_owned(), documents.clone()))
+            .collect(),
+        teammates: Default::default(),
+    };
+
+    announcements.publish_purged(&purged).await;
+
+    let events = publisher.recorded_events();
+    let mut named = std::collections::BTreeSet::new();
+    for (key, event) in &events {
+        assert_eq!(key, "activity-purged");
+        let bytes = serde_json::to_vec(event).expect("serializes").len();
+        assert!(bytes < 256 * 1024, "{bytes} bytes in one event");
+        let ActivityTopicEvent::Purged { recipients } = event else {
+            panic!("only purges, got {event:?}");
+        };
+        for recipient in recipients {
+            for id in &recipient.entity_ids {
+                assert!(
+                    named.insert((recipient.user_id.clone(), id.clone())),
+                    "each pair once"
+                );
+            }
+        }
+    }
+    assert!(events.len() > 1);
+    assert_eq!(
+        named.len(),
+        30 * 1_000,
+        "every subject hears every document"
+    );
+}
+
+#[tokio::test]
+async fn purge_that_removed_nothing_announces_nothing() {
+    let publisher = RecordingPublisher::default();
+    let announcements = ActivityAnnouncements::new(publisher.clone(), FailingAudience);
+    announcements
+        .publish_purged(&PurgedActivity::default())
+        .await;
+    assert!(publisher.recorded_events().is_empty());
 }
 
 #[tokio::test]

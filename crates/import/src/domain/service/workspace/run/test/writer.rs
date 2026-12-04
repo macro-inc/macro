@@ -57,6 +57,9 @@ pub(super) struct Writer {
     pub(super) tracker_events: Mutex<Vec<(Uuid, &'static str)>>,
     pub(super) reject_tracker_links: std::sync::atomic::AtomicBool,
     pub(super) reject_tracker_projects: std::sync::atomic::AtomicBool,
+    /// A tracker project create says so on the first notify and waits for
+    /// the second, once.
+    pub(super) project_gate: Mutex<Option<(Arc<Notify>, Arc<Notify>)>>,
     /// Each document written with the source dates it was given.
     pub(super) document_dates: Mutex<Vec<(Uuid, Option<SourceDates>)>>,
     /// Each tracker task written with the source dates it was given.
@@ -71,6 +74,9 @@ pub(super) struct Writer {
     pub(super) notify_on_document: Option<(Uuid, Arc<Notify>)>,
     pub(super) folder_pool: Option<PgPool>,
     pub(super) tracker_task_sharing: Mutex<Vec<bool>>,
+    /// Runs on every lifecycle read of an imported target, as a change
+    /// landing while planning awaits that read.
+    pub(super) on_target_read: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl crate::domain::ports::ImportedTargetReader for Writer {
@@ -78,6 +84,9 @@ impl crate::domain::ports::ImportedTargetReader for Writer {
         &self,
         target: crate::domain::ports::ImportedTarget,
     ) -> anyhow::Result<bool> {
+        if let Some(on_read) = &self.on_target_read {
+            on_read();
+        }
         if let crate::domain::ports::ImportedTarget::Document(id) = target
             && self
                 .documents
@@ -133,6 +142,11 @@ impl WorkspaceWriter for Writer {
         visibility: crate::domain::ports::ImportVisibility,
     ) -> anyhow::Result<Uuid> {
         self.visibilities.lock().unwrap().push((id, visibility));
+        let gate = self.project_gate.lock().unwrap().take();
+        if let Some((reached, resume)) = gate {
+            reached.notify_one();
+            resume.notified().await;
+        }
         if self
             .reject_tracker_projects
             .load(std::sync::atomic::Ordering::SeqCst)

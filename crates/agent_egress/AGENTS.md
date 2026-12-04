@@ -131,6 +131,16 @@ and a scope, `dry_run` for a routine's dry run, which signs no run).
   results. A new upstream session's handshake is its own
   `connected_app.mcp_connect` child, and a `tools/call`'s pacing is its
   `mcp.call_budget` child (`wait_ms`, `attempts`, `rate_limited`).
+- The sandbox proxy's routes never mark a refusal as an error. A closed
+  session, a missing token, an unknown server or a disallowed method
+  (`EgressError::is_refusal`) is logged at `info` and leaves its spans unset,
+  so error spans and error logs stay about faults (upstream, internal, an
+  unreachable repository), which also mark the route's span through
+  `otel.status_code`. Log a new refusal through `log_proxy_error` (or, in a
+  step under the proxy, only a fault through `log_fault`), and never put `err`
+  on a route's, resolver's or the session authority's
+  `#[tracing::instrument]`: an event carrying the error marks the span at any
+  level.
 
 ## Gotchas
 
@@ -141,6 +151,11 @@ and a scope, `dry_run` for a routine's dry run, which signs no run).
   before sending: a custom server's URL is whatever its owner typed.
   Their `AddressPolicy` comes from the environment, so only a local stack
   reaches private addresses.
+- An MCP event-stream `GET` whose upstream answers 2xx with anything but
+  `text/event-stream` (some hosted servers answer a web page) is answered 405
+  with no body, as a server offering no stream would: an MCP client reads any
+  2xx as a stream and, when it ends, reopens it in a loop for the session's
+  life.
 
 ## Related
 
