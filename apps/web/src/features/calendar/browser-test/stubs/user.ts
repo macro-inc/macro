@@ -43,3 +43,6 @@ export function getInitials(id?: string) {
 export function isAgentAccount() {
   return false;
 }
+export function getShownEmailFor(id?: string | null, email?: string | null) {
+  return id ? idToEmail(id) : (email ?? undefined);
+}
