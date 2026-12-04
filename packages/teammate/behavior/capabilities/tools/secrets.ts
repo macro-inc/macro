@@ -4,18 +4,53 @@
  * it never passes through a model, and nothing here gives one back.
  */
 
-/** Shortest value that will be stored; a generated password is 32 characters. */
+/** Shortest value that will be stored; a generated password is `passwordLength` characters. */
 export const minimumLength = 16;
 
-const passwordBytes = 24;
+export const passwordLength = 24;
+
+/**
+ * What a generated password is made of: upper and lower case letters,
+ * digits and symbols, without look-alikes (I, l, O, o, 0, 1). It holds at
+ * least one of each, which is what sites' password rules ask for.
+ */
+export const passwordCharacters = [
+  'ABCDEFGHJKLMNPQRSTUVWXYZ',
+  'abcdefghijkmnpqrstuvwxyz',
+  '23456789',
+  '!#%*+-=_',
+] as const;
+
+const alphabet = passwordCharacters.join('');
+
+/** Bytes from here up are dropped, so that each character is equally likely. */
+const unbiasedBelow = 256 - (256 % alphabet.length);
 
 /** Where randomness comes from, injected. */
 export type Random = {
   readonly bytes: (count: number) => Uint8Array;
 };
 
-export const newPassword = (random: Pick<Random, 'bytes'>): string =>
-  btoa(String.fromCharCode(...random.bytes(passwordBytes)));
+/**
+ * A strong password, the only generator: every password the agent makes
+ * (a credential, a vault login) comes from here, never from a model or a
+ * page. Each character is drawn uniformly (bytes that would favour the
+ * alphabet's start are dropped), and a draw missing a kind of character is
+ * drawn again whole, so every password with all four is equally likely.
+ */
+export const newPassword = (random: Pick<Random, 'bytes'>): string => {
+  for (;;) {
+    let password = '';
+    while (password.length < passwordLength)
+      for (const byte of random.bytes(passwordLength - password.length))
+        if (byte < unbiasedBelow) password += alphabet[byte % alphabet.length];
+
+    const hasEveryKind = passwordCharacters.every((characters) =>
+      [...password].some((character) => characters.includes(character))
+    );
+    if (hasEveryKind) return password;
+  }
+};
 
 /** A credential's name is an environment variable's: it is often handed to a program as one. */
 export const checkName = (name: string): void => {
@@ -53,11 +88,3 @@ export const printedValue = (stdout: string): string => {
     return text;
   }
 };
-
-const redacted = '[redacted]';
-
-/** `text` with every one of `secrets` cut out, so a program that echoes what it was given doesn't hand it to the model. */
-export const redact = (text: string, secrets: readonly string[]): string =>
-  secrets
-    .filter((secret) => secret !== '')
-    .reduce((clean, secret) => clean.replaceAll(secret, redacted), text);

@@ -100,6 +100,8 @@ export default {
     focusSplitLeft: 'Attiva riquadro a sinistra',
   },
   common: {
+    showMore: 'Mostra di più',
+    showLess: 'Mostra meno',
     cancel: 'Annulla',
     close: 'Chiudi',
     loading: 'Caricamento…',
@@ -1076,5 +1078,29 @@ export default {
     rescheduling: 'Riprogrammazione…',
     confirmNewTime: 'Conferma nuovo orario',
     keepCurrentTime: 'Mantieni orario attuale',
+  },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} altro',
+      many: '+{{count}} altri',
+      other: '+{{count}} altri',
+    },
+    showMoreEvents: {
+      one: 'Mostra {{count}} altro evento',
+      many: 'Mostra altri {{count}} eventi',
+      other: 'Mostra altri {{count}} eventi',
+    },
+    newEvent: 'Nuovo evento',
+    teamOutOfOffice: 'Assenze del team',
+    expandGroup: 'Espandi {{name}}',
+    collapseGroup: 'Comprimi {{name}}',
+    configureTeam: 'Configura',
+    configureTeamCalendars: 'Configura i calendari del team',
+    searchTeammates: 'Cerca colleghi',
+    teamUpcoming: 'Prossimi eventi',
+    noSharedTimeOff: 'Nessuna assenza condivisa nei prossimi 90 giorni',
+    timeOffLoadFailed: 'Impossibile caricare le assenze',
+    selectAll: 'Seleziona tutto',
+    reset: 'Reimposta',
   },
 } satisfies PartialDictionary;

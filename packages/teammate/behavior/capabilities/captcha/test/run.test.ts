@@ -197,6 +197,7 @@ const solveOn = async ({
         withTab,
         driving,
         busy: unmarked,
+        exit: async () => 'residential',
         tries,
         askTakeOver: async () => {
           asks.push('asked');

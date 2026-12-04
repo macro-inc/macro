@@ -14,6 +14,7 @@ import { bookingLinksRoute } from '@app/routes/routes';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CopyIcon from '@icon/system/regular/copy.svg';
+import LinkIcon from '@icon/system/regular/link.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Button, CopyFeedback } from '@ui';
 import { createCopyState } from '@ui/utils/create-copy-state';
@@ -31,6 +32,21 @@ export function MobileCalendarBookingLinksSection() {
   // A saved booking page keeps its links while no calendar can take bookings.
   const awaitingCalendar = () =>
     personal.canTakeBookings() === false && !profile()?.revision;
+  const createBookingLink = () =>
+    fireAndForget(
+      navigate(
+        { route: bookingLinksRoute },
+        {
+          search: {
+            [bookingLinksSearch.namespace]: bookingLinksSearchCodec.serialize({
+              ...bookingLinksSearch.defaults,
+              createBookingLink: true,
+            }),
+          },
+        }
+      ),
+      'calendar-booking-links'
+    );
   const copy = async (slug: string) => {
     const owner = profile();
     if (!owner?.revision) return false;
@@ -47,23 +63,7 @@ export function MobileCalendarBookingLinksSection() {
           variant="ghost"
           size="icon-sm"
           aria-label={t('calendar.newBookingLink')}
-          onClick={() =>
-            fireAndForget(
-              navigate(
-                { route: bookingLinksRoute },
-                {
-                  search: {
-                    [bookingLinksSearch.namespace]:
-                      bookingLinksSearchCodec.serialize({
-                        ...bookingLinksSearch.defaults,
-                        createBookingLink: true,
-                      }),
-                  },
-                }
-              ),
-              'calendar-booking-links'
-            )
-          }
+          onClick={createBookingLink}
         >
           <PlusIcon class="size-5" />
         </Button>
@@ -103,6 +103,17 @@ export function MobileCalendarBookingLinksSection() {
               {t('calendar.connectCalendar')}
             </span>
             <PlusIcon class="size-5" />
+          </ViewSidebar.Item>
+        </Match>
+        <Match when={profile() && links().length === 0}>
+          <ViewSidebar.Item onClick={createBookingLink}>
+            <ViewSidebar.Icon>
+              <LinkIcon class="size-3.5" />
+            </ViewSidebar.Icon>
+            <span class="min-w-0 flex-1 truncate">
+              {t('calendar.noBookingLinks')}
+            </span>
+            <span class="text-xs">{t('create.create')}</span>
           </ViewSidebar.Item>
         </Match>
       </Switch>

@@ -17,7 +17,8 @@ agent_harness_service serves with the proxy pool. Both build
 hosted_runtimes' `PurchaseKey`, profile and avatar checks), so a bad field is a
 400 before anything is created →
 account rows + `team_agents` row in one transaction (`"User"."isAgent"`, a
-placeholder `@agents.macro.invalid` address, no sign-in) →
+placeholder `@agents.macro.invalid` address, no sign-in; never shown: the
+name reads serve its mailbox address as `email`, or none) →
 `TeamService::add_team_agent` (included seat, no Stripe change) → workspace
 repo on agent_git (served by agent_harness_service) → `ComputerService::purchase_for_agent`, the normal
 per-computer purchase with the computer linked to the agent
@@ -55,6 +56,14 @@ it supersedes) and repo token and returns them with the computer-facing
 addresses, and that replica sends them down macrod's socket
 (`ToRuntimeMessage::ApplyAgent`). macrod stages them for the guest, which
 installs `/var/lib/macrod/agent.env` and starts the agent.
+An operator's redelivery to a running agent (`teammates_admin computers
+redeliver`) calls `.../{generation}/redeliver`: `redeliver_enrollment`
+(`domain/service/enrollment.rs`) is the same issue, except that the new
+API key is minted beside the agent's current one (`AgentApiKeys::mint_alongside`),
+which keeps working until the agent's online report presents the new key;
+the report then revokes the agent's `Brain` keys minted before the one it
+presented (`retire_superseded`, span field `retired_keys`). The repo token
+and the browser network key are single and replaced when issued.
 
 An agent's call voice lives in its repo as `config/voice.json`, not here. The
 invite's optional `voice` seeds it (`PersonaSeed.voice`; none keeps the starter
@@ -244,7 +253,8 @@ minutes) after its account was made, then `failed`: the invite that should
 have bought it died. The agent reports with
 its own API key: `POST /team_agents/me/online` (the starter agent calls it once
 per run when its presence socket opens) stamps `team_agents.first_online_at`
-once. Every report first tells the computer
+once, and retires the keys the presented one superseded (see redelivery
+above). Every report first tells the computer
 (`ComputerService::agent_online`, idempotent), which ends its first start and
 records its setup complete, so a computer that missed the first report catches
 up on the next. The first
@@ -265,7 +275,10 @@ the agent's team (anyone else's agent is a 404):
 mailbox through email_service's internal routes (the `AgentMailboxReader`
 port, implemented next to `AgentMailboxes` in authentication_service's
 `outbound/agent_mailboxes.rs`); reading never makes a mailbox, so `address`
-is `null` until the agent first uses email. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
+is `null` until the agent first uses email. One message carries its HTML body
+sanitized (`htmlBody`, and `replylessHtmlBody` without the quoted thread),
+which the web app renders only through its email renderer with remote images
+blocked; the agent's own routes never carry HTML. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
 (current UTC month by default) gives every UTC day's model cost in cost
 cents, from ai_billing's `DailyUsageCostReader` (the `AgentModelCosts` port),
 priced as billing prices usage: the days and total are everything the agent

@@ -56,6 +56,7 @@ const scriptNeeds = (send: ReturnType<typeof bridgeClient>) => {
       screenGrabber: 'ffmpeg-x11grab',
       screenDriver: '/home/agent/state/screen-driver',
       solverLease: '/state/run/browser/solver-lease.json',
+      network: undefined,
       busy: undefined,
     },
     step: (action) =>
@@ -75,6 +76,7 @@ const scriptNeeds = (send: ReturnType<typeof bridgeClient>) => {
       release: async () => undefined,
     },
     busy: unmarked,
+    exit: async () => undefined,
   };
   return {
     browser,

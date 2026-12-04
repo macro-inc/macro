@@ -16,7 +16,9 @@
 //! search term, and so do a `from:` and an `in:` that the email operators
 //! read.
 //! `type:` names the kinds outright; every other operator narrows the search
-//! to the kinds it applies to. `assignee:`, `author:` and `from:` take `me`,
+//! to the kinds it applies to. Without a `type:`, `author:` names a task's
+//! creator, unless another operator applies to no task: beside `from:` it
+//! names an event's organizer. `assignee:`, `author:` and `from:` take `me`,
 //! an address, or a person's name, which names the people it names in the
 //! caller's directory once the search has its turn. On a calendar event,
 //! `from:` and `author:` name its organizer, by address: an address as
@@ -704,7 +706,8 @@ pub(in crate::api::search) struct SearchOperators {
 /// can reach. `from:` names senders and organizers only while the other
 /// operators leave channels, calls or calendar events to search too, and
 /// `in:` names channels only while they leave channels or calls; otherwise
-/// they are Mail's, which the email operators read. A `from:` of `me` and
+/// they are Mail's, which the email operators read, or, with no `type:` and
+/// no email left, still read, leaving nothing to find. A `from:` of `me` and
 /// addresses, or a `-from:`, joined by `OR` is read beside email alone too,
 /// which Mail's operators can't join, unless the request reaches only
 /// email, as Mail's own field asks.
@@ -720,6 +723,13 @@ pub(in crate::api::search) fn read_search_operators(
             _ => None,
         })
         .reduce(Kinds::and);
+    let implied = narrows_by_default(
+        entries.iter().filter_map(|entry| match entry {
+            Entry::Operator(group) => Some(group),
+            _ => None,
+        }),
+        types,
+    );
     let narrowed = entries
         .iter()
         .filter_map(|entry| match entry {
@@ -727,7 +737,7 @@ pub(in crate::api::search) fn read_search_operators(
                 if !matches!(group.name, Name::Type | Name::Channel | Name::From)
                     && readable(group, Kinds::NONE) =>
             {
-                Some(narrowed_by(group, types))
+                Some(narrowed_by(group, implied))
             }
             _ => None,
         })
@@ -743,7 +753,9 @@ pub(in crate::api::search) fn read_search_operators(
             Entry::Word(word) => read.terms.push(word),
             Entry::Folded(_) => {}
             Entry::Operator(group)
-                if readable(&group, reached) || reads_mail_senders(&group, reached, reachable) =>
+                if readable(&group, reached)
+                    || reads_mail_senders(&group, reached, reachable)
+                    || reads_beside_other_kinds(&group, reached, reachable, types) =>
             {
                 read.operators += group.typed;
                 read.groups.push(group);
@@ -754,12 +766,28 @@ pub(in crate::api::search) fn read_search_operators(
     read
 }
 
-/// The kinds `group` narrows a search to: those it applies to when `type:`
-/// names kinds, else those it implies.
-fn narrowed_by(group: &Group, types: Option<Kinds>) -> Kinds {
-    match types {
-        Some(_) => group.applies(),
-        None => group.implied(),
+/// Whether `groups` narrow a search by the kinds they imply (`author:` a
+/// task's creator) rather than every kind they apply to: while no `type:`
+/// names kinds and every other operator applies to tasks too. Beside one
+/// that applies to no task, as `from:` does, each keeps the kinds it applies
+/// to, so `from:me author:me` finds the events the caller organized.
+fn narrows_by_default<'a>(
+    mut groups: impl Iterator<Item = &'a Group>,
+    types: Option<Kinds>,
+) -> bool {
+    types.is_none()
+        && groups.all(|group| {
+            matches!(group.name, Name::Type | Name::Author) || group.applies().has(Kinds::TASKS)
+        })
+}
+
+/// The kinds `group` narrows a search to: those it implies when the search
+/// [`narrows_by_default`], else those it applies to.
+fn narrowed_by(group: &Group, implied: bool) -> Kinds {
+    if implied {
+        group.implied()
+    } else {
+        group.applies()
     }
 }
 
@@ -785,6 +813,25 @@ fn reads_mail_senders(group: &Group, reached: Kinds, reachable: Kinds) -> bool {
     (group.joins_mail_senders() || group.leaves_out_senders())
         && reached.has(Kinds::EMAIL)
         && reachable != Kinds::EMAIL
+}
+
+/// Whether `group`, a `from:` or an `in:` beside operators that leave none of
+/// the kinds it names, still reads where no `type:` is typed and no email is
+/// left for Mail's operators to read it: as a word it would only search for
+/// its own text. The search then matches nothing, as no item meets both
+/// `from:me` and `assignee:me`.
+fn reads_beside_other_kinds(
+    group: &Group,
+    reached: Kinds,
+    reachable: Kinds,
+    types: Option<Kinds>,
+) -> bool {
+    let named = match group.name {
+        Name::From => Kinds::WITH_SENDERS,
+        Name::Channel => Kinds::IN_CHANNELS,
+        _ => return false,
+    };
+    types.is_none() && !reached.has(Kinds::EMAIL) && reachable.has(named)
 }
 
 /// The senders of one `from:` joined by `OR`, any of whom mail meets it
@@ -879,9 +926,10 @@ impl SearchOperators {
     /// The kinds the operators leave: those `type:` named, or every kind,
     /// narrowed by each other operator.
     fn kinds(&self) -> Kinds {
+        let implied = narrows_by_default(self.groups.iter(), self.types);
         let mut kinds = self.types.unwrap_or(Kinds::ALL);
         for group in self.groups.iter().filter(|group| group.name != Name::Type) {
-            kinds = kinds.and(narrowed_by(group, self.types));
+            kinds = kinds.and(narrowed_by(group, implied));
         }
         kinds
     }

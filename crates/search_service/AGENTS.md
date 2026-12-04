@@ -16,7 +16,10 @@ per-entity-type search plus a unified search across them — mounted into
   used by AI tools — kept in sync with the full one by hand.
 - Name mode sources: chats (`simple/simple_chat.rs`) and channels
   (`simple/simple_channel.rs`) name-search in Postgres through `name_search`;
-  every other type name-searches in OpenSearch. `simple_unified.rs` merges
+  every other type name-searches in OpenSearch. Channels get the query with
+  its phrase quotes left out (`as_typed`), as with typed operators: a quoted
+  member address matches that whole address, and a quoted phrase matches as
+  its words, each whole, in any order. `simple_unified.rs` merges
   them and keeps one cursor slot per source.
 - `src/api/context.rs`: `SearchHandlerState`, the shared handler state.
 - `src/outbound.rs` + `src/outbound/agent_session.rs`: the OpenSearch query
@@ -231,13 +234,18 @@ per-entity-type search plus a unified search across them — mounted into
   `todo`, `open`, or `missed`, `attended`, `unattended` for calls; a status
   the app shows in two words reads across them, `status:in progress`), `priority:`, `assignee:` and `author:` narrow to
   tasks (`author:` beside `type:doc` to documents, beside a calendar type to
-  events by organizer); `tag:` to the tagged
+  events by organizer, and with no type beside an operator that applies to
+  no task, such as `from:`, to the kinds it applies to,
+  `narrows_by_default`); `tag:` to the tagged
   kinds; `inbox:<address>` to email; `in:#<channel>` (the whole name the
   caller sees, DMs left out, reading up to `MAX_CANDIDATE_PAGES` pages of
   candidates since an unnamed group matches by one member's name) to
   channels and calls. Where the request reaches channels, calls or calendar
   events and the other operators leave them, `from:` reads; `in:` reads only
-  where they leave channels or calls. There, `in:<name>` without a `#` (not one of Mail's
+  where they leave channels or calls. With no `type:` and no email left for
+  Mail's operators, both read even where the others leave none of their
+  kinds (`reads_beside_other_kinds`), and the search matches nothing
+  (`from:me assignee:me`). There, `in:<name>` without a `#` (not one of Mail's
   views or `focus`, `names_mail_view`) names the same channels and Mail's
   label of that name (`EmailLabelMatch`), and `from:` with `me`, an address
   or a name names who sent it: channel senders, call speakers, and mail

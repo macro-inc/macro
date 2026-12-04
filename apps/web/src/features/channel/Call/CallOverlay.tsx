@@ -100,6 +100,28 @@ export function CallOverlay(props: {
     change: callCtx.recording.resume,
     onFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
   });
+  // The confirm opens from the pill or a More menu item, which closes as it
+  // opens: once the confirm closes, focus goes back to the pill or to the
+  // menu's button.
+  let recordingConfirmTrigger: HTMLElement | undefined;
+  const requestFromTrigger = (request: () => void) => () => {
+    const active = document.activeElement;
+    const menu = active?.closest('[role="menu"]');
+    const menuButtonId = menu?.getAttribute('aria-labelledby');
+    const trigger = menuButtonId
+      ? document.getElementById(menuButtonId)
+      : active;
+    recordingConfirmTrigger =
+      trigger instanceof HTMLElement && trigger !== document.body
+        ? trigger
+        : undefined;
+    request();
+  };
+  const returnFocusToTrigger = (event: Event) => {
+    if (!recordingConfirmTrigger?.isConnected) return;
+    event.preventDefault();
+    recordingConfirmTrigger.focus({ preventScroll: true });
+  };
   const [callRoot, setCallRoot] = createSignal<HTMLDivElement>();
   const fullscreen =
     useCallFullscreenOptional()?.fullscreen ?? createCallFullscreen(callRoot);
@@ -459,18 +481,24 @@ export function CallOverlay(props: {
           ref={setOverlayMount}
           class="relative min-h-0 flex-1 overflow-hidden"
         >
-          {/* Say a recorded call is recorded for as long as it lasts. */}
+          {/* Say a recorded call is recorded for as long as it lasts. The
+              owner's pill stays their button through their own change,
+              disabled while it waits for the server. */}
           <RecordingIndicator
             status={callCtx.recording.status()}
             onStop={
-              callCtx.recording.canStop() ? stopRecording.request : undefined
-            }
-            onResume={
-              callCtx.recording.canResume()
-                ? resumeRecording.request
+              callCtx.recording.canStop() ||
+              callCtx.recording.pending() === 'resume'
+                ? requestFromTrigger(stopRecording.request)
                 : undefined
             }
-            resuming={resumeRecording.pending()}
+            onResume={
+              callCtx.recording.canResume() ||
+              callCtx.recording.pending() === 'stop'
+                ? requestFromTrigger(resumeRecording.request)
+                : undefined
+            }
+            pending={callCtx.recording.pending() !== null}
             class="absolute top-2 left-2 z-30"
           />
           <Resize.Zone
@@ -491,7 +519,17 @@ export function CallOverlay(props: {
             )}
           >
             <Resize.Panel id="call-stage" minSize={widePanel() ? 320 : 0}>
-              <div class="relative flex h-full min-h-0 min-w-0 flex-col @container/call-stage">
+              <div
+                class={cn(
+                  'relative flex h-full min-h-0 min-w-0 flex-col @container/call-stage',
+                  // Phone tiles keep their actions in their top corners:
+                  // start them below the recording chip (8 px down, 36 px
+                  // tall on touch, then a gap), which never moves or
+                  // changes size while the call is recorded, so it covers
+                  // none of them. Only the stage moves, not the chat.
+                  isMobile() && callCtx.recording.status() !== 'off' && 'pt-13'
+                )}
+              >
                 <div
                   ref={setReactionRoot}
                   data-call-participant-stage
@@ -811,14 +849,15 @@ export function CallOverlay(props: {
                             <Dropdown.Group>
                               <CallMoreMenu.StopRecording
                                 canStop={callCtx.recording.canStop()}
-                                onSelect={stopRecording.request}
+                                onSelect={requestFromTrigger(
+                                  stopRecording.request
+                                )}
                               />
                               <CallMoreMenu.ResumeRecording
-                                canResume={
-                                  callCtx.recording.canResume() &&
-                                  !resumeRecording.pending()
-                                }
-                                onSelect={resumeRecording.request}
+                                canResume={callCtx.recording.canResume()}
+                                onSelect={requestFromTrigger(
+                                  resumeRecording.request
+                                )}
                               />
                               <CallMoreMenu.Shortcuts />
                             </Dropdown.Group>
@@ -897,8 +936,8 @@ export function CallOverlay(props: {
         <RecordingChangeDialog
           change="stop"
           open={stopRecording.open()}
-          pending={stopRecording.pending()}
           onOpenChange={stopRecording.setOpen}
+          onCloseAutoFocus={returnFocusToTrigger}
           onConfirm={() =>
             fireAndForget(stopRecording.confirm(), 'call-stop-recording')
           }
@@ -906,8 +945,8 @@ export function CallOverlay(props: {
         <RecordingChangeDialog
           change="resume"
           open={resumeRecording.open()}
-          pending={resumeRecording.pending()}
           onOpenChange={resumeRecording.setOpen}
+          onCloseAutoFocus={returnFocusToTrigger}
           onConfirm={() =>
             fireAndForget(resumeRecording.confirm(), 'call-resume-recording')
           }

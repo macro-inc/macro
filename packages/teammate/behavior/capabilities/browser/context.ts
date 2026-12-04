@@ -35,6 +35,7 @@ import { type Step, type Stepped, step } from './browse.ts';
 import { type Busy, busyMarker, unmarked } from './busy.ts';
 import { type BrowserConfig, browserConfig } from './config.ts';
 import { type DriverPorts, driverPorts, refusal } from './driver.ts';
+import { type BrowserExit, exitReader } from './exit.ts';
 import { writeField } from './fast/platform.ts';
 import { browserSession } from './session.ts';
 import { screenArgv } from './shot.ts';
@@ -78,6 +79,8 @@ export type BrowserPorts = {
   readonly driving: DriverPorts;
   /** Marks the browser busy while a use runs, so the image doesn't restart it under the agent. */
   readonly busy: Busy;
+  /** Which network the browser runs on now (`exit.ts`); none when unknown. */
+  readonly exit: () => Promise<BrowserExit | undefined>;
   /** Stores a field's value in the vault, read in the agent's process: the value never comes back. */
   readonly save: (input: SaveToVault) => Promise<Saved>;
 };
@@ -170,6 +173,7 @@ const busyOf = (base: Base, directory: string | undefined): Busy =>
 const makePorts = (base: Base): BrowserPorts => {
   const config = browserConfig(base);
   const busy = busyOf(base, config.busy);
+  const exit = exitReader(config.network);
   const read = driverPorts({
     advisory: config.screenDriver,
     lease: config.solverLease,
@@ -206,6 +210,7 @@ const makePorts = (base: Base): BrowserPorts => {
     },
     driving,
     busy,
+    exit,
   };
   if (base.side.kind === 'script') {
     // A script's (or a call's) process: the session is the agent's.
@@ -276,6 +281,7 @@ const makePorts = (base: Base): BrowserPorts => {
           },
           trace: base.trace,
           places,
+          exit,
         },
         action,
         parent

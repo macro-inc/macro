@@ -168,6 +168,7 @@ const browserConfigOf = (
   screenDriver: join(runDirectory, 'screen-driver'),
   solverLease: join(runDirectory, 'solver-lease.json'),
   busy: undefined,
+  network: undefined,
 });
 
 const drivingOf = (config: BrowserConfig) =>
@@ -283,6 +284,7 @@ export const worldContext = (
       driving,
       save: (input) => save(input),
       busy: unmarked,
+      exit: async () => undefined,
     },
     trace: noTrace,
     join: (...parts) => join(...parts),

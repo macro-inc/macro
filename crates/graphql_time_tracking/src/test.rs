@@ -18,7 +18,14 @@ use time_tracking::domain::{
         TaskTimeTotal, TimeEntry, TimeEntryChanges, TimeEntryCursor, TimeEntryPage,
         TimeEntryPageRequest, TimeEntrySource, TimeTrackingError, TimerState,
     },
-    service::{TaskEditReceipt, TaskViewReceipt, TimeTrackingService},
+    planned::{
+        DayRange, LogPlannedSession, LoggedEntries, NewPlannedSession, PlannedSession,
+        PlannedSessionCursor, PlannedSessionPage, PlannedSessionPageRequest, PlannedSessions,
+        SessionRange,
+    },
+    service::{
+        TaskEditReceipt, TaskViewReceipt, TimeTrackingService, planned::PlannedSessionService,
+    },
 };
 use uuid::Uuid;
 
@@ -30,6 +37,10 @@ use time_tracking::domain::{
     report_service::TimeReportService,
 };
 
+use crate::{
+    GraphqlPlannedSessionList, GraphqlPlannedSessionPage, LoggedTimeInput, PlannedSessionsInput,
+    resolve_planned_sessions, resolve_task_planned_sessions,
+};
 use crate::{
     GraphqlTimeEntryPage, GraphqlTimeSummary, GraphqlTimeTracking, TimeReportAuthorizer,
     TimeReportGraphqlContext, TimeSummaryInput, TimeTrackingAuthorizer, TimeTrackingGraphqlContext,
@@ -74,6 +85,7 @@ fn timer() -> RunningTimer {
         id: TIMER.parse().unwrap(),
         task_id: TASK.to_string(),
         started_at: noon() - chrono::TimeDelta::hours(9),
+        planned_session_id: None,
     }
 }
 
@@ -89,6 +101,148 @@ struct Script {
     listed: Option<TimeEntryPageRequest>,
     delete: Option<Refusal>,
     start_over_limit: bool,
+    /// The start the last `startTimer` received.
+    started: Option<StartTimer>,
+    sessions: Vec<PlannedSession>,
+    /// The session page request the last list received.
+    listed_sessions: Option<PlannedSessionPageRequest>,
+    /// The span the last calendar read asked for.
+    range: Option<SessionRange>,
+    remove: Option<Refusal>,
+    log: Option<Refusal>,
+}
+
+const SESSION: &str = "0196a000-0000-7000-8000-0000000000c1";
+const OTHER_SESSION: &str = "0196a000-0000-7000-8000-0000000000c2";
+
+fn session(id: &str) -> PlannedSession {
+    PlannedSession {
+        id: id.parse().unwrap(),
+        task_id: TASK.to_string(),
+        user_id: user(AUTHOR),
+        starts_at: noon(),
+        ends_at: noon() + chrono::TimeDelta::minutes(30),
+        minutes: 30,
+        created_at: noon(),
+        updated_at: noon(),
+    }
+}
+
+impl PlannedSessionService for ScriptedService {
+    async fn plan_session(
+        &self,
+        _: &TaskEditReceipt,
+        _: NewPlannedSession,
+    ) -> Result<PlannedSession, TimeTrackingError> {
+        Err(TimeTrackingError::Conflict("not scripted"))
+    }
+
+    async fn task_sessions(
+        &self,
+        _: &TaskViewReceipt,
+        page: PlannedSessionPageRequest,
+    ) -> Result<PlannedSessionPage, TimeTrackingError> {
+        let mut script = self.0.lock().unwrap();
+        script.listed_sessions = Some(page);
+        let limit = usize::from(page.limit.unwrap_or(50));
+        let sessions: Vec<PlannedSession> = script.sessions.iter().take(limit).cloned().collect();
+        let next_cursor = (script.sessions.len() > limit)
+            .then(|| sessions.last())
+            .flatten()
+            .map(|last| PlannedSessionCursor {
+                starts_at: last.starts_at,
+                id: last.id,
+            });
+        Ok(PlannedSessionPage {
+            sessions,
+            next_cursor,
+        })
+    }
+
+    async fn sessions_between(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        range: SessionRange,
+    ) -> Result<PlannedSessions, TimeTrackingError> {
+        let mut script = self.0.lock().unwrap();
+        script.range = Some(range);
+        Ok(PlannedSessions {
+            sessions: script.sessions.clone(),
+            complete: false,
+        })
+    }
+
+    async fn logged_between(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: DayRange,
+    ) -> Result<LoggedEntries, TimeTrackingError> {
+        Ok(LoggedEntries {
+            entries: self.0.lock().unwrap().entries.clone(),
+            complete: true,
+        })
+    }
+
+    async fn session(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+    ) -> Result<PlannedSession, TimeTrackingError> {
+        Err(TimeTrackingError::NotFound("planned session"))
+    }
+
+    async fn move_session(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        session_id: Uuid,
+        starts_at: DateTime<Utc>,
+        ends_at: DateTime<Utc>,
+    ) -> Result<PlannedSession, TimeTrackingError> {
+        Ok(PlannedSession {
+            id: session_id,
+            starts_at,
+            ends_at,
+            ..session(SESSION)
+        })
+    }
+
+    async fn remove_session(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+    ) -> Result<(), TimeTrackingError> {
+        match self.0.lock().unwrap().remove {
+            Some(error) => Err(error()),
+            None => Ok(()),
+        }
+    }
+
+    async fn log_session(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        session_id: Uuid,
+        log: LogPlannedSession,
+    ) -> Result<LoggedTime, TimeTrackingError> {
+        if let Some(error) = self.0.lock().unwrap().log {
+            return Err(error());
+        }
+        Ok(LoggedTime {
+            entry: TimeEntry {
+                id: session_id,
+                note: log.note,
+                ..entry(ENTRY, AUTHOR, 30)
+            },
+            total_minutes: 30,
+        })
+    }
+
+    async fn release_task_sessions(
+        &self,
+        _: &str,
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<usize, TimeTrackingError> {
+        Err(TimeTrackingError::Conflict("not scripted"))
+    }
 }
 
 #[derive(Clone, Default)]
@@ -168,9 +322,10 @@ impl TimeTrackingService for ScriptedService {
     async fn start_timer(
         &self,
         _: &TaskEditReceipt,
-        _: StartTimer,
+        start: StartTimer,
     ) -> Result<StartedTimer, TimeTrackingError> {
-        let script = self.0.lock().unwrap();
+        let mut script = self.0.lock().unwrap();
+        script.started = Some(start);
         match (&script.timer, script.start_over_limit) {
             (Some(running), true) => Err(TimeTrackingError::TimerOverLimit(running.clone())),
             _ => Err(TimeTrackingError::Conflict("not scripted")),
@@ -187,6 +342,7 @@ impl TimeTrackingService for ScriptedService {
             .timer
             .take()
             .filter(|timer| timer.id == stop.timer_id);
+        let replaced_session_id = stopped.as_ref().and_then(|timer| timer.planned_session_id);
         Ok(StoppedTimer {
             logged: stopped.map(|timer| LoggedTime {
                 entry: TimeEntry {
@@ -196,6 +352,7 @@ impl TimeTrackingService for ScriptedService {
                 },
                 total_minutes: 540,
             }),
+            replaced_session_id,
         })
     }
 
@@ -356,6 +513,35 @@ impl QueryRoot {
     ) -> async_graphql::Result<GraphqlTimeSummary<TestEdges>> {
         let user = graphql_common::require_authenticated_user(ctx)?;
         resolve_time_summary(ctx, &user, input).await
+    }
+
+    async fn planned_sessions(
+        &self,
+        ctx: &Context<'_>,
+        input: PlannedSessionsInput,
+    ) -> async_graphql::Result<GraphqlPlannedSessionList<TestEdges>> {
+        let user = graphql_common::require_authenticated_user(ctx)?;
+        resolve_planned_sessions(ctx, &user, input).await
+    }
+
+    async fn task_planned_sessions(
+        &self,
+        ctx: &Context<'_>,
+        task_id: async_graphql::ID,
+        limit: Option<i32>,
+        after: Option<String>,
+    ) -> async_graphql::Result<GraphqlPlannedSessionPage<TestEdges>> {
+        let user = graphql_common::require_authenticated_user(ctx)?;
+        resolve_task_planned_sessions(ctx, &user, task_id, limit, after).await
+    }
+
+    async fn logged_time(
+        &self,
+        ctx: &Context<'_>,
+        input: LoggedTimeInput,
+    ) -> async_graphql::Result<crate::GraphqlLoggedTime<TestEdges>> {
+        let user = graphql_common::require_authenticated_user(ctx)?;
+        crate::resolve_logged_time(ctx, &user, input).await
     }
 }
 
@@ -610,6 +796,79 @@ async fn the_viewers_time_tracking_is_one_record_that_a_stop_clears() {
 }
 
 #[tokio::test]
+async fn a_timer_started_from_a_session_names_it_until_the_stop_replaces_it() {
+    let service = ScriptedService::default();
+    service.0.lock().unwrap().timer = Some(RunningTimer {
+        planned_session_id: Some(SESSION.parse().unwrap()),
+        ..timer()
+    });
+
+    let read = execute(
+        &service,
+        AUTHOR,
+        "{ timeTracking { runningTimer { id plannedSessionId } } }",
+    )
+    .await;
+    let stopped = execute(
+        &service,
+        AUTHOR,
+        r#"mutation { stopTimer(input: { timerId: "0196a000-0000-7000-8000-0000000000f1" }) {
+            entry { id }
+            replacedSessionId
+        } }"#,
+    )
+    .await;
+
+    assert_eq!(
+        read.data,
+        value!({ "timeTracking": { "runningTimer": { "id": TIMER, "plannedSessionId": SESSION } } })
+    );
+    assert!(stopped.errors.is_empty(), "{:?}", stopped.errors);
+    assert_eq!(
+        stopped.data,
+        value!({ "stopTimer": { "entry": { "id": TIMER }, "replacedSessionId": SESSION } })
+    );
+}
+
+#[tokio::test]
+async fn a_start_passes_the_session_it_works_from_and_refuses_a_malformed_one() {
+    let service = ScriptedService::default();
+
+    execute(
+        &service,
+        AUTHOR,
+        r#"mutation { startTimer(input: {
+            id: "0196a000-0000-7000-8000-0000000000f2",
+            taskId: "00000000-0000-0000-0000-0000000000a1",
+            plannedSessionId: "0196a000-0000-7000-8000-0000000000c1",
+        }) { timeTracking { id } } }"#,
+    )
+    .await;
+    let received = service.0.lock().unwrap().started.take();
+    let malformed = execute(
+        &service,
+        AUTHOR,
+        r#"mutation { startTimer(input: {
+            id: "0196a000-0000-7000-8000-0000000000f2",
+            taskId: "00000000-0000-0000-0000-0000000000a1",
+            plannedSessionId: "tomorrow",
+        }) { timeTracking { id } } }"#,
+    )
+    .await;
+
+    assert_eq!(
+        received.and_then(|start| start.planned_session_id),
+        Some(SESSION.parse().unwrap())
+    );
+    assert!(
+        malformed.errors[0].message.contains("plannedSessionId"),
+        "{:?}",
+        malformed.errors
+    );
+    assert_eq!(service.0.lock().unwrap().started, None);
+}
+
+#[tokio::test]
 async fn an_edit_by_someone_else_is_refused_as_not_author() {
     let response = execute(
         &ScriptedService::default(),
@@ -861,4 +1120,196 @@ async fn the_viewers_own_and_team_summaries_pass_no_project() {
         .map(|asked| (asked.scope, asked.project.clone()))
         .collect();
     assert_eq!(scopes, [("mine", None), ("team", None)]);
+}
+
+#[tokio::test]
+async fn the_calendar_reads_the_viewers_sessions_over_the_span_it_asked_for() {
+    let service = ScriptedService::default();
+    service.0.lock().unwrap().sessions = vec![session(SESSION)];
+
+    let response = execute(
+        &service,
+        AUTHOR,
+        r#"{ plannedSessions(input: { from: "2026-11-16T00:00:00-05:00", to: "2026-11-23T00:00:00-05:00" }) {
+            sessions { id taskId startsAt endsAt minutes createdAt updatedAt }
+            complete
+        } }"#,
+    )
+    .await;
+
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data,
+        value!({ "plannedSessions": {
+            "sessions": [{
+                "id": SESSION,
+                "taskId": TASK,
+                "startsAt": "2026-11-20T12:00:00+00:00",
+                "endsAt": "2026-11-20T12:30:00+00:00",
+                "minutes": 30,
+                "createdAt": "2026-11-20T12:00:00+00:00",
+                "updatedAt": "2026-11-20T12:00:00+00:00",
+            }],
+            "complete": false,
+        } })
+    );
+    let range = service.0.lock().unwrap().range.unwrap();
+    assert_eq!(
+        range.from(),
+        Utc.with_ymd_and_hms(2026, 11, 16, 5, 0, 0).unwrap()
+    );
+    assert_eq!(
+        range.to(),
+        Utc.with_ymd_and_hms(2026, 11, 23, 5, 0, 0).unwrap()
+    );
+}
+
+#[tokio::test]
+async fn a_span_or_days_the_domain_refuses_are_bad_input() {
+    let service = ScriptedService::default();
+
+    for query in [
+        r#"{ plannedSessions(input: { from: "monday", to: "2026-11-23T00:00:00Z" }) { complete } }"#,
+        r#"{ plannedSessions(input: { from: "2026-01-01T00:00:00Z", to: "2026-06-01T00:00:00Z" }) { complete } }"#,
+        r#"{ loggedTime(input: { from: "2026-11-23", to: "2026-11-16" }) { complete } }"#,
+    ] {
+        let response = execute(&service, AUTHOR, query).await;
+        assert_eq!(
+            error_code(&response),
+            Some(Value::from("BAD_USER_INPUT")),
+            "{query}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_tasks_sessions_page_by_an_opaque_cursor_and_a_hidden_task_is_not_found() {
+    let service = ScriptedService::default();
+    service.0.lock().unwrap().sessions = vec![session(SESSION), session(OTHER_SESSION)];
+
+    let first = execute(
+        &service,
+        AUTHOR,
+        &format!(r#"{{ taskPlannedSessions(taskId: "{TASK}", limit: 1) {{ sessions {{ id }} nextCursor }} }}"#),
+    )
+    .await;
+    assert!(first.errors.is_empty(), "{:?}", first.errors);
+    let data = first.data.into_json().unwrap();
+    assert_eq!(data["taskPlannedSessions"]["sessions"][0]["id"], SESSION);
+    let cursor = data["taskPlannedSessions"]["nextCursor"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let next = execute(
+        &service,
+        AUTHOR,
+        &format!(
+            r#"{{ taskPlannedSessions(taskId: "{TASK}", limit: 1, after: {}) {{ sessions {{ id }} }} }}"#,
+            serde_json::to_string(&cursor).unwrap()
+        ),
+    )
+    .await;
+    assert!(next.errors.is_empty(), "{:?}", next.errors);
+    assert_eq!(
+        service.0.lock().unwrap().listed_sessions.unwrap().after,
+        Some(PlannedSessionCursor {
+            starts_at: noon(),
+            id: SESSION.parse().unwrap(),
+        })
+    );
+
+    let hidden = execute(
+        &service,
+        AUTHOR,
+        &format!(r#"{{ taskPlannedSessions(taskId: "{HIDDEN_TASK}") {{ sessions {{ id }} }} }}"#),
+    )
+    .await;
+    assert_eq!(error_code(&hidden), Some(Value::from("NOT_FOUND")));
+}
+
+const DELETE_SESSION: &str = r#"mutation {
+    deletePlannedSession(input: {
+        id: "0196a000-0000-7000-8000-0000000000c1",
+        taskId: "00000000-0000-0000-0000-0000000000a1",
+    }) { deletedSessionId }
+}"#;
+
+#[tokio::test]
+async fn removing_a_session_that_is_already_gone_settles_as_removed() {
+    let service = ScriptedService::default();
+    service.0.lock().unwrap().remove = Some(|| TimeTrackingError::NotFound("planned session"));
+
+    let response = execute(&service, AUTHOR, DELETE_SESSION).await;
+
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data,
+        value!({ "deletePlannedSession": { "deletedSessionId": SESSION } })
+    );
+}
+
+#[tokio::test]
+async fn removing_keeps_every_other_refusal() {
+    let cases: [(Refusal, &str); 3] = [
+        (|| TimeTrackingError::NotFound("task"), "NOT_FOUND"),
+        (|| TimeTrackingError::NotFound("time tracking"), "NOT_FOUND"),
+        (|| TimeTrackingError::Busy, "UNAVAILABLE"),
+    ];
+    for (error, code) in cases {
+        let service = ScriptedService::default();
+        service.0.lock().unwrap().remove = Some(error);
+        let response = execute(&service, AUTHOR, DELETE_SESSION).await;
+        assert_eq!(error_code(&response), Some(Value::from(code)));
+    }
+}
+
+const LOG_SESSION: &str = r#"mutation {
+    logPlannedSession(input: {
+        id: "0196a000-0000-7000-8000-0000000000c1",
+        timeZone: "Europe/Paris",
+        note: "review",
+    }) { entry { id note canEdit } replacedSessionId }
+}"#;
+
+#[tokio::test]
+async fn logging_a_session_replies_with_the_entry_that_kept_its_id() {
+    let service = ScriptedService::default();
+
+    let response = execute(&service, AUTHOR, LOG_SESSION).await;
+
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data,
+        value!({ "logPlannedSession": {
+            "entry": { "id": SESSION, "note": "review", "canEdit": true },
+            "replacedSessionId": SESSION,
+        } })
+    );
+}
+
+#[tokio::test]
+async fn a_planner_without_edit_access_is_forbidden_to_log() {
+    let service = ScriptedService::default();
+    service.0.lock().unwrap().log = Some(|| TimeTrackingError::Forbidden);
+
+    let response = execute(&service, AUTHOR, LOG_SESSION).await;
+
+    assert_eq!(error_code(&response), Some(Value::from("FORBIDDEN")));
+}
+
+#[tokio::test]
+async fn a_move_with_a_time_that_is_not_rfc_3339_is_bad_input() {
+    let service = ScriptedService::default();
+
+    let response = execute(
+        &service,
+        AUTHOR,
+        r#"mutation { updatePlannedSession(input: {
+            id: "0196a000-0000-7000-8000-0000000000c1", startsAt: "9am", endsAt: "2026-11-21T10:00:00Z",
+        }) { session { id } } }"#,
+    )
+    .await;
+
+    assert_eq!(error_code(&response), Some(Value::from("BAD_USER_INPUT")));
 }

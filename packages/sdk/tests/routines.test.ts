@@ -664,3 +664,121 @@ test('an email label trigger takes label handles and sends their ids', async () 
     ],
   });
 });
+
+test('sub-routine definitions are sent on the task with their steps and apps', async () => {
+  const bodies: unknown[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(input);
+      bodies.push(await request.json());
+      return Response.json(record, { status: 201 });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const macro = new Macro({
+    auth: { type: 'bot', token: 'mbot_test' },
+    hosts: { 'scheduled-action': 'https://routines.test' },
+  });
+  await macro.routines.create({
+    name: 'Watch threads',
+    trigger: { type: 'cron', schedule: '0 0 9 * * *', timezone: 'UTC' },
+    steps: [
+      {
+        type: 'code',
+        title: 'Watch',
+        source:
+          "export async function main({ subRoutines }: StepContext) { await subRoutines.check_replies.spawn({ inputs: { threadId: 't' } }); }",
+      },
+    ],
+    subRoutines: [
+      {
+        id: 'check_replies',
+        name: 'Check for replies',
+        trigger: { type: 'once', after_minutes: 60 },
+        inputs: [{ name: 'threadId', type: 'text' }],
+        steps: [{ type: 'agent', instructions: 'Nudge the sender.' }],
+        apps: [{ slug: 'linear', name: 'Linear' }],
+      },
+    ],
+  });
+  expect((bodies[0] as { task: unknown }).task).toEqual({
+    steps: [
+      {
+        type: 'code',
+        title: 'Watch',
+        source:
+          "export async function main({ subRoutines }: StepContext) { await subRoutines.check_replies.spawn({ inputs: { threadId: 't' } }); }",
+      },
+    ],
+    sub_routines: [
+      {
+        id: 'check_replies',
+        name: 'Check for replies',
+        trigger: { type: 'once', after_minutes: 60 },
+        inputs: [{ name: 'threadId', type: 'text' }],
+        steps: [{ type: 'agent', instructions: 'Nudge the sender.' }],
+        mcp_servers: [{ app_slug: 'linear', server_name: 'Linear' }],
+      },
+    ],
+  });
+});
+
+test('an empty subRoutines list is sent, to remove them; an omitted one is not', async () => {
+  const bodies: { task: unknown }[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(input);
+      bodies.push(await request.json());
+      return Response.json(record, { status: 201 });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const macro = new Macro({
+    auth: { type: 'bot', token: 'mbot_test' },
+    hosts: { 'scheduled-action': 'https://routines.test' },
+  });
+  const base = {
+    name: 'Watch threads',
+    trigger: { type: 'cron', schedule: '0 0 9 * * *', timezone: 'UTC' },
+    steps: [{ type: 'agent', instructions: 'Go.' }],
+  } as const;
+  await macro.routines.create({ ...base, subRoutines: [] });
+  await macro.routines.create(base);
+  expect(bodies[0].task).toMatchObject({ sub_routines: [] });
+  expect(bodies[1].task).not.toHaveProperty('sub_routines');
+});
+
+test('spawning a sub-routine sends its id, inputs and when, and refuses an unknown option', async () => {
+  const requests: Request[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(input);
+      requests.push(request);
+      return Response.json(record, { status: 201 });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const macro = new Macro({
+    auth: { type: 'bot', token: 'mbot_test' },
+    hosts: { 'scheduled-action': 'https://routines.test' },
+  });
+  const spawned = await macro.routines.spawn('check_replies', {
+    inputs: { threadId: 't1' },
+    at: new Date('2026-12-02T09:00:00Z'),
+    key: 't1',
+  });
+  expect(spawned.id).toBe('routine-1');
+  expect(new URL(requests[0].url).pathname).toBe('/scheduled-actions/spawn');
+  expect(await requests[0].json()).toEqual({
+    subRoutine: 'check_replies',
+    inputs: { threadId: 't1' },
+    at: '2026-12-02T09:00:00.000Z',
+    key: 't1',
+  });
+  await expect(
+    macro.routines.spawn('check_replies', {
+      input: { threadId: 't1' },
+    } as never),
+  ).rejects.toThrow('routines.spawn does not take `input`');
+  expect(requests).toHaveLength(1);
+});

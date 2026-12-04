@@ -11,6 +11,7 @@ import {
   buildPlanTree,
   canCopySkippedPage,
   crmTotals,
+  driveTotals,
   EMPTY_IMPORT_DRAFT,
   type ImportDraft,
   type ImportPlanEntry,
@@ -288,6 +289,11 @@ export function createImportReview(sources: ImportReviewSources) {
           ? sources.report()?.crm
           : undefined,
         draft().source
+      ),
+      ...driveTotals(
+        sources.report()?.reviewId === record().id
+          ? sources.report()?.drive
+          : undefined
       ),
     ],
     planningStatus: () =>

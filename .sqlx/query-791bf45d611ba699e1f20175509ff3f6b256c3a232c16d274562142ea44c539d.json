@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"Document\" SET uploaded = TRUE, \"contentState\" = 'ready', \"contentLocation\" = 'object_storage' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "791bf45d611ba699e1f20175509ff3f6b256c3a232c16d274562142ea44c539d"
+}
