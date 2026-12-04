@@ -183,6 +183,7 @@ const solveOn = async ({
         config: {
           harnessIdFile: join(directory, 'harness-id'),
           deadlineMs,
+          ownerPollMs: 50,
           fallback: {
             role: 'vision',
             timeoutMs: 60_000,
@@ -475,6 +476,40 @@ test.skipIf(!available)(
       expect(await driving.driver()).toEqual({ kind: 'agent' });
       expect(sent(fixture, before).at(-1)?.body).toEqual({
         observed: { outcome: 'timeout' },
+      });
+    } finally {
+      release();
+    }
+  }
+);
+
+test.skipIf(!available)(
+  'an owner who takes the screen while the solver waits ends the run at once as theirs, and nothing is tried after they hand it back',
+  async () => {
+    await open(fixture, '/turnstile');
+    // The harness holds its answer: only the take-over can end the solve.
+    let solves = 0;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    duringSolve = async () => {
+      solves += 1;
+      await writeFile(advisoryNow, 'human');
+      return held;
+    };
+    const before = fixture.seen.length;
+    try {
+      const { answer, spans } = await solveOn();
+      expect(answer.outcome).toBe('ownerDriving');
+      expect(spans['captcha.solve_captcha']?.['captcha.owner_took_over']).toBe(
+        true
+      );
+      // They hand it back: the run is over, nothing tries the check again.
+      await writeFile(advisoryNow, '');
+      expect(solves).toBe(1);
+      expect(sent(fixture, before).at(-1)?.body).toEqual({
+        observed: { outcome: 'ownerDriving' },
       });
     } finally {
       release();
