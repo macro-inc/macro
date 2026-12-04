@@ -645,11 +645,13 @@ impl<T: GroupName> KafkaEventConsumer<T> {
     ///
     /// A mark covers every earlier record of its partition. Mark each
     /// partition's records in the order received, never one after a later
-    /// one: a mark that moves back is committed only if nothing higher was,
+    /// one: a mark that moves back can be committed, moving the group back,
     /// and closing the consumer hung after one in tests. A partition this
     /// member no longer owns cannot be marked: its new owner reads the record
-    /// again, so the failure is only logged. Returns whether the mark was
-    /// stored, for a consumer that keeps its own record of what it marked.
+    /// again (unless a `Latest` group has no committed offset there yet, when
+    /// it starts at the partition's end), so the failure is only logged.
+    /// Returns whether the mark was stored, for a consumer that keeps its own
+    /// record of what it marked.
     pub fn mark_handled(&self, message: &BorrowedMessage<'_>) -> bool {
         let stored = either::for_both!(&self.consumer.0, consumer => consumer.store_offset_from_message(message));
         if let Err(error) = &stored {
