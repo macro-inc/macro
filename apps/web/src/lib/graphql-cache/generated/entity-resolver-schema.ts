@@ -159,6 +159,14 @@ export const entityResolverSchema = {
       ],
       argumentPaths: [['input', 'entityId']],
     },
+    teamAgentMailMessage: {
+      targets: ['TeamAgentMailMessage'],
+      argumentPaths: [['id']],
+    },
+    teamAgentMailbox: {
+      targets: ['TeamAgentMailbox'],
+      argumentPaths: [['agentId']],
+    },
     visibleInitiative: {
       targets: ['GraphqlSoupInitiative'],
       argumentPaths: [['initiativeId']],
@@ -200,9 +208,12 @@ export type GeneratedEntityResolverTarget =
   | 'GraphqlSoupTeam'
   | 'PasswordFolder'
   | 'PasswordItem'
-  | 'PasswordVault';
+  | 'PasswordVault'
+  | 'TeamAgentMailMessage'
+  | 'TeamAgentMailbox';
 export type GeneratedEntityResolverArgumentPath =
   | readonly ['agentAccountId']
+  | readonly ['agentId']
   | readonly ['folderId']
   | readonly ['id']
   | readonly ['initiativeId']
