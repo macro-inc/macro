@@ -21,6 +21,7 @@ function email(id: string, isRead: boolean): EmailEntity {
     isRead,
     isDraft: false,
     isImportant: false,
+    done: false,
   };
 }
 
