@@ -192,6 +192,7 @@ function ChannelCallsList(props: { channelId: string }) {
     scopeId: panel.splitHotkeyScope,
     enabled: panel.isPanelActive,
     scrollHandle: virtualizer,
+    element: grid,
     navigation: {
       onNavigate: (event) => {
         if (event.kind !== 'move' || event.direction !== 1) return;
