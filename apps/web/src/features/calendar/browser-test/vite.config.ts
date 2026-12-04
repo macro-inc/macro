@@ -52,10 +52,6 @@ const STUBS: Record<string, string> = {
 // Sidebar sections these pages never mount: each listed export renders
 // nothing, and the module's other exports are inert placeholders.
 const EMPTY_COMPONENTS: Record<string, string[]> = {
-  // The composer's rich description editor.
-  [source(
-    'lib/core/component/LexicalMarkdown/component/core/MarkdownTextarea.tsx'
-  )]: ['MarkdownTextarea'],
   [source('features/calendar/availability/CopyAvailabilityButton.tsx')]: [
     'CopyAvailabilityButton',
   ],
