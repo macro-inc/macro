@@ -132,7 +132,7 @@ export function createCalendarEventSelection(
   const land = (
     nextEvent: CalendarEvent,
     nextChip?: HTMLElement,
-    movedElsewhere?: true
+    remote?: true
   ) => {
     batch(() => {
       setEvent(() => nextEvent);
@@ -140,11 +140,11 @@ export function createCalendarEventSelection(
       // A list selection stays on its row, as in `reanchor`.
       if (nextChip && origin() === 'grid') setAnchor(nextChip);
     });
-    if (movedElsewhere)
+    if (remote)
       onFocusedEventIdChange?.(
         nextEvent.eventId,
         nextEvent.occurrenceKey,
-        movedElsewhere
+        remote
       );
     else onFocusedEventIdChange?.(nextEvent.eventId, nextEvent.occurrenceKey);
   };
@@ -450,9 +450,9 @@ export const [CalendarViewContextProvider, useCalendarView] =
           landed || event || !rangeIsCurrent || selection.origin() !== 'grid'
             ? undefined
             : movedElsewhere(selected, eventsById);
-        const landOn = (next: CalendarEvent, movedElsewhere?: true) => {
+        const landOn = (next: CalendarEvent, remote?: true) => {
           const visible = isCalendarEventVisible(next, isSourceVisible);
-          if (visible) selection.land(next, chipFor?.(next.id), movedElsewhere);
+          if (visible) selection.land(next, chipFor?.(next.id), remote);
           else closeEventDetails();
           return visible;
         };
