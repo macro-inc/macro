@@ -468,7 +468,11 @@ test("a remote's main never fetched reads the checkout's voice, and says so", as
 });
 
 test('a value that is not valid is recorded on the read span of whoever reads the settings', async () => {
-  const spans: { name: string; attributes: Record<string, string | number | boolean>; failed?: string }[] = [];
+  const spans: {
+    name: string;
+    attributes: Record<string, string | number | boolean>;
+    failed?: string;
+  }[] = [];
   const trace: Trace = (name, run) => {
     const span: (typeof spans)[number] = { name, attributes: {} };
     spans.push(span);
