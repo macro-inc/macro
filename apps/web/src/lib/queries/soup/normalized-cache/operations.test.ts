@@ -48,6 +48,25 @@ import {
 
 // -- Fixtures --
 
+function emailSearchResult(threadId: string): UnifiedSearchResponseItem {
+  return {
+    type: 'email',
+    id: threadId,
+    thread_id: threadId,
+    link_id: 'link-1',
+    owner_id: 'macro|owner@example.com',
+    user_id: 'macro|owner@example.com',
+    participants: [],
+    email_message_search_results: [],
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+    inbox_visible: true,
+    is_draft: false,
+    is_important: false,
+    is_read: true,
+  };
+}
+
 function mockSearchResult(type: string, id: string): UnifiedSearchResponseItem {
   switch (type) {
     case 'document':
@@ -71,10 +90,7 @@ function mockSearchResult(type: string, id: string): UnifiedSearchResponseItem {
     case 'project':
       return { type: 'project', id } as unknown as UnifiedSearchResponseItem;
     case 'email':
-      return {
-        type: 'email',
-        thread_id: id,
-      } as unknown as UnifiedSearchResponseItem;
+      return emailSearchResult(id);
     default:
       throw new Error(`Unknown search type: ${type}`);
   }
