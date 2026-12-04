@@ -3,7 +3,7 @@
 //! adds the resolved attachments the loop sends to the model.
 
 use attachment::Attachments;
-pub use chat_message::{AssistantMessagePart, ChatMessageContent, Role};
+pub use chat_message::{AssistantMessagePart, ChatMessageContent, Role, mcp_tool_name};
 
 // ---------------------------------------------------------------------------
 // ChatMessage

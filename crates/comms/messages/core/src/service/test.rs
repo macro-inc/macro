@@ -2089,26 +2089,7 @@ async fn a_reaction_publishes_once_when_added_and_once_when_removed_but_not_on_r
         })
         .collect();
     assert_eq!(changes, [("👍", true), ("👍", false)]);
-
-    // The same changes reach the message topic as one added and one removed fact.
-    #[cfg(feature = "broker")]
-    {
-        use crate::outbound::broker::{MessageTopicEvent, topic_events};
-        use macro_event_broker_core::MacroEvent as _;
-        let facts: Vec<_> = events
-            .iter()
-            .flat_map(topic_events)
-            .map(|fact| match &fact.event().event {
-                MessageTopicEvent::ReactionAdded(metadata) => ("added", metadata.emoji.clone()),
-                MessageTopicEvent::ReactionRemoved(metadata) => ("removed", metadata.emoji.clone()),
-                other => panic!("expected a reaction fact, got {other:?}"),
-            })
-            .collect();
-        assert_eq!(
-            facts,
-            [("added", "👍".to_owned()), ("removed", "👍".to_owned())]
-        );
-    }
+    // messages_outbound's broker tests map these changes to topic facts.
 }
 
 #[tokio::test]
