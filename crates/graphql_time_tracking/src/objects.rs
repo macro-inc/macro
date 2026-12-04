@@ -301,6 +301,7 @@ pub struct StartTimerPayload<E> {
 /// not the session: it has no `id`, so caches don't take it for one.
 pub struct GraphqlReplacedSession(pub(crate) ReplacedSession);
 
+/// A replaced planned session snapshot for restoring it when undoing a timer switch.
 #[Object(name = "ReplacedPlannedSession")]
 impl GraphqlReplacedSession {
     /// The id the session had.

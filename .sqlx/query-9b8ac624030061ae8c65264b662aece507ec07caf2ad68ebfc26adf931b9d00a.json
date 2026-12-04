@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE comms_messages SET updated_at = now(),\n                   edited_at = CASE WHEN content <> $2 THEN now() ELSE edited_at END,\n                   content = $2, detected_language = $3\n               WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b8ac624030061ae8c65264b662aece507ec07caf2ad68ebfc26adf931b9d00a"
+}

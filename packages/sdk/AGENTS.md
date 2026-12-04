@@ -145,6 +145,7 @@ enforced by the ordinary backend APIs.
   reads the list tables for every caller, whatever their `contacts-list-reads`
   flag, so stored lists can be incomplete until the list backfill has run.
 - `src/entities/sharing/`, `messages/`: scoped access requests and message threads.
+- `Message.detectedLanguage()` and `EmailMessage.detectedLanguage()` expose ingestion-time language metadata; unknown is undefined and reads never perform detection.
 - `src/entities/databases/query.ts`: SQL statements, typed table/row references and version guards.
 - `Contact.addEmail` / `removeEmail` / `setEmail` (choose the primary) edit a
   contact's addresses; `setCompany(company)` links or switches a contact with a

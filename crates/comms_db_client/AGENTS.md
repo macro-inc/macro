@@ -51,3 +51,5 @@ channel/document conversations.
 ## Related
 
 - Rules: `.agents/rules/rust/db.md` · Docs: `docs/development/database.md`
+
+- Detect and persist canonical message language on legacy creates and seeded writes; return the nullable stored language for UI translation gating.

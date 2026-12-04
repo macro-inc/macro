@@ -88,6 +88,8 @@ pub struct ChannelMessage {
     pub sender_id: String,
     /// Message content.
     pub content: String,
+    /// Stored ISO 639-1 language, if known.
+    pub detected_language: Option<String>,
     /// Creation timestamp.
     pub created_at: chrono::DateTime<chrono::Utc>,
     /// Update timestamp.
@@ -157,6 +159,8 @@ pub struct SoupChannelThread {
     pub sender: SoupMessageSender,
     /// Message content.
     pub content: String,
+    /// Stored ISO 639-1 language, if known.
+    pub detected_language: Option<String>,
     /// Creation timestamp.
     pub created_at: chrono::DateTime<chrono::Utc>,
     /// Update timestamp.
@@ -225,6 +229,8 @@ pub struct SoupThreadReply {
     pub sender: SoupMessageSender,
     /// Reply content.
     pub content: String,
+    /// Stored ISO 639-1 language, if known.
+    pub detected_language: Option<String>,
     /// Creation timestamp.
     pub created_at: chrono::DateTime<chrono::Utc>,
     /// Update timestamp.
@@ -383,6 +389,7 @@ impl ChannelMessage {
             thread_id: message.thread_id,
             sender_id: message.sender_id,
             content: message.content,
+            detected_language: message.detected_language,
             created_at: message.created_at,
             updated_at: message.updated_at,
             deleted_at: message.deleted_at,
@@ -397,6 +404,7 @@ impl ChannelMessage {
             thread_id: None,
             sender_id: message.sender_id,
             content: message.content,
+            detected_language: message.detected_language,
             created_at: message.created_at,
             updated_at: message.updated_at,
             deleted_at: message.deleted_at,
@@ -414,6 +422,7 @@ impl ChannelMessage {
             thread_id: Some(parent_id),
             sender_id: reply.sender_id,
             content: reply.content,
+            detected_language: reply.detected_language,
             created_at: reply.created_at,
             updated_at: reply.updated_at,
             deleted_at: None,
@@ -430,6 +439,7 @@ impl ChannelMessage {
             thread_id: None,
             sender_id: row.sender_id,
             content: row.content,
+            detected_language: row.detected_language,
             created_at: row.created_at,
             updated_at: row.updated_at,
             deleted_at: row.deleted_at,
@@ -444,6 +454,7 @@ impl ChannelMessage {
             thread_id: Some(row.thread_id),
             sender_id: row.sender_id,
             content: row.content,
+            detected_language: row.detected_language,
             created_at: row.created_at,
             updated_at: row.updated_at,
             deleted_at: None,
@@ -628,6 +639,7 @@ impl From<channels::domain::models::ThreadReply> for SoupThreadReply {
             sender: SoupMessageSender::from_message_sender(&reply.sender_id, reply.bot_profile),
             sender_id: reply.sender_id,
             content: reply.content,
+            detected_language: reply.detected_language,
             created_at: reply.created_at,
             updated_at: reply.updated_at,
             edited_at: reply.edited_at,
@@ -656,6 +668,7 @@ impl SoupChannelThread {
             sender: SoupMessageSender::from_message_sender(&message.sender_id, message.bot_profile),
             sender_id: message.sender_id,
             content: message.content,
+            detected_language: message.detected_language,
             created_at: message.created_at,
             updated_at: message.updated_at,
             edited_at: message.edited_at,

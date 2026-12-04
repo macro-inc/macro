@@ -1,14 +1,18 @@
 import { startUiOperation } from '@app/observability/ui-operation';
-import { type Accessor, createMemo, createResource, onCleanup } from 'solid-js';
+import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { TranslationCapabilities } from '../context/translation-capabilities';
-import { segmentBatches } from '../core/segments';
-import type { TranslationTarget } from '../core/translation';
+import { pieceCharacters, segmentBatches } from '../core/segments';
+import type {
+  TranslationMessage,
+  TranslationTarget,
+} from '../core/translation';
 
 type TranslationOptions = TranslationCapabilities & {
   target: Accessor<TranslationTarget | undefined>;
   surface: 'channel' | 'email';
-  messageId?: string;
+  message: Accessor<TranslationMessage | undefined>;
+  sourceLanguage: Accessor<string | null | undefined>;
 };
 
 export function createTranslation(options: TranslationOptions) {
@@ -18,14 +22,21 @@ export function createTranslation(options: TranslationOptions) {
     const target = options.target();
     const language = options.language();
     const scope = options.scope();
+    const message = options.message();
+    const sourceLanguage = options.sourceLanguage();
+    const sourceParts = sourceLanguage?.toLowerCase().split('-') ?? [];
+    const targetParts = language.toLowerCase().split('-');
+    const sourceScript = sourceParts.find((part) => /^[a-z]{4}$/.test(part));
+    const targetScript = targetParts.find((part) => /^[a-z]{4}$/.test(part));
+    const differentScript =
+      !!sourceScript && !!targetScript && sourceScript !== targetScript;
+    const differentLanguage =
+      !!sourceLanguage &&
+      (sourceParts[0] !== targetParts[0] || differentScript);
     const [state, setState] = createStore({
       pending: false,
       translated: false,
     });
-    const [sameLanguage] = createResource(
-      () => target?.segments.join(' ').slice(0, 4000),
-      (text) => options.detectLanguage(text, language)
-    );
     let current = true;
     let abort: AbortController | undefined;
     let translations: string[] | undefined;
@@ -37,7 +48,8 @@ export function createTranslation(options: TranslationOptions) {
     });
 
     const toggle = async (event?: Event) => {
-      if (!target?.segments.length || !scope || state.pending) return;
+      if (!target?.pieces.length || !scope || !message || state.pending) return;
+      if (!differentLanguage && !state.translated) return;
       const operation = startUiOperation(
         state.translated ? 'message.show_original' : 'message.translate',
         {
@@ -46,14 +58,17 @@ export function createTranslation(options: TranslationOptions) {
           attributes: {
             'translation.surface': options.surface,
             'translation.target_language': language,
-            'translation.segment_count': target.segments.length,
-            'translation.character_count': target.segments.join('').length,
+            'translation.segment_count': target.pieces.length,
+            'translation.character_count': target.pieces.reduce(
+              (sum, piece) => sum + pieceCharacters(piece),
+              0
+            ),
+            'translation.message_type': message.type,
             'translation.local_cache_hit': !!translations,
           },
         }
       );
-      if (options.messageId)
-        operation.span.setAttr('message.id', options.messageId);
+      operation.span.setAttr('message.id', message.id);
       if (state.translated) {
         target.restore();
         setState('translated', false);
@@ -71,9 +86,9 @@ export function createTranslation(options: TranslationOptions) {
       abort = controller;
       setState({ pending: true, translated: false });
       const completed: string[] = [];
-      for (const batch of segmentBatches(target.segments)) {
+      for (const batch of segmentBatches(target.pieces)) {
         const result = await operation.run(() =>
-          options.translate(batch, language, controller.signal)
+          options.translate(message, batch, language, controller.signal)
         );
         if (!current) {
           operation.cancel();
@@ -98,10 +113,9 @@ export function createTranslation(options: TranslationOptions) {
     return {
       visible: () =>
         !!scope &&
-        !!target?.segments.length &&
-        (state.pending ||
-          state.translated ||
-          (sameLanguage.state === 'ready' && sameLanguage() === false)),
+        !!message &&
+        !!target?.pieces.length &&
+        (state.pending || state.translated || differentLanguage),
       pending: () => state.pending,
       translated: () => state.translated,
       toggle,

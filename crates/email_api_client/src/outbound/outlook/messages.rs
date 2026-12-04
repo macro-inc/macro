@@ -543,6 +543,7 @@ pub(super) fn normalize(
             .filter_map(contact)
             .collect(),
         labels: Vec::new(),
+        detected_language: None,
         body_text,
         body_html_sanitized,
         body_macro: None,

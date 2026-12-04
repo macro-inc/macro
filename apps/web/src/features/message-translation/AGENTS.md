@@ -10,25 +10,26 @@ The `enable-message-translation` flag defaults off, including development.
 - `message-translation.tsx` composes the production client, identity, locale, and controls.
 - `primitives/create-translation.ts` owns cancellation, batching, restoration, and stale-result fencing.
 - `core/markdown-segments.ts` reads the exact StaticMarkdown AST; `primitives/html-target.ts` walks the email renderer's shadow tree.
+- `core/segments.ts` groups paragraph text across inline runs and uses numbered placeholders for protected text and formatting boundaries.
 - `context/markdown-translation-context.ts` shares one channel translation lifetime between its timestamp action and rendered body.
-- `core/segments.ts` preserves whitespace, numbers, URLs, and emoji outside translated slices.
 
 ## Boundaries
 
 - Never save translated text to a message, editor, query cache, or email body.
-- `views/translation.tsx` takes explicit translation capabilities.
-- Keep mentions, code, links, attachments, DOM elements, and attributes intact; exclude CSS-hidden email subtrees from language detection and translation.
-- Replace HTML text nodes directly; never parse model output as HTML or Markdown.
-- Cancel and restore on content, viewer session, locale changes, and unmount.
-- Keep Translate hidden while detection is pending, uncertain, or same-language; show it only for a confident language mismatch.
-- Render `Message.Translation` beside centered timestamps in channel rows, standalone parents, and standalone replies; grouped rows and replies show a compact timestamp beside their action. Portal each email control into its own header, immediately before Reply, with matching 24px buttons and 14px icons outside the rendered body.
-- Gate invitation-body translation on the original-email disclosure; closing it cancels translation and restores the hidden body. Suppress grouped hover timestamps when the row already shows one beside Translate.
-- The cognition service owns authentication, metering, rate limits, and Redis caching.
-- Compare detection confidence against the viewer's language, not the runner-up language, and scale score gaps by sampled length so long foreign emails remain eligible.
-- The detector uses lazy `franc` 6.2.0 (about 117 KB gzip); `tinyld/light` is about 34 KB but omits Danish, Indonesian, and Vietnamese.
+- Read `detected_language` from stored message metadata; unknown or same-language content has no Translate action, and there is no client detection or fallback.
+- Send the message kind/id with every request; the server verifies current access and that restored pieces occur in the stored message before reading its scoped cache or calling the model.
+- Preserve numbers, URLs, addresses, emoji, mentions, code, links, DOM elements, and attributes with exact-once ordered placeholders.
+- Keep paragraph context across inline text nodes; split long paragraphs at sentence/word boundaries, not at protected text or inline formatting.
+- Exclude hidden email preheaders and never parse model output as HTML or Markdown; replace only existing text nodes or StaticMarkdown text values.
+- Cancel and restore on content, message, viewer session, locale changes, and unmount.
+- Render `Message.Translation` beside centered timestamps in channel rows, standalone parents, and standalone replies; grouped rows and replies show a compact timestamp beside their action.
+- Portal each email control into its own header, immediately before Reply, with matching 24px buttons and 14px icons outside the rendered body.
+- Gate invitation-body translation on the original-email disclosure; closing it cancels translation and restores the hidden body.
+- Suppress grouped hover timestamps when the row already shows one beside Translate.
+- The cognition service owns authorization, metering, rate limits, one model request per batch, and 24-hour message-scoped caching.
 
 ## Checks
 
 - From `apps/web`: `bun run check` and `bun run test -- src/features/channel src/features/email-message src/lib/core/component/LexicalMarkdown src/lib/i18n`.
-- Exercise desktop and touch: aligned timestamp actions, per-email actions before Reply, translate, Show original, failure, long-email batches, and flag off.
+- Exercise desktop and touch: aligned timestamp actions, per-email actions before Reply, translate, Show original, failure, long-email batches, unknown language, and flag off.
 - Verify markup/resources and outbound trace propagation remain intact.

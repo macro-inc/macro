@@ -9,6 +9,8 @@ anyhow = { workspace = true }
 cached = { workspace = true }
 channels = { path = "../channels", default-features = false, features = ["inbound", "outbound"] }
 chrono = { workspace = true }
+language_detection = { path = "../language_detection" }
+messages = { path = "../messages", default-features = false }
 macro_user_id = { path = "../macro_user_id" }
 macro_uuid = { path = "../macro_uuid" }
 serde = { workspace = true }

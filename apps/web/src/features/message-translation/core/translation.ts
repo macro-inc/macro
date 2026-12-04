@@ -1,8 +1,12 @@
+import type { TranslationMessage } from '@service-cognition/generated/schemas/translationMessage';
+import type { TranslationPiece } from '@service-cognition/generated/schemas/translationPiece';
 import type { Result } from 'neverthrow';
+
+export type { TranslationMessage, TranslationPiece };
 
 /** A snapshot of the text currently rendered by one message body. */
 export type TranslationTarget = {
-  segments: readonly string[];
+  pieces: readonly TranslationPiece[];
   /** Applies a partial batch without changing markup, attributes, or resources. */
   apply: (translations: readonly (string | undefined)[]) => void;
   restore: () => void;
@@ -14,13 +18,8 @@ export type TranslationError = {
 
 /** Transport is injected so the controller never depends on an app client. */
 export type TranslateSegments = (
-  segments: string[],
+  message: TranslationMessage,
+  pieces: TranslationPiece[],
   language: string,
   signal: AbortSignal
 ) => Promise<Result<string[], TranslationError>>;
-
-/** True means same language; false means another language; undefined is uncertain. */
-export type DetectLanguage = (
-  text: string,
-  targetLanguage: string
-) => Promise<boolean | undefined>;

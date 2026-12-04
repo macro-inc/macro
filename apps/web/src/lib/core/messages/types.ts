@@ -13,6 +13,8 @@ export type MessageData = {
   guest_name?: string | null;
   id: string;
   content: string;
+  /** Persisted language of this content; unknown messages have no translation action. */
+  detected_language?: string | null;
   sender_id: string;
   /** Structured sender identity; carries bot name/avatar for bot senders. */
   sender?: MessageSender;

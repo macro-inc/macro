@@ -8,6 +8,7 @@
 import type { SoupCountedReaction } from './soupCountedReaction';
 import type { SoupMessageAttachment } from './soupMessageAttachment';
 import type { SoupMessageSender } from './soupMessageSender';
+import type { SoupThreadReplyDetectedLanguage } from './soupThreadReplyDetectedLanguage';
 import type { SoupThreadReplyEditedAt } from './soupThreadReplyEditedAt';
 
 /**
@@ -20,6 +21,8 @@ export interface SoupThreadReply {
   content: string;
   /** Creation timestamp. */
   created_at: string;
+  /** Stored ISO 639-1 language, if known. */
+  detected_language?: SoupThreadReplyDetectedLanguage;
   /** Edit timestamp. */
   edited_at?: SoupThreadReplyEditedAt;
   /** Reply id. */

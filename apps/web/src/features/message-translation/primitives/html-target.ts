@@ -1,54 +1,57 @@
 import type { TranslationTarget } from '../core/translation';
 import { type TextRun, textTarget } from './text-target';
 
-const UNTRANSLATED_ELEMENTS =
-  'script, style, code, pre, kbd, samp, svg, math, textarea, [translate="no"], [data-mention], [hidden], [aria-hidden="true"]';
+const OMITTED =
+  'script, style, svg, math, textarea, [hidden], [aria-hidden="true"]';
+const PROTECTED = 'a, code, pre, kbd, samp, [translate="no"], [data-mention]';
+const BLOCK =
+  /^(P|DIV|LI|H[1-6]|TD|TH|BLOCKQUOTE|SECTION|ARTICLE|FIGCAPTION|DT|DD)$/;
 
-/** Walk the renderer's sanitized shadow tree, retaining the original text nodes. */
+function isHiddenElement(node: Element): boolean {
+  if (node.matches(OMITTED)) return true;
+  const style = node.ownerDocument.defaultView?.getComputedStyle(node);
+  return (
+    style?.display === 'none' ||
+    style?.visibility === 'hidden' ||
+    style?.visibility === 'collapse' ||
+    style?.opacity === '0' ||
+    Number.parseFloat(style?.fontSize ?? '') === 0 ||
+    (Number.parseFloat(style?.maxHeight ?? '') === 0 &&
+      style?.overflow === 'hidden')
+  );
+}
+
+/** Keep paragraph context across inline nodes without changing elements or attributes. */
 export function htmlTranslationTarget(
   root: ShadowRoot | HTMLElement
 ): TranslationTarget {
-  const walker = root.ownerDocument.createTreeWalker(
-    root,
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-    {
-      acceptNode(node) {
-        if (!(node instanceof Element)) return NodeFilter.FILTER_ACCEPT;
-        if (node.matches(UNTRANSLATED_ELEMENTS))
-          return NodeFilter.FILTER_REJECT;
-
-        // Email preheaders can contain long text hidden by CSS. Prune hidden
-        // subtrees so they cannot determine the detected language or be sent.
-        const style = root.ownerDocument.defaultView?.getComputedStyle(node);
-        if (
-          style?.display === 'none' ||
-          style?.visibility === 'hidden' ||
-          style?.visibility === 'collapse' ||
-          style?.opacity === '0' ||
-          Number.parseFloat(style?.fontSize ?? '') === 0 ||
-          (Number.parseFloat(style?.maxHeight ?? '') === 0 &&
-            style?.overflow === 'hidden')
-        ) {
-          return NodeFilter.FILTER_REJECT;
-        }
-        return NodeFilter.FILTER_SKIP;
-      },
-    }
-  );
   const runs: TextRun[] = [];
-  let node = walker.nextNode();
-  while (node) {
-    const textNode = node;
-    if (textNode.parentElement) {
-      const original = textNode.textContent ?? '';
+  let nextBlock = 0;
+  const visit = (node: Node, block: number) => {
+    if (node instanceof Text) {
       runs.push({
-        text: original,
+        text: node.data,
+        block,
         replace: (value) => {
-          textNode.textContent = value;
+          node.data = value;
         },
       });
+      return;
     }
-    node = walker.nextNode();
-  }
+    if (!(node instanceof Element)) return;
+    if (isHiddenElement(node)) return;
+    if (node.matches(PROTECTED) || node.tagName === 'BR') {
+      runs.push({
+        text: node.tagName === 'BR' ? '\n' : (node.textContent ?? ''),
+        block,
+        protected: true,
+        replace: () => {},
+      });
+      return;
+    }
+    const childBlock = BLOCK.test(node.tagName) ? ++nextBlock : block;
+    for (const child of node.childNodes) visit(child, childBlock);
+  };
+  for (const child of root.childNodes) visit(child, 0);
   return textTarget(runs);
 }

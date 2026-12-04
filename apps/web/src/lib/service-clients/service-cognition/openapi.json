@@ -3805,6 +3805,16 @@
               }
             }
           },
+          "404": {
+            "description": "Source message is missing, deleted, or inaccessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          },
           "413": {
             "description": "Request exceeds 256 KiB",
             "content": {
@@ -8801,21 +8811,26 @@
       },
       "TranslateRequest": {
         "type": "object",
-        "description": "HTTP request for a set of segments in source order.",
-        "required": ["segments", "targetLanguage"],
+        "description": "Message-scoped batch request. The server verifies every reconstructed piece.",
+        "required": ["message", "pieces", "targetLanguage"],
         "properties": {
-          "segments": {
+          "message": {
+            "$ref": "#/components/schemas/TranslationMessage",
+            "description": "Source message, authorized afresh even when every piece is cached."
+          },
+          "pieces": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/TranslationPiece"
             },
-            "description": "Plain text segments to translate."
+            "description": "Paragraph/sentence pieces in display order."
           },
           "targetLanguage": {
             "type": "string",
             "description": "App locale code, such as `fr` or `zh-Hant`."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "TranslationErrorBody": {
         "type": "object",
@@ -8827,6 +8842,62 @@
             "description": "Stable machine-readable error."
           }
         }
+      },
+      "TranslationMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A channel message, including a channel thread reply.",
+            "required": ["id", "type"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Persisted message identifier."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["channel"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One email, not an entire thread.",
+            "required": ["id", "type"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Persisted email identifier."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["email"]
+              }
+            }
+          }
+        ],
+        "description": "The message whose currently accessible content is being translated."
+      },
+      "TranslationPiece": {
+        "type": "object",
+        "description": "A paragraph or sentence whose protected text is represented by numbered tokens.",
+        "required": ["text", "placeholders"],
+        "properties": {
+          "placeholders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Original protected values; empty strings mark formatting boundaries."
+          },
+          "text": {
+            "type": "string",
+            "description": "Prose and ordered tokens such as `⟦0⟧`; never markup."
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateChannelSharePermission": {
         "type": "object",

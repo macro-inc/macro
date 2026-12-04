@@ -8142,6 +8142,10 @@ type GraphqlMailPreviewMessage {
 	"""
 	snippet: String
 	"""
+	Persisted ISO 639-1 language.
+	"""
+	detectedLanguage: String
+	"""
 	Whether this message is a draft.
 	"""
 	isDraft: Boolean!
@@ -10655,6 +10659,10 @@ type GraphqlSoupChannelMessage implements GraphqlSoupEntity {
 	"""
 	displayName: String
 	"""
+	Persisted ISO 639-1 language of the message.
+	"""
+	detectedLanguage: String
+	"""
 	The message content.
 	"""
 	content: String!
@@ -10742,6 +10750,10 @@ type GraphqlSoupChannelMessagePreview {
 	The identifier of the sender.
 	"""
 	senderId: String!
+	"""
+	Persisted ISO 639-1 language of the message.
+	"""
+	detectedLanguage: String
 	"""
 	The content.
 	"""
@@ -11696,6 +11708,10 @@ type GraphqlSoupEmailMessage {
 	The parsed message body.
 	"""
 	bodyParsed: String
+	"""
+	Persisted ISO 639-1 language of the message body.
+	"""
+	detectedLanguage: String
 	"""
 	The plain-text message body.
 	"""
@@ -15418,6 +15434,9 @@ input ReorderSavedViewsInput {
 	ids: [ID!]!
 }
 
+"""
+A replaced planned session snapshot for restoring it when undoing a timer switch.
+"""
 type ReplacedPlannedSession {
 	"""
 	The id the session had.

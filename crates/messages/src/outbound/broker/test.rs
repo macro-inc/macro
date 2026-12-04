@@ -55,6 +55,7 @@ fn reply(parent: MessageParent, attachments: Vec<MessageAttachment>) -> Message 
         triggered_via: None,
         triggered_by: None,
         content: "hello @someone".into(),
+        detected_language: None,
         created_at: Utc::now(),
         updated_at: Utc::now(),
         edited_at: None,

@@ -6,8 +6,10 @@ With `enable-message-translation` enabled, each expanded email item shows a
 **Translate** icon immediately to the left of its Reply and Forward buttons,
 with the same button and icon size. Eligible actions stay visible on desktop and
 touch. Each item translates independently; this is not a whole-thread action.
-The button appears only after a confident language mismatch with the viewer's
-interface language; same-language, pending, short, or uncertain detection hides it.
+The button appears only when the email's stored language is known and differs
+from the viewer's interface language. Ingestion prefers a valid Content-Language
+header; otherwise the backend detects the language, leaving uncertain text unknown.
+Existing email is not backfilled, and the browser never detects a language.
 Calendar invitations offer translation only while **View original email** is open;
 closing that disclosure restores the original body and removes its header action.
 

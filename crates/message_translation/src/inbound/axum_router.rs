@@ -157,6 +157,8 @@ impl From<TranslationError> for TranslationFailure {
     fn from(error: TranslationError) -> Self {
         match error {
             TranslationError::InvalidRequest => Self(StatusCode::BAD_REQUEST, "invalid_request"),
+            TranslationError::NotFound => Self(StatusCode::NOT_FOUND, "source_not_found"),
+            TranslationError::Source => Self(StatusCode::SERVICE_UNAVAILABLE, "source_unavailable"),
             TranslationError::Admission(error) => {
                 Self(admission_status(error), "ai_admission_denied")
             }
@@ -186,6 +188,7 @@ impl IntoResponse for TranslationFailure {
         (status = 200, description = "Translations in input order", body = Vec<String>),
         (status = 400, body = TranslationErrorBody),
         (status = 401, description = "Unauthorized"),
+        (status = 404, description = "Source message is missing, deleted, or inaccessible", body = TranslationErrorBody),
         (status = 402, body = TranslationErrorBody),
         (status = 413, description = "Request exceeds 256 KiB", body = TranslationErrorBody),
         (status = 429, description = "Per-user hourly rate limit exceeded"),

@@ -7,7 +7,6 @@ import { useUserId } from '@core/context/user';
 import { captureQueryAccount } from '@queries/auth/account-scope';
 import { type Accessor, type ComponentProps, type JSX, Show } from 'solid-js';
 import type { TranslationCapabilities } from './context/translation-capabilities';
-import { detectSameLanguage } from './queries/detect-language';
 import { translateSegments } from './queries/translate-segments';
 import {
   HtmlTranslation,
@@ -24,10 +23,11 @@ type MarkdownProps = ComponentProps<typeof StaticMarkdown> & {
   surface: 'channel' | 'email';
   enabled?: boolean;
   messageId?: string;
+  sourceLanguage?: string | null;
   controlMount?: Accessor<HTMLElement | undefined>;
 };
 
-/** The flag gates all detector, target, and translation work, not just the button. */
+/** The flag gates target extraction and translation work, not just the button. */
 export function TranslatableMarkdown(props: MarkdownProps) {
   return (
     <Show
@@ -52,6 +52,7 @@ export function ChannelMessageTranslation(props: {
   enabled: boolean;
   messageId: string;
   children: JSX.Element;
+  sourceLanguage?: string | null;
 }) {
   return (
     <Show when={props.enabled} fallback={props.children}>
@@ -62,6 +63,7 @@ export function ChannelMessageTranslation(props: {
         <MarkdownTranslationScope
           surface="channel"
           messageId={props.messageId}
+          sourceLanguage={props.sourceLanguage}
           capabilities={createTranslationCapabilities()}
         >
           {props.children}
@@ -74,6 +76,7 @@ export function ChannelMessageTranslation(props: {
 export function EmailHtmlTranslation(props: {
   root: Accessor<ShadowRoot | undefined>;
   messageId?: string;
+  sourceLanguage?: string | null;
   controlMount?: Accessor<HTMLElement | undefined>;
   enabled?: boolean;
 }) {
@@ -84,6 +87,7 @@ export function EmailHtmlTranslation(props: {
           root={props.root}
           capabilities={createTranslationCapabilities()}
           messageId={props.messageId}
+          sourceLanguage={props.sourceLanguage}
           controlMount={props.controlMount}
         />
       </ShowFeatureFlag>
@@ -99,7 +103,6 @@ function createTranslationCapabilities(): TranslationCapabilities {
       const account = captureQueryAccount(userId());
       return account ? `${account.userId}:${account.session}` : undefined;
     },
-    detectLanguage: detectSameLanguage,
     translate: translateSegments,
     onError: () =>
       toast.failure(t('common.translationFailed'), {

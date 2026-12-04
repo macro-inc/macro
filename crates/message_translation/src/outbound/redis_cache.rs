@@ -1,7 +1,7 @@
 use crate::domain::TranslationCache;
 use redis::AsyncCommands;
 
-/// Redis translation cache. Entries expire after one week.
+/// Redis translation cache. Entries expire after 24 hours.
 #[derive(Clone)]
 pub struct RedisTranslationCache(pub redis::Client);
 
@@ -15,6 +15,6 @@ impl TranslationCache for RedisTranslationCache {
 
     async fn put(&self, key: &str, value: &str) -> Result<(), Self::Err> {
         let mut connection = self.0.get_multiplexed_async_connection().await?;
-        connection.set_ex(key, value, 7 * 24 * 60 * 60).await
+        connection.set_ex(key, value, 24 * 60 * 60).await
     }
 }

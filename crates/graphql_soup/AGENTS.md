@@ -95,3 +95,5 @@ viewer pattern), which apply to every type defined here.
   queue behind them. Never put the loader itself in session data.
 - On `soupUpdates`, a successful primary lookup with no visible call produces
   a tombstone. A share edit can reach an old viewer whose access just ended.
+
+- Soup channel message and embedded preview expose nullable `detectedLanguage`.

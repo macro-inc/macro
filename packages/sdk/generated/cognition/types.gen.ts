@@ -2748,13 +2748,17 @@ export type TrackImportOutcome = 'staged' | 'recorded_imported' | 'already_impor
 export type TrackImportStatus = 'staged' | 'imported';
 
 /**
- * HTTP request for a set of segments in source order.
+ * Message-scoped batch request. The server verifies every reconstructed piece.
  */
 export type TranslateRequest = {
     /**
-     * Plain text segments to translate.
+     * Source message, authorized afresh even when every piece is cached.
      */
-    segments: Array<string>;
+    message: TranslationMessage;
+    /**
+     * Paragraph/sentence pieces in display order.
+     */
+    pieces: Array<TranslationPiece>;
     /**
      * App locale code, such as `fr` or `zh-Hant`.
      */
@@ -2769,6 +2773,37 @@ export type TranslationErrorBody = {
      * Stable machine-readable error.
      */
     code: string;
+};
+
+/**
+ * The message whose currently accessible content is being translated.
+ */
+export type TranslationMessage = {
+    /**
+     * Persisted message identifier.
+     */
+    id: string;
+    type: 'channel';
+} | {
+    /**
+     * Persisted email identifier.
+     */
+    id: string;
+    type: 'email';
+};
+
+/**
+ * A paragraph or sentence whose protected text is represented by numbered tokens.
+ */
+export type TranslationPiece = {
+    /**
+     * Original protected values; empty strings mark formatting boundaries.
+     */
+    placeholders: Array<string>;
+    /**
+     * Prose and ordered tokens such as `⟦0⟧`; never markup.
+     */
+    text: string;
 };
 
 export type UpdateChannelSharePermission = {
@@ -5168,6 +5203,10 @@ export type TranslateMessageSegmentsErrors = {
      */
     401: unknown;
     402: TranslationErrorBody;
+    /**
+     * Source message is missing, deleted, or inaccessible
+     */
+    404: TranslationErrorBody;
     /**
      * Request exceeds 256 KiB
      */

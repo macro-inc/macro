@@ -589,6 +589,7 @@ fn build_thread(
                 cc: m.cc.clone(),
                 bcc: vec![],
                 labels: msg_labels,
+                detected_language: None,
                 body_text,
                 body_html_sanitized: body_html,
                 body_macro: None,

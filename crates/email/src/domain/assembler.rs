@@ -64,6 +64,7 @@ pub fn message_from_row(
         bcc,
         labels,
         body_text: row.body_text,
+        detected_language: row.detected_language,
         body_html_sanitized: row.body_html_sanitized,
         body_macro: row.body_macro,
         body_replyless,

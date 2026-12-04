@@ -4,13 +4,17 @@
  * Document Cognition Service
  * OpenAPI spec version: 1.0.0
  */
+import type { TranslationMessage } from './translationMessage';
+import type { TranslationPiece } from './translationPiece';
 
 /**
- * HTTP request for a set of segments in source order.
+ * Message-scoped batch request. The server verifies every reconstructed piece.
  */
 export interface TranslateRequest {
-  /** Plain text segments to translate. */
-  segments: string[];
+  /** Source message, authorized afresh even when every piece is cached. */
+  message: TranslationMessage;
+  /** Paragraph/sentence pieces in display order. */
+  pieces: TranslationPiece[];
   /** App locale code, such as `fr` or `zh-Hant`. */
   targetLanguage: string;
 }

@@ -18,6 +18,7 @@ fn reply(seconds: i64) -> Message {
         imported_author: None,
         mentions: vec![],
         content: "reply".into(),
+        detected_language: None,
         created_at: dt(seconds),
         updated_at: dt(seconds),
         edited_at: None,

@@ -659,6 +659,7 @@ pub(super) fn provider_message(
         bcc: vec![],
         labels: vec![],
         body_text: Some("body".to_string()),
+        detected_language: None,
         body_html_sanitized: None,
         body_macro: None,
         attachments: vec![],

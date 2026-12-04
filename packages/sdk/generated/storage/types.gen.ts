@@ -1044,6 +1044,10 @@ export type ApiChannelListMessage = {
      */
     deleted_at?: string | null;
     /**
+     * Stored ISO 639-1 language, absent for uncertain content.
+     */
+    detected_language?: string | null;
+    /**
      * message mentions formatted as `{ENTITY_TYPE}:{ENTITY_ID}`
      */
     mentions: Array<string>;
@@ -4026,6 +4030,10 @@ export type ChannelMessage = {
      * Deletion timestamp.
      */
     deleted_at?: string | null;
+    /**
+     * Stored ISO 639-1 language, if known.
+     */
+    detected_language?: string | null;
     /**
      * Message mentions formatted as `{ENTITY_TYPE}:{ENTITY_ID}`.
      */
@@ -15605,6 +15613,10 @@ export type Message = {
      */
     deleted_at?: string | null;
     /**
+     * Detected ISO 639-1 language, absent for older or ambiguous messages.
+     */
+    detected_language?: string | null;
+    /**
      * Last content edit, if any.
      */
     edited_at?: string | null;
@@ -22165,6 +22177,10 @@ export type SoupChannelThread = {
      */
     deleted_at?: string | null;
     /**
+     * Stored ISO 639-1 language, if known.
+     */
+    detected_language?: string | null;
+    /**
      * Edit timestamp.
      */
     edited_at?: string | null;
@@ -23234,6 +23250,10 @@ export type SoupThreadReply = {
      * Creation timestamp.
      */
     created_at: string;
+    /**
+     * Stored ISO 639-1 language, if known.
+     */
+    detected_language?: string | null;
     /**
      * Edit timestamp.
      */

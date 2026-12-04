@@ -404,16 +404,22 @@ export class EmailMessage extends MacroEntity<EmailMessageData> {
   /** The Bcc recipients. */
   readonly bcc = this.field('bcc');
 
-  /** The parsed message body, as the API returns it. */
+  /** Parsed message body. */
   readonly body = this.field('body_parsed');
 
-  /** The provider-internal date of the message. */
+  /** Stored ISO 639-1 language, if known. */
+  readonly detectedLanguage = this.mappedField(
+    'detected_language',
+    (language) => language ?? undefined,
+  );
+
+  /** Provider timestamp. */
   readonly sentAt = this.field('internal_date_ts');
 
   /** Labels on this message. */
   readonly labels = this.field('labels');
 
-  /** The inbox (email link) this message belongs to. */
+  /** Owning inbox. */
   readonly link = this.mappedField('link_id', (id) =>
     Link.byId(this.client, id),
   );

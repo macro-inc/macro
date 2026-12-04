@@ -1,30 +1,23 @@
-import { replaceTextSegments, textSegments } from '../core/segments';
+import { planTranslation, type SegmentRun } from '../core/segments';
 import type { TranslationTarget } from '../core/translation';
 
-export type TextRun = { text: string; replace: (text: string) => void };
+export type TextRun = SegmentRun & { replace: (text: string) => void };
 
 /** One snapshot for a rendered AST or DOM tree. Original text never changes. */
 export function textTarget(runs: readonly TextRun[]): TranslationTarget {
-  const entries = runs.map((run) => ({ run, slices: textSegments(run.text) }));
+  const plan = planTranslation(runs);
   return {
-    segments: entries.flatMap(({ slices }) =>
-      slices.map((slice) => slice.text)
-    ),
+    pieces: plan.pieces,
     apply(translations) {
-      let offset = 0;
-      for (const { run, slices } of entries) {
-        run.replace(
-          replaceTextSegments(
-            run.text,
-            slices,
-            translations.slice(offset, offset + slices.length)
-          )
-        );
-        offset += slices.length;
+      const values = plan.render(translations);
+      for (const [index, run] of runs.entries()) {
+        if (!run.protected) run.replace(values[index]);
       }
     },
     restore() {
-      for (const { run } of entries) run.replace(run.text);
+      for (const run of runs) {
+        if (!run.protected) run.replace(run.text);
+      }
     },
   };
 }

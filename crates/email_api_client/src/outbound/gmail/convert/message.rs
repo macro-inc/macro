@@ -81,6 +81,7 @@ pub(crate) fn map_message_resource_to_service(
         cc: parsed.cc,
         bcc: parsed.bcc,
         labels,
+        detected_language: None,
         body_text: parsed.body_text,
         body_html_sanitized: parsed.body_html_sanitized,
         body_macro: None,

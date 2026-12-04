@@ -2571,6 +2571,11 @@ impl GraphqlSoupChannelMessagePreview {
         &self.message.sender_id
     }
 
+    /// Persisted ISO 639-1 language of the message.
+    async fn detected_language(&self) -> Option<&str> {
+        self.message.detected_language.as_deref()
+    }
+
     /// The content.
     async fn content(&self) -> &str {
         &self.message.content
@@ -2848,6 +2853,11 @@ where
     /// Channel messages do not have a separate display name.
     async fn display_name(&self) -> Option<String> {
         None
+    }
+
+    /// Persisted ISO 639-1 language of the message.
+    async fn detected_language(&self) -> Option<&str> {
+        self.0.detected_language.as_deref()
     }
 
     /// The message content.

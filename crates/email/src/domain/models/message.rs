@@ -72,6 +72,8 @@ pub struct MessageRow {
     pub has_attachments: bool,
     /// Plain text body.
     pub body_text: Option<String>,
+    /// ISO 639-1 language of the message body, if known.
+    pub detected_language: Option<String>,
     /// Sanitized HTML body.
     pub body_html_sanitized: Option<String>,
     /// Macro-format body.
@@ -105,6 +107,8 @@ pub struct SimpleMessage {
     pub subject: Option<String>,
     /// Message snippet.
     pub snippet: Option<String>,
+    /// Persisted ISO 639-1 language, if known.
+    pub detected_language: Option<String>,
     /// Database ID of the sender contact.
     pub from_contact_id: Option<uuid::Uuid>,
     /// Provider history ID.
@@ -194,6 +198,8 @@ pub struct Message {
     pub labels: Vec<MessageLabel>,
     /// Plain text body.
     pub body_text: Option<String>,
+    /// ISO 639-1 language of the message body, if known.
+    pub detected_language: Option<String>,
     /// Sanitized HTML body.
     pub body_html_sanitized: Option<String>,
     /// Macro-format body.

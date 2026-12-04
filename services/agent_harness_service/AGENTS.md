@@ -834,6 +834,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `crates/folds/agent_fold`, `crates/agent_inmem`, `crates/agent_trigger`.
 - Not here: coding-agent business logic for a specific runtime (e.g. Cursor
   API calls) → `crates/codex_connection`, `crates/codex_cloud_agents`.
+- `cognition/service/translation_source.rs` composes current channel-message and email-body access for message translation; authorization and stored-text validation precede the message-scoped cache, and one metered model call handles each bounded batch.
 
 ## Recipes
 

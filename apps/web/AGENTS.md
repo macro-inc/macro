@@ -1566,8 +1566,10 @@ original content authoritative for edits, replies, and saved data. Translation
 never parses model output as markup or replaces image/attachment resources.
 Center channel actions beside timestamps (including grouped rows); each email item's
 Translate action sits immediately before Reply at the same button and icon size.
-Keep controls outside rendered body text and hide Translate until language detection
-confirms a different language; pending and uncertain detection keep it hidden.
+Keep controls outside rendered body text and show Translate only when persisted
+message language differs from the viewer's language; unknown language stays hidden.
+Detect language only during backend ingestion, never on the device. Translate whole
+paragraph pieces with protected placeholders and a message-scoped authorized request.
 Run `bun run test -- src/features/channel src/features/email-message src/lib/core/component/LexicalMarkdown src/lib/i18n` for the existing reader and renderer coverage. Verify translation, restoration, batching, cancellation, and rollout behavior on desktop and touch using the channel and email agent-guide walkthroughs.
 
 ## Development Patterns

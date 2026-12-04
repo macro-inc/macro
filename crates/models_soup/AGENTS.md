@@ -46,3 +46,5 @@ model.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`
+
+- Channel roots, replies, and previews forward persisted nullable message language.

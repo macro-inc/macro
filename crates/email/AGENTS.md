@@ -12,6 +12,7 @@ tools — hexagonal, heavily feature-gated.
   traits its adapters implement.
 - `src/domain/message_reads.rs` (feature `mailbox`): synced message/thread
   reads, access filtering, pagination, and summary-inbox selection.
+- `src/domain/message_body.rs` reads one live stored email body for display-only consumers after current inbox or shared-thread access; its PostgreSQL adapter rejects provider-missing tombstones before translation caches can be consulted.
 - `src/domain/message_labels/state.rs` (feature `ports`): pending-write folding,
   restoration and batch validation; catalog operations also require `mailbox`.
   Its PostgreSQL adapters borrow the caller's transaction or pool.
@@ -1089,3 +1090,5 @@ tools — hexagonal, heavily feature-gated.
 - Rules: `.agents/rules/rust/architecture.md`
 
 - Persist agent correlation with scheduled delivery and organization projection payloads, then restore it when publishing delayed activity.
+
+- Email draft/body writes persist nullable language; message, REST, and preview projections forward it.

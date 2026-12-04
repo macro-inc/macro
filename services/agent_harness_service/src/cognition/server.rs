@@ -1014,6 +1014,16 @@ pub async fn build(
             tool_service_context.recorder.clone(),
         ),
         tool_service_context.admission.clone(),
+        Arc::new(
+            super::service::translation_source::AuthorizedTranslationSource {
+                messages: document_tool_context.messages.clone(),
+                emails: email::domain::message_body::MessageBodyService::new(
+                    email::outbound::EmailPgRepo::new(db.clone()),
+                    (*entity_access_service).clone(),
+                ),
+                access: entity_access_service.clone(),
+            },
+        ),
     ));
     let router = api::build_router(ApiContext {
         db: db.clone(),

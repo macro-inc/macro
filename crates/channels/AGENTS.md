@@ -201,3 +201,5 @@ DMs, and the shared message store other domains discuss things on.
 - Capture agent correlation when spawning mutation side effects and restore it when team events create direct-message channels.
 
 - CRM attachment-reference lookups authorize the referenced company/contact/pipeline through the comment-parent access port before reading references; a missing adapter or denied target returns no references.
+
+- Channel thread, recent, and list projections read existing nullable message language.

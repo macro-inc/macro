@@ -25,6 +25,7 @@ export type TranslatedMarkdownProps = ComponentProps<typeof StaticMarkdown> & {
   surface: 'channel' | 'email';
   capabilities: TranslationCapabilities;
   messageId?: string;
+  sourceLanguage?: string | null;
   controlMount?: Accessor<HTMLElement | undefined>;
 };
 
@@ -33,6 +34,7 @@ export function MarkdownTranslationScope(props: {
   surface: 'channel' | 'email';
   capabilities: TranslationCapabilities;
   messageId?: string;
+  sourceLanguage?: string | null;
   children: JSX.Element;
 }) {
   const [stateRef, setStateRef] = createSignal<Accessor<EditorState | null>>();
@@ -41,9 +43,11 @@ export function MarkdownTranslationScope(props: {
     ...props.capabilities,
     target: source.target,
     surface: props.surface,
-    get messageId() {
-      return props.messageId;
-    },
+    message: () =>
+      props.messageId
+        ? { type: props.surface, id: props.messageId }
+        : undefined,
+    sourceLanguage: () => props.sourceLanguage,
   });
   return (
     <MarkdownTranslationProvider
@@ -127,6 +131,7 @@ export function HtmlTranslation(props: {
   root: Accessor<ShadowRoot | undefined>;
   capabilities: TranslationCapabilities;
   messageId?: string;
+  sourceLanguage?: string | null;
   controlMount?: Accessor<HTMLElement | undefined>;
 }) {
   const target = createMemo(() => {
@@ -137,9 +142,9 @@ export function HtmlTranslation(props: {
     ...props.capabilities,
     target,
     surface: 'email',
-    get messageId() {
-      return props.messageId;
-    },
+    message: () =>
+      props.messageId ? { type: 'email', id: props.messageId } : undefined,
+    sourceLanguage: () => props.sourceLanguage,
   });
   return (
     <TranslationControl

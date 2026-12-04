@@ -805,6 +805,16 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             ),
             message_translation::outbound::GeminiTranslationModel(recorder.clone()),
             admission.clone(),
+            Arc::new(
+                crate::cognition::service::translation_source::AuthorizedTranslationSource {
+                    messages: document_tool_context.messages.clone(),
+                    emails: email::domain::message_body::MessageBodyService::new(
+                        email::outbound::EmailPgRepo::new(pool.clone()),
+                        (*entity_access_service).clone(),
+                    ),
+                    access: entity_access_service.clone(),
+                },
+            ),
         )),
         web_rate_limiter: rate_limit::RateLimitServiceImpl {
             repo: rate_limit::RedisRateLimitAdapter {

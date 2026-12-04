@@ -14,6 +14,8 @@ export function createMarkdownTranslationTarget(
     const target = textTarget(
       markdownTextRuns(current).map((run) => ({
         text: run.text,
+        block: run.block,
+        protected: run.protected,
         replace: (value) => setText(run.key, value),
       }))
     );

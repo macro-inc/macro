@@ -53,7 +53,8 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
                   theme={channelTheme}
                   target="internal"
                   surface="email"
-                  messageId={props.message.db_id ?? undefined}
+                  messageId={props.message.db_id}
+                  sourceLanguage={props.message.detected_language}
                   controlMount={props.translationMount}
                   enabled={props.translationEnabled}
                   promptBlocks={false}
@@ -67,7 +68,8 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
               theme={channelTheme}
               target="internal"
               surface="email"
-              messageId={props.message.db_id ?? undefined}
+              messageId={props.message.db_id}
+              sourceLanguage={props.message.detected_language}
               controlMount={props.translationMount}
               enabled={props.translationEnabled}
               promptBlocks={false}
@@ -76,7 +78,8 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
           <Match when={true}>
             <EmailHtmlTranslation
               root={translationRoot}
-              messageId={props.message.db_id ?? undefined}
+              messageId={props.message.db_id}
+              sourceLanguage={props.message.detected_language}
               controlMount={props.translationMount}
               enabled={props.translationEnabled}
             />

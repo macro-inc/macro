@@ -119,6 +119,7 @@ export function Root(props: RootProps) {
             <ChannelMessageTranslation
               enabled={local.message.parent?.type === 'channel'}
               messageId={local.message.id}
+              sourceLanguage={local.message.detected_language}
             >
               {props.children}
             </ChannelMessageTranslation>

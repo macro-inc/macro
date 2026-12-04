@@ -81,3 +81,5 @@ types, the `EmailThread` edge resolvers, and draft mutations.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`
+
+- Email message and preview GraphQL fields expose nullable `detectedLanguage`.
