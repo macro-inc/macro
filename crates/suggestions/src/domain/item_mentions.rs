@@ -4,7 +4,9 @@
 //! it in the background. The web app builds the same chips for the composer
 //! (`apps/web/src/features/suggestions/suggestion-actions.ts`).
 
-use mention_utils::serialize::{ChannelMentionParams, channel_mention, item_mention};
+use mention_utils::serialize::{
+    ChannelMentionParams, EmailMentionParams, channel_mention, email_mention, item_mention,
+};
 use model_entity::EntityType;
 
 use super::model::Target;
@@ -44,10 +46,18 @@ fn mention(target: &Target) -> Option<Result<String, serde_json::Error>> {
                 },
             ));
         }
+        EntityType::EmailThread => {
+            return Some(email_mention(
+                id,
+                "",
+                EmailMentionParams {
+                    email_message_id: target.part_id.as_deref(),
+                },
+            ));
+        }
         // A suggestion doesn't know a document's file type; the agent reads
         // any document by id, as it does the chips it writes itself.
         EntityType::Document => "md",
-        EntityType::EmailThread => "email",
         EntityType::CalendarEvent => "calendar",
         EntityType::Initiative => "initiative",
         // `project` is a Drive folder.

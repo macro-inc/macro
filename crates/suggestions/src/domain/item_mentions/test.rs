@@ -24,7 +24,7 @@ fn each_item_becomes_the_chip_chat_attaches() {
         concat!(
             r#"<m-document-mention>{"documentId":"c1","blockName":"channel","documentName":"","blockParams":{"channel_message_id":"m1"},"collapsed":false}</m-document-mention>"#,
             " ",
-            r#"<m-document-mention>{"documentId":"t1","blockName":"email","documentName":"","blockParams":{},"collapsed":false}</m-document-mention>"#,
+            r#"<m-document-mention>{"documentId":"t1","blockName":"email","documentName":"","blockParams":{"email_message_id":"msg"},"collapsed":false}</m-document-mention>"#,
             " ",
             r#"<m-document-mention>{"documentId":"d1","blockName":"md","documentName":"","blockParams":{},"collapsed":false}</m-document-mention>"#,
         )
