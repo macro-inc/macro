@@ -611,7 +611,7 @@ artifact_shared_results              the stored answer, the only thing served
 
 | Route | Access | Does |
 | --- | --- | --- |
-| `GET /artifacts/{id}/shared` | view | Every read declared or served, its state, the owner and how many people see it. |
+| `GET /artifacts/{id}/shared` | view, own view | Every read declared or served, its state, the owner and how many people see it. |
 | `GET /artifacts/{id}/shared/{name}` | view | The stored answer. |
 | `POST /artifacts/{id}/public/shared/{name}` | a visitor token for this artifact, in the body | The stored answer, for a visitor on the public link. Limited per artifact and address. |
 | `GET /artifacts/{id}/shared/{name}/preview` | Owner, in person | The declared query's answer today and who gains it. |
@@ -656,16 +656,17 @@ runs routines through `outbound/artifact_refresh.rs`.
   approver, whose 409 answers `running` and whose 402, 422 and 503 answer
   `allowance_exhausted`, `apps_not_connected` and `unavailable`.
 - **Routine facts** come from `GET /scheduled-actions/{id}` (owner, name,
-  enabled, revision, apps, agent steps, `claimed`) and its `/history`; a claim
-  younger than 20 minutes is a run in progress, and the latest run is the
-  newest of the history's start times and that claim.
+  enabled, revision, apps, agent steps, `claimed`, `last_run`), never its
+  `/history`, which grows with every run; a claim younger than 20 minutes is
+  a run in progress, and the latest run is the later of `last_run`'s start
+  and that claim.
 - **Scopes.** `POST /artifacts/{id}/refresh/{name}` is in
   `agent_correlation::scope`'s `ARTIFACT_PAGE_ROUTES`: both artifact scopes
   allow it and every background scope refuses it.
 
 | Route | Access | Does |
 | --- | --- | --- |
-| `GET /artifacts/{id}/refresh` | view | Every declared or approved refresh: status, terms, routine name, last run. |
+| `GET /artifacts/{id}/refresh` | view, own view | Every declared or approved refresh: status, terms, routine name, last run. |
 | `POST /artifacts/{id}/refresh/{name}` | view, signed in, own view | Ask for a run: `{outcome, lastRunAt}`, or a `RefreshErrorResponse` code. |
 | `GET /artifacts/{id}/refresh/{name}` | view, signed in, own view | When the routine last ran and whether a run is in progress. |
 | `GET /artifacts/{id}/refresh/{name}/preview` | recorded owner, in person | The routine, its apps, agent steps, enabled, the gap. |
