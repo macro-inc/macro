@@ -1,7 +1,7 @@
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
 import { TagDot } from '@property/tags/TagDot';
 import type { PropertyDefinitionDomain } from '@property/types';
-import { For, Show } from 'solid-js';
+import { Show } from 'solid-js';
 import type { ActivityAction } from '../core/event';
 import {
   propertyValueLabel,
@@ -75,6 +75,8 @@ export function PropertyChangeText(props: {
 /**
  * One stored property value: select options as the house option pills
  * (system option icon or tag color dot + label), everything else as text.
+ * Several options show the first pill and a "+N" for the rest, so a long
+ * multi-select still reads on one line.
  */
 function PropertyValueDisplay(props: {
   raw: unknown;
@@ -95,20 +97,21 @@ function PropertyValueDisplay(props: {
     >
       {(entries) => (
         <span class="inline-flex min-w-0 items-center gap-1">
-          <For each={entries()}>
-            {(entry) => (
-              <span class="inline-flex min-w-0 max-w-[20ch] items-center gap-1 rounded-full px-1.5 py-0.5 text-ink text-xs leading-tight ring ring-edge-muted/50 ring-inset">
-                <PropertyValueIcon
-                  optionId={entry.id}
-                  class="size-3 shrink-0"
-                />
-                <Show when={entry.color}>
-                  {(color) => <TagDot color={color()} class="size-2" />}
-                </Show>
-                <span class="truncate">{entry.label}</span>
-              </span>
-            )}
-          </For>
+          <span class="inline-flex min-w-0 max-w-[20ch] items-center gap-1 rounded-full px-1.5 py-0.5 text-ink text-xs leading-tight ring ring-edge-muted/50 ring-inset">
+            <PropertyValueIcon
+              optionId={entries()[0].id}
+              class="size-3 shrink-0"
+            />
+            <Show when={entries()[0].color}>
+              {(color) => <TagDot color={color()} class="size-2" />}
+            </Show>
+            <span class="truncate">{entries()[0].label}</span>
+          </span>
+          <Show when={entries().length > 1}>
+            <span class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-active px-1 text-xxs">
+              +{entries().length - 1}
+            </span>
+          </Show>
         </span>
       )}
     </Show>

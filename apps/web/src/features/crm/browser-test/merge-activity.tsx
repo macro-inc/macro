@@ -12,7 +12,8 @@ import { applyTheme } from '../../theme/utils/themeUtils';
 
 // A person's Activity as their details panel shows it, at the panel's width:
 // a merge of a namesake, whose line and dropped value name the address that
-// tells them apart, and two changes to a property with a long name.
+// tells them apart, two changes to a property with a long name, and four
+// picks that leave a multi-select with four long options.
 applyTheme('Macro Light');
 document.documentElement.dataset.touchDevice = String(
   matchMedia('(pointer: coarse)').matches
@@ -57,9 +58,38 @@ const pointsChange = (id: string, value: number, ago: number) =>
     },
   }) satisfies ActivityEvent;
 
+const REGIONS = [
+  'North America enterprise accounts',
+  'Europe and Middle East mid-market',
+  'Asia Pacific channel partners',
+  'Latin America direct sales',
+].map((label, index) => ({
+  id: `region-${index}`,
+  value: { type: 'string' as const, value: label },
+}));
+
+const regionsPick = (picked: number) =>
+  ({
+    id: `event-regions-${picked}`,
+    actorId: 'user-a',
+    entityId: 'contact-kept',
+    entityType: 'user',
+    occurredAt: new Date(Date.now() - 40_000 + picked * 1_000).toISOString(),
+    action: {
+      kind: 'property-changed',
+      property: 'regions',
+      from: undefined,
+      to: {
+        type: 'SelectOption',
+        value: REGIONS.slice(0, picked).map((region) => region.id),
+      },
+    },
+  }) satisfies ActivityEvent;
+
 const NAMES: Record<string, string> = {
   stage: 'Stage',
   'expected-points': 'Expected Story Points',
+  regions: 'Regions covered',
 };
 
 const context: ActivityContext = {
@@ -76,7 +106,10 @@ const context: ActivityContext = {
     linkParams: () => undefined,
   }),
   propertyDefinition: (property) => () =>
-    ({ displayName: NAMES[property() ?? ''] }) as PropertyDefinitionDomain,
+    ({
+      displayName: NAMES[property() ?? ''],
+      options: property() === 'regions' ? REGIONS : undefined,
+    }) as PropertyDefinitionDomain,
 };
 
 render(
@@ -89,6 +122,10 @@ render(
         <ActivityContextProvider value={context}>
           <ReadyActivityList
             events={[
+              regionsPick(4),
+              regionsPick(3),
+              regionsPick(2),
+              regionsPick(1),
               merge,
               pointsChange('event-points-2', 3, 120_000),
               pointsChange('event-points-1', 2, 180_000),

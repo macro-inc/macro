@@ -3,6 +3,28 @@ import { expect, test } from '@playwright/test';
 // A cold Vite server compiles the app's shared modules for the first page.
 test.setTimeout(120_000);
 
+// How much of an element shows: the row clips what runs past it, so only the
+// part left of every box that clips it is seen.
+function shownOf(element: Element) {
+  let visibleRight = Number.POSITIVE_INFINITY;
+  for (
+    let box = element.parentElement;
+    box && !box.hasAttribute('data-activity-row');
+    box = box.parentElement
+  ) {
+    if (getComputedStyle(box).overflowX !== 'visible') {
+      visibleRight = Math.min(visibleRight, box.getBoundingClientRect().right);
+    }
+  }
+  const own = element.getBoundingClientRect();
+  return {
+    width: own.width,
+    visible: Math.max(0, Math.min(own.right, visibleRight) - own.left),
+    clipped: element.scrollWidth > element.clientWidth,
+    inside: own.right <= visibleRight + 0.5,
+  };
+}
+
 const DEVICES = [
   { name: 'desktop', width: 1280, height: 800, hasTouch: false },
   { name: 'phone', width: 390, height: 844, hasTouch: true },
@@ -67,32 +89,12 @@ for (const device of DEVICES) {
       await page.route('https://**', (route) => route.abort());
       await page.route('**/__macro_dev/**', (route) => route.abort());
       await page.goto('/src/features/crm/browser-test/merge-activity.html');
-      const row = page.locator('[data-activity-action="property-changed"]');
+      const row = page
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'Expected Story Points' });
       await expect(row).toContainText('2 changes', { timeout: 30_000 });
       const value = row.getByText('3', { exact: true });
-      const shown = await value.evaluate((element) => {
-        // The row clips what runs past it; the value must end inside every
-        // box that clips it.
-        let visibleRight = Number.POSITIVE_INFINITY;
-        for (
-          let box = element.parentElement;
-          box && !box.hasAttribute('data-activity-row');
-          box = box.parentElement
-        ) {
-          if (getComputedStyle(box).overflowX !== 'visible') {
-            visibleRight = Math.min(
-              visibleRight,
-              box.getBoundingClientRect().right
-            );
-          }
-        }
-        const own = element.getBoundingClientRect();
-        return {
-          width: own.width,
-          clipped: element.scrollWidth > element.clientWidth,
-          inside: own.right <= visibleRight + 0.5,
-        };
-      });
+      const shown = await value.evaluate(shownOf);
       expect(shown.width, 'the new value keeps its width').toBeGreaterThan(0);
       expect(shown.clipped, 'the new value is not cut').toBe(false);
       expect(shown.inside, 'the new value is inside the row').toBe(true);
@@ -103,6 +105,37 @@ for (const device of DEVICES) {
         ),
         'the property name gives way'
       ).toBe(true);
+    });
+
+    test('a change to several long options in Activity shows the first and how many more', async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const row = page
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'Regions covered' });
+      await expect(row).toContainText('4 changes', { timeout: 30_000 });
+      const first = row.getByText('North America enterprise accounts', {
+        exact: true,
+      });
+      await expect(first).toBeVisible({ timeout: 30_000 });
+      const firstShown = await first.evaluate(shownOf);
+      expect(
+        firstShown.visible,
+        'the first option shows its first letters'
+      ).toBeGreaterThanOrEqual(20);
+      const more = row.getByText('+3', { exact: true });
+      await expect(more).toBeVisible();
+      const moreShown = await more.evaluate(shownOf);
+      expect(moreShown.clipped, 'the count is not cut').toBe(false);
+      expect(moreShown.inside, 'the count is inside the row').toBe(true);
+      await expect(row.getByText('Latin America direct sales')).toHaveCount(0);
+      await page.screenshot({
+        path: test.info().outputPath('several-options.png'),
+      });
     });
   });
 }
