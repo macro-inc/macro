@@ -866,7 +866,12 @@ bottom still adds a row inline. On mobile the dialog is a bottom drawer. To veri
 the person picker, choose an **Owner** in the dialog: its menu must accept the
 click.
 Stored views are everyone's and are written through the pipeline, so changing one
-changes it for all viewers; All records is each viewer's own. A board can move a
+changes it for all viewers. All records keeps its filters, sort and layout in
+the current browser, separately for each pipeline. Choose a sort from **Sort**
+or a table column's menu, leave through Home and reopen Customers, then reload:
+the property and direction stay selected. Another pipeline keeps its own settings.
+Named table and board views retain their shared settings through the same walk.
+A board can move a
 card to another group from its card menu or by dragging, which sets the row's
 grouping cell. Stored boards restore card order after a reload and keep each
 view's positions separate. Switching boards during a save clears the previous
