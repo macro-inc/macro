@@ -30,7 +30,12 @@ other services share. Design: [teammates control plane](../../docs/design/teamma
 - `src/inbound/admin_router.rs`: the route over any `AdminCommands` (the
   control plane), its status per `AdminError`, and `AdminApi` (OpenAPI).
 - `src/outbound/`: one port impl per area over the owning crate's admin
-  service, mapping its errors onto `AdminError`.
+  service, mapping its errors onto `AdminError`. `outbound/mail.rs` is the
+  exception: `EmailServiceMail` forwards the `mail` area to email_service's
+  `POST /internal/admin/mail` (it holds the provider key), passing its
+  `AdminError` back unchanged.
+- `src/domain/areas/mail.rs`: `MailCommand` / `MailOutcome`, featureless so
+  `agent_mailbox` (which runs them, `domain::admin`) names them directly.
 
 ## Recipes
 
@@ -47,6 +52,7 @@ other services share. Design: [teammates control plane](../../docs/design/teamma
 
 - `cargo test -p teammates_control --all-features` (`SQLX_OFFLINE` unset)
 - `cargo test -p hosted_runtimes runtime_admin`
+- `cargo test -p agent_mailbox --all-features admin` (the `mail` area)
 
 ## Gotchas
 
@@ -55,3 +61,5 @@ other services share. Design: [teammates control plane](../../docs/design/teamma
   both, not the CLI.
 - Outcomes and errors carry ids, versions and counts only: never a presigned
   URL or other request content.
+- A command's `target()` is recorded on its span: an agent's user id carries
+  an email, so it is never a target.
