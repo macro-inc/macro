@@ -657,6 +657,16 @@ export function checkReference(src: string): ReferenceResult {
         (ts.isPrefixUnaryExpression(node.left) ||
           ts.isTypeOfExpression(node.left) || ts.isAwaitExpression(node.left))
       ) fail("E-PAREN", node, "unary exponent base");
+      // Deno 2.9.6 strips the parentheses of `(await e) ** n` along with the
+      // types, and V8 then refuses the module.
+      let base: ts.Expression = node.left;
+      while (
+        ts.isParenthesizedExpression(base) || ts.isAsExpression(base) ||
+        ts.isNonNullExpression(base)
+      ) base = base.expression;
+      if (op === K.AsteriskAsteriskToken && ts.isAwaitExpression(base)) {
+        fail("E-PAREN", node, "parenthesized await as exponent base");
+      }
       if (
         [K.QuestionQuestionToken, K.BarBarToken, K.AmpersandAmpersandToken]
           .includes(op) &&

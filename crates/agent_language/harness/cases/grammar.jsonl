@@ -200,3 +200,6 @@
 {"id":"case/builtin-constant-called","src":"export async function main({}: CodeContext) { const x = Math.PI(); }","expected":{"accepted":false,"code":"E-NOTVALUE"}}
 {"id":"case/builtin-constant-value","src":"export async function main({}: CodeContext) { const x = Math.PI + Number.EPSILON; }","expected":{"accepted":true}}
 {"id":"case/reserved-type-name","src":"export async function main({}: CodeContext) { const x = 1 as var; }","expected":{"accepted":false,"code":"E-SYNTAX"}}
+{"id":"case/await-exponent-base","src":"export async function main({}: CodeContext) { const x = 2; const y = (await x) ** 2; }","expected":{"accepted":false,"code":"E-PAREN"}}
+{"id":"case/await-exponent-base-cast","src":"export async function main({}: CodeContext) { const x = 2; const y = (await x as number) ** 2; }","expected":{"accepted":false,"code":"E-PAREN"}}
+{"id":"case/await-exponent-right","src":"export async function main({}: CodeContext) { const x = 2; const y = 2 ** await x; }","expected":{"accepted":true}}

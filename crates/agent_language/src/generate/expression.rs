@@ -292,6 +292,8 @@ impl Generator<'_, '_> {
         let start = self.member_start();
         let mut count = 0;
         let mut sdk = start;
+        // `Math.PI(…)` calls a value (E-NOTVALUE): no call right after one.
+        let mut after_constant = self.ends_in_constant();
 
         while self.more(count, 4) {
             match self.weighted(&[6, 2, 4, 1, 2, 1, 1]) {
@@ -300,7 +302,7 @@ impl Generator<'_, '_> {
                     self.expression();
                     self.punct("]");
                 }
-                2 => self.arguments(),
+                2 if !after_constant => self.arguments(),
                 3 => {
                     self.glue();
                     self.punct("!");
@@ -338,8 +340,25 @@ impl Generator<'_, '_> {
                 }
             }
 
+            after_constant = false;
             count += 1;
         }
+    }
+
+    /// Whether the last tokens are an S2 constant (`Math.PI`, `Number.EPSILON`).
+    fn ends_in_constant(&self) -> bool {
+        let count = self.token_count();
+        let text = |back: usize| {
+            count
+                .checked_sub(back)
+                .and_then(|index| self.token_at(index))
+                .map(|token| token.text.as_str())
+        };
+        let constant = matches!(
+            text(1),
+            Some("PI" | "E" | "MAX_SAFE_INTEGER" | "MIN_SAFE_INTEGER" | "EPSILON")
+        );
+        constant && text(2) == Some(".") && matches!(text(3), Some("Math" | "Number"))
     }
 
     /// A call, ending in `(…)`.
@@ -354,6 +373,11 @@ impl Generator<'_, '_> {
             .is_some_and(|token| token.text == ")" && self.token_count() > start);
 
         if !ends_in_call {
+            if self.ends_in_constant() {
+                self.dot();
+                self.word("toFixed");
+            }
+
             self.arguments();
         }
     }
