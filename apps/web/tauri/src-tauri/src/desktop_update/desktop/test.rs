@@ -66,7 +66,11 @@ async fn check_again(
             "version": version,
             "platforms": { "other-os-x86_64": build },
         }),
-        _ => serde_json::json!({ "version": version, "url": build["url"], "signature": build["signature"] }),
+        Serve::Signed | Serve::SignedWhole | Serve::Tampered | Serve::Cut => serde_json::json!({
+            "version": version,
+            "url": build["url"],
+            "signature": build["signature"],
+        }),
     }
     .to_string();
     let artifact_requests = Arc::new(Mutex::new(Vec::new()));
@@ -494,6 +498,20 @@ async fn a_feed_without_this_platform_offers_nothing() {
         assert_eq!(run.outcomes, [Outcome::PlatformMissing]);
         assert!(run.artifact_requests.is_empty());
     }
+}
+
+#[tokio::test]
+async fn a_saved_partial_download_is_kept_when_the_feed_drops_this_platform() {
+    let directory = tempfile::tempdir().unwrap();
+    // The next launch, after a download that was cut off.
+    check_fixture(directory.path(), "99.0.0", Serve::Cut).await;
+    assert!(directory.path().join(PARTIAL).exists());
+
+    let run = check_fixture(directory.path(), "99.0.0", Serve::OtherPlatform).await;
+    assert!(matches!(run.result, Ok(true)), "{:?}", run.result);
+    assert_eq!(run.status, Status::Idle);
+    assert_eq!(run.outcomes, [Outcome::PlatformMissing]);
+    assert!(directory.path().join(PARTIAL).exists());
 }
 
 #[tokio::test]

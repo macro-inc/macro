@@ -1168,7 +1168,8 @@ when it mounts and after each emit, so each report goes out once. A check
 carries `check_trigger` (`launch`, `timer`, `wake`, `focus`, `retry`, or
 `bundle_required` when the web bundle updater asked; null for installs) and
 reports `up_to_date`, `platform_missing` (the feed has no build for this
-platform; not a failure), `needs_newer_os` (a newer release whose
+platform; not a failure, so a macOS or Linux publish that left its platform out of
+the feed shows only as this outcome), `needs_newer_os` (a newer release whose
 `minimumSystemVersion` this Mac is below, with that minimum; not downloaded),
 `update_found` then `downloaded` (with `resumed_bytes`, the bytes kept from an
 earlier launch or attempt; equal to `download_bytes` when a saved download was
