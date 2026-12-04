@@ -6,7 +6,8 @@
 //! push to `main`, over the changes since `main` last passed.
 
 use gh_workflow::expr::typed::{
-    Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, github, matrix,
+    Bool, Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, cancelled,
+    github, matrix,
 };
 use gh_workflow::{Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, ZizmorRule};
 
@@ -474,7 +475,7 @@ pub(crate) fn browser() -> Job {
         .add_step(steps::setup_nix())
         .add_step(steps::setup_reqs_web("Setup", true))
         .add_step(main_web_sccache())
-        .add_step(build_agent_fold_for_tests())
+        .add_step(build_agent_fold_for_tests().id(BROWSER_SETUP.id()))
         .add_step(run_signup_browser_tests())
         .add_step(run_i18n_browser_tests())
         .add_step(run_database_browser_tests())
@@ -782,6 +783,17 @@ fn run_functional_tests() -> Step<Run> {
 
 /// Sign-in, sign-up, and onboarding against their fake backends: real views in
 /// Chromium, no network, so they run on every web PR.
+/// The last step of the setup every browser suite needs.
+const BROWSER_SETUP: StepHandle<()> = StepHandle::new("browser_setup", ());
+
+/// A suite after the first runs whenever their shared setup succeeded, even
+/// when an earlier suite failed, so one failure doesn't hide the others.
+fn after_the_browser_setup(selected: Expr<Bool>) -> Expr<Bool> {
+    (!cancelled())
+        .and(BROWSER_SETUP.outcome().eq("success"))
+        .and(selected)
+}
+
 fn run_signup_browser_tests() -> Step<Run> {
     Step::new("Sign-up Browser Tests")
         .run("just test-signup-browser")
@@ -795,7 +807,9 @@ fn run_signup_browser_tests() -> Step<Run> {
 fn run_i18n_browser_tests() -> Step<Run> {
     Step::new("Interface Language Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-i18n-browser")
-        .if_condition(PATH_CHECK.outputs.i18n_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.i18n_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
@@ -804,7 +818,9 @@ fn run_i18n_browser_tests() -> Step<Run> {
 fn run_database_browser_tests() -> Step<Run> {
     Step::new("Database Grid Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-database-browser")
-        .if_condition(PATH_CHECK.outputs.database_grid_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.database_grid_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
@@ -814,7 +830,9 @@ fn run_database_browser_tests() -> Step<Run> {
 fn run_calendar_details_browser_tests() -> Step<Run> {
     Step::new("Calendar Event Details Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-calendar-details-browser")
-        .if_condition(PATH_CHECK.outputs.calendar_details_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.calendar_details_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
@@ -824,7 +842,9 @@ fn run_calendar_details_browser_tests() -> Step<Run> {
 fn run_agent_screen_browser_tests() -> Step<Run> {
     Step::new("Agent Screen Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-agent-screen-browser")
-        .if_condition(PATH_CHECK.outputs.agent_screen_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.agent_screen_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
