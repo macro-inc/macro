@@ -5,8 +5,8 @@ import { createMemo, For, Show } from 'solid-js';
 import type { EventEditorConferenceChoice } from '../../../components/composer/event-form-model';
 import {
   CONFERENCE_STUBS,
-  ComposerCallActions,
   ComposerCallButton,
+  ComposerCallCopy,
   ComposerCallIcon,
   ComposerCallText,
 } from '../../../components/composer/parts/ComposerCallContent';
@@ -93,10 +93,7 @@ export function MobileComposerConference() {
     <Show when={link(choice)}>
       {(url) => (
         <span class="relative">
-          <ComposerCallActions
-            url={url()}
-            accountEmail={model.existingConference()?.accountEmail}
-          />
+          <ComposerCallCopy url={url()} />
         </span>
       )}
     </Show>

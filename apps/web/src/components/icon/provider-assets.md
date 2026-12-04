@@ -10,8 +10,9 @@ trademarks; the app's license does not relicense the marks.
 | `microsoft-teams-color.svg` | [Microsoft Teams](https://www.microsoft.com/en-us/microsoft-teams/group-chat-software) (`Teams logo` image) | [Microsoft Teams FY26 SVG](https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/Teams-Icon-FY26) |
 | `zoom-color.svg` | [Zoom Brand Center](https://brand.zoom.com/), linked from the [Zoom media kit](https://www.zoom.com/en/about/media-kit/) | [Brand Center's color mark](https://media.ffycdn.net/us/zoom-video-communications/5qY73UJWnDjFh1hQsvZw.png?width=256) |
 
-The Google and Microsoft files are unchanged downloads. The Zoom SVG embeds the
-unchanged official PNG as image data; no geometry or colors were redrawn. The official
+The Google and Microsoft SVGs retain their original geometry and colors; only
+the outer viewBox and dimensions trim empty canvas so the marks fill the 18px box.
+The Zoom SVG embeds the unchanged official PNG as image data. No marks were redrawn. The official
 Zoom Brand Center supplies the current white `zm` monogram on blue, rather than
 the provisional camera drawing in the frames.
 

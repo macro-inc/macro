@@ -1,7 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { writeClipboardData } from '@core/util/dataTransfer';
-import { openExternalUrl } from '@core/util/url';
 import googleMeetLogo from '@icon/google-meet-color.svg?url';
 import MacroLogo from '@icon/macro-logo.svg';
 import microsoftTeamsLogo from '@icon/microsoft-teams-color.svg?url';
@@ -10,12 +9,9 @@ import CameraIcon from '@icon/system/regular/video-camera.svg';
 import NoCameraIcon from '@icon/system/regular/video-camera-slash.svg';
 import zoomLogo from '@icon/zoom-color.svg?url';
 import { mergeRefs } from '@solid-primitives/refs';
-import { Button, CopyButton, Tooltip } from '@ui';
+import { CopyButton, Tooltip } from '@ui';
 import { type ComponentProps, Match, Show, Switch, splitProps } from 'solid-js';
-import {
-  conferenceJoinUrl,
-  keptConferenceName,
-} from '../../../utils/conference-link';
+import { keptConferenceName } from '../../../utils/conference-link';
 import type { EventEditorConferenceChoice } from '../event-form-model';
 
 export const CONFERENCE_STUBS: Partial<
@@ -128,38 +124,20 @@ export function ComposerCallButton(
   );
 }
 
-export function ComposerCallActions(props: {
-  url: string;
-  accountEmail?: string;
-}) {
+export function ComposerCallCopy(props: { url: string }) {
   return (
-    <span class="flex shrink-0 items-center gap-1 self-center">
-      <CopyButton
-        aria-label={t('calendar.copyCallLink')}
-        tooltip={t('calendar.copyCallLink')}
-        variant="ghost"
-        size="icon-sm"
-        icon={<CopyIcon class="size-4" />}
-        onClick={async (event) => {
-          event.stopPropagation();
-          if (await writeClipboardData({ 'text/plain': props.url }))
-            return true;
-          toast.failure(t('calendar.copyCallLinkFailed'));
-          return false;
-        }}
-      />
-      <Button
-        variant="secondary"
-        finish="flat"
-        size="sm"
-        aria-label={t('calendar.joinMeeting')}
-        onClick={(event) => {
-          event.stopPropagation();
-          openExternalUrl(conferenceJoinUrl(props.url, props.accountEmail));
-        }}
-      >
-        {t('calendar.join')}
-      </Button>
-    </span>
+    <CopyButton
+      aria-label={t('calendar.copyCallLink')}
+      tooltip={t('calendar.copyCallLink')}
+      variant="ghost"
+      size="icon-sm"
+      icon={<CopyIcon class="size-4" />}
+      onClick={async (event) => {
+        event.stopPropagation();
+        if (await writeClipboardData({ 'text/plain': props.url })) return true;
+        toast.failure(t('calendar.copyCallLinkFailed'));
+        return false;
+      }}
+    />
   );
 }

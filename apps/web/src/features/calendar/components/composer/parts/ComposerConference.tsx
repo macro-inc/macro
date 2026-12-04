@@ -12,8 +12,8 @@ import { useCalendarConferencePreference } from '../../../utils/preferences';
 import type { EventEditorConferenceChoice } from '../event-form-model';
 import {
   CONFERENCE_STUBS,
-  ComposerCallActions,
   ComposerCallButton,
+  ComposerCallCopy,
   ComposerCallIcon,
   ComposerCallText,
 } from './ComposerCallContent';
@@ -22,7 +22,7 @@ export interface ComposerConferenceProps {
   provider?: CalendarCapabilities['conferenceProvider'];
   value: EventEditorConferenceChoice;
   original: EventEditorConferenceChoice;
-  existing?: { url: string; accountEmail?: string };
+  existing?: { url: string };
   canKeepExisting: boolean;
   keepOrRemoveOnly?: boolean;
   onChange: (value: EventEditorConferenceChoice) => void;
@@ -116,10 +116,7 @@ export function ComposerConference(props: ComposerConferenceProps) {
     <Show when={link(value)}>
       {(url) => (
         <span class="relative">
-          <ComposerCallActions
-            url={url()}
-            accountEmail={props.existing?.accountEmail}
-          />
+          <ComposerCallCopy url={url()} />
         </span>
       )}
     </Show>

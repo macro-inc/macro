@@ -49,6 +49,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Seed values that arrive after a new event's composer opens (suggestions, the person's time zone) only into an untouched draft, re-basing its initial state so it stays clean.
 - Use the shared sidebar target and drag primitive for cards and composers; gate pinning on measured host width without losing the requested pin.
 - Constrain floating composers with the popover library's pane boundary, flip/shift, and collision padding; cap dimensions to the visible pane independently of viewport-sized library sizing.
+- Put floating composers and event details on the shared menu-surface inside their portal's Layer depth 3; keep pinned surfaces flat, retain native sheet glass, and never replace the shared rim or elevation with outline/shadow overrides.
 - Put the calendar grid's banners before the grid on every device (`CalendarGridColumn`): a phone's bottom bar floats over the end of the column.
 - Preserve explicit metadata through both save and conference replacement; do not rewrite untouched values.
 - Omit single-occurrence visibility, recurrence, and guest-policy writes without mutating the staged series draft.
@@ -61,7 +62,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Keep the desktop composer header natural-height; use 12px field-section padding and edge-to-edge dividers only between field rows, with no title/footer divider; open the guest picker on the first Add guests press and preserve search focus.
 - Keep guest permissions in one checkmarked menu, using inline phone choices and the existing permission dependency controller.
 - Persist only explicit reusable conference choices per user; generated new-event defaults can opt in, while existing events and supplied draft choices stay authoritative.
-- Keep call rows two-line and provider-branded, with in-place type choices, saved-link Copy/Join actions, and pre-save host stubs; preserve phone grouped cards and align their two-line row icons with the first line.
+- Keep call rows two-line and provider-branded, with in-place type choices, saved-link Copy while editing, and pre-save host stubs; keep Join on event-viewing surfaces; preserve phone grouped cards and align their two-line row icons with the first line.
 - Cap desktop/agent descriptions with the shared Scroll area, leaving short content at natural height and phone description composition unchanged.
 - Request recurring edit scope from the Save dropdown, including native form submission; preserve the supported `this_event`/`all` save path and single-occurrence restrictions.
 - Keep eligible invitation forwarding as a labelled footer-leading action, separate from Save/Cancel and event-detail header icons.

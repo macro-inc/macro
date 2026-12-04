@@ -23,8 +23,6 @@ export interface CalendarComposerOptions {
   /** Original saved link, never a draft link generated before save. */
   existingConference?: {
     url: string;
-    provider?: 'google_meet' | 'microsoft_teams' | 'other' | null;
-    accountEmail?: string;
   };
   disabled?: boolean;
   isEdit?: boolean;

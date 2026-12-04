@@ -191,6 +191,10 @@ Desktop creation/editing uses one floating composer. Pinning moves the same draf
 into the left sidebar. The agent tool shares desktop fields and footer, while its
 review/apply actions and phone composition remain separate.
 The legacy split route opens the active composer; old forms remain unwired references.
+Floating composers and event details use the same glass rim and elevation as
+menus, with Layer depth 3 inside their portal. Pinned variants stay flat with a
+sidebar boundary edge. Desktop tool drafts share the menu surface; phone sheets
+keep their native glass and inline phone drafts keep their Card frame.
 The floating composer flips and shifts within the visible calendar pane with
 16px collision padding. Narrow splits cap its width and height to that pane;
 content scrolls inside the editor rather than clipping beyond either edge.
@@ -256,9 +260,9 @@ The call row shows the provider's logo and name above its link. Before saving a
 new call, the second line is a placeholder host stub, not a working link. Pressing
 the row replaces its summary with inline type choices; the selected type has an
 accent tint and ring. Choosing No meeting link closes the choices and shows Add
-meeting link above the available types. Existing links offer separate Copy and
-Join actions. Copy preserves the saved URL; Google Meet Join selects the connected
-calendar account. A kept other-provider link shows its known provider or hostname
+meeting link above the available types. While editing, saved links offer Copy
+only; it preserves the saved URL. Join remains on the event-viewing surfaces,
+including their existing full-width action. A kept other-provider link shows its known provider or hostname
 and offers only keeping that link or removing it.
 
 The last explicitly selected reusable call type becomes that person's new-event
