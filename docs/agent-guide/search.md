@@ -415,6 +415,32 @@ becomes 24px), preserving row height and text alignment.
 A name written as a channel, `#launch`, searches Channels for `launch` from All
 or Channels, in mobile name search as in Cmd+K; `#` alone lists recent channels.
 
+A search word holding `@` also finds a channel or DM by the address of another
+active member, in every kind of channel, case-insensitively and in part
+(`ana@example.com`, `ana@`, `@example.com`; quoted, the whole address); words
+without `@` match names as before, and every word must match. A minus word
+holding `@` leaves such channels out. Only channels the searcher is in match,
+and their own address matches none. The server runs it in the channel name
+search (`match_channel_names.sql`, one member probe per channel and address
+word, under a 5 s statement timeout only then), which Search, the SDK's
+`channels.search` and the agent's NameSearch use, with the query's phrase
+quotes left out (`simple_channel::search_names`), so a quoted phrase matches
+as its words; `in:#` names match whole
+channel names only (`member_address: None`). The client
+applies the same rule to its local rows with `memberAddressMatch`
+(`core/util/member-address-match.ts`), through `createFreshSearch`'s
+`getMemberAddresses`: Quick Access, Cmd+K and phone name search, the Search
+view's and Chat sidebar's local matches (`createSearchState`'s `viewerId`), and
+`in:#ana@`, which offers her channels and writes `in:#<name>`. In the Search
+view a named channel whose name holds none of the typed words shows the address
+beside it (`search.memberAddress`, from `onlyMemberAddressMatch`, drawn by
+`EntityTitle`); a DM or a group named after its people doesn't. Local rows
+match a quoted address in part, as they match names loosely, and leave out a
+channel by a minus address (`leavesOutRow`) on the Search view and in Cmd+K's
+search draft. The search field (`SearchbarInput`) passes `keepsAsText`
+to its mentions: `@ana` still opens the people menu, while a dot or a second
+`@` (`@example.com`) turns it back into text that searches.
+
 For a nonempty query, **Search full text for “…”** appears above name results,
 including when there are no matches. It retains the query and category and stays
 in full-text mode while editing or switching categories. Clearing the query,

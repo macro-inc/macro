@@ -68,6 +68,10 @@ function extractSearchHighlight(entity: EntityData): string | undefined {
  * splits a URL in the name, so a live link there would open only its first
  * part. */
 export function EntityTitle(props: { entity: EntityData }) {
+  const memberAddress = () =>
+    isSearchEntity(props.entity)
+      ? props.entity.search.memberAddress
+      : undefined;
   const titleData = () => {
     const searchHighlight = extractSearchHighlight(props.entity);
     if (searchHighlight) {
@@ -85,15 +89,29 @@ export function EntityTitle(props: { entity: EntityData }) {
 
   return (
     <Show
-      when={titleData().isMarkdown}
-      fallback={<span class="truncate">{titleData().text}</span>}
+      when={memberAddress()}
+      fallback={
+        <Show
+          when={titleData().isMarkdown}
+          fallback={<span class="truncate">{titleData().text}</span>}
+        >
+          <StaticMarkdown
+            inert
+            markdown={titleData().text as string}
+            theme={unifiedListMarkdownTheme}
+            singleLine={true}
+          />
+        </Show>
+      }
     >
-      <StaticMarkdown
-        inert
-        markdown={titleData().text as string}
-        theme={unifiedListMarkdownTheme}
-        singleLine={true}
-      />
+      {(address) => (
+        <span class="truncate">
+          {extractRawTitle(props.entity)}{' '}
+          <span class="ph-no-capture text-ink-extra-muted font-normal">
+            {address()}
+          </span>
+        </span>
+      )}
     </Show>
   );
 }

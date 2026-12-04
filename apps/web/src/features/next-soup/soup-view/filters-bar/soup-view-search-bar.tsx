@@ -26,6 +26,7 @@ import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownS
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
+import { typesAnAddress } from '@core/util/member-address-match';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg?component-solid';
 import { markdownToSearchText } from '@macro-inc/lexical-core/utils/parsers';
@@ -463,7 +464,12 @@ export function SearchbarInput(
   const editor = buildConfig('chat')
     .namespace('soup-search-bar')
     .singleLine()
-    .withMentions({ sources: ['users'], disableMentionTracking: true })
+    .withMentions({
+      sources: ['users'],
+      disableMentionTracking: true,
+      // `@example.com` searches for the address instead of naming someone.
+      keepsAsText: typesAnAddress,
+    })
     // A search offers people, not snippets: `;` types a semicolon.
     .withoutSnippets()
     .withHistory({ timeGap: 400 })

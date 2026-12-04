@@ -18,6 +18,8 @@ Type [search operators](#search-operators) such as `type:task` or `tag:finance` 
 
 To further narrow search results, combine your keywords with an @mention of a specific person.
 
+To find a channel or direct message by someone in it, type their email address, whole or in part: `ana@example.com` or `ana@` finds the ones you're in with Ana, and `@example.com` the ones with anyone at that domain. Search, the <kbd>cmd</kbd>+<kbd>k</kbd> menu, Chat's search and agents all find them this way, and in Search a channel whose name doesn't show Ana shows her address beside it. In the Search field, `@` and a name still mentions a person; a dot or a second `@` makes it an address. In the <kbd>cmd</kbd>+<kbd>k</kbd> menu, a word starting with `@` mentions someone: press <kbd>Esc</kbd> to search for `@example.com` as typed. A minus before an address, such as `-ana@example.com`, leaves out the channels and direct messages you're in with that person; messages in them that match your other words still show.
+
 On a computer, press <kbd>↓</kbd> in the search field to move to the first result, then use the arrow keys to move through the results and <kbd>Enter</kbd> to open one. Each press of <kbd>Esc</kbd> in the search field does one thing: it closes open suggestions, then clears what you typed, then leaves the field.
 
 In the <kbd>cmd</kbd>+<kbd>k</kbd> menu, <kbd>Enter</kbd> opens the first result when its name contains every word you typed; otherwise it opens Search for your words, in the category you picked, as it always does for text with search operators. Type `#` and a channel's name to find the channel. Pick a category with <kbd>Tab</kbd> or a click; either way, you keep typing in the search field.
@@ -48,7 +50,7 @@ When you describe a search in the command menu (**Cmd-K**), Macro writes it into
 | `author:me` | Tasks you created, or that someone created, by name or address. With `type:doc`, documents you or they own. With `type:calendar`, events you or they organized |
 | `tag:finance` | Items with the tag Finance |
 | `inbox:ana@example.com` | Email in one of your connected inboxes |
-| `in:#launch` | Messages and calls in a channel you're in, or a direct message by the other person's name, such as `in:#"Ana Lima"` |
+| `in:#launch` | Messages and calls in a channel you're in, or a direct message by the other person's name, such as `in:#"Ana Lima"`. Type an address after `in:#`, such as `in:#ana@`, to pick from the channels you're in with that person |
 | `in:launch` | The channel named Launch, as `in:#launch` finds it, and mail with the label Launch. Mail's views, such as `in:inbox` and `in:sent`, stay views |
 | `from:ana@example.com` | What Ana sent: her messages in channels, what she said on calls, mail from her, and the calendar events she organized. `from:me` finds what you sent, including mail from any of your inboxes. `from:ana`, a name, finds what the people named Ana sent, and mail from any sender named Ana, as in [Search mail](#search-mail) |
 | `"q3 plan"` | Containing the exact phrase "q3 plan" |
