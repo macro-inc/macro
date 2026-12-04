@@ -27,6 +27,7 @@ export * from './actionTriggerOneOfSevenType';
 export * from './actionTriggerOneOfThree';
 export * from './actionTriggerOneOfThreeType';
 export * from './actionTriggerOneOfType';
+export * from './activateScheduledActionTemplateParams';
 export * from './agentMcpServer';
 export * from './agentStep';
 export * from './agentStepAgent';

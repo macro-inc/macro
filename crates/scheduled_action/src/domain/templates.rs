@@ -460,6 +460,7 @@ where
         principal: &CreationPrincipal,
         template_id: Uuid,
         input: ActionConfiguration,
+        version: Option<i64>,
         requester: Requester,
     ) -> Result<ScheduledAction> {
         self.require_sharing(principal.user()).await?;
@@ -468,6 +469,15 @@ where
             .get_template(&template_id)
             .await?
             .ok_or(ActionPolicyError::NotFound)?;
+        // The version the activator's page was built from: a republish while
+        // it was open must not count as taken, so its update is still offered.
+        let version = match version {
+            Some(version) if !(1..=template.version).contains(&version) => {
+                anyhow::bail!(TemplateInputError::UnknownVersion)
+            }
+            Some(version) => version,
+            None => template.version,
+        };
         let created = self
             .actions
             .create_action_from_template(
@@ -483,13 +493,13 @@ where
         if let Some(id) = created.id {
             let _ = self
                 .templates
-                .accept_version(&id, template.version)
+                .accept_version(&id, version)
                 .await
                 .inspect_err(|error| {
                     tracing::warn!(
                         ?error,
                         routine_id = %id,
-                        version = template.version,
+                        version,
                         "could not record the template version a routine was activated from"
                     );
                 });

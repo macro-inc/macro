@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use axum::extract::{FromRef, Path, State, rejection::JsonRejection};
+use axum::extract::{FromRef, Path, Query, State, rejection::JsonRejection};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post, put};
@@ -14,7 +14,7 @@ use macro_authorization::{
 };
 use macro_uuid::Uuid;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::domain::models::ActionConfiguration;
 use crate::domain::ports::RoutineTemplateService;
@@ -200,12 +200,26 @@ where
     ))
 }
 
+/// Which version of the template the activator's routine was made from.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ActivateTemplateQuery {
+    /// The template version the body was built from, recorded on the new
+    /// routine so a newer one is still offered as an update. The template's
+    /// current version when absent; 400 outside 1 to the current version.
+    #[serde(default)]
+    pub version: Option<i64>,
+}
+
 #[utoipa::path(
     post,
     path = "/scheduled-actions/{id}/template/activate",
     tag = "scheduled actions",
     operation_id = "activate_scheduled_action_template",
-    params(("id" = String, Path, description = "ID of the shared routine")),
+    params(
+        ("id" = String, Path, description = "ID of the shared routine"),
+        ActivateTemplateQuery,
+    ),
     request_body = ActionConfiguration,
     responses(
         (status = 201, body = ScheduledActionResponse),
@@ -220,6 +234,7 @@ where
 pub async fn activate_template<T, Svc, Auth>(
     State(state): State<RoutineTemplateRouterState<T, Svc, Auth>>,
     Path(id): Path<Uuid>,
+    Query(query): Query<ActivateTemplateQuery>,
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     user: Result<
         macro_authorization::MacroAuthorizationExtractor<Auth, macro_authorization::UserOrInternal>,
@@ -240,7 +255,7 @@ where
     );
     let created = state
         .service
-        .activate_template(&principal, id, req, requester)
+        .activate_template(&principal, id, req, query.version, requester)
         .await?;
     Ok((
         StatusCode::CREATED,

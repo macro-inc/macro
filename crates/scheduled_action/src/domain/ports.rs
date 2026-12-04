@@ -912,11 +912,14 @@ pub trait RoutineTemplateService: Send + Sync + 'static {
 
     /// Create the principal's own routine from a shared template. The input
     /// is the activator's filled-in configuration, validated like any create.
+    /// `version` is the template version the input was made from, recorded
+    /// on the routine; without it, the template's current version is.
     fn activate_template(
         &self,
         principal: &CreationPrincipal,
         template_id: Uuid,
         input: ActionConfiguration,
+        version: Option<i64>,
         requester: Requester,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 

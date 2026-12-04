@@ -288,6 +288,7 @@ async fn sharing_snapshots_the_routine_and_activation_points_back_at_it() {
             &CreationPrincipal::User(other_user()),
             id,
             configuration(false),
+            None,
             Requester::Person,
         )
         .await
@@ -398,6 +399,7 @@ async fn activating_an_unshared_routine_creates_nothing() {
             &CreationPrincipal::User(other_user()),
             id,
             configuration(false),
+            None,
             Requester::Person,
         )
         .await
@@ -516,6 +518,7 @@ async fn disabled_missing_or_failed_flags_block_templates_but_preserve_routines_
                 &CreationPrincipal::User(other_user()),
                 id,
                 configuration(false),
+                None,
                 Requester::Person,
             )
             .await
@@ -540,6 +543,7 @@ async fn disabled_missing_or_failed_flags_block_templates_but_preserve_routines_
                     &CreationPrincipal::User(other_user()),
                     id,
                     configuration(false),
+                    None,
                     Requester::Person,
                 )
                 .await
@@ -617,6 +621,7 @@ async fn templates_use_the_viewer_and_activating_users_rollout() {
                 },
                 id,
                 configuration(false),
+                None,
                 Requester::Person,
             )
             .await
@@ -686,6 +691,7 @@ async fn a_shared_routine_watches_every_inbox_of_whoever_activates_it() {
                 trigger: shared.trigger,
                 ..configuration(true)
             },
+            None,
             Requester::Person,
         )
         .await
@@ -737,6 +743,7 @@ async fn activate(templates: &Templates, by: MacroUserIdStr<'static>, template: 
             &CreationPrincipal::User(by),
             template,
             configuration(false),
+            None,
             Requester::Person,
         )
         .await
@@ -939,6 +946,68 @@ async fn activation_records_the_version_and_accepting_updates_the_same_routine()
             .unwrap()
             .is_none()
     );
+}
+
+#[tokio::test]
+async fn activation_records_the_version_the_routine_was_made_from() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    // The author shares a new version while someone has the first open.
+    templates
+        .share_template(owner_receipt(user(), id), described("Second"))
+        .await
+        .unwrap();
+    let copy = templates
+        .activate_template(
+            &CreationPrincipal::User(other_user()),
+            id,
+            configuration(false),
+            Some(1),
+            Requester::Person,
+        )
+        .await
+        .unwrap()
+        .id
+        .unwrap();
+    assert_eq!(
+        templates.templates.template_versions(&copy).await.unwrap(),
+        TemplateVersions {
+            accepted: Some(1),
+            ignored: None,
+        }
+    );
+    let update = templates
+        .template_update(owner_receipt(other_user(), copy))
+        .await
+        .unwrap()
+        .expect("the version shared while it was open is offered");
+    assert_eq!(update.template.version, 2);
+    assert_eq!(update.accepted_version, Some(1));
+
+    // A version the template doesn't have creates nothing.
+    let routines_before = stored_actions(&actions).len();
+    for version in [0, 3] {
+        let error = templates
+            .activate_template(
+                &CreationPrincipal::User(other_user()),
+                id,
+                configuration(false),
+                Some(version),
+                Requester::Person,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<TemplateInputError>(),
+            Some(&TemplateInputError::UnknownVersion)
+        );
+    }
+    assert_eq!(stored_actions(&actions).len(), routines_before);
 }
 
 #[tokio::test]

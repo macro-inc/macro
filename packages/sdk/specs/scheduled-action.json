@@ -2230,6 +2230,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "The template version the body was built from, recorded on the new\nroutine so a newer one is still offered as an update. The template's\ncurrent version when absent; 400 outside 1 to the current version.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "requestBody": {

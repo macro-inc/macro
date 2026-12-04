@@ -10,6 +10,7 @@ import type {
   AcceptTemplateUpdate,
   ActionConfiguration,
   ActionConfigurationUpdate,
+  ActivateScheduledActionTemplateParams,
   AiAdmissionErrorBody,
   AttachDraft,
   CatalogEntry,
@@ -2349,16 +2350,32 @@ export type activateScheduledActionTemplateResponse =
   | activateScheduledActionTemplateResponseSuccess
   | activateScheduledActionTemplateResponseError;
 
-export const getActivateScheduledActionTemplateUrl = (id: string) => {
-  return `/scheduled-actions/${id}/template/activate`;
+export const getActivateScheduledActionTemplateUrl = (
+  id: string,
+  params?: ActivateScheduledActionTemplateParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/scheduled-actions/${id}/template/activate?${stringifiedParams}`
+    : `/scheduled-actions/${id}/template/activate`;
 };
 
 export const activateScheduledActionTemplate = async (
   id: string,
   actionConfiguration: ActionConfiguration,
+  params?: ActivateScheduledActionTemplateParams,
   options?: RequestInit
 ): Promise<activateScheduledActionTemplateResponse> => {
-  const res = await fetch(getActivateScheduledActionTemplateUrl(id), {
+  const res = await fetch(getActivateScheduledActionTemplateUrl(id, params), {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },

@@ -489,16 +489,23 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
 
   /**
    * Create the caller's own routine from this routine's shared template, with
-   * its references already filled in for them.
+   * its references already filled in for them. `version` is the template
+   * version `options` was made from (see {@link RoutineTemplate.activate}),
+   * so a version shared since is still offered as an update; the template's
+   * current version when omitted.
    *
    * @write
    */
-  async activateTemplate(options: RoutineOptions): Promise<Routine> {
+  async activateTemplate(
+    options: RoutineOptions,
+    version?: number,
+  ): Promise<Routine> {
     return Routine.from(
       this.client,
       unwrap(
         await this.client.scheduledAction.activateScheduledActionTemplate({
           path: { id: this.id },
+          query: version === undefined ? undefined : { version },
           body: { ...routineBody(options), enabled: options.enabled ?? true },
         }),
       ),
@@ -730,12 +737,13 @@ export class RoutineTemplate {
 
   /**
    * Create the caller's own routine from this template, with its references
-   * already filled in for them.
+   * already filled in for them. Records this snapshot's version, so a
+   * version shared since it was read is still offered as an update.
    *
    * @write
    */
   activate(options: RoutineOptions): Promise<Routine> {
-    return this.routine.activateTemplate(options);
+    return this.routine.activateTemplate(options, this.record.version);
   }
 
   /** Serialize without the authenticated client. */

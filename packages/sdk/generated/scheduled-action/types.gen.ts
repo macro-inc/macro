@@ -3610,7 +3610,14 @@ export type ActivateScheduledActionTemplateData = {
          */
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The template version the body was built from, recorded on the new
+         * routine so a newer one is still offered as an update. The template's
+         * current version when absent; 400 outside 1 to the current version.
+         */
+        version?: number;
+    };
     url: '/scheduled-actions/{id}/template/activate';
 };
 
