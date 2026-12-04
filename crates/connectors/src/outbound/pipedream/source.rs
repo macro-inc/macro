@@ -17,10 +17,10 @@ use crate::outbound::pipedream::api::{McpUpstreamCall, PipedreamClient};
 use crate::outbound::pipedream::models::{
     CatalogEntry, ConnectToken, PipedreamAccount, PipedreamConnection,
 };
+use crate::outbound::reported;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use rootcause::Report;
-use rootcause::compat::IntoRootcause;
 use std::sync::Arc;
 use url::Url;
 
@@ -77,20 +77,20 @@ impl RevokeGrant for PipedreamClient {
         _user: &MacroUserIdStr<'static>,
         account_id: &str,
     ) -> Result<(), Report> {
-        self.delete_account(account_id).await.into_rootcause()
+        self.delete_account(account_id).await.map_err(reported)
     }
 }
 
 #[async_trait::async_trait]
 impl PipedreamVendor for PipedreamClient {
     async fn app(&self, slug: &str) -> Result<Option<CatalogEntry>, Report> {
-        self.retrieve_app(slug).await.into_rootcause()
+        self.retrieve_app(slug).await.map_err(reported)
     }
 
     async fn connect_token(&self, user: &MacroUserIdStr<'static>) -> Result<ConnectToken, Report> {
         self.create_connect_token(user.as_ref())
             .await
-            .into_rootcause()
+            .map_err(reported)
     }
 
     async fn accounts(
@@ -100,15 +100,15 @@ impl PipedreamVendor for PipedreamClient {
     ) -> Result<Vec<PipedreamAccount>, Report> {
         self.list_accounts(user.as_ref(), slug)
             .await
-            .into_rootcause()
+            .map_err(reported)
     }
 
     async fn dial(&self, record: &PipedreamConnection) -> Result<McpServer, Report> {
-        self.dial_mcp(record).await.into_rootcause()
+        self.dial_mcp(record).await.map_err(reported)
     }
 
     async fn upstream(&self, record: &PipedreamConnection) -> Result<McpUpstreamCall, Report> {
-        self.mcp_upstream(record).await.into_rootcause()
+        self.mcp_upstream(record).await.map_err(reported)
     }
 
     async fn proxy(
@@ -118,7 +118,7 @@ impl PipedreamVendor for PipedreamClient {
     ) -> Result<ApiResponse, Report> {
         PipedreamClient::proxy(self, record, request)
             .await
-            .into_rootcause()
+            .map_err(reported)
     }
 
     async fn proxy_bytes(
@@ -129,7 +129,7 @@ impl PipedreamVendor for PipedreamClient {
     ) -> Result<ApiBytesResponse, Report> {
         PipedreamClient::proxy_bytes(self, record, request, limit)
             .await
-            .into_rootcause()
+            .map_err(reported)
     }
 }
 

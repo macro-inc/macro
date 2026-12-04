@@ -50,7 +50,7 @@ function ConnectCatalogApp(props: ConnectAppDecoratorProps) {
           return;
         }
         // Integrations picks this up and starts connecting the app.
-        requestConnectApp(props.appSlug);
+        requestConnectApp(props.appSlug, { name: props.name });
         openAgentsPage(layout, 'connections');
       }}
     />

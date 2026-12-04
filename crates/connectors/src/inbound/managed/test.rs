@@ -171,6 +171,28 @@ async fn an_owner_connects_and_adds_a_server_for_their_teammate() {
     assert_eq!(added["name"], "Example");
 }
 
+/// A provider outage answers 503 on a teammate's routes too, as on the
+/// owner's own.
+#[tokio::test]
+async fn connecting_for_a_teammate_while_pipedream_is_down_is_unavailable() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_pipedream_down();
+    let router = router(&fake);
+
+    let (status, body) = send(
+        &router,
+        "POST",
+        &format!("{TEAMMATE}/app/linear/connect"),
+        "owner",
+        None,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["code"], "upstream_unavailable");
+}
+
 #[tokio::test]
 async fn an_owner_cannot_connect_github_through_the_account_link_for_their_teammate() {
     // The link page links whoever is signed in: the owner's own GitHub.

@@ -8,6 +8,10 @@ export {
   connectConnector,
 } from './connect';
 export {
+  connectFailureMessage,
+  isConnectUnavailable,
+} from './connect-failure';
+export {
   appConnectorKey,
   type CatalogApp,
   type Connector,

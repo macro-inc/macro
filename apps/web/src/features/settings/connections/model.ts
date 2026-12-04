@@ -79,7 +79,7 @@ export const CURATED_AI: Record<
   },
 };
 
-function isCurated(slug: string): slug is CuratedAiProvider {
+export function isCuratedAi(slug: string): slug is CuratedAiProvider {
   return slug in CURATED_AI;
 }
 
@@ -129,7 +129,7 @@ export function toConnectionsModel(
         })
       )
       .with({ type: 'app' }, (target) => {
-        if (isCurated(target.slug)) {
+        if (isCuratedAi(target.slug)) {
           capabilities.push({
             id: `${target.slug}-ai`,
             provider: target.slug,

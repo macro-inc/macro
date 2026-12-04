@@ -2,6 +2,7 @@ import { SearchBar } from '@app/components/view-shell';
 import { toast } from '@core/component/Toast/Toast';
 import {
   clearPendingConnectApp,
+  type PendingConnectRequest,
   pendingConnectApp,
 } from '@core/connectors/pendingConnect';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -9,6 +10,7 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import {
   appConnectorKey,
   connectConnector,
+  connectFailureMessage,
   createConnectorCatalogSearch,
   GITHUB_CONNECTOR_KEY,
   readConnectors,
@@ -47,7 +49,9 @@ import {
 import { LeftoverRow, leftoverCategories } from './leftover-row';
 import {
   type ConnectionsModel,
+  CURATED_AI,
   capabilityFor,
+  isCuratedAi,
   type Leftover,
   type ProviderId,
 } from './model';
@@ -91,6 +95,17 @@ async function githubAlreadyHeld(): Promise<boolean> {
   );
 }
 
+/**
+ * What users know a requested app as: the catalog name the request carries,
+ * a featured app's title, and only failing both its slug.
+ */
+function appName(requested: PendingConnectRequest): string {
+  if (requested.name) return requested.name;
+  return isCuratedAi(requested.appSlug)
+    ? CURATED_AI[requested.appSlug].title
+    : requested.appSlug;
+}
+
 function ConnectionsContent(props: IntegrationsViewProps) {
   const { model, ready, error, retry } = useConnectionsModel();
   // A consent finished in the system browser leaves the page visible, so the
@@ -108,7 +123,7 @@ function ConnectionsContent(props: IntegrationsViewProps) {
         return;
       }
       fireAndForget(
-        connectRequestedApp(requested.appSlug),
+        connectRequestedApp(requested.appSlug, appName(requested)),
         'connections-settings'
       );
     })
@@ -117,7 +132,7 @@ function ConnectionsContent(props: IntegrationsViewProps) {
   onCleanup(() => {
     disposed = true;
   });
-  async function connectRequestedApp(appSlug: string) {
+  async function connectRequestedApp(appSlug: string, name: string) {
     try {
       const key = appConnectorKey(appSlug);
       // A request to connect a GitHub that is already held means its agent
@@ -132,8 +147,8 @@ function ConnectionsContent(props: IntegrationsViewProps) {
         return;
       }
       await connectConnector({ key });
-    } catch {
-      toast.failure(`Failed to connect ${appSlug}`);
+    } catch (error) {
+      toast.failure(connectFailureMessage(error, name));
     }
   }
   const slackConnected = () =>

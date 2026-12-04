@@ -82,7 +82,7 @@ function SlackImportSettings(props: {
   const client = getGraphqlSoupClient();
   const { openSettings } = useSettingsState();
   const connectSlack = () => {
-    requestConnectApp('slack', 'import-slack-channels');
+    requestConnectApp('slack', { intent: 'import-slack-channels' });
     openSettings('Connected');
   };
   function channelHref(id: string): string | undefined {

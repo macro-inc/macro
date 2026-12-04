@@ -13,6 +13,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::RemoteMcpToolSet;
 use std::fmt;
 use std::sync::Arc;
+use upstream_error::UpstreamError;
 use url::Url;
 
 #[cfg(test)]
@@ -865,14 +866,31 @@ pub enum ConnectorsError {
     /// The display name is empty.
     #[error("the name is empty")]
     EmptyName,
+    /// A provider a source goes through (Pipedream) is down or throttling:
+    /// retrying later can help.
+    #[error("connectors upstream error: {report:?}")]
+    Upstream {
+        /// The outage, named the way users know the provider.
+        error: UpstreamError,
+        /// What failed, for diagnostics only.
+        report: rootcause::Report,
+    },
     /// A source's store or vendor failed.
     #[error("connectors internal error: {0:?}")]
     Internal(rootcause::Report),
 }
 
 impl From<rootcause::Report> for ConnectorsError {
+    /// A source's failure: an outage when a provider's [`UpstreamError`]
+    /// caused it, internal otherwise.
     fn from(report: rootcause::Report) -> Self {
-        Self::Internal(report)
+        let outage = report
+            .iter_reports()
+            .find_map(|report| report.downcast_current_context::<UpstreamError>().copied());
+        match outage {
+            Some(error) => Self::Upstream { error, report },
+            None => Self::Internal(report),
+        }
     }
 }
 

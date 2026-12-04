@@ -1,4 +1,8 @@
-import type { ConnectOutcome } from '@queries/connectors';
+import {
+  type ConnectOutcome,
+  connectFailureMessage,
+  isConnectUnavailable,
+} from '@queries/connectors';
 import { createSignal, onCleanup } from 'solid-js';
 
 /**
@@ -41,11 +45,14 @@ export function createConnectorContinuation(deps: {
         return;
       }
       await deps.resume(app);
-    } catch {
-      if (!disposed)
-        deps.notify(
-          `Could not connect ${app.name} and continue. Please try again.`
-        );
+    } catch (error) {
+      if (disposed) return;
+      // An outage says to wait, which retrying at once would not fix.
+      deps.notify(
+        isConnectUnavailable(error)
+          ? connectFailureMessage(error, app.name)
+          : `Could not connect ${app.name} and continue. Please try again.`
+      );
     } finally {
       setPending(false);
     }

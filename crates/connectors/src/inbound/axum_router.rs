@@ -32,6 +32,7 @@ use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use std::sync::Arc;
+use upstream_error::UpstreamErrorResponse;
 
 #[cfg(test)]
 mod test;
@@ -247,6 +248,10 @@ impl IntoResponse for ConnectorsHttpError {
                 ConnectorsError::NonPublicServer(_)
                 | ConnectorsError::NotHttps(_)
                 | ConnectorsError::EmptyName => StatusCode::BAD_REQUEST,
+                // A provider's outage answers 503 with a message the client
+                // can show and a code it can branch on; the report stays in
+                // the trace.
+                ConnectorsError::Upstream { error, .. } => return error.into_response(),
                 ConnectorsError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
             },
         };
@@ -278,6 +283,7 @@ impl IntoResponse for ConnectorsHttpError {
         (status = 200, body = Vec<ConnectorResponse>),
         (status = 401, body = String),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Every app and server the user holds, with where they stand with it. A
@@ -349,6 +355,7 @@ where
         (status = 401, body = String),
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Add a server by URL, enabled and not yet signed in to. A URL the user
@@ -406,6 +413,7 @@ where
         (status = 200, body = CatalogPageResponse),
         (status = 401, body = String),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Browse or search the apps the user can connect, most popular first.
@@ -450,6 +458,7 @@ where
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Begin connecting an app, or signing in to a server added by URL. Answers
@@ -502,6 +511,7 @@ where
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse, description = "Not connected yet; poll again while the connect page is open"),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Record the connection the user just finished making, once the connect
@@ -574,6 +584,7 @@ where
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Turn a connection on or off, or rename it.
@@ -634,6 +645,7 @@ where
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Remove a connection, revoking it where its provider can. Removing GitHub

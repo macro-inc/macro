@@ -305,3 +305,31 @@ async fn refusals_and_outages_are_told_apart() {
         Err(ConnectorToolError::Unavailable { .. })
     ));
 }
+
+/// A provider outage reaches the agent as unavailable, worded for users
+/// (never naming Pipedream), not as a refusal carrying the report.
+#[test]
+fn an_outage_is_unavailable_not_a_refusal() {
+    let error = ConnectorsError::Upstream {
+        error: upstream_error::UpstreamError {
+            service: crate::outbound::pipedream::api::UPSTREAM_SERVICE,
+            failure: upstream_error::UpstreamFailure::Unavailable,
+        },
+        report: rootcause::report!("Pipedream API returned 503 Service Unavailable").into_dynamic(),
+    };
+
+    let ConnectorToolError::Unavailable { description, .. } =
+        tool_error(error, "Could not inspect the app.")
+    else {
+        panic!("an outage is not a refusal");
+    };
+    assert!(
+        description.starts_with("Could not inspect the app."),
+        "{description}"
+    );
+    assert!(
+        description.contains("temporarily unavailable"),
+        "{description}"
+    );
+    assert!(!description.contains("Pipedream"), "{description}");
+}

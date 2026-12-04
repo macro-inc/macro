@@ -1140,6 +1140,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1204,6 +1214,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -1274,6 +1294,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -1356,6 +1386,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -1449,6 +1489,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1538,6 +1588,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1624,6 +1684,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -3275,6 +3345,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -3360,6 +3440,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -3451,6 +3541,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -3553,6 +3653,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3651,6 +3761,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3746,6 +3866,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -8845,6 +8975,30 @@
           "toolCallId": {
             "type": "string",
             "description": "The tool call ID whose response should be updated."
+          }
+        }
+      },
+      "UpstreamErrorCode": {
+        "type": "string",
+        "description": "What kind of upstream failure a 502 or 503 reports, for clients that\nbranch on it.",
+        "enum": [
+          "upstream_unavailable",
+          "upstream_rate_limited",
+          "upstream_invalid_response"
+        ]
+      },
+      "UpstreamErrorResponse": {
+        "type": "object",
+        "description": "The body of a 502 or 503 caused by a third-party service.",
+        "required": ["message", "code"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/UpstreamErrorCode",
+            "description": "The kind of failure."
+          },
+          "message": {
+            "type": "string",
+            "description": "What failed and what to do about it, written for the user."
           }
         }
       },

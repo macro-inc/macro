@@ -569,6 +569,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -5384,6 +5385,7 @@
       "crates/non_empty",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/upstream_error",
       "crates/workspace-hack"
     ],
     "connectors_e2e": [
@@ -9063,6 +9065,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -12182,6 +12185,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -12226,6 +12230,7 @@
       "crates/non_empty",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/upstream_error",
       "crates/workspace-hack"
     ],
     "import_attio": [
@@ -12268,6 +12273,7 @@
       "crates/non_empty",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/upstream_error",
       "crates/workspace-hack"
     ],
     "import_clickup": [
@@ -12310,6 +12316,7 @@
       "crates/non_empty",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/upstream_error",
       "crates/workspace-hack"
     ],
     "import_drive": [
@@ -12352,6 +12359,7 @@
       "crates/non_empty",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/upstream_error",
       "crates/workspace-hack"
     ],
     "import_hubspot": [
@@ -12394,6 +12402,7 @@
       "crates/non_empty",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/upstream_error",
       "crates/workspace-hack"
     ],
     "import_jira": [
@@ -12436,6 +12445,7 @@
       "crates/non_empty",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/upstream_error",
       "crates/workspace-hack"
     ],
     "import_linear": [
@@ -12478,6 +12488,7 @@
       "crates/non_empty",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/upstream_error",
       "crates/workspace-hack"
     ],
     "import_notion": [
@@ -12520,6 +12531,7 @@
       "crates/non_empty",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/upstream_error",
       "crates/workspace-hack"
     ],
     "import_tracker": [
@@ -12561,6 +12573,7 @@
       "crates/non_empty",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/upstream_error",
       "crates/workspace-hack"
     ],
     "initiative": [
@@ -14710,6 +14723,7 @@
       "crates/onboarding",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/upstream_error",
       "crates/workspace-hack"
     ],
     "openbao_client": [
@@ -16917,6 +16931,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -17060,6 +17075,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"

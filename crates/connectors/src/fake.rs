@@ -177,6 +177,7 @@ pub struct FakeConnectors {
     flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
     held: Vec<(MacroUserIdStr<'static>, FakeConnection)>,
     unreachable: Vec<MacroUserIdStr<'static>>,
+    pipedream_down: bool,
 }
 
 impl FakeConnectors {
@@ -227,6 +228,15 @@ impl FakeConnectors {
         self
     }
 
+    /// Pipedream is down: connecting, asking what it serves and addressing
+    /// an app there fail as an outage, as when its API answers 503. The
+    /// connections it holds still list, from Macro's own table, and the
+    /// fake connections' own calls still answer.
+    pub fn with_pipedream_down(mut self) -> Self {
+        self.pipedream_down = true;
+        self
+    }
+
     /// `user` holds `connection`.
     pub fn with_connection(
         mut self,
@@ -255,6 +265,11 @@ impl FakeConnectors {
             rows,
             api_calls: Vec::new(),
             unreachable: self.unreachable.clone(),
+            down: if self.pipedream_down {
+                vec![SourceKind::Pipedream]
+            } else {
+                Vec::new()
+            },
         };
 
         let source = |kind: SourceKind, supported: HashMap<ConnectorId, Surfaces>| FakeSource {

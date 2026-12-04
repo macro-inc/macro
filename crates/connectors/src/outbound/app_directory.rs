@@ -4,9 +4,9 @@
 use crate::domain::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
 use crate::domain::models::ConnectorId;
 use crate::outbound::pipedream::models::{CatalogEntry, CatalogPage as DirectoryPage};
+use crate::outbound::reported;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
-use rootcause::compat::IntoRootcause as _;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -97,7 +97,7 @@ where
             .directory
             .search(user, search, cursor, limit)
             .await
-            .into_rootcause()?;
+            .map_err(reported)?;
 
         // An alias folds into the app it names (rule 4), so the page lists
         // that app once.
@@ -124,7 +124,7 @@ where
             .directory
             .retrieve(user, app.as_str())
             .await
-            .into_rootcause()?;
+            .map_err(reported)?;
 
         Ok(entry.and_then(catalog_app))
     }
@@ -137,7 +137,7 @@ where
         self.directory
             .tools(user, app.as_str())
             .await
-            .into_rootcause()
+            .map_err(reported)
     }
 }
 

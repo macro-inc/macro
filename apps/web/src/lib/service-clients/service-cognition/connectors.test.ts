@@ -2,6 +2,7 @@ import { fetchWithToken } from '@core/util/fetchWithToken';
 import { ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cognitionApiServiceClient } from './client';
+import { connectorErrorResponse } from './connector-errors';
 
 vi.mock('@core/util/fetchWithToken', () => ({
   fetchWithToken: vi.fn(async () => ok({})),
@@ -74,8 +75,14 @@ describe('connector routes', () => {
           }),
         },
       ],
-      [`${TEAMMATE_BASE}/app/linear/connect`, { method: 'POST' }],
-      [`${TEAMMATE_BASE}/app/linear/complete`, { method: 'POST' }],
+      [
+        `${TEAMMATE_BASE}/app/linear/connect`,
+        { method: 'POST', errorResponseHandler: connectorErrorResponse },
+      ],
+      [
+        `${TEAMMATE_BASE}/app/linear/complete`,
+        { method: 'POST', errorResponseHandler: connectorErrorResponse },
+      ],
       [
         `${TEAMMATE_BASE}/server/aHR0cHM6Ly94`,
         { method: 'PATCH', body: JSON.stringify({ enabled: false }) },

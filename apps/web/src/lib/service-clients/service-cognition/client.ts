@@ -14,6 +14,10 @@ import {
   type AI_USAGE_LIMIT_ERROR,
   aiUsageErrorResponseHandler,
 } from '../ai-usage-limit';
+import {
+  type ConnectorErrorCode,
+  connectorErrorResponse,
+} from './connector-errors';
 import type { AddServerRequest } from './generated/schemas/addServerRequest';
 import type { CatalogPage } from './generated/schemas/catalogPage';
 import type { Connector } from './generated/schemas/connector';
@@ -197,9 +201,9 @@ export const cognitionApiServiceClient = {
    */
   async startConnectorConnect(args: ConnectorArgs) {
     return (
-      await dcsFetch<ConnectStep>(
-        `${connectorsPath(args.account)}/${args.key}/connect`,
-        { method: 'POST' }
+      await fetchWithToken<ConnectStep, ConnectorErrorCode>(
+        `${dcsHost}${connectorsPath(args.account)}/${args.key}/connect`,
+        { method: 'POST', errorResponseHandler: connectorErrorResponse }
       )
     ).map((result) => result);
   },
@@ -210,9 +214,9 @@ export const cognitionApiServiceClient = {
    */
   async completeConnectorConnect(args: ConnectorArgs) {
     return (
-      await dcsFetch<Connector>(
-        `${connectorsPath(args.account)}/${args.key}/complete`,
-        { method: 'POST' }
+      await fetchWithToken<Connector, ConnectorErrorCode>(
+        `${dcsHost}${connectorsPath(args.account)}/${args.key}/complete`,
+        { method: 'POST', errorResponseHandler: connectorErrorResponse }
       )
     ).map((result) => result);
   },

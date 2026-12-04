@@ -2,6 +2,7 @@ import { toast } from '@core/component/Toast/Toast';
 import {
   appConnectorKey,
   connectConnector,
+  connectFailureMessage,
   readConnectors,
   useUpdateConnectorMutation,
 } from '@queries/connectors';
@@ -24,8 +25,8 @@ export function createOnboardingToolConnect() {
         return;
       }
       await connectConnector({ key });
-    } catch {
-      toast.failure(`Failed to connect ${tool.name}`);
+    } catch (error) {
+      toast.failure(connectFailureMessage(error, tool.name));
     }
   };
 }

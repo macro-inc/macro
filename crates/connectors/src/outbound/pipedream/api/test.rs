@@ -225,6 +225,133 @@ async fn a_misshapen_token_answer_leaves_its_values_out_of_traces() {
     assert!(!traces.contains(&server.uri()), "{traces}");
 }
 
+/// A token Pipedream grants, for the calls after it.
+async fn granting_tokens(server: &MockServer) {
+    Mock::given(method("POST"))
+        .and(path("/v1/oauth/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"access_token": "dummy-access-token", "expires_in": 3600}),
+        ))
+        .mount(server)
+        .await;
+}
+
+/// The outage an error carries, as the service would answer it.
+fn outage(error: anyhow::Error) -> UpstreamError {
+    match crate::domain::models::ConnectorsError::from(crate::outbound::reported(error)) {
+        crate::domain::models::ConnectorsError::Upstream { error, .. } => error,
+        other => panic!("not an outage: {other}"),
+    }
+}
+
+/// Pipedream answering 503 to the app lookup a connect starts with is its
+/// outage, named as users know it, with the body left out.
+#[tokio::test]
+async fn a_503_on_the_app_lookup_is_an_outage() {
+    let server = MockServer::start().await;
+    granting_tokens(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/v1/connect/apps/linear"))
+        .respond_with(ResponseTemplate::new(503).set_body_string("sensitive-outage-page"))
+        .mount(&server)
+        .await;
+
+    let error = client(&server.uri())
+        .retrieve_app("linear")
+        .await
+        .unwrap_err();
+
+    assert!(
+        !format!("{error:#}").contains("sensitive-outage-page"),
+        "{error:#}"
+    );
+    assert_eq!(
+        outage(error),
+        UpstreamError {
+            service: UPSTREAM_SERVICE,
+            failure: UpstreamFailure::Unavailable,
+        }
+    );
+}
+
+/// Every call starts with a token: Pipedream answering 503 there is its
+/// outage too.
+#[tokio::test]
+async fn a_503_on_the_token_is_an_outage() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/oauth/token"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+
+    let error = client(&server.uri())
+        .retrieve_app("linear")
+        .await
+        .unwrap_err();
+
+    assert_eq!(outage(error).failure, UpstreamFailure::Unavailable);
+}
+
+/// Pipedream throttling us is an outage that says how long to wait.
+#[tokio::test]
+async fn a_429_is_rate_limited_with_its_delay() {
+    let server = MockServer::start().await;
+    granting_tokens(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/v1/connect/apps/linear"))
+        .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "30"))
+        .mount(&server)
+        .await;
+
+    let error = client(&server.uri())
+        .retrieve_app("linear")
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        outage(error).failure,
+        UpstreamFailure::RateLimited {
+            retry_after: Some(std::time::Duration::from_secs(30))
+        }
+    );
+}
+
+/// Pipedream not answering at all is an outage.
+#[tokio::test]
+async fn an_unreachable_pipedream_is_an_outage() {
+    // A port nothing listens on: bound, then let go.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let uri = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+
+    let error = client(&uri).retrieve_app("linear").await.unwrap_err();
+
+    assert_eq!(outage(error).failure, UpstreamFailure::Unavailable);
+}
+
+/// A refusal of ours (a 4xx) stays internal: retrying won't help.
+#[tokio::test]
+async fn a_refused_request_is_not_an_outage() {
+    let server = MockServer::start().await;
+    granting_tokens(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/v1/connect/apps/linear"))
+        .respond_with(ResponseTemplate::new(400))
+        .mount(&server)
+        .await;
+
+    let error = client(&server.uri())
+        .retrieve_app("linear")
+        .await
+        .unwrap_err();
+
+    assert!(matches!(
+        crate::domain::models::ConnectorsError::from(crate::outbound::reported(error)),
+        crate::domain::models::ConnectorsError::Internal(_)
+    ));
+}
+
 /// The byte proxy against a local Connect proxy fixture.
 mod bytes {
     use super::*;

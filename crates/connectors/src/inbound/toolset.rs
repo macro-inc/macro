@@ -133,6 +133,10 @@ fn tool_error(error: ConnectorsError, failure: &str) -> ConnectorToolError {
             description: failure.to_owned(),
             cause: anyhow::anyhow!("{report:?}"),
         },
+        ConnectorsError::Upstream { error, report } => ConnectorToolError::Unavailable {
+            description: format!("{failure} {}", error.body().message),
+            cause: anyhow::anyhow!("{report:?}"),
+        },
         refusal => ConnectorToolError::Refused(refusal.to_string()),
     }
 }
