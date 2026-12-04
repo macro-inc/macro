@@ -239,7 +239,9 @@ field narrows, down to its 96px minimum, before the header's other actions
 would push its end out of view, and keeps its full width when there is room.
 Inside an `@container/split-header` 600px or narrower, the toolbar New (`ViewCreateButton`) drops its label, keeping
 its icon, its caret when it opens a menu, its name and its tooltip, as header
-actions do. `list-split.browser.e2e.ts` resizes a list view (`asideList`) opened
+actions do. Suppress the default label-only hint while New is fully visible;
+retain explicit contextual hints and shortcuts. Breadcrumb hints measure the
+inner `truncate` text span (or the button for plain text) and open only on overflow. `list-split.browser.e2e.ts` resizes a list view (`asideList`) opened
 as a second split across 720px: the list docks beside the empty preview above it
 and fills the split below it, never leaving an empty preview behind Show
 navigation. `view-tabs.browser.e2e.ts` holds the Tab rule over the real hotkey engine,
@@ -522,7 +524,7 @@ new routine page with its template review, and the created routine's page,
 over a fixture template with private items, the author's person knob and a
 scoped trigger) has a backend-free desktop/phone regression: the card's one
 button, each kind of missing value red and listed while both Creates stay
-off, one of the author's items in two places picked once for both, an Ask AI step's agent the viewer can't run required until picked (and
+off, one of the author's items in two places picked once for both (and filled into a single agent's open instructions at once, `?steps=agent`), an Ask AI step's agent the viewer can't run required until picked (and
 kept when they can), a listed value scrolling to its flashed field, the top card's Create
 when every value was filled in, and Create once everything is filled in,
 posting no placeholder:
@@ -889,7 +891,9 @@ confirmation deleting the server's copy a created event's details landed on
 (`?follow=created`), and the
 phone hour gutter (`axis.html`, the real
 `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
-hiding an hour label the current time would overlap:
+hiding an hour label the current time would overlap, and widening past its
+46px, with the days beside it, to fit a 12-hour label in Japanese or Korean
+on one line (`오전 10시`):
 `just test-calendar-details-browser`. CI runs
 it when calendar details or `src/lib/queries/calendar` change. The same command
 runs the desktop header's case (`calendar-view/browser-test/header`, its own Vite
@@ -1024,6 +1028,9 @@ desktop and phone (`copy-availability.browser.e2e.ts`, the real dialog over
 the calendar routes): its ranges, each range button's name, its times and
 their wheels, and what it says once it has copied; the text it copies keeps
 its own format.
+The week's 12-hour clock reads the interface language (an hour label, an
+event's time and the current time in English, German, Japanese and Korean;
+`clock.browser.e2e.ts`), as do Agenda's and the day sheet's times.
 Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
@@ -2190,7 +2197,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Use the same Channels feed at every touch width, docking it beside inline previews on wide panes. Keep flag-off touch Channels on its Recent feed; with `enable-chat-sidebar-sections`, reuse Home rows and horizontally scrolling favorite pins, with All, Direct messages, and personal/shared section tabs in `rail/next/mobile/`.
   Show all loaded channel favorites in saved order in the sectioned touch layout's horizontal scroller; apply the six-pin limit only to the legacy three-column grid.
 - Mount the mobile search input before focusing it inside the dock tap; keep navigation in that handler so focus does not trigger a second navigation or lose iOS keyboard activation.
-- Preserve focused chrome editors during deferred split insertion/removal/content-change autofocus; explicit return-focus commands may still focus the pane. On desktop, content changes claim focus only for Cmd+K navigation or create-menu arrivals, and only if the destination has not already focused a child. Back/forward and ordinary clicks do not autofocus content, except that a click, Enter or Cmd+K that opens a conversation focuses its composer (see [composer focus and Esc](../../docs/agent-guide/channels.md#composer-focus-and-esc)).
+- Preserve focused chrome editors during deferred split insertion/removal/content-change autofocus; explicit return-focus commands may still focus the pane. On desktop, content changes claim focus only for Cmd+K navigation or create-menu arrivals, and only if the destination has not already focused a child. Back/forward and clicks do not autofocus content, except that Enter or Cmd+K that opens a conversation focuses its composer (see [composer focus and Esc](../../docs/agent-guide/channels.md#composer-focus-and-esc)).
 - Reconcile global focus when focused DOM subtrees are removed; iOS can omit blur events, otherwise floating creation actions stay hidden after search or editor teardown.
 - Mount the floating mobile AI composer only on the Agents view; other views keep their New action or their own reply/comment composer. It mounts a task after the frame that follows the navigation, behind a blank of the collapsed composer's height (`--mobile-chrome-button-size`): Agents becomes the foreground view inside the tap, and the composer's first mount would otherwise hold that tap for longer than the view takes.
 - Keep desktop New actions on `ViewCreateButton`: full width below the inner
