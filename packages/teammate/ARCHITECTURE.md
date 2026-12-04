@@ -120,8 +120,12 @@ or an error nothing caught, ended it) → `browser.request` → `browser.step`
 (the agent's process again: `browser.step`, `browser.host`,
 `computer.outcome`, `browser.tab_index`/`tab_count`,
 `browser.tabs_opened`/`tabs_closed`/`dialogs`/`downloads`,
-`browser.target_id` on a `page` step), and `browser.with_page` (the
-script's, `browser.target_id`). CAPTCHA spans (`captcha.*`) carry
+`browser.target_id` on a `page` step; `browser.screenshot_area`
+(`page`, `region`, `element`, `screen`), `_bytes`, `_width`, `_height` and
+`_masked` on a screenshot), and `browser.with_page` (the script's,
+`browser.target_id`). A message sent with screenshots is a
+`chat.screenshots.send` span (`chat.screenshots.to`: `post`, `reply` or
+`dm`; `.count`, `.bytes`). CAPTCHA spans (`captcha.*`) carry
 `captcha.run_id` and `captcha.outcome`. A command's process flushes its
 spans before it exits, however it ends; a script past its time limit is
 asked to stop (SIGTERM to its process group, through bwrap) and killed
