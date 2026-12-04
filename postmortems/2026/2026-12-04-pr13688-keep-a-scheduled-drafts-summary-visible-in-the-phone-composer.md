@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13688
 title: "fix(email): keep a scheduled draft's summary visible in the phone composer"
 date: 2026-12-04
 area: "email"
@@ -15,7 +15,7 @@ source: written
 
 # fix(email): keep a scheduled draft's summary visible in the phone composer
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13688](https://github.com/macro-inc/macro/pull/13688), merged YYYY-MM-DD.
 
 ## Symptom
 
