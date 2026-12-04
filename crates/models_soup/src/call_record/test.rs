@@ -47,6 +47,8 @@ fn record_with_participants(user_ids: &[&str]) -> CallRecord {
         viewer_has_declined: false,
         recording_enabled: true,
         recording_stopped_at: None,
+        recording_discarded_at: None,
+        recording_discarded_by: None,
         recording_parts: Vec::new(),
     }
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at, c.recording_enabled, c.recording_stopped_at,\n                   (SELECT title FROM call_meetings WHERE id = c.meeting_id) AS custom_name,\n                   c.share_with_team,\n                   ce.discussion,\n                   sp.team_share_access_level AS \"team_share_access_level?: AccessLevel\"\n            FROM calls c\n            JOIN call_entities ce ON ce.id = c.id\n            JOIN \"SharePermission\" sp ON sp.id = c.share_permission_id\n            WHERE c.id = $1\n            ",
+  "query": "\n            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_key, preview_url, recording_started_at, recording_enabled, recording_stopped_at, recording_discarded_at, recording_discarded_by, share_permission_id, share_with_team, meeting_id,\n                   (SELECT title FROM call_meetings WHERE id = calls.meeting_id) AS meeting_title\n            FROM calls\n            WHERE id = $1 AND room_name = $2\n            FOR UPDATE\n            ",
   "describe": {
     "columns": [
       {
@@ -60,40 +60,39 @@
       },
       {
         "ordinal": 11,
-        "name": "custom_name",
-        "type_info": "Text"
+        "name": "recording_discarded_at",
+        "type_info": "Timestamptz"
       },
       {
         "ordinal": 12,
-        "name": "share_with_team",
-        "type_info": "Bool"
+        "name": "recording_discarded_by",
+        "type_info": "Text"
       },
       {
         "ordinal": 13,
-        "name": "discussion",
+        "name": "share_permission_id",
         "type_info": "Text"
       },
       {
         "ordinal": 14,
-        "name": "team_share_access_level?: AccessLevel",
-        "type_info": {
-          "Custom": {
-            "name": "\"AccessLevel\"",
-            "kind": {
-              "Enum": [
-                "view",
-                "comment",
-                "edit",
-                "owner"
-              ]
-            }
-          }
-        }
+        "name": "share_with_team",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 15,
+        "name": "meeting_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 16,
+        "name": "meeting_title",
+        "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
@@ -108,11 +107,13 @@
       true,
       false,
       true,
-      null,
+      true,
+      true,
       false,
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "4538b3104c676e8ce90e65c804574f1ce549018e60ddfb965650bb6d31e0dc6e"
+  "hash": "25ed7dec726b2e9762c5fc7fe99dc37f6b417f3468125172b0215fef69e66f9f"
 }

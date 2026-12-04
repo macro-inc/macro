@@ -79,6 +79,14 @@ pub(super) fn describe_call_event(event: &CallTopicEvent) -> CallEventDescriptio
             call_id: metadata.call_id,
             event_type: "call.record_imported",
         },
+        // Only a live call's recording is discarded, and live calls are not
+        // indexed: its record is indexed when it is archived, without what
+        // was discarded.
+        CallTopicEvent::RecordingDiscarded(metadata) => CallEventDescription {
+            action: CallIndexAction::Ignore,
+            call_id: metadata.call_id,
+            event_type: "call.recording_discarded",
+        },
     }
 }
 

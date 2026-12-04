@@ -10,6 +10,8 @@
 #[cfg(test)]
 mod test;
 
+/// The owner discarding a live call's recording.
+pub mod discard_recording;
 /// Meeting invitation HTTP endpoints.
 pub mod meetings;
 
@@ -153,6 +155,7 @@ impl<S, Svc, Auth> FromRef<CallRouterState<S, Svc, Auth>> for MacroAuthorization
 /// - `POST /record/preview` — batch-fetch lightweight previews for many call ids
 /// - `GET|PUT /settings` — the caller's recording settings for calls they own
 /// - `POST /record/{call_id}/recording/stop` — the owner stops a live call's recording
+/// - `POST /record/{call_id}/recording/discard` — the owner stops a live call's recording and deletes what it recorded
 /// - `POST /record/{call_id}/recording/resume` — the owner resumes a live call's stopped recording
 pub fn call_router<S, Svc, Auth, T>(state: CallRouterState<S, Svc, Auth>) -> Router<T>
 where
@@ -252,6 +255,10 @@ where
         .route(
             "/record/{call_id}/recording/stop",
             post(stop_recording::stop_recording_handler::<S, Svc, Auth>),
+        )
+        .route(
+            "/record/{call_id}/recording/discard",
+            post(discard_recording::discard_recording_handler::<S, Svc, Auth>),
         )
         .route(
             "/record/{call_id}/recording/resume",

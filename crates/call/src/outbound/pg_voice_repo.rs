@@ -7,6 +7,7 @@ use pgvector::Vector;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::domain::models::VoiceSource;
 use crate::domain::ports::VoiceRepository;
 
 /// Cosine-distance cutoff for treating two embeddings as the same voice.
@@ -48,7 +49,11 @@ impl VoiceRepository for PgVoiceRepo {
     type Err = sqlx::Error;
 
     #[allow(clippy::disallowed_methods, reason = "legacy code. fix later")]
-    async fn upsert_voice(&self, embedding: &[f32]) -> Result<Uuid, Self::Err> {
+    async fn upsert_voice(
+        &self,
+        embedding: &[f32],
+        source: Option<VoiceSource>,
+    ) -> Result<Uuid, Self::Err> {
         let id = macro_uuid::generate_uuid_v7();
         let lock_key = embedding_advisory_lock_key(embedding);
         let vec = Vector::from(embedding.to_vec());
@@ -68,8 +73,8 @@ impl VoiceRepository for PgVoiceRepo {
                 ORDER BY embedding <=> $1 ASC
                 LIMIT 1
             ), inserted AS (
-                INSERT INTO voice (id, embedding)
-                SELECT $3, $1
+                INSERT INTO voice (id, embedding, source_call_id, source_spoken_at)
+                SELECT $3, $1, $4, $5
                 WHERE NOT EXISTS (SELECT 1 FROM nearest)
                 RETURNING id
             )
@@ -82,6 +87,8 @@ impl VoiceRepository for PgVoiceRepo {
         .bind(vec)
         .bind(VOICE_DEDUP_DISTANCE_THRESHOLD)
         .bind(id)
+        .bind(source.map(|source| source.call_id))
+        .bind(source.map(|source| source.spoken_at))
         .fetch_one(tx.as_mut())
         .await?;
         tx.commit().await?;

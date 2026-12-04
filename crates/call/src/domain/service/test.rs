@@ -288,6 +288,10 @@ impl CallRtcClient for MockRtcClient {
         unreachable!("announce_recording_stopped not exercised by these tests")
     }
 
+    async fn announce_recording_discarded(&self, _room_name: &str) -> anyhow::Result<()> {
+        unreachable!("announce_recording_discarded not exercised by these tests")
+    }
+
     async fn announce_recording_resumed(
         &self,
         _room_name: &str,
@@ -1920,6 +1924,8 @@ fn call_record_for_mutation() -> CallRecord {
         viewer_has_declined: false,
         recording_enabled: true,
         recording_stopped_at: None,
+        recording_discarded_at: None,
+        recording_discarded_by: None,
         recording_parts: Vec::new(),
         participants: Vec::new(),
         guests: Vec::new(),
@@ -3104,6 +3110,8 @@ fn summarized_call_record(custom_name: Option<&str>) -> CallRecord {
         viewer_has_declined: false,
         recording_enabled: true,
         recording_stopped_at: None,
+        recording_discarded_at: None,
+        recording_discarded_by: None,
         recording_parts: Vec::new(),
         participants: Vec::new(),
         guests: Vec::new(),

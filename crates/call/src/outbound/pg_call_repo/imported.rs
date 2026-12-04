@@ -161,6 +161,8 @@ pub(super) async fn read_imported_call_record(
         summary: call.summary,
         recording_enabled: true,
         recording_stopped_at: None,
+        recording_discarded_at: None,
+        recording_discarded_by: None,
         recording_parts: Vec::new(),
         share_with_team: call.team_share_access_level.is_some(),
         team_share_access_level: call.team_share_access_level,

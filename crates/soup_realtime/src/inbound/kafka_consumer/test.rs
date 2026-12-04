@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use call::domain::events::{
     CallListViewersUpdatedMetadata, CallRecordImportedMetadata, CallRecordSummarizedMetadata,
-    CallRecordingReadyMetadata,
+    CallRecordingDiscardedMetadata, CallRecordingReadyMetadata,
 };
 use channels::domain::broker_events::{
     ChannelDeletedMetadata, ChannelParticipantRemovedMetadata, ChannelUpdatedMetadata,
@@ -1420,6 +1420,18 @@ fn call_records_update_soup_and_recording_ready_does_not() {
         channel_id: None,
     });
     assert!(patches_from_call_event(&recording).is_empty());
+
+    // A live call whose recording was deleted drops its preview from rows.
+    let discarded = CallTopicEvent::RecordingDiscarded(CallRecordingDiscardedMetadata {
+        call_id,
+        channel_id: None,
+        actor_user_id: user(),
+        discarded_at: chrono::Utc::now(),
+    });
+    let patches = patches_from_call_event(&discarded);
+    assert_eq!(patches.len(), 1);
+    assert!(matches!(patches[0].patch, Patch::Updated(_)));
+    assert_eq!(patch_entity(&patches[0]).entity_id, call_id.to_string());
 }
 
 #[test]

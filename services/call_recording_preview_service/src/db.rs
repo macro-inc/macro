@@ -41,11 +41,13 @@ pub async fn update_preview_key(
     .await?;
 
     // A later part of a recording its owner stopped and resumed has its own
-    // file; part 0's is the call's own, above.
+    // file; part 0's is the call's own, above. A preview made for a part its
+    // owner discarded is pending deletion: the call sweeper deletes it.
     let parts = sqlx::query!(
         r#"
         UPDATE call_recording_parts
-        SET preview_key = $2
+        SET preview_key = $2,
+            files_deleted_at = NULL
         WHERE recording_key = $1
         "#,
         recording_key,

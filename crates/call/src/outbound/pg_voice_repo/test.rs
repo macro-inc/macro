@@ -28,7 +28,7 @@ fn axis_unit_vector(axis: usize) -> Vec<f32> {
 )]
 async fn upsert_voice_inserts_row(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
-    let voice_id = repo.upsert_voice(&axis_unit_vector(0)).await?;
+    let voice_id = repo.upsert_voice(&axis_unit_vector(0), None).await?;
 
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM voice WHERE id = $1")
         .bind(voice_id)
@@ -44,8 +44,8 @@ async fn upsert_voice_inserts_row(pool: Pool<Postgres>) -> anyhow::Result<()> {
 )]
 async fn upsert_voice_reuses_existing_nearby_embedding(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
-    let v1 = repo.upsert_voice(&axis_unit_vector(0)).await?;
-    let v2 = repo.upsert_voice(&axis_unit_vector(0)).await?;
+    let v1 = repo.upsert_voice(&axis_unit_vector(0), None).await?;
+    let v2 = repo.upsert_voice(&axis_unit_vector(0), None).await?;
     assert_eq!(v1, v2, "same speaker embedding should reuse one voice id");
 
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM voice")
@@ -63,8 +63,8 @@ async fn upsert_voice_inserts_distinct_id_for_different_embedding(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let repo = repo(pool);
-    let v1 = repo.upsert_voice(&axis_unit_vector(0)).await?;
-    let v2 = repo.upsert_voice(&axis_unit_vector(1)).await?;
+    let v1 = repo.upsert_voice(&axis_unit_vector(0), None).await?;
+    let v2 = repo.upsert_voice(&axis_unit_vector(1), None).await?;
     assert_ne!(v1, v2, "orthogonal voices should not be deduplicated");
     Ok(())
 }
@@ -77,7 +77,7 @@ async fn upsert_voice_inserts_distinct_id_for_different_embedding(
 )]
 async fn link_user_voice_then_get_user_voices(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = repo(pool);
-    let voice_id = repo.upsert_voice(&axis_unit_vector(0)).await?;
+    let voice_id = repo.upsert_voice(&axis_unit_vector(0), None).await?;
     repo.link_user_voice(&USER_A, &voice_id).await?;
 
     let voices = repo.get_user_voices(&USER_A).await?;
@@ -91,7 +91,7 @@ async fn link_user_voice_then_get_user_voices(pool: Pool<Postgres>) -> anyhow::R
 )]
 async fn link_user_voice_idempotent_on_duplicate(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = repo(pool);
-    let voice_id = repo.upsert_voice(&axis_unit_vector(0)).await?;
+    let voice_id = repo.upsert_voice(&axis_unit_vector(0), None).await?;
     repo.link_user_voice(&USER_A, &voice_id).await?;
     // Duplicate link must not error or insert a second row.
     repo.link_user_voice(&USER_A, &voice_id).await?;
@@ -119,7 +119,7 @@ async fn get_user_voices_empty_for_user_without_links(pool: Pool<Postgres>) -> a
 )]
 async fn find_user_by_voice_resolves_linked_user(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = repo(pool);
-    let voice_id = repo.upsert_voice(&axis_unit_vector(0)).await?;
+    let voice_id = repo.upsert_voice(&axis_unit_vector(0), None).await?;
     repo.link_user_voice(&USER_B, &voice_id).await?;
 
     assert_eq!(repo.find_user_by_voice(&voice_id).await?, Some(USER_B));
@@ -134,7 +134,7 @@ async fn find_user_by_voice_returns_none_for_unlinked_voice(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let repo = repo(pool);
-    let voice_id = repo.upsert_voice(&axis_unit_vector(0)).await?;
+    let voice_id = repo.upsert_voice(&axis_unit_vector(0), None).await?;
     assert_eq!(repo.find_user_by_voice(&voice_id).await?, None);
     Ok(())
 }
@@ -147,7 +147,7 @@ async fn find_user_by_voice_returns_none_for_unlinked_voice(
 )]
 async fn find_nearest_user_matches_identical_embedding(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = repo(pool);
-    let voice_id = repo.upsert_voice(&axis_unit_vector(0)).await?;
+    let voice_id = repo.upsert_voice(&axis_unit_vector(0), None).await?;
     repo.link_user_voice(&USER_A, &voice_id).await?;
 
     // Same embedding → cosine distance 0, well under threshold.
@@ -164,7 +164,7 @@ async fn find_nearest_user_returns_none_above_threshold(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let repo = repo(pool);
-    let voice_id = repo.upsert_voice(&axis_unit_vector(0)).await?;
+    let voice_id = repo.upsert_voice(&axis_unit_vector(0), None).await?;
     repo.link_user_voice(&USER_A, &voice_id).await?;
 
     // Orthogonal embedding → cosine distance 1.0, above 0.25.
@@ -179,8 +179,8 @@ async fn find_nearest_user_returns_none_above_threshold(
 )]
 async fn find_nearest_user_picks_closest_of_multiple(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = repo(pool);
-    let v_a = repo.upsert_voice(&axis_unit_vector(0)).await?;
-    let v_b = repo.upsert_voice(&axis_unit_vector(1)).await?;
+    let v_a = repo.upsert_voice(&axis_unit_vector(0), None).await?;
+    let v_b = repo.upsert_voice(&axis_unit_vector(1), None).await?;
     repo.link_user_voice(&USER_A, &v_a).await?;
     repo.link_user_voice(&USER_B, &v_b).await?;
 
@@ -199,9 +199,9 @@ async fn find_nearest_user_skips_unlinked_voices(pool: Pool<Postgres>) -> anyhow
     let repo = repo(pool);
     // Insert an embedding that is NOT linked to any user — the matcher
     // must ignore it even though it would be the closest row in `voice`.
-    let _unlinked = repo.upsert_voice(&axis_unit_vector(0)).await?;
+    let _unlinked = repo.upsert_voice(&axis_unit_vector(0), None).await?;
     // Enroll user_b with a perpendicular embedding (distance 1).
-    let v_b = repo.upsert_voice(&axis_unit_vector(1)).await?;
+    let v_b = repo.upsert_voice(&axis_unit_vector(1), None).await?;
     repo.link_user_voice(&USER_B, &v_b).await?;
 
     // Querying axis-0 should not return user_b at threshold 0.25, and it
@@ -222,7 +222,7 @@ async fn find_nearest_user_for_voice_resolves_via_embedding_lookup(
 ) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
     // user_a is enrolled with axis-0 vector.
-    let enrolled = repo.upsert_voice(&axis_unit_vector(0)).await?;
+    let enrolled = repo.upsert_voice(&axis_unit_vector(0), None).await?;
     repo.link_user_voice(&USER_A, &enrolled).await?;
 
     // Insert a separate transcript sample directly so this exercises the
@@ -265,11 +265,11 @@ async fn find_nearest_user_for_voice_returns_none_above_threshold(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let repo = repo(pool);
-    let v_a = repo.upsert_voice(&axis_unit_vector(0)).await?;
+    let v_a = repo.upsert_voice(&axis_unit_vector(0), None).await?;
     repo.link_user_voice(&USER_A, &v_a).await?;
 
     // A voice perpendicular to the only enrolled user — distance 1.0.
-    let orthogonal = repo.upsert_voice(&axis_unit_vector(1)).await?;
+    let orthogonal = repo.upsert_voice(&axis_unit_vector(1), None).await?;
     let match_id = repo.find_nearest_user_for_voice(&orthogonal, 0.25).await?;
     assert_eq!(match_id, None);
     Ok(())

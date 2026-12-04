@@ -580,6 +580,7 @@ impl<
             can_stop_recording: recording.can_stop,
             recording_stopped: recording.stopped,
             can_resume_recording: recording.can_resume,
+            recording_discarded: recording.discarded,
         })
     }
 
@@ -637,6 +638,7 @@ impl<
             can_stop_recording: recording.can_stop,
             recording_stopped: recording.stopped,
             can_resume_recording: recording.can_resume,
+            recording_discarded: recording.discarded,
         })
     }
 

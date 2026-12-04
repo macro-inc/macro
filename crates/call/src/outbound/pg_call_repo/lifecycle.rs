@@ -21,7 +21,7 @@ impl PgCallRepo {
         // earlier session of a resumed meeting finds nothing to archive.
         let call = sqlx::query!(
             r#"
-            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_key, preview_url, recording_started_at, recording_enabled, recording_stopped_at, share_permission_id, share_with_team, meeting_id,
+            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_key, preview_url, recording_started_at, recording_enabled, recording_stopped_at, recording_discarded_at, recording_discarded_by, share_permission_id, share_with_team, meeting_id,
                    (SELECT title FROM call_meetings WHERE id = calls.meeting_id) AS meeting_title
             FROM calls
             WHERE id = $1 AND room_name = $2
@@ -96,8 +96,8 @@ impl PgCallRepo {
                 // `share_with_team` from canonical state.
                 sqlx::query!(
                     r#"
-                    INSERT INTO call_records (id, channel_id, room_name, created_by, started_at, ended_at, duration_ms, egress_id, recording_key, preview_url, recording_started_at, share_permission_id, share_with_team, meeting_id, custom_name, recording_enabled, recording_stopped_at)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+                    INSERT INTO call_records (id, channel_id, room_name, created_by, started_at, ended_at, duration_ms, egress_id, recording_key, preview_url, recording_started_at, share_permission_id, share_with_team, meeting_id, custom_name, recording_enabled, recording_stopped_at, recording_discarded_at, recording_discarded_by)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
                     "#,
                     call_id,
                     call.channel_id,
@@ -116,6 +116,8 @@ impl PgCallRepo {
                     call.meeting_title,
                     call.recording_enabled,
                     call.recording_stopped_at,
+                    call.recording_discarded_at,
+                    call.recording_discarded_by,
                 )
                 .execute(tx.as_mut())
                 .await?;
@@ -140,13 +142,18 @@ impl PgCallRepo {
                 // The record's own columns keep describing the first session,
                 // whose recording is part 0; this session recorded into the
                 // parts its resume opened. Only the whole call's end, talk
-                // time and where its recording stopped move.
+                // time and where its recording stopped move, and a discard
+                // of this session's recording, which names who deleted it.
                 let merged = sqlx::query!(
                     r#"
                     UPDATE call_records
                        SET ended_at = GREATEST(ended_at, $2),
                            duration_ms = duration_ms + $3,
-                           recording_stopped_at = $4
+                           recording_stopped_at = $4,
+                           recording_discarded_at = COALESCE($5, recording_discarded_at),
+                           recording_discarded_by = CASE WHEN $5::timestamptz IS NULL
+                                                         THEN recording_discarded_by
+                                                         ELSE $6 END
                      WHERE id = $1
                     RETURNING ended_at, duration_ms,
                               (SELECT COUNT(*) FROM call_record_sessions WHERE call_record_id = $1) AS "later_sessions!"
@@ -155,6 +162,8 @@ impl PgCallRepo {
                     session_ended_at,
                     duration_ms,
                     call.recording_stopped_at,
+                    call.recording_discarded_at,
+                    call.recording_discarded_by,
                 )
                 .fetch_one(tx.as_mut())
                 .await?;

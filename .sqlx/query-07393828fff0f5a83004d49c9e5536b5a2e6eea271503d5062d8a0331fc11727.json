@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM voice WHERE source_call_id = $1 AND source_spoken_at >= $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "07393828fff0f5a83004d49c9e5536b5a2e6eea271503d5062d8a0331fc11727"
+}

@@ -1,5 +1,6 @@
-//! Periodic call reconciliation for missed RTC leave webhooks, and cleanup of
-//! RTC rooms that outlived their archived call.
+//! Periodic call reconciliation for missed RTC leave webhooks, cleanup of
+//! RTC rooms that outlived their archived call, and deletion of discarded
+//! recordings' files whose delete failed.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,5 +19,7 @@ pub async fn run_stale_call_sweeper<S: CallService>(service: Arc<S>, interval: D
         if let Err(error) = service.reconcile_stale_calls().await {
             tracing::error!(error = ?error, "stale call sweep failed");
         }
+        // Recorded on its own span; retried next interval.
+        service.sweep_discarded_recording_files().await.ok();
     }
 }

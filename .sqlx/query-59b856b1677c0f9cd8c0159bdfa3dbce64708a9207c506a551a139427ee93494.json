@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT call_id, part_index, recording_key, preview_key\n              FROM call_recording_parts\n             WHERE discarded_at IS NOT NULL AND files_deleted_at IS NULL\n             ORDER BY discarded_at, call_id, part_index\n             LIMIT $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "call_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "part_index",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 2,
+        "name": "recording_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "preview_key",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "59b856b1677c0f9cd8c0159bdfa3dbce64708a9207c506a551a139427ee93494"
+}

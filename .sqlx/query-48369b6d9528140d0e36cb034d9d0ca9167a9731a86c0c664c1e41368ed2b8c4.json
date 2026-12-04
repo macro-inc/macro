@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT part_index AS index, started_at, stopped_at, recording_started_at,\n               recording_key, NULL::text AS recording_url\n          FROM call_recording_parts\n         WHERE call_id = $1\n         ORDER BY part_index\n        ",
+  "query": "\n        SELECT part_index AS index, started_at, stopped_at, recording_started_at,\n               recording_key, NULL::text AS recording_url\n          FROM call_recording_parts\n         WHERE call_id = $1 AND discarded_at IS NULL\n         ORDER BY part_index\n        ",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       null
     ]
   },
-  "hash": "9b812d8027a3a182ad1fc22f0bff4640af7301c045087c9451754059c3d8cd5e"
+  "hash": "48369b6d9528140d0e36cb034d9d0ca9167a9731a86c0c664c1e41368ed2b8c4"
 }

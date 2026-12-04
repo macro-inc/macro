@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE call_recording_parts\n               SET files_deleted_at = clock_timestamp()\n             WHERE call_id = $1\n               AND part_index = $2\n               AND discarded_at IS NOT NULL\n               AND recording_key IS NOT DISTINCT FROM $3\n               AND preview_key IS NOT DISTINCT FROM $4\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8f8011a0a456cff46ca4327008a22d39bf751bdffaa7f3e86502669e06294ba0"
+}

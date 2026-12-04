@@ -471,6 +471,8 @@ fn patches_from_call_event(event: &CallTopicEvent) -> Vec<SoupRealtimePatch> {
         CallTopicEvent::Started(metadata) => metadata.call_id,
         CallTopicEvent::RecordArchived(metadata) => metadata.call_id,
         CallTopicEvent::RecordUpdated(metadata) => metadata.call_id,
+        // The live call's row drops its recording preview.
+        CallTopicEvent::RecordingDiscarded(metadata) => metadata.call_id,
         CallTopicEvent::ListViewersUpdated(metadata) => {
             // Updates still hydrate through the viewer-scoped Soup loader.
             let entity = entity(EntityType::Call, metadata.call_id);
