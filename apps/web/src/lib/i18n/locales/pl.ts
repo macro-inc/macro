@@ -1102,4 +1102,18 @@ export default {
     confirmNewTime: 'Potwierdź nowy termin',
     keepCurrentTime: 'Zachowaj obecny termin',
   },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} więcej',
+      few: '+{{count}} więcej',
+      many: '+{{count}} więcej',
+      other: '+{{count}} więcej',
+    },
+    showMoreEvents: {
+      one: 'Pokaż jeszcze {{count}} wydarzenie',
+      few: 'Pokaż jeszcze {{count}} wydarzenia',
+      many: 'Pokaż jeszcze {{count}} wydarzeń',
+      other: 'Pokaż jeszcze {{count}} wydarzenia',
+    },
+  },
 } satisfies PartialDictionary;

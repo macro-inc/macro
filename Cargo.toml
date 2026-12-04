@@ -202,6 +202,7 @@ members = [
   "crates/unfurl",
   "crates/single_flight",
   "crates/upstream_error",
+  "crates/secret_masking",
   "crates/account_manager",
   "crates/user_api_key",
   "crates/user_events",
@@ -340,6 +341,7 @@ chrono-tz = { version = "0.10.4", features = ["serde"] }
 clap = { version = "4.5.20", features = ["derive"] }
 cloudfront_sign = "0.3.0"
 cbc = { version = "0.1.2", features = ["std"] }
+cfb = "0.7.3"
 constant_time_eq = "0.3.1"
 console_error_panic_hook = "0.1.7"
 crossterm = "0.28"

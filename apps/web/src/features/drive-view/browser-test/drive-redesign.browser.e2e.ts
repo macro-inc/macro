@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('desktop My Drive unifies folders and files, supports inline expand, Grid, Columns, and long filename truncation', async ({
+test('desktop My Drive unifies folders and files, supports inline expand, Grid, and long filename truncation', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -61,20 +61,8 @@ test('desktop My Drive unifies folders and files, supports inline expand, Grid, 
     page.locator('[data-drive-card-id="folder-product"]')
   ).toBeVisible();
 
-  // Switch to Finder Miller Columns and drill 3 levels deep.
-  await page.getByRole('button', { name: 'Columns' }).click();
-  await page.locator('[data-drive-column-item="folder-product"]').click();
-  await expect(
-    page.locator('[data-drive-column-item="folder-specs"]')
-  ).toBeVisible();
-  await page.locator('[data-drive-column-item="folder-specs"]').click();
-  await expect(
-    page.locator('[data-drive-column-item="folder-q3"]')
-  ).toBeVisible();
-  await page.locator('[data-drive-column-item="folder-q3"]').click();
-  await expect(
-    page.locator('[data-drive-column-item="doc-q3-spec"]')
-  ).toBeVisible();
+  // List and Grid are the only layouts.
+  await expect(page.getByRole('button', { name: 'Columns' })).toHaveCount(0);
 });
 
 test('desktop keyboard navigation, extension-preserving inline rename, trash, undo, and Trash restore', async ({
@@ -137,6 +125,95 @@ test('desktop keyboard navigation, extension-preserving inline rename, trash, un
   await expect(page.getByText('Deprecated Onboarding Draft.md')).toBeVisible();
   await page.getByRole('button', { name: 'Restore' }).first().click();
   await expect(page.getByText('Trash is empty')).toBeVisible();
+});
+
+test('desktop inline rename and new folder fields stay usable after a commit fails', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+  const failNextCommit = () =>
+    page.evaluate(() => {
+      window.failNextDriveInlineCommit = true;
+    });
+
+  const grid = page.getByRole('grid', { name: 'Drive files' });
+  await expect(grid).toBeVisible({ timeout: 15_000 });
+
+  const startRename = async () => {
+    const pdfRow = page.getByRole('row', { name: /Employee Handbook\.pdf/ });
+    await pdfRow.hover();
+    await pdfRow.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    // Type only once the closed menu has handed focus back to the field.
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    const input = page.getByLabel('Rename Employee Handbook.pdf');
+    await expect(input).toBeFocused();
+    return input;
+  };
+
+  // A failed rename keeps the field, its text and the keyboard; Escape cancels.
+  const renameInput = await startRename();
+  await renameInput.fill('Team Handbook.pdf');
+  await failNextCommit();
+  await renameInput.press('Enter');
+  await expect(renameInput).toBeEnabled();
+  await expect(renameInput).toBeFocused();
+  await expect(renameInput).toHaveValue('Team Handbook.pdf');
+  await renameInput.press('Escape');
+  await expect(renameInput).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /Employee Handbook\.pdf/ })
+  ).toBeVisible();
+
+  // A failed new folder keeps the field; Enter retries and creates it.
+  await grid.focus();
+  await page.keyboard.press('Control+Shift+N');
+  const newFolderInput = page.getByLabel('New folder name');
+  await newFolderInput.fill('Roadmap 2027');
+  await failNextCommit();
+  await newFolderInput.press('Enter');
+  await expect(newFolderInput).toBeFocused();
+  await expect(newFolderInput).toHaveValue('Roadmap 2027');
+  await newFolderInput.press('Enter');
+  await expect(newFolderInput).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /Roadmap 2027/ })).toBeVisible();
+
+  // After a failed rename, leaving the field commits it again.
+  const retryInput = await startRename();
+  await retryInput.fill('Team Handbook.pdf');
+  await failNextCommit();
+  await retryInput.press('Enter');
+  await expect(retryInput).toBeFocused();
+  await retryInput.blur();
+  await expect(retryInput).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /Team Handbook\.pdf/ })
+  ).toBeVisible();
+
+  // A rename that fails after Drive moved away and back closes: its field is
+  // gone, and Drive's shortcuts work again.
+  const teamRow = page.getByRole('row', { name: /Team Handbook\.pdf/ });
+  await teamRow.hover();
+  await teamRow.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  const awayInput = page.getByLabel('Rename Team Handbook.pdf');
+  await expect(awayInput).toBeFocused();
+  await awayInput.fill('Handbook 2027.pdf');
+  await page.evaluate(() => {
+    window.failNextDriveInlineCommit = 'held';
+  });
+  await awayInput.press('Enter');
+  const views = page.getByRole('navigation', { name: 'Drive views' });
+  await views.getByRole('button', { name: 'Trash' }).click();
+  await views.getByRole('button', { name: 'My Drive' }).click();
+  await expect(grid).toBeVisible();
+  await page.evaluate(() => window.releaseDriveInlineCommit?.());
+  await expect(page.getByRole('textbox', { name: /^Rename / })).toHaveCount(0);
+  await grid.focus();
+  await page.keyboard.press('Control+Shift+N');
+  await expect(page.getByLabel('New folder name')).toBeFocused();
 });
 
 test('desktop large folder, empty folder, folder-scoped search with Search all of Drive, and dark mode', async ({
@@ -356,6 +433,45 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await expect(
       page.getByRole('button', { name: 'Open file filters' })
     ).toBeVisible();
+  });
+
+  test('a rename saved from an earlier opening of the item sheet leaves a later one alone', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${FIXTURE_URL}?mobile=1`);
+    await page.evaluate(() => {
+      window.holdDriveRenames = true;
+    });
+    const sheet = page.getByRole('dialog', { name: 'Q3 Operating Plan.md' });
+    const input = sheet.getByLabel('Rename Q3 Operating Plan.md');
+    const saveAs = async (name: string) => {
+      await page
+        .getByRole('button', { name: 'More actions for Q3 Operating Plan.md' })
+        .click();
+      await sheet.getByRole('button', { name: 'Rename' }).click();
+      await input.fill(name);
+      await sheet.getByRole('button', { name: 'Save' }).click();
+      await expect(input).toBeDisabled();
+    };
+
+    // The first save is still running when the sheet is dismissed.
+    await saveAs('Q3 First.md');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+
+    // A new opening of the sheet starts its own save.
+    await saveAs('Q3 Second.md');
+
+    // The first save ends: the second opening keeps its form, still saving.
+    await page.evaluate(() => window.driveRenameReleases?.[0]?.());
+    await expect(sheet).toBeVisible();
+    await expect(input).toBeDisabled();
+
+    // Its own save ends it.
+    await page.evaluate(() => window.driveRenameReleases?.[1]?.());
+    await expect(sheet).toBeHidden();
+    await expect(page.getByText('Q3 Second.md')).toBeVisible();
   });
 
   test('Shared with me touch switcher filters Direct vs Team & Channels without overflow', async ({

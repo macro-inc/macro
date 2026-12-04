@@ -1052,4 +1052,14 @@ export default {
     confirmNewTime: 'Neue Zeit bestätigen',
     keepCurrentTime: 'Aktuelle Zeit behalten',
   },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} weitere',
+      other: '+{{count}} weitere',
+    },
+    showMoreEvents: {
+      one: '{{count}} weiteren Termin anzeigen',
+      other: '{{count}} weitere Termine anzeigen',
+    },
+  },
 } satisfies PartialDictionary;

@@ -11041,6 +11041,7 @@ export const GetCompanyResponse = z.object({
       id: z.string().uuid(),
       email: z.union([z.string(), z.null()]).optional(),
       name: z.union([z.string(), z.null()]).optional(),
+      linkedinUrl: z.union([z.string(), z.null()]).optional(),
       lastInteraction: z.string().datetime({ offset: true }),
     })
   ),

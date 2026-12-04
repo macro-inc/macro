@@ -46,6 +46,7 @@ import {
   createSignal,
   For,
   Match,
+  on,
   onCleanup,
   Show,
   Switch,
@@ -73,7 +74,9 @@ import {
   driveShareProvenanceKey,
 } from '../core/drive-share-provenance';
 import type { DriveTrashItem } from '../core/drive-trash';
+import { driveLocationKey } from '../core/location-label';
 import type { DriveState } from '../core/types';
+import { createDriveActiveSelection } from '../primitives/drive-browse-state';
 import { createDriveInlineEdit } from '../primitives/drive-inline-edit';
 import { createDriveList } from '../primitives/drive-list';
 import { createDriveState } from '../primitives/drive-state';
@@ -81,7 +84,6 @@ import { createDriveUndoManager } from '../primitives/drive-undo';
 import { createDriveViewPreferences } from '../primitives/drive-view-preferences';
 import type { DriveTrashSource } from '../queries/drive-trash';
 import { DriveRedesignMobileWorkspace } from '../views/mobile/drive-redesign-mobile';
-import { DriveRedesignColumns } from '../views/redesign/drive-redesign-columns';
 import { DriveRedesignGrid } from '../views/redesign/drive-redesign-grid';
 import { DriveRedesignHeader } from '../views/redesign/drive-redesign-header';
 import { DriveRedesignList } from '../views/redesign/drive-redesign-list';
@@ -91,6 +93,41 @@ import { folderToProjectEntity } from '../views/shared/use-drive-display-items';
 
 const params = new URLSearchParams(location.search);
 const isMobileFixture = params.get('mobile') === '1';
+declare global {
+  interface Window {
+    /**
+     * Fails the next inline rename or folder create, as a refused write does;
+     * `'held'` fails it only once `releaseDriveInlineCommit` is called.
+     */
+    failNextDriveInlineCommit?: boolean | 'held';
+    releaseDriveInlineCommit?: () => void;
+    /**
+     * Holds every rename, saved or not, until its release in
+     * `driveRenameReleases` (in the order the renames started) is called.
+     */
+    holdDriveRenames?: boolean;
+    driveRenameReleases?: Array<() => void>;
+  }
+}
+const holdRename = async () => {
+  if (!window.holdDriveRenames) return;
+  await new Promise<void>((resolve) => {
+    window.driveRenameReleases = [
+      ...(window.driveRenameReleases ?? []),
+      resolve,
+    ];
+  });
+};
+const shouldFailInlineCommit = async () => {
+  const fail = window.failNextDriveInlineCommit;
+  if (fail === undefined || fail === false) return false;
+  window.failNextDriveInlineCommit = false;
+  if (fail === 'held')
+    await new Promise<void>((resolve) => {
+      window.releaseDriveInlineCommit = resolve;
+    });
+  return true;
+};
 if (isMobileFixture) {
   document.documentElement.dataset.touchDevice = 'true';
   document.documentElement.dataset.platform = 'ios';
@@ -542,11 +579,13 @@ function DriveRedesignFixture() {
   };
 
   const preferences = createDriveViewPreferences();
-  const inlineEdit = createDriveInlineEdit();
-  const [selectedEntities, setSelectedEntities] = createSignal<EntityData[]>(
-    []
+  const locationKey = createMemo(() =>
+    driveLocationKey(state.value().location)
   );
-  let clearSelectionHandler: (() => void) | undefined;
+  const inlineEdit = createDriveInlineEdit({
+    visit: createMemo(on(locationKey, () => ({}))),
+  });
+  const activeSelection = createDriveActiveSelection();
   let focusSearchHandler: (() => void) | undefined;
 
   const undo = createDriveUndoManager({
@@ -679,6 +718,7 @@ function DriveRedesignFixture() {
   let createdSeq = 1;
   const host: DriveRedesignHostActions = {
     createFolderInline: async (name, parentId) => {
+      if (await shouldFailInlineCommit()) return undefined;
       const id = `folder-created-${createdSeq++}`;
       setFolders((prev) => [
         ...prev,
@@ -695,6 +735,8 @@ function DriveRedesignFixture() {
     },
     openCreateFolderWithFiles: () => {},
     renameEntityInline: async (entity, nextName) => {
+      await holdRename();
+      if (await shouldFailInlineCommit()) return false;
       const previousName = entity.name;
       if (entity.type === 'project') {
         setFolders((prev) =>
@@ -886,16 +928,10 @@ function DriveRedesignFixture() {
     const loc = state.value().location;
     return loc.kind === 'tab' && loc.tab === 'starred';
   };
-  const isRecent = () => {
-    const loc = state.value().location;
-    return loc.kind === 'tab' && loc.tab === 'recent';
-  };
   const startInlineFolder = () => {
-    const mode = preferences.viewMode();
     inlineEdit.startCreateFolder({
       parentId: state.projectId() ?? null,
-      surface:
-        mode === 'grid' ? 'grid' : mode === 'columns' ? 'columns' : 'list',
+      surface: preferences.viewMode(),
     });
   };
 
@@ -1041,18 +1077,7 @@ function DriveRedesignFixture() {
                               };
                             })(),
                             createFolderContents,
-                            selectedEntities,
-                            setSelectedEntities,
-                            clearActiveSelection: () =>
-                              clearSelectionHandler?.(),
-                            registerClearSelection: (handler) => {
-                              clearSelectionHandler = handler;
-                              return () => {
-                                if (clearSelectionHandler === handler) {
-                                  clearSelectionHandler = undefined;
-                                }
-                              };
-                            },
+                            ...activeSelection,
                             focusSearch: () => focusSearchHandler?.(),
                             registerFocusSearch: (handler) => {
                               focusSearchHandler = handler;
@@ -1175,14 +1200,6 @@ function DriveRedesignFixture() {
                                                   </Match>
                                                   <Match when={isStarred()}>
                                                     <DriveRedesignStarred />
-                                                  </Match>
-                                                  <Match
-                                                    when={
-                                                      preferences.viewMode() ===
-                                                        'columns' && !isRecent()
-                                                    }
-                                                  >
-                                                    <DriveRedesignColumns />
                                                   </Match>
                                                   <Match
                                                     when={

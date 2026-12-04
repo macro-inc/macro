@@ -29,7 +29,11 @@ word docs, Illustrator/Photoshop files).
   `mark_document_uploaded`, `ready_imported_document`, the markdown backfill,
   `macro_db_client::docx_unzip::update_uploaded_status` and seed_cli.
 - `src/domain/docx_export.rs`: DOCX export readiness policy; empty parts mean
-  extraction is pending. Its entry point requires a checked document receipt.
+  extraction is pending, unless the unzip step kept the original upload of a
+  file without Word parts: then that is the export. A document with neither,
+  older than the upload bucket's one-day expiry (`UPLOAD_RETENTION`), is
+  `Unavailable` (404). Its entry point requires a checked
+  document receipt.
 - Native Canvas creation follows markdown: metadata → canonical shared snapshot →
   ready SyncService content, with compensation on failure. `create_canvas` and
   CreateDocument with empty Canvas content need no browser initialization.

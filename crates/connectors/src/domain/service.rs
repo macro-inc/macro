@@ -502,7 +502,12 @@ impl Connectors {
         app: &ConnectorId,
         outage: SourceOutage<'_>,
     ) -> Result<Option<ApiHandle>> {
-        let snapshot = self.snapshot(user, outage).await?;
+        // Only the sources that can count for `app`: a background sync asks
+        // this for every holder of its app, and the GitHub link (one call to
+        // the authentication service per user) never counts for another app.
+        let snapshot = self
+            .snapshot_of(user, Some(Sought::App(app)), outage)
+            .await?;
 
         Ok(snapshot
             .resolve(user)

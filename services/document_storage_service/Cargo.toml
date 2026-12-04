@@ -302,7 +302,7 @@ task_dedup = { path = "../../crates/task_dedup" }
 task_templates = { path = "../../crates/task_templates" }
 entity_templates = { path = "../../crates/entity_templates" }
 project_templates = { path = "../../crates/project_templates" }
-time_tracking = { path = "../../crates/time_tracking", features = ["inbound", "outbound"] }
+time_tracking = { path = "../../crates/time_tracking", features = ["consumer", "inbound", "outbound"] }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }

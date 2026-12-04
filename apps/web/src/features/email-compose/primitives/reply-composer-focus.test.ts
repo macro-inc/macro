@@ -76,6 +76,17 @@ describe('reply focus lifetime', () => {
     expect(document.activeElement).not.toBe(state.to);
   });
 
+  it('drops queued focus when the user leaves the composer first', () => {
+    const state = setup();
+    const onFocused = vi.fn();
+    state.focus.reply();
+    state.focus.editor(onFocused);
+    state.focus.cancel();
+    vi.runAllTimers();
+    expect(state.editor.focus).not.toHaveBeenCalled();
+    expect(onFocused).not.toHaveBeenCalled();
+  });
+
   it('disarms forward focus when keyboard navigation or outside focus takes over', () => {
     const state = setup();
     state.focus.forward();

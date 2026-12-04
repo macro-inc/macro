@@ -59,6 +59,7 @@ import {
   $getRoot,
   $getSelection,
   $isRangeSelection,
+  $setCompositionKey,
   createEditor,
   type LexicalEditor,
   type TextNode,
@@ -367,6 +368,34 @@ describe('@ trigger position', () => {
       'user-mention:@Jo',
       'text:world',
     ]);
+  });
+
+  test('ends a composition in the search when the chosen mention replaces it', () => {
+    const harness = setup(paragraphWithCaret('hello ', 6));
+    harness.type('@jo', true);
+
+    // Android keyboards compose the search term and are still composing when
+    // a person is picked.
+    harness.editor.update(
+      () => {
+        const selection = $getSelection();
+        if ($isRangeSelection(selection)) {
+          $setCompositionKey(selection.anchor.key);
+        }
+      },
+      { discrete: true }
+    );
+    harness.editor.dispatchCommand(REMOVE_INLINE_SEARCH_COMMAND, undefined);
+    harness.editor.read(() => {});
+    harness.editor.dispatchCommand(INSERT_USER_MENTION_COMMAND, {
+      userId: 'user-1',
+      email: 'jo@macro.com',
+      displayName: 'Jo',
+    });
+    harness.editor.read(() => {});
+
+    expect(harness.children()).toEqual(['text:hello ', 'user-mention:@Jo']);
+    expect(harness.editor.isComposing()).toBe(false);
   });
 
   test('stays a literal @ in the middle of a word', () => {

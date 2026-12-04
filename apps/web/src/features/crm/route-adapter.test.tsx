@@ -773,6 +773,147 @@ it('brings up the split already showing an email opened from the Overview', asyn
   expect(url()).toBe('/companies/company/acme/~/companies/email/thread-1');
 });
 
+const task = {
+  type: 'document' as const,
+  id: 'task-1',
+  name: 'Follow up',
+  fileType: 'md',
+  subType: { type: 'task' as const },
+};
+const note = {
+  type: 'document' as const,
+  id: 'note-1',
+  name: 'Note',
+  fileType: 'md',
+};
+const openedTask = {
+  itemType: 'document',
+  itemId: 'task-1',
+  itemFileType: 'md',
+  itemSubType: 'task',
+};
+const openedNote = {
+  itemType: 'document',
+  itemId: 'note-1',
+  itemFileType: 'md',
+  itemSubType: undefined,
+};
+const openedThread = { itemType: 'email', itemId: 'thread-1' };
+
+it.each([
+  ['Team', '', acme, 'team', task, openedTask, '/team/document/task-1/md/task'],
+  ['Team', '', acme, 'team', thread, openedThread, '/team/email/thread-1'],
+  ['Team', '', acme, 'team', note, openedNote, '/team/document/note-1/md'],
+  [
+    'Emails',
+    '',
+    acme,
+    'emails',
+    task,
+    openedTask,
+    '/emails/document/task-1/md/task',
+  ],
+  ['Emails', '', acme, 'emails', thread, openedThread, '/emails/thread-1'],
+  [
+    'Emails',
+    '',
+    acme,
+    'emails',
+    note,
+    openedNote,
+    '/emails/document/note-1/md',
+  ],
+  ['Tasks', '', acme, 'tasks', note, openedNote, '/tasks/document/note-1/md'],
+  [
+    'Calls',
+    '',
+    acme,
+    'calls',
+    task,
+    openedTask,
+    '/calls/document/task-1/md/task',
+  ],
+  ['Calls', '', acme, 'calls', thread, openedThread, '/calls/email/thread-1'],
+  [
+    'Projects',
+    '',
+    acme,
+    'projects',
+    task,
+    openedTask,
+    '/projects/document/task-1/md/task',
+  ],
+  [
+    'a pipeline company’s Team',
+    '/pipeline/sales',
+    acme,
+    'team',
+    task,
+    openedTask,
+    '/team/document/task-1/md/task',
+  ],
+  [
+    'a person’s Emails',
+    '',
+    maya,
+    'emails',
+    task,
+    openedTask,
+    '/emails/document/task-1/md/task',
+  ],
+] as const)(
+  'opens a reference on %s as itself and closes back to that tab (%#)',
+  async (_tab, source, record, section, entity, opened, itemPath) => {
+    const { url, shows, go } = renderCustomers(`/companies${source}`);
+    const tab = source ? 'tab:pipeline:sales' : 'tab:active';
+    const records = `records:${record.type}:${record.id}:${record.name}`;
+    const recordUrl = `/companies${source}/${record.type}/${record.id}`;
+    route.open([record]);
+    await shows(`${tab} section:- ${records}`);
+    route.setSection(section);
+    await shows(`${tab} section:${section} ${records}`);
+    expect(route.openItem(entity)).toBe(true);
+    await vi.waitFor(() => expect(route.item()?.name).toBe(entity.name));
+    expect(url()).toBe(`${recordUrl}${itemPath}`);
+    expect(route.item()).toMatchObject(opened);
+    await shows(`${tab} section:${section} ${records}`);
+
+    route.closeItem();
+    await vi.waitFor(() => expect(route.item()).toBeUndefined());
+    expect(url()).toBe(`${recordUrl}/${section}`);
+    await go(1);
+    await vi.waitFor(() => expect(route.item()?.name).toBe(entity.name));
+    expect(url()).toBe(`${recordUrl}${itemPath}`);
+  }
+);
+
+it('brings up the split already showing a task referenced on Team', async () => {
+  const { activated, paneAt, settled, url } = renderCustomers(
+    '/companies/company/acme/team/~/companies/document/task-1/md/task'
+  );
+  await vi.waitFor(() => expect(mounted).toHaveLength(2));
+  const before = activated.length;
+
+  expect(mounted[0]!.openItem(task)).toBe(true);
+  await settled();
+
+  expect(activated.slice(before)).toEqual([paneAt(1)]);
+  expect(url()).toBe(
+    '/companies/company/acme/team/~/companies/document/task-1/md/task'
+  );
+});
+
+it('reloads a task opened from Team with its tab and closes back to Team', async () => {
+  const { url, shows } = renderCustomers(
+    '/companies/pipeline/sales/company/acme/team/document/task-1/md/task'
+  );
+  await shows('tab:pipeline:sales section:team records:company:acme:');
+  expect(route.item()).toMatchObject(openedTask);
+  route.closeItem();
+  await vi.waitFor(() => expect(route.item()).toBeUndefined());
+  expect(url()).toBe('/companies/pipeline/sales/company/acme/team');
+});
+
 it('opens a file with no file type as an unknown file, not a note', async () => {
   const { url, shows } = renderCustomers('/companies');
   route.open([acme]);
