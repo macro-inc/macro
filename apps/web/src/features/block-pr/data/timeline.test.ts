@@ -622,17 +622,17 @@ describe('page-session review-thread disclosure', () => {
     createRoot((dispose) => {
       const threads = createPrThreadDisclosure(() => 'page-1');
       const outdated = reviewComment(1, 0, { originalLine: 12 });
-      const current = reviewComment(2, 0, { line: 15, originalLine: 12 });
+      const other = reviewComment(2, 0, { originalLine: 18 });
       threads.setOpen(outdated, true);
-      threads.setOpen(current, false);
-      const filtered = prPageTimelineFeed([current], [], true);
+      threads.setOpen(other, false);
+      const filtered = prPageTimelineFeed([other], [], true);
       expect(
         filtered[0].kind === 'comment' && threads.isOpen(filtered[0].comment)
       ).toBe(false);
       const refreshed = prPageTimelineFeed(
         [
           { ...outdated, pullRequestReviewId: 7 },
-          { ...current, pullRequestReviewId: 7 },
+          { ...other, pullRequestReviewId: 7 },
           comment(7, { source: 'review', reviewState: 'approved', body: '' }),
         ],
         []
@@ -643,28 +643,28 @@ describe('page-session review-thread disclosure', () => {
       expect(
         review.threads.map((thread) => threads.isOpen(thread.comment))
       ).toEqual([true, false]);
-      threads.setOpen(current, true);
-      expect(threads.isOpen({ ...current, line: null })).toBe(true);
+      threads.setOpen(other, true);
+      expect(threads.isOpen({ ...other, body: 'Updated text' })).toBe(true);
       dispose();
     });
   });
 
-  it('isolates choices by page, account and source namespace without persisting beyond the owner', () => {
+  it('isolates choices by page and account without persisting beyond the owner', () => {
     createRoot((dispose) => {
       const [scope, setScope] = createSignal('account-1:page-1');
       const threads = createPrThreadDisclosure(scope);
-      const current = reviewComment(1, 0, { line: 15 });
-      threads.setOpen(current, false);
+      const outdated = reviewComment(1, 0, { originalLine: 15 });
+      threads.setOpen(outdated, true);
       expect(threads.isOpen(comment(1))).toBe(true);
       setScope('account-1:page-2');
-      expect(threads.isOpen(current)).toBe(true);
-      threads.setOpen(current, false);
+      expect(threads.isOpen(outdated)).toBe(false);
+      threads.setOpen(outdated, true);
       setScope('account-2:page-1');
-      expect(threads.isOpen(current)).toBe(true);
+      expect(threads.isOpen(outdated)).toBe(false);
       setScope('account-1:page-1');
-      expect(threads.isOpen(current)).toBe(false);
+      expect(threads.isOpen(outdated)).toBe(true);
       const nextSession = createPrThreadDisclosure(scope);
-      expect(nextSession.isOpen(current)).toBe(true);
+      expect(nextSession.isOpen(outdated)).toBe(false);
       dispose();
     });
   });
@@ -673,15 +673,29 @@ describe('page-session review-thread disclosure', () => {
     createRoot((dispose) => {
       const [scope, setScope] = createSignal('page-1');
       const threads = createPrThreadDisclosure(scope);
-      const current = reviewComment(1, 0, { line: 15 });
+      const outdated = reviewComment(1, 0, { originalLine: 15 });
       const observed: boolean[] = [];
-      createComputed(() => observed.push(threads.isOpen(current)));
-      threads.setOpen(current, false);
-      threads.setOpen(reviewComment(2, 0), false);
+      createComputed(() => observed.push(threads.isOpen(outdated)));
+      threads.setOpen(outdated, true);
+      threads.setOpen(reviewComment(2, 0, { originalLine: 17 }), true);
       setScope('page-2');
       setScope('page-1');
-      threads.setOpen(current, true);
-      expect(observed).toEqual([true, false, true, false, true]);
+      threads.setOpen(outdated, false);
+      expect(observed).toEqual([false, true, false, true, false]);
+      dispose();
+    });
+  });
+
+  it('keeps current threads expanded and ignores stale collapse requests without losing the outdated choice', () => {
+    createRoot((dispose) => {
+      const threads = createPrThreadDisclosure(() => 'page-1');
+      const outdated = reviewComment(1, 0, { originalLine: 12 });
+      const current = { ...outdated, line: 12 };
+      threads.setOpen(outdated, true);
+      threads.setOpen(current, false);
+      expect(threads.isOpen(current)).toBe(true);
+      expect(threads.isOpen(outdated)).toBe(true);
+      expect(threads.isCollapsible(current)).toBe(false);
       dispose();
     });
   });

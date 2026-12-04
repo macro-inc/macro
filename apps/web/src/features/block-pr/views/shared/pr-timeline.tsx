@@ -9,6 +9,7 @@ import {
   StaticMarkdownContext,
 } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { plainMessageLine } from '@core/util/plain-message-line';
 import ArrowBendUpLeft from '@icon/system/regular/arrow-bend-up-left.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import CheckCircle from '@icon/system/regular/check-circle.svg';
@@ -224,14 +225,22 @@ export function PrTimelineComment(props: {
 }) {
   const { actions, threadDisclosure } = usePrPage();
   const flow = useFlow();
-  const headerId = createUniqueId();
+  const threadBodyId = createUniqueId();
   let authorLabel: HTMLSpanElement | undefined;
   const anchor = () => props.threadRoot ?? props.comment;
   const threadOpen = () =>
     props.threadRoot ? threadDisclosure.isOpen(props.threadRoot) : true;
+  const isCollapsible = () =>
+    props.threadRoot !== undefined &&
+    threadDisclosure.isCollapsible(props.threadRoot);
+  const preview = createMemo(() =>
+    threadOpen()
+      ? ''
+      : plainMessageLine(normalizeGithubMarkdown(props.comment.body))
+  );
   const setThreadOpen = (open: boolean) => {
     const root = props.threadRoot;
-    if (!root) return;
+    if (!root || !threadDisclosure.isCollapsible(root)) return;
     const interaction = beginInteraction('pr.thread.toggle');
     try {
       threadDisclosure.setOpen(root, open);
@@ -391,60 +400,72 @@ export function PrTimelineComment(props: {
         as="article"
         open={threadOpen()}
         onOpenChange={setThreadOpen}
-        class="py-3 [--sidebar-row-height:100%]"
+        class="py-3"
       >
-        <CollapsibleSection.Header class="relative h-auto min-h-11 items-start gap-3 pr-0">
-          <Tooltip.Root measureTarget={() => authorLabel}>
-            <Tooltip.Trigger
-              as={CollapsibleSection.Trigger}
-              class="absolute inset-0"
-              aria-labelledby={headerId}
-              aria-describedby={
-                !threadOpen() && (props.replies?.length ?? 0) > 0
-                  ? `${headerId}-replies`
-                  : undefined
-              }
-            />
-            <Tooltip.Portal>
-              <Tooltip.Content>{props.comment.authorLogin}</Tooltip.Content>
-            </Tooltip.Portal>
-          </Tooltip.Root>
+        <header class="flex min-w-0 items-center gap-3">
           <Show when={props.comment.authorLogin}>
             {(login) => (
               <PrGithubAvatar
                 login={login()}
-                class="pointer-events-none relative not-touch:size-(--user-icon-width) touch:size-8"
+                class="not-touch:size-(--user-icon-width) touch:size-8"
               />
             )}
           </Show>
-          <div
-            id={headerId}
-            class="pointer-events-none relative flex min-w-0 flex-1 items-start gap-2 text-xs text-ink-muted"
-          >
-            <div class="flex min-w-0 flex-col gap-1">
+          <div class="flex min-w-0 flex-1 items-center gap-2 text-xs text-ink-muted">
+            <Tooltip
+              label={props.comment.authorLogin ?? ''}
+              as="span"
+              class="min-w-0"
+              measureTarget={() => authorLabel}
+            >
               <span
                 ref={authorLabel}
-                class="truncate text-sm leading-5 font-medium text-ink"
+                class="truncate text-sm font-medium text-ink"
               >
                 {props.comment.authorLogin}
               </span>
-              <PrOpenedDate value={props.comment.createdAt} />
-            </div>
-            <CollapsibleSection.Indicator class="h-5 opacity-100" />
+            </Tooltip>
+            <PrOpenedDate value={props.comment.createdAt} class="shrink-0" />
             <Show when={prCommentIsOutdated(anchor())}>
               <PrOutdatedBadge />
             </Show>
           </div>
-        </CollapsibleSection.Header>
-        <CollapsibleSection.Content class="pt-2 pl-11">
-          {content()}
-        </CollapsibleSection.Content>
-        <Show when={!threadOpen() && (props.replies?.length ?? 0) > 0}>
-          <div
-            id={`${headerId}-replies`}
-            class="pt-2 pl-11 text-xs text-ink-muted"
-          >
-            {t('prPage.replyCount', { count: props.replies?.length ?? 0 })}
+        </header>
+        <Show when={!threadOpen() && preview()}>
+          <div class="min-w-0 pt-2 pl-11">
+            <Button
+              variant="ghost"
+              size="sm"
+              appearance="bare"
+              fullWidth
+              class="min-w-0 justify-start"
+              aria-expanded={threadOpen()}
+              aria-controls={threadBodyId}
+              onClick={() => setThreadOpen(true)}
+            >
+              <span class="min-w-0 truncate text-left font-normal text-ink-muted">
+                {preview()}
+              </span>
+            </Button>
+          </div>
+        </Show>
+        {/* Keep the controls target mounted while the disclosure body is absent. */}
+        <div id={threadBodyId} class="min-w-0">
+          <CollapsibleSection.Content class="pt-2 pl-11">
+            {content()}
+          </CollapsibleSection.Content>
+        </div>
+        <Show when={isCollapsible()}>
+          <div class="pt-2 pl-11">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={threadOpen()}
+              aria-controls={threadBodyId}
+              onClick={() => setThreadOpen(!threadOpen())}
+            >
+              {threadOpen() ? t('prPage.hideThread') : t('prPage.showThread')}
+            </Button>
           </div>
         </Show>
       </CollapsibleSection.Root>

@@ -15,13 +15,18 @@ export function createPrThreadDisclosure(scope: Accessor<string>) {
   const [choices, setChoices] = createStore<Record<string, boolean>>({});
   const key = (comment: PrPageComment) =>
     JSON.stringify([scope(), comment.source, comment.id]);
+  // Add a real resolved flag here when available; labels keep their own outdated test.
+  const isCollapsible = (comment: PrPageComment) =>
+    prCommentIsOutdated(comment);
 
   return {
+    isCollapsible,
     isOpen(comment: PrPageComment): boolean {
-      // Add the backend's resolved flag to this default-collapsed condition when available.
-      return choices[key(comment)] ?? !prCommentIsOutdated(comment);
+      if (!isCollapsible(comment)) return true;
+      return choices[key(comment)] ?? false;
     },
     setOpen(comment: PrPageComment, open: boolean) {
+      if (!isCollapsible(comment)) return;
       setChoices(key(comment), open);
     },
   };

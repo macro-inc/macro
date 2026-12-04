@@ -28,6 +28,7 @@ const cases = [
     diffs: new Map(),
     line: null,
     originalLine: 2,
+    body: 'Please **keep this example** consistent with the [shared component](https://example.com).\nThe existing implementation handles the empty state and keyboard navigation, so reuse it instead of introducing a second path.',
   },
   {
     title: 'Outdated without replies',
@@ -60,7 +61,7 @@ export function PrCommentContextPreview() {
             diffSide: 'additions',
             authorLogin: 'example-reviewer',
             authorId: 101,
-            body: 'Please keep this example consistent.',
+            body: item.body ?? 'Please keep this example consistent.',
             createdAt: '2026-01-03T00:00:00Z',
           };
           return (

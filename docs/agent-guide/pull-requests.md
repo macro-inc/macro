@@ -173,19 +173,18 @@ before code windows or comment text. Other comment rows keep their reference
 pill below metadata. Suggested-change fences render as display-only blocks.
 Review comments with no current line but a retained originalLine show a small
 **Outdated** badge with violet ink and a same-hue inset ring, distinct from running
-checks' gold. Every timeline review thread has a full-header disclosure with
-native keyboard activation and aria-expanded. Its header is one row: the name
-stacked over its muted timestamp, then the section-style caret immediately to
-the stack's right, then the Outdated badge when applicable. Top-align the avatar
-and header items; the caret centers within the name's first line, and the badge
-aligns to that line rather than the full two-line stack. File links and reply
-counts never appear in that row. When closed, only the header and an optional
-final line remain: **1 reply** or **n replies**, localized through the app's
-count-message plural rules; zero replies and expanded threads show no count.
-Outdated threads start closed and other threads start open. Choices stay with the page session
-across filtering, refreshes, Discussion collapse, tabs and responsive remounts;
-original-line anchors and reply grouping remain intact. Resolved status is not
-available yet; its future default belongs in the same centralized collapse condition.
+checks' gold. Thread headers stay on one line: avatar, name, timestamp next to the
+name, then the Outdated badge when applicable. Headers are not disclosure controls;
+there is no caret or reply count.
+Outdated threads start closed, showing one muted, truncated plain-text line from
+the first comment, then a small ghost **Show thread** button on its own line.
+Clicking the preview or button expands the header, file link and full comments.
+Expanded outdated threads end with a matching **Hide thread** button. These native
+buttons expose aria-expanded and aria-controls. Current threads always stay open
+and have no Show/Hide action. Choices remain scoped to account/page/canonical
+thread root across filtering, refreshes, tabs and responsive remounts. A future
+resolved flag belongs in the same eligibility condition; outdatedness does not
+imply resolution.
 
 The M2 merge box uses the standard raised Card slots without an outline or
 internal divider lines, retaining the canonical ambient shadow. Its main
