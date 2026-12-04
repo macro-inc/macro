@@ -40,5 +40,5 @@ echo "::add-mask::$internal_api_key"
 
 env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u DOPPLER_TOKEN \
   ENVIRONMENT=dev INTERNAL_API_KEY="$internal_api_key" \
-  "$bin" runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait \
+  "$bin" runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait --yes \
   | tee -a "$GITHUB_STEP_SUMMARY"
