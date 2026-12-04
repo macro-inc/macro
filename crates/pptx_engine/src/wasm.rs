@@ -395,3 +395,17 @@ impl PptxDocument {
         to_json(&matches)
     }
 }
+
+/// MACRO-8053: links rustybuzz into the module only to measure its size
+/// against harfrust. Not part of the editor API.
+#[cfg(feature = "shaping-rustybuzz-probe")]
+#[wasm_bindgen]
+pub fn rustybuzz_probe(font: &[u8], text: &str) -> u32 {
+    let Some(face) = rustybuzz::Face::from_slice(font, 0) else {
+        return 0;
+    };
+    let mut buffer = rustybuzz::UnicodeBuffer::new();
+    buffer.push_str(text);
+    buffer.guess_segment_properties();
+    rustybuzz::shape(&face, &[], buffer).len() as u32
+}

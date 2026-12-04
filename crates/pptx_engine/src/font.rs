@@ -5,6 +5,8 @@
 //! metric-compatible replacements, so line breaks match the original layout.
 
 pub mod arabic;
+#[cfg(feature = "shaping")]
+pub mod shaping;
 mod symbols;
 
 use crate::path::{Path, Point};
@@ -80,6 +82,9 @@ pub struct FontDb {
     outlines: Mutex<OutlineCache>,
     kerning: Mutex<HashMap<(u32, u16, u16), f32>>,
     missing: Mutex<Vec<String>>,
+    /// Faces parsed for shaping, by face id.
+    #[cfg(feature = "shaping")]
+    shaping_fonts: Mutex<HashMap<u32, harfrust::Font>>,
 }
 
 /// Families with metric-compatible (or closest available) replacements,

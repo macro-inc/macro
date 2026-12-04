@@ -18,12 +18,22 @@ wasm-bindings = []
 # Compile the bundled font set into native builds (AI tools, the corpus CLI).
 # The wasm build always includes it: the browser worker has no font directory.
 embedded-fonts = []
+# OpenType shaping (ligatures, contextual forms, marks, complex scripts)
+# through harfrust: MACRO-8053 evaluation, off by default.
+shaping = ["dep:harfrust"]
+# Links rustybuzz behind a probe export, only to measure its wasm size
+# against harfrust (MACRO-8053).
+shaping-rustybuzz-probe = ["dep:rustybuzz"]
 # The `pptx_corpus` developer CLI (rendering reports, fidelity scoring).
 cli = ["dep:clap", "embedded-fonts"]
 # JSON Schemas for the edit operations (AI tool definitions).
 schema = ["dep:schemars"]
 # OpenAPI schemas for the edit operations (the presentation HTTP routes).
 openapi = ["dep:utoipa"]
+
+[[example]]
+name = "shaping_bench"
+required-features = ["shaping", "shaping-rustybuzz-probe", "embedded-fonts"]
 
 [[bin]]
 name = "pptx_corpus"
@@ -39,6 +49,8 @@ schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 skrifa = { workspace = true }
+harfrust = { workspace = true, optional = true }
+rustybuzz = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tiny-skia = { workspace = true }
 utoipa = { workspace = true, optional = true }
