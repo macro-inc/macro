@@ -905,7 +905,10 @@ description editor for the fields beside it (an Escape the mention search
 takes stays), a folded summary opened by Enter or a click focuses the first
 field it reveals, and `?popover` opens a new event in the real popover split,
 with the composer's chunk held until the test calls `loadComposer`, which must
-start on the title.
+start on the title. A title stays on one line: Shift+Enter adds no line, a
+pasted one goes in as a space with the caret after it, a title imported with
+one keeps it until edited, Enter saves, and on a phone Return puts the
+keyboard away.
 
 An agent's event draft (the real `CalendarDraftComposer` over the calendar and
 inbox queries, with its preview) has a backend-free desktop/phone regression:
