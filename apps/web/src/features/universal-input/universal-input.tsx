@@ -16,7 +16,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
 import { openEntityInSplitFromUnifiedList } from '../next-soup/utils';
 import { createInputActions } from './actions';
-import { DraftEditor } from './components/draft-editor';
+import { DraftEditor, followDraftEdits } from './components/draft-editor';
 import type { InputSession } from './context/input-session';
 import { emptyDraft, fieldsSchema } from './core/input';
 import { createInferenceSource } from './inference';
@@ -71,9 +71,6 @@ function InputContent(props: {
     telemetry.parent
   );
   onCleanup(inference.dispose);
-  // A draft given back with its text selected starts over when its first
-  // edit replaces all of that text; any other edit keeps its type and fields.
-  let restored = session.draft !== undefined;
   const controller = createUniversalInput({
     ...inference,
     initialDraft: session.draft ?? { ...emptyDraft(), text: session.text },
@@ -89,6 +86,10 @@ function InputContent(props: {
     },
   });
   setState(controller);
+  const onDraftEdit = followDraftEdits(controller, {
+    restored: session.draft !== undefined,
+    onTextChange: (text, edit) => session.onTextChange(text, edit),
+  });
   createEffect(controller.observeReady);
   createEffect(() => session.onSendingChange?.(controller.sending()));
   onCleanup(() => session.onSendingChange?.(false));
@@ -134,15 +135,7 @@ function InputContent(props: {
             config={editor}
             text={controller.draft().text}
             disabled={controller.sending()}
-            onChange={(text, edit) => {
-              if (controller.sending()) return;
-              if (restored) {
-                if (edit.replacedAll) controller.setText('');
-                restored = false;
-              }
-              controller.setText(text);
-              session.onTextChange(text, { composing: edit.composing });
-            }}
+            onChange={onDraftEdit}
             initialSelection={session.selection}
             onSubmit={() =>
               fireAndForget(controller.submit(), 'universal-input')

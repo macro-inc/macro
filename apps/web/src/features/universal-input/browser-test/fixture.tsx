@@ -60,7 +60,7 @@ import { matchesTokenSubsequences } from '@core/util/string';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, Show } from 'solid-js';
-import { DraftEditor } from '../components/draft-editor';
+import { DraftEditor, followDraftEdits } from '../components/draft-editor';
 import type { InputDisplay } from '../context/capabilities';
 import type { InputSession } from '../context/input-session';
 import {
@@ -803,7 +803,10 @@ export function UniversalInputFixture(
       ? (props.command.draft ?? { ...emptyDraft(), text: props.command.text })
       : undefined,
   });
-  let restored = props.command?.draft !== undefined;
+  const onDraftEdit = followDraftEdits(state, {
+    restored: props.command?.draft !== undefined,
+    onTextChange: (text, edit) => props.command?.onTextChange(text, edit),
+  });
   createEffect(
     on(
       () => props.command?.text,
@@ -922,17 +925,7 @@ export function UniversalInputFixture(
                             text={state.draft().text}
                             disabled={state.sending()}
                             initialSelection={props.command?.selection}
-                            onChange={(text, edit) => {
-                              if (state.sending()) return;
-                              if (restored) {
-                                if (edit.replacedAll) state.setText('');
-                                restored = false;
-                              }
-                              state.setText(text);
-                              props.command?.onTextChange(text, {
-                                composing: edit.composing,
-                              });
-                            }}
+                            onChange={onDraftEdit}
                             onSubmit={() =>
                               fireAndForget(state.submit(), 'universal-input')
                             }
