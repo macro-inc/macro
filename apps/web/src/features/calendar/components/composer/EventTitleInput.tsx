@@ -1,4 +1,6 @@
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { TextField } from '@ui';
+import { keepTitleOnOneLine } from './title-input';
 
 /** The event title field shared by full and embedded event composers. */
 export function EventTitleInput(props: {
@@ -19,6 +21,13 @@ export function EventTitleInput(props: {
         rows={1}
         autoResize
         submitOnEnter
+        enterkeyhint={isTouchDevice() ? 'done' : undefined}
+        aria-multiline="false"
+        onBeforeInput={(event) => {
+          // A title is one line: on touch, Return puts the keyboard away.
+          if (keepTitleOnOneLine(event) && isTouchDevice())
+            event.currentTarget.blur();
+        }}
         placeholder="New event"
         aria-label="Title"
         autofocus={props.autofocus}

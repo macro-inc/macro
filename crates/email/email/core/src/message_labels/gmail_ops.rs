@@ -14,6 +14,8 @@ use crate::mailbox::connection::ConnectionSourceError;
 use anyhow::anyhow;
 use email_types::gmail::gmail_ops::{GmailOpsOperation, GmailOpsPubsubMessage};
 use email_types::service::pubsub::{DetailedError, FailureReason, ProcessingError};
+use std::time::Duration;
+use tracing::field;
 
 /// Why an operation goes back to the retry queue, as its span and events
 /// record it.
@@ -97,7 +99,33 @@ pub enum GmailOpsDisposition {
         data: GmailOpsPubsubMessage,
         /// Original classified failure for the existing event.
         error: DetailedError,
+        /// How long until the next delivery, for a write Gmail or the request
+        /// gate turned away; otherwise the queue's visibility timeout decides.
+        retry_in: Option<Duration>,
     },
+}
+
+/// A failed attempt: its classified error and, for a write turned away on the
+/// retry queue, how long it waits before the next try.
+#[derive(Debug)]
+struct Failure {
+    error: ProcessingError,
+    retry_in: Option<Duration>,
+}
+
+impl From<ProcessingError> for Failure {
+    fn from(error: ProcessingError) -> Self {
+        Self {
+            error,
+            retry_in: None,
+        }
+    }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.error.fmt(f)
+    }
 }
 
 /// Processes a delivered Gmail operation through persistence, provider, and retry ports.
@@ -118,10 +146,13 @@ where
     G: GmailMailboxOperations,
     Q: GmailOpsRetryQueue,
 {
-    /// Decide the delivery's outcome, including malformed bodies and retry routing.
+    /// Decide the delivery's outcome, including malformed bodies and retry
+    /// routing. `receives` counts the queue's deliveries of this message, this
+    /// one included.
     pub async fn process(
         &self,
         extracted: anyhow::Result<GmailOpsPubsubMessage>,
+        receives: u32,
     ) -> GmailOpsDisposition {
         let data = match extracted {
             Ok(data) => data,
@@ -130,9 +161,12 @@ where
                 return GmailOpsDisposition::InvalidDelete(e);
             }
         };
-        match inner_process_message(self, &data).await {
+        match inner_process_message(self, &data, receives).await {
             Ok(()) => GmailOpsDisposition::DoneDelete,
-            Err(ProcessingError::NonRetryable(error)) => {
+            Err(Failure {
+                error: ProcessingError::NonRetryable(error),
+                ..
+            }) => {
                 let log = if matches!(
                     error.reason,
                     FailureReason::GmailApiRateLimited
@@ -145,26 +179,34 @@ where
                 };
                 GmailOpsDisposition::FailureDelete { data, error, log }
             }
-            Err(ProcessingError::Retryable(error)) => {
-                GmailOpsDisposition::LeaveForRedelivery { data, error }
-            }
+            Err(Failure {
+                error: ProcessingError::Retryable(error),
+                retry_in,
+            }) => GmailOpsDisposition::LeaveForRedelivery {
+                data,
+                error,
+                retry_in,
+            },
         }
     }
 }
 
 #[tracing::instrument(
-    skip(ctx, data),
+    skip(ctx, data, receives),
     fields(
         link_id = %data.link_id,
         queue = queue_name(ctx.retry_worker),
         retry_reason = tracing::field::Empty,
+        retry.attempt = field::Empty,
+        retry.delay_ms = field::Empty,
     ),
     err
 )]
 async fn inner_process_message<R, G, Q>(
     ctx: &GmailOpsService<R, G, Q>,
     data: &GmailOpsPubsubMessage,
-) -> Result<(), ProcessingError>
+    receives: u32,
+) -> Result<(), Failure>
 where
     R: GmailOpsLinks + GmailLabelWrites,
     G: GmailMailboxOperations,
@@ -218,17 +260,23 @@ where
         ),
     };
     if let Err(error) = operation_result {
-        let processing_error = match error {
+        let failure = match error {
             labels::OperationError::Gmail(error) => {
-                error_policy::handle_email_api_error(ctx, data, error).await
+                error_policy::handle_email_api_error(ctx, data, error, receives).await
             }
             labels::OperationError::Database(source) => ProcessingError::Retryable(DetailedError {
                 reason: FailureReason::DatabaseQueryFailed,
                 source,
-            }),
-            labels::OperationError::WaitingForNewerWrite => wait_in_retry_queue(ctx, data).await,
+            })
+            .into(),
+            labels::OperationError::WaitingForNewerWrite => {
+                wait_in_retry_queue(ctx, data).await.into()
+            }
         };
-        return Err(prefix_error_source(processing_error, operation_name));
+        return Err(Failure {
+            error: prefix_error_source(failure.error, operation_name),
+            retry_in: failure.retry_in,
+        });
     }
     tracing::debug!(operation_name, "Successfully processed Gmail operation");
     Ok(())
@@ -246,7 +294,7 @@ async fn wait_in_retry_queue<R, G, Q: GmailOpsRetryQueue>(
     if ctx.retry_worker {
         return ProcessingError::Retryable(waiting());
     }
-    if let Err(enqueue_error) = ctx.retry_queue.enqueue(data.clone()).await {
+    if let Err(enqueue_error) = ctx.retry_queue.enqueue(data.clone(), Duration::ZERO).await {
         return ProcessingError::Retryable(DetailedError {
             reason: FailureReason::SqsEnqueueFailed,
             source: enqueue_error

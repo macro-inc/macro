@@ -313,6 +313,15 @@ async fn main() -> anyhow::Result<()> {
         sqs_client.clone(),
         RateBudget::Live,
     );
+    let email_api_sync = compose_email_api(
+        db.clone(),
+        config.gmail_gcp_queue.to_string(),
+        auth_service_client.clone(),
+        redis_conn.clone(),
+        gate_conn.clone(),
+        sqs_client.clone(),
+        RateBudget::Sync,
+    );
     let outlook_repository =
         email_api_client_outbound::OutlookApiClientRepository::with_gate(Arc::new(
             email_service::outbound::email_api::RedisMicrosoftRequestGate::new(
@@ -583,7 +592,7 @@ async fn main() -> anyhow::Result<()> {
         let db_inbox_sync = db.clone();
         let sqs_client_inbox_sync = sqs_client.clone();
         let contacts_ingress_inbox_sync = contacts_ingress.clone();
-        let email_api_inbox_sync = email_api_live.clone();
+        let email_api_inbox_sync = email_api_sync.clone();
         let redis_client_inbox_sync = redis_client.clone();
         let notification_ingress_service_inbox_sync = notification_ingress_service.clone();
         let sfs_client_inbox_sync = sfs_client.clone();
@@ -625,7 +634,7 @@ async fn main() -> anyhow::Result<()> {
         let db_inbox_sync = db.clone();
         let sqs_client_inbox_sync = sqs_client.clone();
         let contacts_ingress_inbox_sync = contacts_ingress.clone();
-        let email_api_inbox_sync = email_api_live.clone();
+        let email_api_inbox_sync = email_api_sync.clone();
         let redis_client_inbox_sync = redis_client.clone();
         let notification_ingress_service_inbox_sync = notification_ingress_service.clone();
         let sfs_client_inbox_sync = sfs_client.clone();
@@ -779,7 +788,10 @@ async fn main() -> anyhow::Result<()> {
         (LinkManagerLane::Maintenance, link_maintenance_worker),
     ] {
         let db_link_manager = db.clone();
-        let email_api_link_manager = email_api_live.clone();
+        let email_api_link_manager = match lane {
+            LinkManagerLane::Interactive => email_api_live.clone(),
+            LinkManagerLane::Maintenance => email_api_sync.clone(),
+        };
         let auth_service_client_link_manager = auth_service_client.clone();
         let redis_client_link_manager = redis_client.clone();
         let sqs_client_link_manager = sqs_client.clone();

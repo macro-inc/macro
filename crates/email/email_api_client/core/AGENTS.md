@@ -46,6 +46,9 @@ adapters are `crates/email/email_api_client/outbound`.
 
 ## Gotchas
 
+- A gate names the limit that refused a request with `RateLimitRefusal::by`,
+  which becomes `RateLimitOrigin::Gate(limit)`; `EmailApiClientServiceImpl`
+  logs refusals at DEBUG, and the gate itself decides which to report louder.
 - Undated provider drafts use creation time for All Mail eligibility; spam/junk
   and trash remain excluded. Keep ingestion, recomputation, and cached projections aligned.
 - `#![deny(missing_docs)]`.

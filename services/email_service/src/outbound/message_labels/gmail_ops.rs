@@ -303,9 +303,16 @@ pub struct GmailOpsQueue(pub sqs_client::SQS);
 impl GmailOpsRetryQueue for GmailOpsQueue {
     type Err = InboxPersistenceError;
 
-    async fn enqueue(&self, message: GmailOpsPubsubMessage) -> Result<(), Self::Err> {
+    async fn enqueue(
+        &self,
+        message: GmailOpsPubsubMessage,
+        delay: std::time::Duration,
+    ) -> Result<(), Self::Err> {
         self.0
-            .enqueue_gmail_ops_retry_notification(message)
+            .enqueue_gmail_ops_retry_notification(
+                message,
+                crate::util::sqs_delay::whole_seconds(delay),
+            )
             .await
             .map_err(Into::into)
     }
