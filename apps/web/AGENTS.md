@@ -585,8 +585,11 @@ and the outside-message popup:
 The same fixture exercises the real call panel and resize hosts with empty/populated
 threads, tab changes, and reopening; check composer geometry in the browser, not jsdom.
 Set `CALL_FULL_HOST=true` for the real CallOverlay host, Work gating against
-`origin/main`, and desktop toggle geometry; only call media and Work transport
-boundaries are substituted. No hosted account data is accessed.
+`origin/main`, and desktop toggle geometry; only call media, the sharing toggle
+and Work transport boundaries are substituted. `?sharing=team|channel|private`
+on its `call-overlay.html` gives the recording pill at the start of the desktop
+control bar its After the call ends choices, and `&footer` adds a meeting's
+Copy Meeting Url. No hosted account data is accessed.
 Keep the desktop discussion card attached across docked/overlay changes, and
 verify wrapped-thread reading gaps, drafts, fullscreen navigation, and local-volume
 indicators across call surfaces. Verify call-panel changes in the full call host
@@ -608,24 +611,27 @@ leaves, no notice when the owner did not ask, no pill when the call isn't
 recorded) have a backend-free desktop/phone regression over a scripted
 call service, light and dark:
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`.
-The owner stopping a call's recording (clicking or tapping the Recording pill,
-which is a button only for the owner, or the More menu's item on desktop; the
-confirm, a failed stop, and everyone's pill saying Recording stopped for as
-long as it is stopped, in the same box and frame as Recording) and resuming it
-(the stopped pill or the More menu, then the confirm; everyone's pill saying
-Recording resumed, back in its box from before the stop and on top of the
-stage, and the Join or Disconnect notice again for whoever never agreed; a
-resume that fails after the room heard of it leaving the owner on Resume) runs
-in the full call host. The confirm closes at once and the owner's pill flips
-with a spinner, in a box the dot's size, until the server answers
-(`createCallRecording`'s `pending`),
-going back with a toast when it refuses or when the room later says a resume
-failed (`resumeFailed`); `recordingLatency=<ms>` sets the fixture server's
-answer time. The chip sits on an opaque backing so nothing behind it shows
-through, the closed confirm hands focus back to the chip or the More button,
-and on phones the stage starts below the chip while the call is recorded, so
-it covers no tile action:
-`CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
+The owner stopping a call's recording (the recording pill's menu in the
+desktop control bar, tapping the phone's Recording chip, which is a button
+only for the owner, or the More menu's item on desktop; the confirm, a failed
+stop, and everyone's pill or chip saying Recording stopped for as long as it is
+stopped, the chip in the same box and frame as Recording) and resuming it (the
+stopped pill or chip, or the More menu, then the confirm; everyone's pill saying
+Recording resumed, the chip back in its box from before the stop and on top of
+the stage, and the Join or Disconnect notice again for whoever never agreed; a
+resume that fails after the room heard of it leaving the owner on Resume), and
+the desktop pill's own cases (where the recording goes, its menu, no top chip,
+folding its name; `RECORDING_PILL_SCREENSHOT_DIR` saves light and dark
+screenshots) run in the full call host. The confirm closes at once and the
+owner's pill or chip flips with a spinner, in a box the dot's size, until the
+server answers (`createCallRecording`'s `pending`), going back with a toast
+when it refuses or when the room later says a resume failed (`resumeFailed`);
+`recordingLatency=<ms>` sets the fixture server's answer time. The phone's chip
+sits on an opaque backing so nothing behind it shows through, the closed
+confirm hands focus back to the pill, chip or More button, and on phones the
+stage starts below the chip while the call is recorded, so it covers no tile
+action:
+`CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts recording-pill.browser.e2e.ts`.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
