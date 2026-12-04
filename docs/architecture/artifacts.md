@@ -4,12 +4,13 @@ An artifact is an HTML page an agent writes and saves as a Macro document.
 This page covers what is built: the document type, versions, where files
 live, how a page is served and framed, the content token, the runtime that
 lets a page call the SDK as its viewer, consent, embeds, rail pins, sharing,
-the agent surface, an artifact's own database, shared reads, public links and
-refreshes from a routine.
+the agent surface, an artifact's own database, shared reads, public links,
+refreshes from a routine, remix and the team gallery.
 The product design and the phases still to come are in
 [the artifacts platform design](../design/artifacts-platform.md); this is
 phases 2 (static artifacts), 3 (the runtime), 4 (its own database), 5
-(shared reads), 6 (refresh from a routine) and 7 (public links). Code: `crates/artifacts`, hosted by
+(shared reads), 6 (refresh from a routine) and 7 (public links), and of
+phase 8 the gallery and remix. Code: `crates/artifacts`, hosted by
 `services/document_storage_service`, and `apps/web/src/features/block-artifact`.
 
 Everything here is behind the `enable-artifacts` flag: the web app hides the
@@ -27,7 +28,8 @@ An artifact is a `Document` with file type `artifact` (mime
 mentions are the document ones. There is no artifact entity type. The
 `artifacts` table holds only what a document does not, one row per artifact,
 written when it is created: `database_id` (its own database), the remix
-origin and the gallery listing.
+origin (`remixed_from_document_id`, `remixed_from_version`) and the gallery
+listing (`gallery`, `gallery_team_id`, `gallery_team_share`).
 
 - Only the artifact domain creates one, through the documents domain's
   creation use case (`DocumentCreator::create_artifact`), so owner, folder,
@@ -164,6 +166,9 @@ public link's routes take no credential.
 | `GET`, `POST`, `DELETE /artifacts/{id}/consent` | view, a person in the app | Read, grant (keeping a live one) or withdraw the viewer's consent. |
 | `GET /artifacts/pins` | a person in the app | The caller's rail pins to artifacts they can still open, oldest first. |
 | `PUT`, `DELETE /artifacts/{id}/pin` | view to pin; none to unpin | Pin to or remove from the caller's rail; at most 12, 409 past it. |
+| `POST /artifacts/{id}/remix` | view, not a visitor | A new artifact the caller owns from the current version; see [Remix](#remix). 201. |
+| `GET /artifacts/gallery` | team member | The team's gallery: listed artifacts the caller can open, newest saved first. |
+| `GET`, `PUT /artifacts/{id}/gallery` | recorded owner, a person in the app | Read or set whether it is listed; see [Team gallery](#team-gallery). |
 
 A person's level for the page comes from a grant to them, a channel or a
 team. When only the artifact's link lets a signed-in person in, a member of
@@ -742,12 +747,90 @@ first, says what a visitor sees and offers "View as visitor".
   the documents domain, as the share dialog would. The owner can turn the
   link off in the share dialog.
 
+## Remix
+
+`POST /artifacts/{id}/remix` (`ArtifactsApi::remix`, `service/remix.rs`)
+makes a new artifact for the caller from the current version of one they can
+open, as their own: they own it, its link sharing is off, and, like a new
+artifact, a remix made by an agent in a channel starts shared with that
+channel. Visitors on a public link are refused, as for reading files.
+
+- **Version 1** is the original's current files, scenes, runtime and
+  declarations, saved as "Remixed from <name> version <n>" by the caller.
+  Each file's bytes are copied server-side into the remix's own prefix
+  (`ArtifactObjects::copy`, an S3 copy), so the remix serves without the
+  original.
+- **Its own database.** When the original keeps one, the remix gets an empty
+  copy of its structure (tables, columns, options and views, no rows), owned
+  by the caller (`DatabaseDuplicateService` with
+  `DuplicateContents::Structure`, through `ArtifactDatabases::duplicate_structure`).
+  Anyone the original is shared with (a grant to them, a channel or a team)
+  reads its database through it, so the structure shows them nothing new.
+  The link is no such grant: someone here only by the link, or remixing an
+  original whose database was removed, gets a fresh one.
+- **Shared reads of its own database read the copy.** Each declared shared
+  read whose saved query was saved against the original's database names a
+  copy of that query, the same SQL saved against the remix's database by the
+  caller (`ArtifactDatabases::duplicate_queries`, the databases domain's
+  `DatabaseDuplicateService::duplicate_queries`). The caller owns that
+  database, so they can approve the read, and it shares their rows, never the
+  original's. Only a remixer who got a copy of the structure gets copies of
+  the queries, for the same reason. A read of any other database, and every
+  read of a remix by link alone, keeps its query.
+- **What stays behind:** approvals, data, consents, pins and sharing. The
+  declared shared reads and refreshes come over and wait for the new owner's
+  approval, which needs them to own the database or routine.
+- **The origin** is recorded in `artifacts` and returned as `remixedFrom`
+  (`{documentId, version}`; the document id goes null once the original is
+  deleted). The gallery counts remixes from it.
+- Everything is made, or nothing: a remix whose copy or save fails removes
+  its document and the database made for it. The name is "<name> remix"
+  unless one is given, cut to fit the 200-character limit.
+
+## Team gallery
+
+The gallery is where a team finds artifacts to open and remix
+(`domain/gallery/`, `inbound/gallery_router.rs`).
+
+- **Listing** is the recorded owner's decision, a person in the app
+  (`person_only`, as for shared reads; `PUT /artifacts/{id}/gallery` is a send
+  in every agent scope), because it shares the artifact with their team. When
+  the team has no explicit share of it, listing gives it one at View through
+  the documents domain's own sharing edit (`edit_document`, run with the
+  owner's receipt) and records that it did (`gallery_team_share`), before
+  making it: a share that then fails leaves the artifact unlisted. A team
+  share that already exists is kept as it is. An owner on no team has no
+  gallery (400).
+- **Unlisting** removes the team share only when the listing made it and it
+  is still View; a share the owner set, or raised since, stays.
+- **Reading** (`GET /artifacts/gallery`) lists the artifacts listed in the
+  caller's team (`gallery_team_id`, the owner's team when they listed it,
+  through the partial index `artifacts_gallery_team_idx`) whose owner is
+  still on it (`owner_team`), out of the trash, at most 200, newest saved
+  first, with their current version and remix count, then keeps only those
+  the caller can still open (one batch access query): the owner can take the
+  team share back in the share dialog without unlisting. An owner who moves
+  team lists again in the new one.
+- **In the web app** the gallery is one tab of the Artifacts page,
+  `/app/artifacts` (`block-artifact/gallery-route-view.tsx`), which lists
+  every artifact the person can open: their own and those shared with them
+  come from the Soup listing narrowed to file type `artifact`
+  (`useArtifactDocuments`, the 200 newest), the team's listings from
+  `GET /artifacts/gallery`, merged by document (`core/gallery.ts`). A person on
+  no team has the page without the gallery tab. It is reached from the rail's
+  Artifacts button above pinned artifacts and, on a phone, from the dock's
+  More drawer. Desktop shows cards, touch a list; each opens or remixes its
+  artifact. The owner lists one from the Access tab of its share dialog,
+  which says what the team will see (or, for an owner on no team, why there
+  is no gallery); every viewer finds Remix in its title menu.
+
 ## Agent surface
 
 `macro.artifacts` in the SDK (`packages/sdk/src/entities/artifacts`), which
-code-mode agents and SDK users share: `create`, `byId`, and on an `Artifact`
-(a `Document`) `current`, `versions`, `pageVersion`, `files` (read back),
-`publish`, `restoreVersion` and `database()`. `publish` sends every file of
+code-mode agents and SDK users share: `create`, `byId`, `gallery`, and on an
+`Artifact` (a `Document`) `current`, `versions`, `pageVersion`, `files` (read
+back), `publish`, `restoreVersion`, `remix`, `remixedFrom` and `database()`.
+Listing in the gallery is the owner's, in the app, and not in the SDK. `publish` sends every file of
 the new version, and `database: true` (or a `Database` the owner owns) for a
 page that keeps data; it is refused when someone saved after its base
 version. The namespace's `@agent` guidance tells agents what a page cannot do
@@ -803,7 +886,8 @@ document card again.
 
 ## Traces
 
-`artifact.create`, `artifact.publish`, `artifact.restore`, `artifact.get`,
+`artifact.create`, `artifact.publish`, `artifact.restore`, `artifact.remix`
+(source and new document id, version), `artifact.get`,
 `artifact.versions`, `artifact.version`, `artifact.files`, `artifact.view`
 (document id, version, scene), `artifact.database_rows` (document and
 database id, op count), `artifact.visitor_view`, `artifact.visitor_preview`,
@@ -818,6 +902,10 @@ around `artifact.content`
 shown), `artifact.pin` and `artifact.unpin`. In the web app each page request
 is an `artifact.page_request` span (kind, write, status, gesture). Tokens and
 credentials are never recorded.
+
+Gallery: `artifact.gallery.{listing,set_listed,list}` (document or team id;
+`set_listed` records whether listing made the team share or unlisting
+removed it, `list` how many are listed and shown).
 
 Shared reads: `artifact.shared_read.{overview,preview,approve,revoke,refresh_now,serve,exposing}`
 (document id, name, grant id, row count; never rows), `artifact.shared_read.refresh`

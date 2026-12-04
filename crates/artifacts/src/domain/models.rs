@@ -290,6 +290,27 @@ pub struct CreateArtifact {
     pub origin_session: Option<uuid::Uuid>,
 }
 
+/// A request to remix an artifact: a new one, owned by whoever remixes it,
+/// with the current version's files and declarations, an empty copy of its
+/// database's structure, and none of its approvals, data or sharing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemixArtifact {
+    /// The new artifact's name; "<name> remix" when omitted.
+    pub name: Option<String>,
+    /// The agent session that remixed it, if any: like a new artifact, a
+    /// remix starts shared with the channel that session was started in.
+    pub origin_session: Option<uuid::Uuid>,
+}
+
+/// The artifact and version an artifact was remixed from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemixOrigin {
+    /// The artifact it was copied from; `None` once that one is deleted.
+    pub document_id: Option<String>,
+    /// The version copied.
+    pub version: VersionNumber,
+}
+
 /// An artifact with the version it serves.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Artifact {
@@ -299,6 +320,8 @@ pub struct Artifact {
     pub name: String,
     /// The database it keeps its own data in, when it has one.
     pub database_id: Option<uuid::Uuid>,
+    /// Where it was remixed from, when it is a remix.
+    pub remixed_from: Option<RemixOrigin>,
     /// The served version: the highest number.
     pub current: ArtifactVersion,
 }

@@ -23,7 +23,7 @@ mod test;
 pub mod transfer;
 /// A board's card places: `GET /{id}/views/{view_id}/positions`.
 pub mod views;
-use crate::domain::duplicate::DatabaseDuplicateService;
+use crate::domain::duplicate::{DatabaseDuplicateService, DuplicateContents};
 use crate::domain::sharing::DatabaseSharingService;
 use crate::domain::transfer::DatabaseTransferService;
 use casts::{column_casts_handler, column_conversion_handler};

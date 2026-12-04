@@ -24,6 +24,9 @@ threads, pins, recents, notifications, folders, activity.
   entity access and the notification ingress for them, and `src/server.rs`
   runs their `artifact-shared-reads` consumer of `macro.databases` and their
   refresher (`artifacts::inbound::database_events`) on the consumer tracker.
+  The team gallery mounts beside them (`gallery_router`), with
+  `DssArtifactDocuments` setting the owner's team share through
+  `edit_document`.
   Refreshes mount beside them (`refresh_router`); `src/outbound/artifact_refresh.rs`
   reads and runs the owner's routines through the scheduled-action service
   (`ScheduledActionServiceUrl`) as an internal caller acting for the owner.

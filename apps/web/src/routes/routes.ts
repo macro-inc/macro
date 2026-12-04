@@ -625,6 +625,13 @@ export const forYouRoute = defineRoute({
   claim: () => ({ namespace: 'component', id: 'for-you' }),
 });
 
+/** The team's artifact gallery: artifacts teammates listed to open and remix. */
+export const artifactGalleryRoute = defineRoute({
+  id: 'view-artifact-gallery',
+  path: 'artifacts',
+  claim: () => ({ namespace: 'component', id: 'artifact-gallery' }),
+});
+
 export const passwordsRoute = defineRoute({
   id: 'view-passwords',
   path: 'passwords',

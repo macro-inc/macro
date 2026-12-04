@@ -1892,6 +1892,7 @@ dependencies = [
  "macro_event_broker",
  "macro_user_id",
  "model",
+ "model-entity",
  "model-error-response",
  "model_owner",
  "model_user",

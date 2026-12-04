@@ -1023,8 +1023,17 @@ will see it.
 
 The title menu gains Remix, which copies the artifact's code and what it
 declares into a new one owned by the person who remixed it. Approvals,
-data, consents and sharing do not carry over. The open stack has no
-duplicate.
+data, consents and sharing do not carry over; its own database comes over as
+an empty copy of its structure, and its shared reads of that database read
+the copy.
+
+The team gallery (a tab of the Artifacts page, `/app/artifacts`, from the
+rail, which also lists the person's own artifacts and those shared with
+them) lists the artifacts a team's members listed, to open and remix. Listing is the recorded owner's
+choice, from the Access tab, and shares the artifact with their team at Can
+view when the team had no share of it; unlisting takes back only that share.
+So the gallery never shows a teammate something they cannot open, and an
+artifact that shares data says so before it is listed.
 
 ### Other surfaces
 
@@ -1100,8 +1109,8 @@ Each step is useful by itself and ships behind the artifacts feature flag.
    when opened.
 7. **Public links,** once the requirements under [Outside the
    organization](#outside-the-organization) are met.
-8. **Gallery and remix, sends through a review, and agent sessions started
-   from a page.**
+8. **Gallery and remix** (built), **sends through a review, and agent
+   sessions started from a page.**
 
 ## Open questions
 

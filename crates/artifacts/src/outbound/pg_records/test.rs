@@ -2,6 +2,8 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 use super::*;
 
+mod gallery;
+
 const DOCUMENT: &str = "0190f5a0-0000-7000-8000-000000000001";
 const OTHER_DOCUMENT: &str = "0190f5a0-0000-7000-8000-000000000002";
 const OWNER: &str = "macro|ava@example.com";
@@ -104,8 +106,8 @@ async fn an_artifact_keeps_the_first_database_attached_to_it(pool: PgPool) {
     let first = database(&pool).await;
     let second = database(&pool).await;
 
-    records.insert(DOCUMENT).await.unwrap();
-    records.insert(DOCUMENT).await.unwrap();
+    records.insert(DOCUMENT, None).await.unwrap();
+    records.insert(DOCUMENT, None).await.unwrap();
     assert_eq!(records.database(DOCUMENT).await.unwrap(), None);
 
     assert_eq!(

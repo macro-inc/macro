@@ -512,6 +512,7 @@ impl crate::domain::duplicate::DatabaseDuplicateService for RecordingService {
         owner: MacroUserIdStr<'static>,
         acting_bot: Option<BotId>,
         name: Option<String>,
+        _contents: crate::domain::duplicate::DuplicateContents,
     ) -> Result<Database, DatabaseError> {
         self.duplicates.lock().unwrap().push((
             receipt.entity().entity_id.to_string(),
@@ -528,6 +529,16 @@ impl crate::domain::duplicate::DatabaseDuplicateService for RecordingService {
             trashed_at: None,
             project_id: None,
         })
+    }
+
+    async fn duplicate_queries(
+        &self,
+        _: EntityAccessReceipt<ViewAccessLevel>,
+        _: DatabaseId,
+        _: MacroUserIdStr<'static>,
+        _: Vec<QueryId>,
+    ) -> Result<Vec<(QueryId, QueryId)>, SavedQueryError> {
+        unimplemented!("{ONLY_OPS}")
     }
 }
 

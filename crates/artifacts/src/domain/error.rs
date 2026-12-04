@@ -141,6 +141,13 @@ pub enum ArtifactError {
     /// than the one being approved.
     #[error("the artifact now declares a different routine or gap for {0:?}; review it again")]
     RefreshDeclarationChanged(String),
+    /// Only the artifact's recorded owner, a person signed in to the app,
+    /// lists it in the team gallery: listing shares it with their team.
+    #[error("only the artifact's owner can list it in the team gallery")]
+    NotGalleryOwner,
+    /// The artifact's owner belongs to no team, so it has no gallery.
+    #[error("the artifact's owner is not on a team, so there is no gallery to list it in")]
+    NoTeam,
     /// Only a routine's owner can let pages run it.
     #[error("only the routine's owner can let pages run it")]
     RoutineNotOwned,

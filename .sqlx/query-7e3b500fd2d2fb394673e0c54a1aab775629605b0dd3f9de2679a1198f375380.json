@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                listed.document_id,\n                listed.name,\n                listed.owner_id,\n                listed.current_version AS \"current_version!\",\n                listed.updated_at AS \"updated_at!\",\n                (\n                    SELECT count(*) FROM artifacts remix\n                    WHERE remix.remixed_from_document_id = listed.document_id\n                ) AS \"remix_count!\"\n            FROM (\n                SELECT\n                    a.document_id,\n                    d.name,\n                    d.owner AS owner_id,\n                    current.number AS current_version,\n                    current.created_at AS updated_at\n                FROM artifacts a\n                JOIN \"Document\" d ON d.id = a.document_id\n                CROSS JOIN LATERAL (\n                    SELECT v.number, v.created_at\n                    FROM artifact_versions v\n                    WHERE v.document_id = a.document_id\n                    ORDER BY v.number DESC\n                    LIMIT 1\n                ) current\n                WHERE a.gallery\n                  AND a.gallery_team_id = $1\n                  AND d.\"deletedAt\" IS NULL\n                  AND EXISTS (SELECT 1 FROM owner_team(d.owner) ot WHERE ot.team_id = $1)\n                ORDER BY current.created_at DESC\n                LIMIT $2\n            ) listed\n            ORDER BY listed.updated_at DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "current_version!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "remix_count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "7e3b500fd2d2fb394673e0c54a1aab775629605b0dd3f9de2679a1198f375380"
+}

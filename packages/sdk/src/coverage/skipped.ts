@@ -389,6 +389,11 @@ export const storageExcluded = [
   'previewArtifactRefresh',
   'requestArtifactRefresh',
   'revokeArtifactRefresh',
+  // Listing an artifact in the team gallery shares it with the owner's team:
+  // the owner's decision in person, in the share dialog; the routes refuse
+  // any program. `artifacts.gallery()` reads the gallery itself.
+  'getArtifactGalleryListing',
+  'setArtifactGalleryListing',
   // Superseded in the SDK by createCrmPipelineWithFields, which also takes
   // stages and fields.
   'createCrmPipeline',

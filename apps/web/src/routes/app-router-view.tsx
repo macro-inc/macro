@@ -44,6 +44,7 @@ import {
   ActivityRouteView,
   AgentScreenRouteView,
   AgentsRouteView,
+  ArtifactGalleryRouteView,
   ArtifactPublicRoutePage,
   BookingLinksRouteView,
   CalendarRouteView,
@@ -110,6 +111,7 @@ import {
   agentsRoute,
   agentsViewRoute,
   appRoute,
+  artifactGalleryRoute,
   artifactPublicRoute,
   authRoute,
   baseRoute,
@@ -407,6 +409,10 @@ export function appRouteElements(): JSX.Element {
         <Route definition={forYouRoute} component={ForYouRouteView} />
         <Route definition={activityRoute} component={ActivityRouteView} />
         <Route definition={passwordsRoute} component={PasswordsRouteView} />
+        <Route
+          definition={artifactGalleryRoute}
+          component={ArtifactGalleryRouteView}
+        />
         <Route
           definition={notificationsRoute}
           component={NotificationsRouteView}

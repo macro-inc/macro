@@ -167,6 +167,10 @@ export const ArtifactPublicRoutePage = lazyNamed(
   () => import('./pages'),
   'ArtifactPublicRoutePage'
 );
+export const ArtifactGalleryRouteView = lazyNamed(
+  () => import('@app/features/block-artifact/gallery-route-view'),
+  'ArtifactGalleryRouteView'
+);
 export const PasswordsRouteView = lazyNamed(
   () => import('@app/features/passwords/route-views'),
   'PasswordsRouteView'
@@ -223,4 +227,5 @@ export const OTHER_APP_VIEWS = [
   ExternalRouteView,
   ExternalChatRouteView,
   PasswordsRouteView,
+  ArtifactGalleryRouteView,
 ];

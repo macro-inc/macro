@@ -181,6 +181,7 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/call/guest-chat/{id}/messages/{id}/reactions"),
     ("POST", "/documents/{id}/comments/text"),
     ("PUT", "/documents/{id}/team_share"),
+    ("PUT", "/artifacts/{id}/gallery"),
     ("PUT", "/crm/pipelines/{id}/sharing"),
     ("PUT", "/passwords/teams/{id}/items/{id}/share"),
     (
@@ -300,14 +301,15 @@ const TEAM_MEMBERSHIP_CHANGES: &[(&str, &str)] = &[
     ("POST", "/gtm-invite/redeem"),
 ];
 
-/// Changes to the code an artifact runs: making one, publishing or restoring
-/// a version. A page at "Can use" never makes them, since the code it would
+/// Changes to the code an artifact runs: making one, remixing one, publishing
+/// or restoring a version. A page at "Can use" never makes them, since the code it would
 /// write runs later with the credentials of everyone who opens that artifact.
 /// Background runs are not held to this list: agents publish artifacts.
 const ARTIFACT_CODE_CHANGES: &[(&str, &str)] = &[
     ("POST", "/artifacts"),
     ("POST", "/artifacts/{id}/versions"),
     ("POST", "/artifacts/{id}/versions/{id}/restore"),
+    ("POST", "/artifacts/{id}/remix"),
 ];
 
 /// Requests that run any of a service's writes behind one path, outside

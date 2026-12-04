@@ -6,6 +6,7 @@
  */
 
 import type { ArtifactResponseDatabaseId } from './artifactResponseDatabaseId';
+import type { ArtifactResponseRemixedFrom } from './artifactResponseRemixedFrom';
 import type { ArtifactVersionResponse } from './artifactVersionResponse';
 
 /**
@@ -22,4 +23,5 @@ the artifact. */
   documentId: string;
   /** Its name. */
   name: string;
+  remixedFrom: ArtifactResponseRemixedFrom;
 }

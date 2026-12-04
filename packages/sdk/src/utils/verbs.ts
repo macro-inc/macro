@@ -267,6 +267,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       listWebhooks whatsappChats
       getCallParticipants getLiveCalls listCrmRecordPipelineEntries listHarnessDirectory listHarnessResidents listSavedViewDefinitions pageInitiatives
       listTaskTemplates listTimeEntries listArtifactVersions listArtifactSharedReads
+      getArtifactGallery
     `,
     searched: `
       searchContacts taskSimilaritySearchHandler passwordsAgentSearch
@@ -292,6 +293,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       entityMessageCreate createProjectHandler createUserApiKey createWebhook
       createSavedViewDefinition createSpreadsheet saveDatabaseQuery startCall
       createTaskTemplate passwordsAgentCreate createArtifact publishArtifactVersion
+      remixArtifact
     `,
     edited: `
       passwordsAgentUpdate passwordsAgentSetTotp

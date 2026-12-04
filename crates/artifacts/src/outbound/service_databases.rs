@@ -4,7 +4,11 @@
 use std::sync::Arc;
 
 use bot_id::BotId;
-use databases::domain::models::{AppliedOps, CreateDatabase, DatabaseError, OpBatch, Viewer};
+use databases::domain::duplicate::{DatabaseDuplicateService, DuplicateContents};
+use databases::domain::models::{
+    AppliedOps, CreateDatabase, DatabaseError, DatabaseId, OpBatch, QueryId, SavedQueryError,
+    Viewer,
+};
 use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowWrites, DatabasesService};
 use entity_access::domain::models::{EntityAccessReceipt, EntityType, RequiredPermission};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -32,7 +36,7 @@ pub struct ServiceDatabases<D>(pub Arc<D>);
 
 impl<D> ArtifactDatabases for ServiceDatabases<D>
 where
-    D: DatabasesService + DatabaseRowWrites + DatabaseMetadataReads,
+    D: DatabasesService + DatabaseRowWrites + DatabaseMetadataReads + DatabaseDuplicateService,
 {
     async fn create(
         &self,
@@ -50,6 +54,55 @@ where
             })
             .await?;
         Ok(database.id.into_uuid())
+    }
+
+    async fn duplicate_structure(
+        &self,
+        source: uuid::Uuid,
+        owner: &MacroUserIdStr<'static>,
+        acting_bot: Option<BotId>,
+        name: &str,
+    ) -> Result<uuid::Uuid, ArtifactError> {
+        let copy = self
+            .0
+            .duplicate_database(
+                internal_receipt::<ViewAccessLevel>(source),
+                owner.clone(),
+                acting_bot,
+                Some(name.to_owned()),
+                DuplicateContents::Structure,
+            )
+            .await?;
+        Ok(copy.id.into_uuid())
+    }
+
+    async fn duplicate_queries(
+        &self,
+        source: uuid::Uuid,
+        copy: uuid::Uuid,
+        owner: &MacroUserIdStr<'static>,
+        queries: Vec<uuid::Uuid>,
+    ) -> Result<Vec<(uuid::Uuid, uuid::Uuid)>, ArtifactError> {
+        let copied = self
+            .0
+            .duplicate_queries(
+                internal_receipt::<ViewAccessLevel>(source),
+                DatabaseId::from_uuid(copy),
+                owner.clone(),
+                queries.into_iter().map(QueryId::from_uuid).collect(),
+            )
+            .await
+            .map_err(|error| match error {
+                // The owner cannot see the copy made for them a moment ago.
+                SavedQueryError::NotFound => ArtifactError::Internal(anyhow::anyhow!(
+                    "a remix's database was not its owner's"
+                )),
+                error => ArtifactError::Internal(anyhow::Error::new(error)),
+            })?;
+        Ok(copied
+            .into_iter()
+            .map(|(query, duplicate)| (query.into_uuid(), duplicate.into_uuid()))
+            .collect())
     }
 
     async fn owner_of(&self, database_id: uuid::Uuid) -> Result<Option<String>, ArtifactError> {

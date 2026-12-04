@@ -37,6 +37,9 @@ vi.mock('@app/features/block-artifact/components/rail-pins', () => ({
   useRailArtifactPins: () => () => artifactPins.list,
   useOpenRailArtifact: () => openArtifact,
   RailArtifactIcon: () => null,
+  useArtifactGalleryEntry: () => () => false,
+  useOpenArtifactGallery: () => () => {},
+  ArtifactGalleryIcon: () => null,
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'dock-test-user',

@@ -9,6 +9,7 @@
 
 pub mod database;
 pub mod public;
+pub mod remix;
 #[cfg(test)]
 mod test;
 
@@ -257,8 +258,22 @@ pub struct ArtifactResponse {
     /// the artifact.
     #[schema(required = true)]
     pub database_id: Option<uuid::Uuid>,
+    /// Where it was remixed from, when it is a remix.
+    #[schema(required = true)]
+    pub remixed_from: Option<ArtifactRemixOriginResponse>,
     /// The served version.
     pub current: ArtifactVersionResponse,
+}
+
+/// The artifact and version a remix was copied from.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactRemixOriginResponse {
+    /// The artifact it was copied from; `null` once that one is deleted.
+    #[schema(required = true)]
+    pub document_id: Option<String>,
+    /// The version copied.
+    pub version: VersionNumber,
 }
 
 impl From<Artifact> for ArtifactResponse {
@@ -267,6 +282,12 @@ impl From<Artifact> for ArtifactResponse {
             document_id: artifact.document_id,
             name: artifact.name,
             database_id: artifact.database_id,
+            remixed_from: artifact
+                .remixed_from
+                .map(|origin| ArtifactRemixOriginResponse {
+                    document_id: origin.document_id,
+                    version: origin.version,
+                }),
             current: artifact.current.into(),
         }
     }
@@ -567,7 +588,8 @@ impl IntoResponse for ArtifactError {
             Self::InvalidPage(_)
             | Self::UnknownContent(_)
             | Self::NotYetSupported(_)
-            | Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
+            | Self::InvalidRequest(_)
+            | Self::NoTeam => StatusCode::BAD_REQUEST,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::SharedReadTooLarge { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             Self::StaleBase { .. }
@@ -586,6 +608,7 @@ impl IntoResponse for ArtifactError {
             | Self::LinkOnly
             | Self::NotArtifactOwner
             | Self::DatabaseNotOwned
+            | Self::NotGalleryOwner
             | Self::RoutineNotOwned => StatusCode::FORBIDDEN,
             Self::InvalidToken => StatusCode::UNAUTHORIZED,
             Self::Internal(error) => {
@@ -1060,8 +1083,11 @@ impl<L: RateLimitService> PublicLimiter for L {
         public::put_team_settings_handler,
         public::list_reports_handler,
         public::review_reports_handler,
+        remix::remix_artifact_handler,
     ),
     components(schemas(
+        remix::RemixArtifactRequest,
+        ArtifactRemixOriginResponse,
         ArtifactAccessErrorResponse,
         ArtifactAccessErrorCode,
         public::VisitorViewRequest,
@@ -1143,6 +1169,10 @@ where
         .route(
             "/{document_id}/database/ops",
             post(database::apply_database_ops_handler::<T, D, Svc, Auth, L>),
+        )
+        .route(
+            "/{document_id}/remix",
+            post(remix::remix_artifact_handler::<T, D, Svc, Auth, L>),
         )
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state.documents),
