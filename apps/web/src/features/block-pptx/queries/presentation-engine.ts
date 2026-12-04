@@ -58,6 +58,12 @@ import {
   storedVersion,
 } from '../core/stored-version';
 
+/** Commit origin of changes brought in from a newer stored version. */
+const IMPORT_ORIGIN = 'pptx-import';
+
+/** Times catch-up starts again because another peer brought a version in first. */
+const CATCH_UP_ATTEMPTS = 3;
+
 let nextKey = 0;
 
 const newKey = () => `pptx-${Date.now().toString(36)}-${nextKey++}`;
@@ -198,7 +204,8 @@ export async function openCollaborativePresentation(
   const undo = new UndoManager(doc, {
     mergeInterval: 0,
     maxUndoSteps: 200,
-    excludeOriginPrefixes: [FILE_VERSION_ORIGIN],
+    // Versions stored elsewhere (an agent's edit) are no one's undo step.
+    excludeOriginPrefixes: [FILE_VERSION_ORIGIN, IMPORT_ORIGIN],
   });
   const remoteListeners = new Set<
     (result: EditResult, history: HistoryState) => void
@@ -244,8 +251,16 @@ export async function openCollaborativePresentation(
         };
       }
     );
+    const sent = pending;
     pending = new Map();
-    return applyCollabChanges(key, changes);
+    try {
+      return await applyCollabChanges(key, changes);
+    } catch (error) {
+      // Keep them for the next flush, behind anything queued since.
+      for (const [id, entry] of sent)
+        if (!pending.has(id)) pending.set(id, entry);
+      throw error;
+    }
   }
 
   const unsubscribe = doc.subscribe((batch) => {
@@ -296,18 +311,27 @@ export async function openCollaborativePresentation(
    * up to `latest`, into the maps. Must run inside `serial`.
    */
   async function catchUp(latest: StoredPresentation) {
-    const held = storedVersion(doc);
-    // Maps from before versions were recorded hold the version opened.
-    if (held === undefined || held >= latest.version) {
+    for (let attempt = 1; attempt <= CATCH_UP_ATTEMPTS; attempt++) {
+      const held = storedVersion(doc);
+      // Maps from before versions were recorded hold the version opened.
+      if (held === undefined || held >= latest.version) {
+        recordStoredVersion(doc, latest.version);
+        return;
+      }
+      const base = await options.fetchVersion(held);
+      const delta = await fileDelta(base, latest.bytes.slice(0));
+      // Another peer brought a version in meanwhile: this delta's base is
+      // stale, and writing it could undo their newer edits.
+      if (storedVersion(doc) !== held) continue;
+      writeEntryChanges(doc, delta, IMPORT_ORIGIN);
+      const result = await flushPending();
+      // Recorded only once the engine has the changes, so a failure leaves
+      // the version to bring in again.
       recordStoredVersion(doc, latest.version);
+      if (result) notify(result);
       return;
     }
-    const base = await options.fetchVersion(held);
-    const delta = await fileDelta(base, latest.bytes.slice(0));
-    writeEntryChanges(doc, delta, 'pptx-import');
-    recordStoredVersion(doc, latest.version);
-    const result = await flushPending();
-    if (result) notify(result);
+    throw new Error('Changes made to this presentation elsewhere kept moving.');
   }
 
   const entries: CollabEntries = readEntries(doc);
