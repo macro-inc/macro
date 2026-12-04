@@ -1,0 +1,19 @@
+crates/code_execution/src/outbound/deno/module_egress.rs
+  s_60e9f4e6a64a75::t_d6b158ed484fca 405-409
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d8fef9ed8d328b5911a2a38fce48f06445caf324",
+  "prompts": {},
+  "sessions": {
+    "s_60e9f4e6a64a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5225136f-30cb-42b0-8a3d-c4613790face",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
