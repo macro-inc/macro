@@ -25208,6 +25208,11 @@ export type TeamOutOfOfficeItem = {
      */
     ownerId: string;
     /**
+     * RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the
+     * series this occurrence belongs to, empty for a one-off absence.
+     */
+    recurrenceLines?: Array<string>;
+    /**
      * Occurrence time span.
      */
     time: EventTime;

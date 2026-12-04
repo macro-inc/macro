@@ -74085,6 +74085,13 @@
             "type": "string",
             "description": "Macro user id of the teammate who is out."
           },
+          "recurrenceLines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the\nseries this occurrence belongs to, empty for a one-off absence."
+          },
           "time": {
             "$ref": "#/components/schemas/EventTime",
             "description": "Occurrence time span."
