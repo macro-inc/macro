@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { type Accessor, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -51,6 +52,17 @@ vi.mock('@macro-inc/observability', () => ({
 
 import { PreviewPendingPanel } from './PreviewPendingPanel';
 
+// The panel asks whether a Word document has anything left to download; these
+// documents carry no upload time, so it never asks.
+function renderPanel(onRetry: () => void) {
+  const client = new QueryClient();
+  return render(() => (
+    <QueryClientProvider client={client}>
+      <PreviewPendingPanel documentId="doc-1" onRetry={onRetry} />
+    </QueryClientProvider>
+  ));
+}
+
 const pending = { type: 'presignedUrl', content: { state: 'pending' } };
 const ready = { type: 'presignedUrl', content: { state: 'ready' } };
 
@@ -68,9 +80,7 @@ afterEach(() => {
 
 it('offers a Word document’s original file while its preview is pending, and retries the preview', () => {
   const retry = vi.fn();
-  const view = render(() => (
-    <PreviewPendingPanel documentId="doc-1" onRetry={retry} />
-  ));
+  const view = renderPanel(retry);
 
   expect(view.getByText('The preview isn’t ready yet')).toBeTruthy();
   fireEvent.click(view.getByRole('button', { name: 'Download' }));
@@ -88,9 +98,7 @@ it('offers a Word document’s original file while its preview is pending, and r
 it('offers only Try again for a file without a stored original', () => {
   mocks.metadata = { fileType: 'pdf', documentName: 'Scan' };
   const retry = vi.fn();
-  const view = render(() => (
-    <PreviewPendingPanel documentId="doc-1" onRetry={retry} />
-  ));
+  const view = renderPanel(retry);
 
   expect(view.queryByRole('button', { name: 'Download' })).toBeNull();
   fireEvent.click(view.getByRole('button', { name: 'Try again' }));
@@ -102,7 +110,7 @@ it('shows the preview once a later check finds it ready', async () => {
     .mockResolvedValueOnce(pending)
     .mockResolvedValueOnce(ready);
   const retry = vi.fn();
-  render(() => <PreviewPendingPanel documentId="doc-1" onRetry={retry} />);
+  renderPanel(retry);
 
   await vi.advanceTimersByTimeAsync(2_000);
   expect(mocks.waitForReady).toHaveBeenCalledOnce();
@@ -127,7 +135,7 @@ it('does not take a location that is ready but not a stored file as ready', asyn
     content: { state: 'ready' },
   });
   const retry = vi.fn();
-  render(() => <PreviewPendingPanel documentId="doc-1" onRetry={retry} />);
+  renderPanel(retry);
 
   await vi.advanceTimersByTimeAsync(2_000);
   expect(mocks.waitForReady).toHaveBeenCalledOnce();
@@ -137,7 +145,7 @@ it('does not take a location that is ready but not a stored file as ready', asyn
 it('stops checking once the panel closes', async () => {
   mocks.waitForReady.mockResolvedValue(ready);
   const closed = vi.fn();
-  render(() => <PreviewPendingPanel documentId="doc-1" onRetry={closed} />);
+  renderPanel(closed);
   cleanup();
 
   await vi.advanceTimersByTimeAsync(130_000);
@@ -147,9 +155,7 @@ it('stops checking once the panel closes', async () => {
 
 it('leaves a retry’s own load to check, then checks again if the file is still pending', async () => {
   const retry = vi.fn();
-  const view = render(() => (
-    <PreviewPendingPanel documentId="doc-1" onRetry={retry} />
-  ));
+  const view = renderPanel(retry);
   fireEvent.click(view.getByRole('button', { name: 'Try again' }));
   expect(retry).toHaveBeenCalledOnce();
 
@@ -167,7 +173,7 @@ it('waits for a download in progress before showing the preview', async () => {
   mocks.phase = phase;
   mocks.waitForReady.mockResolvedValue(ready);
   const retry = vi.fn();
-  render(() => <PreviewPendingPanel documentId="doc-1" onRetry={retry} />);
+  renderPanel(retry);
 
   await vi.advanceTimersByTimeAsync(2_000);
   expect(mocks.waitForReady).toHaveBeenCalledOnce();
@@ -180,7 +186,7 @@ it('waits for a download in progress before showing the preview', async () => {
 
 it('stops checking after two minutes', async () => {
   const retry = vi.fn();
-  render(() => <PreviewPendingPanel documentId="doc-1" onRetry={retry} />);
+  renderPanel(retry);
 
   await vi.advanceTimersByTimeAsync(130_000);
   const checks = mocks.waitForReady.mock.calls.length;
