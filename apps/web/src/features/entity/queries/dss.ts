@@ -831,6 +831,8 @@ export function createBulkCopyDssEntityMutation() {
       const displayName = (original: string) =>
         `${typeof name === 'function' ? name(original) : name} copy`;
       let copied = false;
+      // Each copy and what it copied, so the caller can offer to open it.
+      const made: { source: (typeof entities)[number]; id: string }[] = [];
       const copy = async (items: typeof entities) => {
         const { copies } = await duplicateEntities(
           items.map(({ id, type, name: original }) => ({
@@ -843,6 +845,7 @@ export function createBulkCopyDssEntityMutation() {
           if (result.__typename !== 'GraphqlMutationSuccess') continue;
           const source = items[index];
           copied = true;
+          if (result.copyId) made.push({ source, id: result.copyId });
           analytics.track('create_entity', {
             entityType: source.type,
             entityId: result.copyId,
@@ -874,6 +877,7 @@ export function createBulkCopyDssEntityMutation() {
           assertDssAction(action);
           if (result.isErr()) return false;
           copied = true;
+          made.push({ source, id: result.value });
           analytics.track('create_entity', {
             entityType: source.type,
             entityId: result.value,
@@ -889,7 +893,7 @@ export function createBulkCopyDssEntityMutation() {
         action.span.run(() => refetchResources({ refreshFolders: false }));
       if (!copiedDocuments || !copiedFolders || !copiedDatabases)
         throw new Error('One or more DSS items failed to copy');
-      return { success: true };
+      return { success: true, copies: made };
     },
 
     onMutate: async (variables: DssCopyVariables) => {
