@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, cn } from '@ui';
-import { createSignal, Match, Show, Switch } from 'solid-js';
+import { createEffect, createSignal, Match, on, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { formatGuestDateTime } from '../components/booking-page-text';
 import { RescheduleForm } from '../components/reschedule-form';
@@ -107,6 +107,19 @@ export function BookingReceiptView(props: {
 }) {
   const [confirm, setConfirm] = createSignal(false);
   const [rescheduling, setRescheduling] = createSignal(false);
+  let receiptHeading: HTMLHeadingElement | undefined;
+  // A booking just made arrives here with the keyboard on the page, since
+  // sending disabled the button that sent it: start it on the confirmation.
+  createEffect(
+    on(
+      () => props.receipt !== undefined,
+      (shown) => {
+        const active = document.activeElement;
+        if (shown && (!active || active === document.body))
+          receiptHeading?.focus();
+      }
+    )
+  );
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<ChangeError>();
   const changing = () =>
@@ -154,7 +167,11 @@ export function BookingReceiptView(props: {
               >
                 {statusIcon(r().booking, changing())}
               </div>
-              <h1 class="text-2xl font-semibold tracking-tight">
+              <h1
+                ref={receiptHeading}
+                tabIndex={-1}
+                class="text-2xl font-semibold tracking-tight outline-none"
+              >
                 {heading(r().booking, changing())}
               </h1>
               <div class="mt-6 rounded-xl bg-surface-0 p-5">

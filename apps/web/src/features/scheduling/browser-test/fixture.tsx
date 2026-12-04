@@ -28,7 +28,7 @@ import {
 } from '../context/scheduling-context';
 import { bookingLinkAgentSeed } from '../core/booking-agent';
 import type { ChangeStatus } from '../core/booking-change';
-import type { LinkFailure } from '../core/booking-error';
+import { BookingRejectedError, type LinkFailure } from '../core/booking-error';
 import {
   type Booking,
   type BookingReceipt,
@@ -60,6 +60,7 @@ function Fixture() {
   const [lostAnswers, setLostAnswers] = createSignal(0);
   const [timesFailures, setTimesFailures] = createSignal(0);
   const [answerProcessing, setAnswerProcessing] = createSignal(false);
+  const [refuseBookings, setRefuseBookings] = createSignal(false);
   const [receiptUnavailable, setReceiptUnavailable] = createSignal(false);
   const [receiptLinkInvalid, setReceiptLinkInvalid] = createSignal(false);
   const receiptFailure = (): LinkFailure | undefined => {
@@ -457,6 +458,13 @@ function Fixture() {
         </button>
         <button
           type="button"
+          aria-pressed={refuseBookings()}
+          onClick={() => setRefuseBookings(!refuseBookings())}
+        >
+          Refuse the booking
+        </button>
+        <button
+          type="button"
           aria-pressed={pageUnavailable()}
           onClick={() => setPageUnavailable(!pageUnavailable())}
         >
@@ -572,6 +580,7 @@ function Fixture() {
                 }));
               },
               book: async (_p, eventId, r) => {
+                if (refuseBookings()) throw new BookingRejectedError();
                 const lose = () => {
                   if (!lostAnswers()) return;
                   setLostAnswers(lostAnswers() - 1);

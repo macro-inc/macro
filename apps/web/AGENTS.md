@@ -885,7 +885,12 @@ booking whose answer is lost shows Finishing your booking and resends the same
 request by itself (Playwright's clock runs the backoff), says it is taking
 longer after four unanswered retries, stops after six until Try again, fits a
 phone, and a receipt still
-processing says the page updates by itself. Its booking page cases: a page
+processing says the page updates by itself. The keyboard follows a booking:
+Enter in the details, or a tap on Confirm booking on a phone, lands on the
+receipt's heading; a refused booking (Refuse the booking) returns it to the
+field or button that sent it, under the alert; a lost answer holds it on the
+finishing status, then on Try again, and an answer that arrives after the
+visitor moved on leaves it where they took it. Its booking page cases: a page
 that can't be read offers Try again, which the keyboard reaches, on desktop and
 phone, and a link that names no page says it is unavailable without Try again.
 A day whose times can't be read offers Try again where the times go, which the
@@ -912,11 +917,13 @@ its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh 
 
 A form's Preview has a backend-free browser regression
 (`/src/features/block-form/browser-test/index.html`: the real respond view over
-the mock form context; `?form=plain` has no booking step): when a day's times
+the mock form context; `?form=plain` has no booking step; `?form=live` is a
+respondent's form whose host refuses every booking): when a day's times
 fail, the picker's Try again is the only one and reloads the day, and the
 preview's Start over, there and on Preview complete, returns to an empty first
 page. On a touch phone the booking step's times, fields and buttons are at
-least 44 px tall. `FORM_SCREENSHOT_DIR` saves its screenshots:
+least 44 px tall. A refused booking on a live form's booking step returns the
+keyboard to the details. `FORM_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long

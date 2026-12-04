@@ -106,6 +106,103 @@ test('a booking left unanswered stops resending until the visitor tries again', 
   ).toBeVisible();
 });
 
+test('the keyboard lands on the confirmation once a booking is made', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByLabel('Email address').press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeFocused();
+});
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('a tap on Confirm booking lands on the confirmation', async ({
+    page,
+  }) => {
+    // The fixture's frame does not scroll, so the phone gets a tall window.
+    await page.setViewportSize({ width: 390, height: 1600 });
+    await details(page);
+    await page.getByRole('button', { name: 'Confirm booking' }).tap();
+    await expect(
+      page.getByRole('heading', { name: 'You’re booked' })
+    ).toBeFocused();
+  });
+});
+
+test('a refused booking gives the keyboard back to the details, under its alert', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByRole('button', { name: 'Refuse the booking' }).click();
+  const email = page.getByLabel('Email address');
+  await email.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(email).toBeFocused();
+
+  const book = page.getByRole('button', { name: 'Confirm booking' });
+  await book.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(book).toBeFocused();
+  await capture(page, 'refused-focus-desktop');
+});
+
+test('the keyboard waits on the finishing status, then on Try again', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  const lose = page.getByRole('button', {
+    name: /Simulate lost booking response|Losing \d+ booking answers/,
+  });
+  for (let i = 0; i < 7; i++) await lose.click();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.getByLabel('Email address').press('Enter');
+
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Finishing your booking' })
+  ).toBeFocused();
+  await page.clock.runFor(1000 + 2000 + 4000 + 8000);
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Still finishing your booking' })
+  ).toBeFocused();
+  await page.clock.runFor(15000 + 15000);
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeFocused();
+});
+
+test('an answer that comes late leaves the keyboard where the visitor took it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page
+    .getByRole('button', { name: 'Simulate lost booking response' })
+    .click();
+  await confirm(page);
+  const status = page
+    .getByRole('status')
+    .filter({ hasText: 'Finishing your booking' });
+  await expect(status).toBeFocused();
+  const elsewhere = page.getByRole('button', { name: 'Mobile width' });
+  await elsewhere.focus();
+  await page.clock.runFor(1000);
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeVisible();
+  await expect(elsewhere).toBeFocused();
+});
+
 test('the finishing state fits a phone', async ({ page }) => {
   // The fixture's frame does not scroll, so the phone gets a tall window.
   await page.setViewportSize({ width: 390, height: 1600 });
