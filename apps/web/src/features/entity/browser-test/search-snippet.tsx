@@ -16,8 +16,9 @@ import {
   directoryChannel,
   directoryParticipant,
 } from '@queries/channel/tests/directory-channel';
+import { queryClient } from '@queries/client';
 import { MemoryRouter, Route } from '@solidjs/router';
-import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import { QueryClientProvider } from '@tanstack/solid-query';
 import { type ComponentProps, createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 import { ListEntity, ListLayoutProvider } from '../composed/ListEntity';
@@ -47,6 +48,7 @@ const [opened, setOpened] = createSignal<string[]>([]);
 const record = (what: string) => setOpened((all) => [...all, what]);
 
 setGlobalSplitManager({
+  splits: () => [],
   openWithSplit: (
     content: { id: string },
     options?: { preferNewSplit?: boolean }
@@ -455,9 +457,6 @@ function Fixture() {
   );
 }
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false } },
-});
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: VIEWER,
   email: 'viewer@example.com',
@@ -474,8 +473,8 @@ render(
               <ChannelDirectoryProvider
                 directory={staticChannelDirectory(() => [directMessage])}
               >
-                <QuickAccessProvider>
-                  <EmailLinksContextProvider>
+                <EmailLinksContextProvider>
+                  <QuickAccessProvider>
                     <MobileSettingsProvider>
                       <TagSetsProvider tagSets={() => []}>
                         <MemoryRouter>
@@ -483,8 +482,8 @@ render(
                         </MemoryRouter>
                       </TagSetsProvider>
                     </MobileSettingsProvider>
-                  </EmailLinksContextProvider>
-                </QuickAccessProvider>
+                  </QuickAccessProvider>
+                </EmailLinksContextProvider>
               </ChannelDirectoryProvider>
             </UserContextProvider>
           </EntityProvider>
