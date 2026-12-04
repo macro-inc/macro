@@ -628,8 +628,10 @@ showing it; on touch it opens in place. Each task with a due date, completed one
 included and canceled ones not, also shows on its local due day as an all-day item
 with a flag (red once overdue): a chip in Day, 3-day and Week's all-day row (timed
 dues too), a bar in phone Month whose day sheet lists it with its checkbox, and a
-row in Agenda. Due days are read through `startDueOf`, as the task's pill reads
-them. Pages read fixed 91-day windows of due dates (`taskDueWindows`), so adjacent
+row in Agenda. Chips sort after a day's events, so they are the first to fold
+into the all-day row's `+N more`; while that link hides one it carries the flag,
+red if a hidden task is overdue. Due days are read through `startDueOf`, as the
+task's pill reads them. Pages read fixed 91-day windows of due dates (`taskDueWindows`), so adjacent
 pages share a read; a page shows no flags until every window covering it answers.
 With the flag off nothing mounts and no task query runs.
 
