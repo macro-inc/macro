@@ -49,7 +49,7 @@ import {
   createMyActivityState,
   type MyActivityState,
 } from '../primitives/my-activity';
-import { createOptionsBelow } from '../primitives/options-below';
+import { createValuesBelow } from '../primitives/values-below';
 import { ActivityTimelineRow } from './activity-timeline-row';
 
 /** Pixels of rows virtua keeps mounted beyond the viewport on each side. */
@@ -117,7 +117,7 @@ export function MyActivityView(props: {
   const [topSpacer, setTopSpacer] = createSignal<HTMLDivElement>();
   const topSpacerSize = createElementSize(topSpacer);
   const [list, setList] = createSignal<HTMLDivElement>();
-  const optionsBelow = createOptionsBelow(list);
+  const valuesBelow = createValuesBelow(list);
   const [startIndex, setStartIndex] = createSignal(0);
   const [scrollOffset, setScrollOffset] = createSignal(0);
   let handle: VirtualizerHandle | undefined;
@@ -221,7 +221,7 @@ export function MyActivityView(props: {
                   row={row}
                   state={state}
                   scope={props.scope}
-                  optionsBelow={optionsBelow()}
+                  valuesBelow={valuesBelow()}
                   onOpen={props.onOpen}
                 />
               )}
@@ -241,7 +241,7 @@ function FeedRowView(props: {
   row: FeedRow;
   state: MyActivityState;
   scope: ActivityScope;
-  optionsBelow: boolean;
+  valuesBelow: boolean;
   onOpen: (target: OpenEntityTarget) => void;
 }) {
   return match(props.row)
@@ -255,7 +255,7 @@ function FeedRowView(props: {
       <NamedActivityRow
         entry={row.entry}
         rail={row.rail}
-        optionsBelow={props.optionsBelow}
+        valuesBelow={props.valuesBelow}
         onOpen={props.onOpen}
       />
     ))
@@ -361,7 +361,7 @@ function OverviewRow(props: {
 function NamedActivityRow(props: {
   entry: FeedEntry;
   rail: RailEnds;
-  optionsBelow: boolean;
+  valuesBelow: boolean;
   onOpen: (target: OpenEntityTarget) => void;
 }) {
   const context = useActivityContext();
@@ -380,7 +380,7 @@ function NamedActivityRow(props: {
         entry={props.entry}
         actorName={name()}
         rail={props.rail}
-        severalOptionsBelow={props.optionsBelow}
+        valuesBelow={props.valuesBelow}
         onOpen={props.onOpen}
       />
     </Suspense>

@@ -72,6 +72,8 @@ long an update keeps the teammate unavailable (`crates/hosted_runtimes`).
 plus `requested_reviewers` JSONB defaulting to an empty array. These additive
 columns fill on sync, without a backfill; indexed reviewer ids remain separate.
 The partial `idx_foreign_entity_github_source_key_record` uses one source/key array expression, so stale statistics cannot select a source-only index for stack-member ID lookups. It is built concurrently and leaves older readers and writers unchanged.
+`github_pull_request.code_review_stack` stores nullable canonical stack snapshots during sync; older rows and writers remain valid, and readers resolve source-authorized Macro IDs separately.
+Stack refresh publication uses the concurrent partial `idx_foreign_entity_github_lower_key` index to find all source copies across repository casing; source-specific stack authorization retains the separate source/key index.
 
 `release_channel` (one row per teammate runtime release channel) and
 `hosted_runtime.runtime_channel` / `runtime_version` belong to

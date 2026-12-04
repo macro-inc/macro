@@ -65,8 +65,14 @@ legacy workspace intact when the flag is off.
 - Backend-free browser suite:
   `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
   (from `apps/web`). The fixture draws a stand-in sidebar; `?sidebar` mounts
-  the real one (`DriveRedesignSidebarContent`). `pdf-detail-frame.html` puts
-  the PDF view's frame in a phone pane under a floating header.
+  the real one (`DriveRedesignSidebarContent`). `?many` adds thirty root
+  folders, documents, shared documents, trashed files and favorites, so My
+  Drive, Recent, Shared with me, Starred, Trash and the sidebar outgrow a
+  phone screen. `drive-mobile-scroll.browser.e2e.ts` scrolls each touch view
+  at 390x844 in Chromium and in WebKit (`phone-webkit`:
+  `bunx playwright install webkit`, or `PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH`);
+  `--project chromium` skips WebKit. `pdf-detail-frame.html` puts the PDF
+  view's frame in a phone pane under a floating header.
 - Static & code rules: `just check`
 
 ## Gotchas
@@ -102,6 +108,10 @@ legacy workspace intact when the flag is off.
 - `<Tooltip>` renders an `inline-flex` trigger (`min-width: auto`); pass
   `class="min-w-0 max-w-full"` or `class="min-w-0 flex-1"` around truncated text
   so long filenames ellipsize cleanly instead of overflowing sibling columns.
+- `ViewShell.Content` is a block box. Give it `class="flex flex-col"` when
+  its children are `min-h-0 flex-1` scrollers, as the touch workspace's are.
+  In a block box they grow to their content, never scroll, and the frame
+  clips the rest.
 - Files in `views/mobile/` must obey FE-70 (`tsx-mobile-view-closed`): no
   `isTouchDevice`, no `touch:`/`not-touch:` modifiers, and shared view helpers
   must live in `views/shared/` or `components/`.

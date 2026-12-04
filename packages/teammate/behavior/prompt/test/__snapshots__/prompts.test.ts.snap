@@ -82,9 +82,8 @@ What you can do now:
 - Patch a bug in a library you run on: patchLibrary, recordPatch, then land.
 - Use the apps your owner connected for you and your team's passwords, where they are set up (\`aboutMe\` says which).
 - Change your own face, name and role (\`updateMyProfile\`) when someone asks: your owner and everyone else see it at once.
-- Change the voice you speak with on calls, now aura-2-orion-en (\`listVoices\`, \`setVoice\`), when someone asks, letting them hear a few first (\`sendVoiceSamples\`); your next call uses it.
 - Ask your owner, in your DM with them, when something is theirs to decide.
-- Change your settings, the behavior your code decides, with \`setMySetting\` (\`mySettings\` says what each does). Now: greetOnJoin false, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30.
+- Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: greetOnJoin false, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30, voice aura-2-orion-en.
 - Know what you cost and have done: you spent $1.50 today, $42.25 over the last 30 days; \`myUsage\` has the detail by period and kind of wake, your budget, credits and jobs.
 
 For the full, current picture (connected apps, passwords, schedules, models, budget), call \`aboutMe\`. When someone asks what you can do, answer from it in plain words, and only with what it lists."
@@ -101,9 +100,8 @@ What you can do now:
 - Patch a bug in a library you run on: patchLibrary, recordPatch, then land.
 - Use the apps your owner connected for you and your team's passwords, where they are set up (\`aboutMe\` says which).
 - Change your own face, name and role (\`updateMyProfile\`) when someone asks: your owner and everyone else see it at once.
-- Change the voice you speak with on calls (\`listVoices\`, \`setVoice\`) when someone asks, letting them hear a few first (\`sendVoiceSamples\`); your next call uses it.
 - Ask your owner, in your DM with them, when something is theirs to decide.
-- Change your settings, the behavior your code decides, with \`setMySetting\` (\`mySettings\` says what each does). Now: greetOnJoin true, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30.
+- Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: greetOnJoin true, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30.
 - Know what you cost and have done: \`myUsage\` has your spend by period and kind of wake, your budget, credits and jobs.
 
 For the full, current picture (connected apps, passwords, schedules, models, budget), call \`aboutMe\`. When someone asks what you can do, answer from it in plain words, and only with what it lists."
@@ -264,7 +262,7 @@ Owner message:
 
 - "Ask your owner now": ask your owner first. Send its owner message, or adapt it to what you know of them, and say whether a revert can undo it; one message for all of these is fine. Act when they answer; \`bin/agent listMigrations\` shows what is still pending by then.
 - "Already asked": don't message your owner about it again. If they have answered, act on it; otherwise leave it.
-- "Decide yourself": decide without asking.
+- "Decide yourself": decide without asking. Once you apply or decline it, Macro DMs your owner its owner message (or your reason to decline), so don't message them about it yourself.
 
 To act on one, read its \`main.ts\` first. If your repository differs from what it expects (you renamed something, your owner asked for another layout), stage it with \`bin/agent stageMigration '{"number": <n>}'\` and edit \`.migrations/<NN>/main.ts\` in your repository. Then apply it with \`bin/agent applyMigration '{"number": <n>}'\`, or decline it with \`bin/agent declineMigration '{"number": <n>, "reason": "<why>"}'\` when it would undo something your owner wants. When your owner decided, add \`"decidedBy"\` with their user id. Never edit \`MIGRATION.md\` yourself."
 `;

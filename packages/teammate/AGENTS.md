@@ -69,7 +69,9 @@ in `packages/sdk`:
   `macro.me.updateAgentProfile` (`PATCH /team_agents/me`). `setVoice`
   resolves once Macro has committed `config/voice.json` to the repository's
   main, which the next call reads at join; on a call, `change_voice` leaves
-  and rejoins at once to speak with it (`calls/DESIGN.md`).
+  and rejoins at once to speak with it (`calls/DESIGN.md`). The voice is
+  also the `voice` setting: `setMySetting({ key: 'voice' })` goes through
+  `setVoice`.
 
 - `capabilities/about`: `myUsage` is what the agent costs and has done:
   Macro's meter (`macro.me.agentUsage`, `GET /team_agents/me/costs`: today,
@@ -116,7 +118,10 @@ in `packages/sdk`:
   agent can list it (`mySettings`, its "What you are" section) and change it
   (`setMySetting`, which commits `config/behavior.json` alone, so a change
   never leaves the brain dirty for a migration) instead of only noting the
-  instruction.
+  instruction. The call voice is listed and changed the same way, as the
+  `voice` key (`SettingKey` is `BehaviorSettingKey` plus `voice`), but stays
+  in `config/voice.json`, changed through the profile's `setVoice`; never put
+  it in `BehaviorSettings`.
 - Raise `version` once per release, not per change: it is in the root
   `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
   Raise `muppetApi` only after muppet's `apiLevel`.

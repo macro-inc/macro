@@ -74,10 +74,10 @@ test('each wake says what the agent is; a name that answered is kept, one that f
   expect(first).toContain('working for your owner in the Launch team');
   expect(first).toContain('ada@mail.example');
   expect(first).toContain('your own computer');
-  expect(first).toContain('now aura-2-orion-en');
   expect(first).toContain(
-    'with `setMySetting` (`mySettings` says what each does). Now: greetOnJoin true, showTyping false, reportUnansweredMail true, typingKeyDelayMs 30.'
+    'Now: greetOnJoin true, showTyping false, reportUnansweredMail true, typingKeyDelayMs 30, voice aura-2-orion-en.'
   );
+  expect(first.match(/aura-2-orion-en/g)).toHaveLength(1);
   const second = await shown(about);
   expect(second).toContain('working for Olive in the Launch team');
   await shown(about);
