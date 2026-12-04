@@ -323,7 +323,13 @@ fn an_outage_is_unavailable_not_a_refusal() {
     else {
         panic!("an outage is not a refusal");
     };
-    assert!(description.starts_with("Could not inspect the app."), "{description}");
-    assert!(description.contains("temporarily unavailable"), "{description}");
+    assert!(
+        description.starts_with("Could not inspect the app."),
+        "{description}"
+    );
+    assert!(
+        description.contains("temporarily unavailable"),
+        "{description}"
+    );
     assert!(!description.contains("Pipedream"), "{description}");
 }
