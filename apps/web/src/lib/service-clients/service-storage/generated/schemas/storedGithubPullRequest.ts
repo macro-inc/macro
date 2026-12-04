@@ -26,6 +26,7 @@ import type { StoredGithubPullRequestLinkedMacroUsers } from './storedGithubPull
 import type { StoredGithubPullRequestMergedAt } from './storedGithubPullRequestMergedAt';
 import type { StoredGithubPullRequestMergedBy } from './storedGithubPullRequestMergedBy';
 import type { StoredGithubPullRequestReviewDecision } from './storedGithubPullRequestReviewDecision';
+import type { StoredGithubPullRequestReviewThreads } from './storedGithubPullRequestReviewThreads';
 import type { StoredGithubPullRequestStack } from './storedGithubPullRequestStack';
 import type { StoredGithubPullRequestStatus } from './storedGithubPullRequestStatus';
 import type { StoredGithubPullRequestTitle } from './storedGithubPullRequestTitle';
@@ -93,6 +94,8 @@ convert it to a decimal string before comparing it with `authorGithubUserId`. */
   /** The users asked to review. */
   requestedReviewers?: GithubPullRequestUser[];
   reviewDecision?: StoredGithubPullRequestReviewDecision;
+  /** Complete review threads; null means the PR has not been successfully synchronized. */
+  reviewThreads?: StoredGithubPullRequestReviewThreads;
   /** Each reviewer's latest submitted review. */
   reviews: GithubPullRequestReview[];
   stack?: StoredGithubPullRequestStack;
