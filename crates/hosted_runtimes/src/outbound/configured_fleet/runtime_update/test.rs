@@ -21,7 +21,8 @@ async fn read(output: &str) -> (GuestOutput, Vec<RuntimeUpdateProgress>, Vec<Spa
         let _default = tracing::subscriber::set_default(subscriber);
         let guest = tracing::info_span!(
             "computer.runtime_update.guest",
-            from_version = tracing::field::Empty
+            from_version = tracing::field::Empty,
+            reason = tracing::field::Empty
         );
         let mut phases = GuestPhases {
             guest: guest.clone(),
@@ -91,6 +92,11 @@ fn guest_lines_parse_phases_and_the_replaced_runtime_only_in_their_exact_form() 
         GuestLine::Other
     );
     assert_eq!(guest_line("macro-agent-runtime-result=0"), GuestLine::Other);
+    assert_eq!(
+        guest_line("macro-agent-runtime-reason=active work did not drain"),
+        GuestLine::Reason("active work did not drain")
+    );
+    assert_eq!(guest_line("macro-agent-runtime-reason="), GuestLine::Other);
 }
 
 #[tokio::test]
@@ -121,6 +127,7 @@ macro-agent-runtime-result=0
         GuestOutput {
             last_line: Some("macro-agent-runtime-result=0".to_owned()),
             from_version: Some(FROM.to_owned()),
+            reason: None,
         }
     );
     assert_eq!(
@@ -319,5 +326,33 @@ fn a_busy_or_incompatible_guest_ends_the_update_without_changing_it() {
     assert!(matches!(
         terminal_outcome(Some("macro-agent-runtime-result=4"), 4),
         Err(RuntimeUpdateTransportError::Interrupted(4))
+    ));
+}
+
+#[tokio::test]
+async fn a_refused_update_records_the_guests_reason_on_its_span() {
+    let (kept, _, spans) = read(
+        "macro-agent-runtime-phase=download:start\n\
+         macro-agent-runtime-phase=download:end\n\
+         macro-agent-runtime-reason=baseline has no matching chat readiness receipt\n\
+         macro-agent-runtime-result=1\n",
+    )
+    .await;
+
+    assert_eq!(
+        kept.reason.as_deref(),
+        Some("baseline has no matching chat readiness receipt")
+    );
+    let guest = spans
+        .iter()
+        .find(|span| span.name == "computer.runtime_update.guest")
+        .unwrap();
+    assert_eq!(
+        attribute(guest, "reason").as_deref(),
+        Some("baseline has no matching chat readiness receipt")
+    );
+    assert!(matches!(
+        terminal_outcome(kept.last_line.as_deref(), 1),
+        Ok(RuntimeUpdateOutcome::Refused)
     ));
 }
