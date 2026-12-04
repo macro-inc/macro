@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13711
 title: "fix(search): keep a quoted OR a word, and drop OR in agents' channel name search"
 date: 2026-12-04
 area: "search"
@@ -7,6 +7,8 @@ crates:
   - "search_service"
 paths:
   - "apps/docs/product/search.mdx"
+  - "apps/web/src/features/channel/Channel/channel-find-query.test.ts"
+  - "apps/web/src/features/channel/Channel/channel-find-query.ts"
   - "apps/web/src/features/command/mobile/search-starters.ts"
   - "apps/web/src/features/next-soup/core/search-operator-completions.ts"
   - "apps/web/src/features/next-soup/core/search-operators.test.ts"
@@ -30,7 +32,7 @@ source: written
 
 # fix(search): keep a quoted OR a word, and drop OR in agents' channel name search
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13711](https://github.com/macro-inc/macro/pull/13711).
 
 ## Symptom
 
