@@ -94,6 +94,7 @@ Gallery examples supplement real-route checks; they do not replace them.
 - Preserve authorization, protected guests, and read-only team projections through recomposition.
 - Distinguish initial account/range loading from background refresh; never show another range's retained events.
 - Keep the sidebar mini-calendar free of occurrence subscriptions; preserve today, selection, and visible-range markers.
+- Key anything mounted for the open details on the selection (`selectedEventKey`, which only a new choice changes), never the occurrence id: a move or a create's landing replaces the id while the details follow it, and a remount closes what they have open.
 - Nest desktop source rows with ViewSidebar.Branch; keep Team out of office inside Calendars, initially folded, and persist disclosures with the shared user-scoped sidebar storage.
 - Filter cached team overlays by viewer/team member choices; use the shared people picker with stable open ordering and no upcoming area for zero choices.
 - Keep sidebar booking links in a persisted, five-row section; reuse SchedulingHost and existing dialogs for in-place details, editing, and creation.

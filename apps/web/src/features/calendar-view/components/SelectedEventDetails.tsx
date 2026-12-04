@@ -60,6 +60,8 @@ interface SelectedEventDetailsProps {
   boundary: HTMLElement;
   anchor: Accessor<HTMLElement | undefined>;
   event: Accessor<CalendarEvent | undefined>;
+  /** Changes only when someone chooses an event, not when it is replaced. */
+  selection: Accessor<number | undefined>;
   timeFormat: Accessor<CalendarTimeFormat>;
   onClose: () => void;
 }
@@ -67,9 +69,10 @@ interface SelectedEventDetailsProps {
 /**
  * Renders selected event details in a mobile drawer or anchored popover.
  *
- * Both are keyed on the stable event id — not the view model's object
- * identity — so optimistic cache writes and refetches update them in place
- * instead of remounting them (which would close their dialogs). When the
+ * Both are keyed on the selection — not the event's id or the view model's
+ * object identity — so optimistic cache writes, refetches, a created event's
+ * server copy and a move made elsewhere update them in place instead of
+ * remounting them (which would close their dialogs and drop focus). When the
  * event leaves the cache entirely (e.g. deleted from another tab) the
  * overlay closes rather than lingering on stale data.
  */
@@ -82,11 +85,11 @@ export function SelectedEventDetails(props: SelectedEventDetailsProps) {
         )?.defaultReminders
       : undefined;
   const popoverSelection = createMemo(() =>
-    props.anchor() ? props.event()?.id : undefined
+    props.anchor() && props.event() ? props.selection() : undefined
   );
-  const drawerSelection = createMemo(() => props.event()?.id, undefined, {
-    equals: (previous, next) => previous === next,
-  });
+  const drawerSelection = createMemo(() =>
+    props.event() ? props.selection() : undefined
+  );
 
   return (
     <Show

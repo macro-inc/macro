@@ -844,7 +844,10 @@ creates an event, a New York weekly series mapped as the grid maps it
 (`?series`, its occurrence without a zone, as the server sends it) naming
 the reader's weekday in UTC and New York, with its Original time only where
 the clocks differ (never for `?series=utc`, kept in UTC as Outlook keeps an
-imported meeting), and the phone hour gutter (`axis.html`, the real
+imported meeting), the card and the drawer (the real `SelectedCalendarEvent`)
+staying the same element, with their delete confirmation open and the keyboard
+in it, when a move made elsewhere replaces the event (`?follow`), and the
+phone hour gutter (`axis.html`, the real
 `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
 hiding an hour label the current time would overlap:
 `just test-calendar-details-browser`. CI runs

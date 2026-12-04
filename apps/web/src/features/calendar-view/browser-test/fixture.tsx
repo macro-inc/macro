@@ -10,7 +10,7 @@ import {
 } from '../../calendar/types';
 import { consumeSuppressedCalendarDateSelection } from '../../calendar/utils/open-event-outside-press';
 import { macroLightTheme } from '../../theme/themes/macro-light';
-import { SelectedEventDetails } from '../components/SelectedEventDetails';
+import { SelectedCalendarEvent } from '../views/SelectedCalendarEvent';
 
 for (const [token, value] of Object.entries(macroLightTheme.colorTokens)) {
   document.documentElement.style.setProperty(`--color-${token}`, value);
@@ -185,11 +185,34 @@ const shownEvent = asViewer(params.has('series') ? seriesEvent() : sampleEvent);
 // and any other is listed as a new event.
 const showGrid = params.has('grid');
 
+// `?follow` lets the test move the event elsewhere, as another tab or device
+// does (`window.detailsFixture.moveElsewhere()`): the details follow it as
+// the calendar's selection does, onto the occurrence and chip that replaced
+// it, without anyone choosing the event again.
+const follow = params.has('follow');
+const movedEvent: CalendarEvent = {
+  ...shownEvent,
+  id: JSON.stringify([shownEvent.eventId, '2026-10-30T19:00:00Z']),
+  occurrenceKey: '2026-10-30T19:00:00Z',
+  start: '2026-10-30T19:00:00Z',
+  end: '2026-10-30T20:00:00Z',
+};
+
+declare global {
+  interface Window {
+    detailsFixture: { moveElsewhere: () => void };
+  }
+}
+
 /** An event the viewer organizes, its chip placed `?top=` px down the page. */
 function Fixture() {
-  const [selected, setSelected] = createSignal(false);
+  const [selection, setSelection] = createSignal<number>();
+  let choices = 0;
+  const [moved, setMoved] = createSignal(false);
+  window.detailsFixture = { moveElsewhere: () => setMoved(true) };
   const [boundary, setBoundary] = createSignal<HTMLDivElement>();
   const [anchor, setAnchor] = createSignal<HTMLButtonElement>();
+  const [movedAnchor, setMovedAnchor] = createSignal<HTMLButtonElement>();
   const [message, setMessage] = createSignal('');
   const onMessage = (event: Event) => {
     if (event instanceof CustomEvent && typeof event.detail === 'string')
@@ -244,6 +267,7 @@ function Fixture() {
       </Show>
       <div
         class="absolute left-[30%] z-10 w-40"
+        classList={{ invisible: moved() }}
         style={{ top: `${Number(params.get('top') ?? 40)}px` }}
       >
         <Button
@@ -251,19 +275,39 @@ function Fixture() {
           variant="secondary"
           size="md"
           fullWidth
-          onClick={() => setSelected(true)}
+          onClick={() => setSelection(++choices)}
         >
           Planning review
         </Button>
       </div>
+      <Show when={follow}>
+        <div
+          class="absolute top-40 left-[45%] z-10 w-40"
+          classList={{ invisible: !moved() }}
+        >
+          <Button
+            ref={setMovedAnchor}
+            variant="secondary"
+            size="md"
+            fullWidth
+            onClick={() => setSelection(++choices)}
+          >
+            Planning review
+          </Button>
+        </div>
+      </Show>
       <Show when={boundary()}>
         {(element) => (
-          <SelectedEventDetails
+          <SelectedCalendarEvent
             boundary={element()}
-            anchor={anchor}
-            event={() => (selected() ? shownEvent : undefined)}
+            anchor={() => (moved() ? movedAnchor() : anchor())}
+            event={() => {
+              if (selection() === undefined) return undefined;
+              return moved() ? movedEvent : shownEvent;
+            }}
+            selection={selection}
             timeFormat={() => '12-hour'}
-            onClose={() => setSelected(false)}
+            onClose={() => setSelection(undefined)}
           />
         )}
       </Show>
