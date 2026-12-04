@@ -20,7 +20,11 @@ type DraftInput = {
 };
 type SendInput = { attempt: { attemptId: string }; message: DraftInput };
 type AttemptInput = { attemptId: string };
-type ThreadPageVariables = { threadId?: string; offset?: number; limit?: number };
+type ThreadPageVariables = {
+  threadId?: string;
+  offset?: number;
+  limit?: number;
+};
 
 /** The draft or attempt a request is about, whichever operation it is. */
 function subjectOf(input: unknown): string | undefined {

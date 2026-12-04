@@ -66,11 +66,7 @@ async function readDeliveredSendIntoCache(
   input: EmailSendAttemptInput,
   signal: AbortSignal
 ): Promise<DeliveredSendCaching> {
-  const read = await readIntoCache(
-    EmailSendAttemptDocument,
-    { input },
-    signal
-  );
+  const read = await readIntoCache(EmailSendAttemptDocument, { input }, signal);
   if (read.data?.user.emailSendAttempt?.message?.isDraft !== false)
     return 'not-delivered';
   return read.kept ? 'cached' : 'uncached';
@@ -78,13 +74,19 @@ async function readDeliveredSendIntoCache(
 
 async function readThreadPageIntoCache(
   threadId: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  span: Span
 ): Promise<DeliveredSendCaching> {
+  span.setAttr('email.thread_id', threadId);
   for (let read = 1; ; read++) {
-    const { kept } = await readIntoCache(
-      EmailThreadPageDocument,
-      emailThreadPageVariables(threadId),
-      signal
+    span.setAttr('email_send.thread_page_reads', read);
+    // A read after an await would otherwise start its request in a trace of its own.
+    const { kept } = await span.run(() =>
+      readIntoCache(
+        EmailThreadPageDocument,
+        emailThreadPageVariables(threadId),
+        signal
+      )
     );
     if (kept) return 'cached';
     if (read === THREAD_PAGE_READS) return 'uncached';
@@ -97,7 +99,7 @@ async function cachePhase(
   name: string,
   stop: AbortSignal,
   waitMs: number,
-  read: (signal: AbortSignal) => Promise<DeliveredSendCaching>
+  read: (signal: AbortSignal, span: Span) => Promise<DeliveredSendCaching>
 ): Promise<Result<DeliveredSendCaching, unknown>> {
   return await parent.span(name, async (span) => {
     const reading = new AbortController();
@@ -105,7 +107,7 @@ async function cachePhase(
     stop.addEventListener('abort', end, { once: true });
     const timer = setTimeout(end, waitMs);
     const answer = await ResultAsync.fromPromise(
-      read(reading.signal),
+      span.run(() => read(reading.signal, span)),
       (error) => error
     );
     clearTimeout(timer);
@@ -167,7 +169,7 @@ export async function cacheDeliveredEmailSend(
       'email.send.cache.thread_page',
       stop,
       waitMs,
-      (signal) => readThreadPageIntoCache(threadId, signal)
+      (signal, phase) => readThreadPageIntoCache(threadId, signal, phase)
     );
     if (page.isOk())
       span.setAttr('email_send.thread_page_cache_outcome', page.value);

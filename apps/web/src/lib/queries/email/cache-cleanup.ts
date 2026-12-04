@@ -13,11 +13,9 @@ export async function refreshEmailThreadCache(threadId: string): Promise<void> {
   if (!getGraphqlCacheHost()) return;
   try {
     const result = await getGraphqlSoupClient()
-      .query(
-        EmailThreadPageDocument,
-        emailThreadPageVariables(threadId),
-        { requestPolicy: 'network-only' }
-      )
+      .query(EmailThreadPageDocument, emailThreadPageVariables(threadId), {
+        requestPolicy: 'network-only',
+      })
       .toPromise();
     if (result.error) {
       Telemetry.error(result.error);
