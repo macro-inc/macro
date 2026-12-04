@@ -268,13 +268,19 @@ test('a moved picture is drawn once, under its frame, at frame rate', async ({
 
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  const k = (await screen(page, { x: 1, y: 0 })).x - (await screen(page, { x: 0, y: 0 })).x;
+  const k =
+    (await screen(page, { x: 1, y: 0 })).x -
+    (await screen(page, { x: 0, y: 0 })).x;
   await page.mouse.move(start.x - 60 * k, start.y + 50 * k, { steps: 10 });
   await expect.poll(() => layerMatrix(page, width)).not.toBeNull();
   for (let i = 1; i <= 6; i++) {
-    await page.mouse.move(start.x - (60 + 25 * i) * k, start.y + (50 + 20 * i) * k, {
-      steps: 4,
-    });
+    await page.mouse.move(
+      start.x - (60 + 25 * i) * k,
+      start.y + (50 + 20 * i) * k,
+      {
+        steps: 4,
+      }
+    );
     await expectGlued(page, width, logo);
     // Drawn once: where it started, the stage shows what's behind it.
     expect(
@@ -310,8 +316,13 @@ test('a resized text box reflows under its frame while dragged', async ({
   await page.mouse.click(at.x, at.y);
   const handle = await page.getByTestId('pptx-handle-e').boundingBox();
   if (!handle) throw new Error('The resize handle is not visible.');
-  const grip = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
-  const k = (await screen(page, { x: 1, y: 0 })).x - (await screen(page, { x: 0, y: 0 })).x;
+  const grip = {
+    x: handle.x + handle.width / 2,
+    y: handle.y + handle.height / 2,
+  };
+  const k =
+    (await screen(page, { x: 1, y: 0 })).x -
+    (await screen(page, { x: 0, y: 0 })).x;
   await recordMainThread(page);
 
   await page.mouse.move(grip.x, grip.y);
@@ -351,7 +362,9 @@ test('a turned picture stays inside its frame and lands without a flash', async 
   await page.mouse.click(at.x, at.y);
   const grip = await page.getByTestId('pptx-rotate-handle').boundingBox();
   if (!grip) throw new Error('The rotation handle is not visible.');
-  const k = (await screen(page, { x: 1, y: 0 })).x - (await screen(page, { x: 0, y: 0 })).x;
+  const k =
+    (await screen(page, { x: 1, y: 0 })).x -
+    (await screen(page, { x: 0, y: 0 })).x;
 
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await page.mouse.down();

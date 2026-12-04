@@ -46,9 +46,7 @@ export function SlideStage(props: {
   const under = createMemo(() =>
     layered() ? props.images.backdrop : props.images.base
   );
-  const layer = createMemo(() =>
-    layered() ? props.images.layer : undefined
-  );
+  const layer = createMemo(() => (layered() ? props.images.layer : undefined));
 
   const draw = (
     target: HTMLCanvasElement,
