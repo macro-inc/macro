@@ -56,6 +56,9 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 - A teammate DM's header, split title and composer placeholder read the
   teammate's name through `useConversationName` (the team's agents cache,
   which a rename updates), not the channel directory's DM name.
+- The Tasks pane passes `hideTaskAssignees` and `hideTaskProject`: every
+  task in it is the teammate's, and at the pane's width those columns left
+  the title a few letters.
 - The Tasks pane reads its list again on the gateway's
   `team_agent_tasks_changed` for its teammate (`useTeamAgentTasksChanged`,
   `lib/queries/team-agents/activity.ts`), which agent_harness_service sends

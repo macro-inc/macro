@@ -96,6 +96,7 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   calendar: Accessor<DateBucketBoundaries>;
   referencePropertyIds?: readonly string[];
   statusCategories?: TaskStatusCategories;
+  showAssignees?: boolean;
 };
 
 export function TaskGridLayout(props: TaskGridLayoutProps) {
@@ -120,7 +121,8 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
     TASK_LIST_COLUMNS.filter(
       (column) =>
         (column !== 'indicator' || !props.hideCheckbox) &&
-        (column !== 'initiative' || props.showProject === true)
+        (column !== 'initiative' || props.showProject === true) &&
+        (column !== 'assignees' || props.showAssignees !== false)
     );
   const propertyColumns = () =>
     columns().flatMap((id) =>

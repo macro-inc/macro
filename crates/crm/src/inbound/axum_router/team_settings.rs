@@ -103,6 +103,7 @@ impl From<UpdateCrmTeamSettingsRequest> for CrmTeamSettingsPatch {
             delete_records_role: req.delete_records_role,
             closed_stage_ids: req.closed_stage_ids,
             legacy_stage_ids: None,
+            default_stages: None,
             team_views: req.team_views,
             default_team_view_id: req.default_team_view_id,
             exclude_personal_emails: req.exclude_personal_emails,

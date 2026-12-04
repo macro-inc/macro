@@ -218,7 +218,6 @@ pub(crate) type DssEmailService = EmailServiceImpl<
 /// CRM router state.
 pub(crate) type DssCrmStageService = crm::domain::stages::CrmStageServiceImpl<
     crm::outbound::companies_repo::CompaniesRepositoryImpl,
-    crm::outbound::stage_definitions::PropertiesStageDefinitionStore<PropertiesService>,
 >;
 
 pub(crate) type DssPipelineService = crm::domain::pipelines::PipelineServiceImpl<
@@ -227,7 +226,7 @@ pub(crate) type DssPipelineService = crm::domain::pipelines::PipelineServiceImpl
     >,
     DatabasesServiceType,
     EntityAccessService,
-    crm::outbound::stage_definitions::PropertiesStageDefinitionStore<PropertiesService>,
+    crm::outbound::companies_repo::CompaniesRepositoryImpl,
 >;
 pub(crate) type DssPipelineState = crm::inbound::pipelines::PipelineRouterState<
     DssPipelineService,
@@ -1191,8 +1190,9 @@ impl From<&ApiContext> for PropertiesHandlerState {
     }
 }
 
-/// Team property definitions another feature manages from its own settings,
-/// which the generic property writes (REST and GraphQL) refuse.
+/// Team property definitions another feature owns, which the generic property
+/// writes (REST and GraphQL) refuse: the CRM's "Deal Stage" stays as it is
+/// while companies still hold their own Stage on it.
 pub(crate) fn managed_team_property_definitions() -> [String; 1] {
     [crm::domain::stages::CRM_TEAM_STAGE_DEFINITION_NAME.to_string()]
 }
