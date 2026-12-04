@@ -40,6 +40,14 @@ const ROWS = [
 
 const DESKTOP_ROWS = ROWS.filter((row) => !row.phoneOnly);
 
+/** Rows that show the picture of who wrote or said what was found. */
+const AUTHOR_ROWS = [
+  'narrow',
+  'single-line',
+  'wide',
+  'call-record-wide',
+];
+
 /** Each wide row, the whole URL a screen reader should read in it, and the
  * highlighted match inside that URL. */
 const READ_TEXT = [
@@ -147,6 +155,10 @@ async function accessibilityTree(page: Page) {
 }
 
 const opened = (page: Page) => page.getByLabel('Opened');
+
+/** The author's picture in a row. */
+const authorPicture = (page: Page, name: string) =>
+  page.getByTestId(`list-${name}`).locator('[class~="group/avatar"]');
 const windowOpens = (page: Page) => page.evaluate(() => window.__windowOpens);
 
 test.describe('desktop', () => {
@@ -165,6 +177,28 @@ test.describe('desktop', () => {
       await expect(opened(page)).toHaveText(row.opens);
       expect(await windowOpens(page)).toEqual([]);
       expect(page.url()).toBe(start);
+    });
+  }
+
+  for (const name of AUTHOR_ROWS) {
+    test(`pressing the author's picture in the ${name} row opens only the result`, async ({
+      page,
+    }) => {
+      await openFixture(page);
+
+      await authorPicture(page, name).click();
+
+      await expect(opened(page)).toHaveText(`row-${name}`);
+    });
+
+    test(`Shift-clicking the author's picture in the ${name} row opens only the result beside`, async ({
+      page,
+    }) => {
+      await openFixture(page);
+
+      await authorPicture(page, name).click({ modifiers: ['Shift'] });
+
+      await expect(opened(page)).toHaveText(`row-${name}-beside`);
     });
   }
 
