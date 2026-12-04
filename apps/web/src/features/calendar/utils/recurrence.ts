@@ -961,8 +961,7 @@ type RecurringEvent = Pick<
   'recurrenceLines' | 'recurrenceId' | 'occurrenceKey' | 'allDay' | 'timeZone'
 >;
 
-const MINUTE_MS = 60_000;
-const DAY_MINUTES = 1440;
+const DAY_MS = 86_400_000;
 
 const zoneClockFormatters = new Map<string, Intl.DateTimeFormat | null>();
 
@@ -1007,31 +1006,67 @@ function wallClock(formatter: Intl.DateTimeFormat, at: number) {
   );
 }
 
+/** The zone's offset from UTC at `at`, in milliseconds. */
+function zoneOffset(formatter: Intl.DateTimeFormat, at: number) {
+  const whole = at - (at % 1000);
+  return wallClock(formatter, whole) - whole;
+}
+
+const readerDayShifts = new Map<string, number | null>();
+
 /**
  * How many calendar days later the reader's clock reads a series whose
  * occurrences start at `slot`'s wall time in the event's zone, or undefined
- * when that changes over the year: zones whose daylight saving differs put a
- * 23:30 start on the same day in winter and the next in summer. Sampled at
- * the slot and in January and July, the two halves of every zone's year.
+ * when that differs on some day of the slot's year: New York and London
+ * change their clocks on different dates, so a 19:30 New York start is the
+ * next day in London for most of the year and the same day for a few weeks.
  */
-function readerDayShift(event: Intl.DateTimeFormat, slot: Date) {
-  const startMinutes =
-    (wallClock(event, slot.getTime()) % (DAY_MINUTES * MINUTE_MS)) / MINUTE_MS;
-  const year = slot.getUTCFullYear();
-  const shifts = new Set(
-    [slot.getTime(), Date.UTC(year, 0, 15, 12), Date.UTC(year, 6, 15, 12)].map(
-      (at) => {
-        const whole = at - (at % 1000);
-        const eventOffset = (wallClock(event, whole) - whole) / MINUTE_MS;
-        const readerOffset = -new Date(at).getTimezoneOffset();
-        return Math.floor(
-          (startMinutes + readerOffset - eventOffset) / DAY_MINUTES
-        );
-      }
-    )
-  );
-  const [shift] = shifts;
-  return shifts.size === 1 ? shift : undefined;
+function readerDayShift(
+  event: Intl.DateTimeFormat,
+  timeZone: string,
+  slot: Date
+) {
+  const wall = wallClock(event, slot.getTime());
+  const start = ((wall % DAY_MS) + DAY_MS) % DAY_MS;
+  const year = new Date(wall).getUTCFullYear();
+  const readerZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const key = [timeZone, readerZone, year, start].join('|');
+  if (!readerDayShifts.has(key)) {
+    readerDayShifts.set(key, yearlyDayShift(event, slot, year, start));
+  }
+  return readerDayShifts.get(key) ?? undefined;
+}
+
+function yearlyDayShift(
+  event: Intl.DateTimeFormat,
+  slot: Date,
+  year: number,
+  start: number
+) {
+  let offset = zoneOffset(event, slot.getTime());
+  let shift: number | undefined;
+  for (
+    let day = Date.UTC(year, 0, 1);
+    day < Date.UTC(year + 1, 0, 1);
+    day += DAY_MS
+  ) {
+    let at = day + start - offset;
+    const actual = zoneOffset(event, at);
+    if (actual !== offset) {
+      offset = actual;
+      at = day + start - offset;
+    }
+    const reader = new Date(at);
+    const readerDay = Date.UTC(
+      reader.getFullYear(),
+      reader.getMonth(),
+      reader.getDate()
+    );
+    const dayShift = (readerDay - day) / DAY_MS;
+    if (shift === undefined) shift = dayShift;
+    else if (dayShift !== shift) return null;
+  }
+  return shift ?? null;
 }
 
 const WEEKDAY_ORDER = [
@@ -1116,7 +1151,7 @@ function describeEventRecurrence(
   }
   const clock = zoneClockFormatter(event.timeZone);
   if (!clock) return describeRecurrence(parsed, slot, locales);
-  const shift = readerDayShift(clock, slot);
+  const shift = readerDayShift(clock, event.timeZone, slot);
   const rule =
     shift === undefined || !Number.isFinite(shift)
       ? undefined

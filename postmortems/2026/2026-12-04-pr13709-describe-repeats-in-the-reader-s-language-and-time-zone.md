@@ -81,9 +81,10 @@ Untranslated surfaces (event details, the forwarded invitation, the
 composer) use `*InEnglish` variants, as #13652 did for the schedule line.
 
 A timed event's rule is shifted by the calendar days between the reader's
-zone and the event's at the occurrence's wall time, checked at the slot and
-in January and July so a shift that changes with daylight saving is not
-used. A rule that no shifted wording says exactly (counted weekdays, month
+zone and the event's at the occurrence's wall time, checked on every day of
+the slot's year, so a shift that changes with daylight saving is not used
+(New York and London change clocks on different dates, which moves a 19:30
+New York start to the same London day for a few weeks). A rule that no shifted wording says exactly (counted weekdays, month
 days past the 28th, month-bound rules without month days) keeps the event's
 days and names its zone.
 
@@ -100,7 +101,8 @@ reader's Wednesday, the monthly one naming Tokyo's zone. It fails on the
 code before this fix. `recurrence.test.ts` covers the descriptions in
 English, German and Japanese, the English variants under a translated
 interface, and the zone cases (east and west, counted weekdays, the month's
-end, daylight saving, an unknown zone). The calendar `AGENTS.md` records the
+end, daylight saving in one zone and on other dates in two, an unknown
+zone). The calendar `AGENTS.md` records the
 reader-zone rule and that `TZDateMini.tz` reads the local day under
 Playwright's fixed clock.
 

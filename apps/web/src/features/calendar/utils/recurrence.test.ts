@@ -455,6 +455,21 @@ describe('eventRecurrenceDescription', () => {
     ).toBe('Weekly on Wednesday');
   });
 
+  it('keeps the event’s days where the zones change clocks on other dates', () => {
+    process.env.TZ = 'Europe/London';
+    // 19:30 on Thursdays in New York is 00:30 on Friday in London, except
+    // between the two zones' clock changes (2027-03-14 to 03-28 and
+    // 10-31 to 11-07), when it is 23:30 on Thursday.
+    expect(
+      eventRecurrenceDescription({
+        recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=TH'],
+        occurrenceKey: '2027-01-08T00:30:00+00:00',
+        allDay: false,
+        timeZone: 'America/New_York',
+      })
+    ).toBe('Weekly on Thursday (Eastern Time)');
+  });
+
   it('keeps the event’s days where a shifted day is not in every month', () => {
     process.env.TZ = 'America/Los_Angeles';
     // 01:00 on the 29th in New York is 22:00 on the 28th in Los Angeles,
