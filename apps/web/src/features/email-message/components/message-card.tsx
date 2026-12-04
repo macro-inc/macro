@@ -57,6 +57,7 @@ export function MessageCard(props: MessageCardProps) {
           )}
           style={{ '--user-icon-width': '1rem' }}
           data-message-body-id={props.messageId}
+          data-selected={props.isSelected ? '' : undefined}
           tabIndex={0}
           onPointerEnter={props.onHover}
           onPointerLeave={props.onUnhover}

@@ -12,6 +12,8 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
   const titleId = createUniqueId();
   const descriptionId = createUniqueId();
   const dismissible = () => !props.pending && props.dismissible !== false;
+  const cancelPending = () => props.pending && props.pendingAction === 'cancel';
+  const confirmPending = () => props.pending && !cancelPending();
   const close = () => {
     if (dismissible()) props.onOpenChange(false);
   };
@@ -83,6 +85,9 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                     disabled={props.pending}
                     onClick={cancel}
                   >
+                    <Show when={cancelPending()}>
+                      <SpinnerIcon class="size-4 animate-spin" />
+                    </Show>
                     {props.cancelLabel ?? t('mobile.cancel')}
                   </Button>
                   <Button
@@ -92,7 +97,7 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                     disabled={props.pending}
                     onClick={() => !props.pending && props.onConfirm()}
                   >
-                    <Show when={props.pending}>
+                    <Show when={confirmPending()}>
                       <SpinnerIcon class="size-4 animate-spin" />
                     </Show>
                     {props.confirmLabel ?? t('mobile.confirm')}
@@ -132,7 +137,7 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                 disabled={props.pending}
                 onClick={() => !props.pending && props.onConfirm()}
               >
-                <Show when={props.pending}>
+                <Show when={confirmPending()}>
                   <SpinnerIcon class="size-4 animate-spin" />
                 </Show>
                 {props.confirmLabel ?? t('mobile.confirm')}

@@ -1060,7 +1060,7 @@ export function createMutationQueueRunner(
     enqueue: EnqueueOptimisticMutationResult,
     epoch: ClaimEpoch
   ): Promise<OperationResult | undefined> {
-    notifyOptimisticMutationEnqueued(op);
+    notifyOptimisticMutationEnqueued(op, enqueue.transactionId);
     // Enqueue IDs are monotonic and immutable. A delayed acknowledgement must
     // not replace the live observer for a head already claimed by the pump.
     const stale =

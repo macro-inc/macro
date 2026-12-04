@@ -10,7 +10,17 @@ export function useCalendarPager() {
   return { gotoDate: () => {}, activeDateInfo: () => undefined };
 }
 export function useCalendarNavigation() {
-  return { gotoDate: () => {} };
+  return {
+    gotoDate: () => {},
+    periodView: () => 'timeGridWeek',
+    changeView: () => {},
+  };
+}
+// What a page that mounts a whole sidebar adds to the view context, such as
+// whose time off it shows.
+let pageView: Record<string, unknown> = {};
+export function provideCalendarView(view: Record<string, unknown>) {
+  pageView = view;
 }
 export function useCalendarView() {
   return {
@@ -26,6 +36,7 @@ export function useCalendarView() {
     setSourcesVisibility: () => {},
     sources: () => [],
     displaySettings: { weekStartsOn: 0 },
+    ...pageView,
   };
 }
 export function useCalendarFocus() {

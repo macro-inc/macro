@@ -57,6 +57,10 @@ import {
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
 import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
+import {
+  DriveSectionLoadMore,
+  DriveSectionsLoadMore,
+} from '../../components/redesign/drive-section-load-more';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
 import {
   driveKindExtensionBadge,
@@ -1157,6 +1161,17 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                               {t('drive.loadMore')}
                             </Button>
                           </Show>
+                          <Show
+                            when={
+                              !source.error()
+                                ? source.sharedSections?.()
+                                : undefined
+                            }
+                          >
+                            {(sections) => (
+                              <DriveSectionsLoadMore sections={sections()} />
+                            )}
+                          </Show>
                         </div>
                       </Match>
                       <Match when={isGridMode()}>
@@ -1263,6 +1278,19 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                               </Button>
                             </div>
                           </Show>
+                          {/* Touch Grid draws no section headers, so each
+                              section's paging sits below the cards. */}
+                          <Show
+                            when={
+                              display.pagesBySection()
+                                ? source.sharedSections?.()
+                                : undefined
+                            }
+                          >
+                            {(sections) => (
+                              <DriveSectionsLoadMore sections={sections()} />
+                            )}
+                          </Show>
                         </div>
                       </Match>
                       <Match when={true}>
@@ -1358,62 +1386,82 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                               when={
                                 display.isSharedTab() &&
                                 display.shareScope() === 'all' &&
-                                display.sharedGroups().hasResolvedProvenance
+                                display.sharedGroups().sectioned
                               }
                             >
-                              <For each={display.sharedGroups().groups}>
-                                {(group) => (
-                                  <section
-                                    data-drive-mobile-shared-section={
-                                      group.bucket
-                                    }
-                                    class="pt-1"
-                                  >
-                                    <DriveGroupHeader
-                                      title={
-                                        group.bucket === 'direct'
-                                          ? t('drive.sharedSectionDirectTitle')
-                                          : group.bucket === 'team_or_channel'
-                                            ? t(
-                                                'drive.sharedSectionTeamOrChannelTitle'
-                                              )
-                                            : t(
-                                                'drive.sharedSectionPendingTitle'
-                                              )
-                                      }
-                                      count={group.items.length}
-                                      expanded={isGroupExpanded(
-                                        `shared:${group.bucket}`
-                                      )}
-                                      onToggle={() =>
-                                        toggleGroup(`shared:${group.bucket}`)
-                                      }
-                                      sticky
-                                    />
-                                    <Show
-                                      when={isGroupExpanded(
-                                        `shared:${group.bucket}`
-                                      )}
+                              <For each={display.sharedBuckets()}>
+                                {(bucket) => {
+                                  const groupKey = `shared:${bucket}`;
+                                  const rows = () =>
+                                    display.sharedGroup(bucket)?.items ?? [];
+                                  const section = () =>
+                                    display.sharedGroup(bucket)?.section;
+                                  const title = () =>
+                                    bucket === 'direct'
+                                      ? t('drive.sharedSectionDirectTitle')
+                                      : bucket === 'team_or_channel'
+                                        ? t(
+                                            'drive.sharedSectionTeamOrChannelTitle'
+                                          )
+                                        : t('drive.sharedSectionPendingTitle');
+                                  return (
+                                    <section
+                                      data-drive-mobile-shared-section={bucket}
+                                      class="pt-1"
                                     >
-                                      <Key each={group.items} by="id">
-                                        {(row) => (
-                                          <MobileDriveListRow
-                                            row={row()}
-                                            onActivate={(entity, event) =>
-                                              actions.openEntity(entity, event)
-                                            }
-                                            onOpenSheet={openItemSheet}
-                                          />
-                                        )}
-                                      </Key>
-                                    </Show>
-                                  </section>
-                                )}
+                                      <DriveGroupHeader
+                                        title={title()}
+                                        count={rows().length}
+                                        expanded={isGroupExpanded(groupKey)}
+                                        onToggle={() => toggleGroup(groupKey)}
+                                        sticky
+                                      />
+                                      <Show when={isGroupExpanded(groupKey)}>
+                                        <Key each={rows()} by="id">
+                                          {(row) => (
+                                            <MobileDriveListRow
+                                              row={row()}
+                                              onActivate={(entity, event) =>
+                                                actions.openEntity(
+                                                  entity,
+                                                  event
+                                                )
+                                              }
+                                              onOpenSheet={openItemSheet}
+                                            />
+                                          )}
+                                        </Key>
+                                        <Show when={section()}>
+                                          {(paged) => (
+                                            <DriveSectionLoadMore
+                                              section={title()}
+                                              hasMore={paged().hasMore()}
+                                              failed={paged().failed()}
+                                              loading={
+                                                paged().isLoadingMore() ||
+                                                (rows().length === 0 &&
+                                                  paged().isLoading())
+                                              }
+                                              onLoadMore={() =>
+                                                fireAndForget(
+                                                  paged().loadMore(),
+                                                  'drive-mobile-section-load-more'
+                                                )
+                                              }
+                                            />
+                                          )}
+                                        </Show>
+                                      </Show>
+                                    </section>
+                                  );
+                                }}
                               </For>
                             </Match>
                           </Switch>
 
-                          <Show when={source.hasMore()}>
+                          <Show
+                            when={!display.pagesBySection() && source.hasMore()}
+                          >
                             <div class="flex justify-center py-4">
                               <Button
                                 variant="secondary"

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_run\n            SET scanned_pages = $3, scanned_data_sources = $4\n            WHERE user_id = $1 AND source = $2 AND status = 'running'\n              AND ($5::uuid IS NULL OR attempt_id = $5)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4e4cc9f31ce0bf18f8464360d9b289db7982adae3f8b1623ebdd27680f7390d9"
+}

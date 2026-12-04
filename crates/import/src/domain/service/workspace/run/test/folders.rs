@@ -76,6 +76,7 @@ async fn write_plan_rows(service: &Service, owner: &MacroUserIdStr<'static>, row
                         owner: Uuid::nil(),
                         epoch: 0,
                         review: None,
+                        attempt: uuid::Uuid::nil(),
                     }
                 )
             )

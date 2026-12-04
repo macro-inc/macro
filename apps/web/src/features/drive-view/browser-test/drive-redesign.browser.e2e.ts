@@ -309,6 +309,86 @@ test('desktop inline rename and new folder fields stay usable after a commit fai
   await expect(page.getByLabel('New folder name')).toBeFocused();
 });
 
+test('desktop sidebar subfolders show one row while they save, with the add button held in place', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?sidebar`);
+  const tree = page.getByRole('navigation', { name: 'My folders' });
+  const product = tree.getByText('Product', { exact: true });
+  await expect(product).toBeVisible({ timeout: 15_000 });
+  const input = page.getByLabel('New folder name');
+  const pending = tree.locator('[aria-busy="true"]');
+
+  // While the write runs, the new folder's own pending row stands in for the
+  // field: the folder is listed once, not as a field and a row.
+  await product.hover();
+  await page.getByRole('button', { name: 'New subfolder in Product' }).click();
+  await expect(input).toBeFocused();
+  await input.fill('Research');
+  await page.evaluate(() => {
+    window.holdNextDriveInlineCreate = true;
+  });
+  await input.press('Enter');
+  await expect(pending).toHaveCount(1);
+  await expect(input).toBeHidden();
+  await expect(tree.getByText('Research', { exact: true })).toHaveCount(1);
+  await page.evaluate(() => window.releaseDriveInlineCommit?.());
+  await expect(input).toHaveCount(0);
+  await expect(pending).toHaveCount(0);
+  await expect(tree.getByText('Research', { exact: true })).toHaveCount(1);
+
+  // On a folder with no subfolders yet, the row's caret appears as the click
+  // opens the field; the add button stays under the pointer.
+  const research = tree.getByText('Research', { exact: true });
+  await research.hover();
+  const addInResearch = page.getByRole('button', {
+    name: 'New subfolder in Research',
+  });
+  const before = await addInResearch.boundingBox();
+  await addInResearch.click();
+  await expect(input).toBeFocused();
+  expect(await addInResearch.boundingBox()).toEqual(before);
+  // Its tooltip opens above it, clear of the field below the row.
+  const tooltipBox = await page.getByRole('tooltip').boundingBox();
+  const inputBox = await input.boundingBox();
+  expect(
+    tooltipBox && inputBox && tooltipBox.y + tooltipBox.height
+  ).toBeLessThanOrEqual(inputBox?.y ?? 0);
+
+  // A failed write shows the field again, with its text and the keyboard.
+  await input.fill('Interviews');
+  await page.evaluate(() => {
+    window.failNextDriveInlineCommit = true;
+  });
+  await input.press('Enter');
+  await expect(input).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('Interviews');
+  await expect(tree.getByText('Interviews', { exact: true })).toHaveCount(0);
+  await input.press('Enter');
+  await expect(input).toHaveCount(0);
+  await expect(tree.getByText('Interviews', { exact: true })).toHaveCount(1);
+  // With the folder search open, a new folder whose name doesn't match stays
+  // listed while it saves: its row stands in for the field it replaced.
+  await page.getByRole('button', { name: 'Search Drive' }).first().click();
+  await page.getByRole('searchbox', { name: 'Folders' }).fill('Prod');
+  await page
+    .getByRole('button', { name: 'New folder', exact: true })
+    .first()
+    .click();
+  await expect(input).toBeFocused();
+  await input.fill('Zeta');
+  await page.evaluate(() => {
+    window.holdNextDriveInlineCreate = true;
+  });
+  await input.press('Enter');
+  await expect(pending).toHaveCount(1);
+  await expect(tree.getByText('Zeta', { exact: true })).toBeVisible();
+  await page.evaluate(() => window.releaseDriveInlineCommit?.());
+  await expect(pending).toHaveCount(0);
+});
+
 test('desktop large folder, empty folder, folder-scoped search with Search all of Drive, and dark mode', async ({
   page,
 }) => {
@@ -493,7 +573,8 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
     .getByRole('button', { name: 'Shared with me' })
     .click();
 
-  // Default "All" scope partitions into Shared directly and Team & Channels sections with badges.
+  // Default "All" scope lists Shared directly and Team & Channels sections,
+  // each from its own paged query, with badges.
   const directSection = page.locator('[data-drive-shared-section="direct"]');
   const teamSection = page.locator(
     '[data-drive-shared-section="team_or_channel"]'
@@ -501,7 +582,25 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
   await expect(directSection).toBeVisible();
   await expect(teamSection).toBeVisible();
   await expect(directSection.getByText('Board Review Memo.md')).toBeVisible();
+  await expect(directSection.getByText('1:1 Feedback Notes.md')).toHaveCount(0);
+
+  // Each section pages on its own: only Shared directly has more, and its
+  // Load more adds the next page to that section without moving the other.
+  await expect(
+    teamSection.getByRole('button', { name: /Load more/ })
+  ).toHaveCount(0);
+  const teamRowsBefore = await teamSection.getByRole('row').count();
+  await directSection
+    .getByRole('button', { name: 'Load more in Shared directly' })
+    .click();
   await expect(directSection.getByText('1:1 Feedback Notes.md')).toBeVisible();
+  await expect(
+    directSection.getByRole('button', { name: /Load more/ })
+  ).toHaveCount(0);
+  await expect(teamSection.getByRole('row')).toHaveCount(teamRowsBefore);
+  await expect(
+    page.getByRole('button', { name: 'Load more', exact: true })
+  ).toHaveCount(0);
   await expect(
     directSection.locator('[data-share-provenance="direct"]')
   ).toBeVisible();
@@ -546,6 +645,34 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
   await expect(
     page.getByRole('row', { name: /Board Review Memo\.md/ })
   ).toHaveCount(0);
+});
+
+test('desktop Shared with me keeps a section whose read failed, with its own Try again', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?sharedFail`);
+  await page
+    .getByRole('navigation', { name: 'Drive views' })
+    .getByRole('button', { name: 'Shared with me' })
+    .click();
+
+  const directSection = page.locator('[data-drive-shared-section="direct"]');
+  const teamSection = page.locator(
+    '[data-drive-shared-section="team_or_channel"]'
+  );
+  // The failed section has no rows, yet stays with its error and Try again.
+  await expect(teamSection.getByText('API Migration Plan.md')).toBeVisible();
+  await expect(directSection.getByRole('alert')).toContainText(
+    'This section couldn’t be loaded.'
+  );
+  await expect(directSection.getByText('Board Review Memo.md')).toHaveCount(0);
+
+  await directSection
+    .getByRole('button', { name: 'Try again loading Shared directly' })
+    .click();
+  await expect(directSection.getByText('Board Review Memo.md')).toBeVisible();
+  await expect(directSection.getByRole('alert')).toHaveCount(0);
 });
 
 test.describe('mobile phone width (390x844 touch)', () => {
@@ -660,6 +787,21 @@ test.describe('mobile phone width (390x844 touch)', () => {
       page.locator('[data-drive-mobile-shared-section="team_or_channel"]')
     ).toBeVisible();
 
+    // Shared directly pages on its own, from a Load more inside its section.
+    const mobileDirect = page.locator(
+      '[data-drive-mobile-shared-section="direct"]'
+    );
+    await expect(mobileDirect.getByText('1:1 Feedback Notes.md')).toHaveCount(
+      0
+    );
+    await mobileDirect
+      .getByRole('button', { name: 'Load more in Shared directly' })
+      .click();
+    await expect(mobileDirect.getByText('1:1 Feedback Notes.md')).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Load more', exact: true })
+    ).toHaveCount(0);
+
     const overflows = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1
     );
@@ -675,5 +817,35 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await mobileScopeTabs.getByText('Team & Channels', { exact: true }).click();
     await expect(page.getByText('API Migration Plan.md')).toBeVisible();
     await expect(page.getByText('Board Review Memo.md')).toHaveCount(0);
+  });
+
+  test('Shared with me touch Grid pages each section from its own Load more', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${FIXTURE_URL}?mobile=1`);
+    await page.getByRole('button', { name: 'Show sidebar' }).click();
+    await page.getByRole('button', { name: 'Shared with me' }).click();
+    await page.getByRole('button', { name: 'Grid' }).click();
+
+    await expect(
+      page.locator('[data-drive-mobile-card="doc-shared-direct"]')
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-drive-mobile-card="doc-shared-dm"]')
+    ).toHaveCount(0);
+    // No Load more for the whole list: it would page both sections at once.
+    await expect(
+      page.getByRole('button', { name: 'Load more', exact: true })
+    ).toHaveCount(0);
+    await page
+      .getByRole('button', { name: 'Load more in Shared directly' })
+      .click();
+    await expect(
+      page.locator('[data-drive-mobile-card="doc-shared-dm"]')
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Load more in Shared directly' })
+    ).toHaveCount(0);
   });
 });

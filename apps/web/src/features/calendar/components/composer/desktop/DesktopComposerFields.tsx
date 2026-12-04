@@ -270,7 +270,7 @@ export function DesktopComposerFields(props: {
                 group="calendar"
                 title={
                   <Show
-                    when={!model.calendarFirstSync()}
+                    when={model.showsCalendarChoice()}
                     fallback={calendarDetail()}
                   >
                     <span class="flex min-h-6 items-center gap-2">
@@ -286,13 +286,13 @@ export function DesktopComposerFields(props: {
                     </span>
                   </Show>
                 }
-                detail={model.calendarFirstSync() ? '' : calendarDetail()}
+                detail={model.showsCalendarChoice() ? calendarDetail() : ''}
                 onOpen={openGroup}
               />
             </ComposerFieldRow>
           }
         >
-          <Show when={!model.calendarFirstSync()}>
+          <Show when={model.showsCalendarChoice()}>
             <ComposerFieldRow
               size="md"
               icon={<CalendarIcon class="size-4.5" />}

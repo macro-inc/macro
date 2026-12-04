@@ -95,7 +95,7 @@ export function EntityActivitySection(props: EntityActivitySectionProps) {
  * fetched entry pinned last so the line that started the history stays in
  * view. The rail runs from the first glyph to the last, through the toggle.
  */
-function ReadyActivityList(props: { events: ActivityEvent[] }) {
+export function ReadyActivityList(props: { events: ActivityEvent[] }) {
   const [expanded, setExpanded] = createSignal(false);
   const entries = createMemo(() => collapseRuns(props.events));
   const fold = createMemo(() => foldPanel(entries(), PANEL_HEAD_LIMIT));
@@ -203,7 +203,7 @@ function DroppedValue(props: {
   const definition = context.propertyDefinition(() => props.property);
   const label = () => propertyValueLabel(props.value, definition());
   return (
-    <li class="min-w-0 truncate">
+    <li class="min-w-0 wrap-anywhere">
       <span class="text-ink">{definition()?.displayName ?? 'A property'}</span>
       {': '}
       <Show when={label()} fallback="a value">
