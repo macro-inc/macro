@@ -23,10 +23,10 @@ use uuid::Uuid;
 use crate::domain::models::{
     AgentMailbox, AgentMailboxError, CreateMailbox, IndexCursor, IndexPage, IndexedMessage,
     InjectionRisk, LocalPart, MailMessage, MailboxSetup, MailboxWalk, MessageDirection,
-    MessageList, MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId,
-    ProvisionedMailbox, QueueEntry, ReplyMessage, SendCaps, SendLimits, SendOutcome, SendRecord,
-    SendReservation, SendState, SentMessage, VendorMode, WakeArrivals, WalkOutcome, WalkRound,
-    preview,
+    MessageList, MessagePage, OutgoingMessage, OverseenMailMessage, ProviderMailboxId,
+    ProviderMessageId, ProvisionedMailbox, QueueEntry, ReplyMessage, SendCaps, SendLimits,
+    SendOutcome, SendRecord, SendReservation, SendState, SentMessage, VendorMode, WakeArrivals,
+    WalkOutcome, WalkRound, preview,
 };
 use crate::domain::ports::{
     AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError, TeammatesRollout,
@@ -373,12 +373,13 @@ where
         &self,
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
-    ) -> Result<MailMessage, AgentMailboxError> {
+    ) -> Result<OverseenMailMessage, AgentMailboxError> {
         let provisioned = self
             .existing(agent)
             .await?
             .ok_or(AgentMailboxError::NotFound)?;
-        self.confined_message(&provisioned.id, message).await
+        let found = self.confined_message(&provisioned.id, message).await?;
+        Ok(OverseenMailMessage::from(found))
     }
 
     /// A page of a mailbox, keeping only what the provider says is in it.
@@ -1031,7 +1032,7 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
         &self,
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
-    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send;
+    ) -> impl Future<Output = Result<OverseenMailMessage, AgentMailboxError>> + Send;
     /// See [`AgentMailboxService::send`].
     fn send(
         &self,
@@ -1143,7 +1144,7 @@ where
         &self,
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
-    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send {
+    ) -> impl Future<Output = Result<OverseenMailMessage, AgentMailboxError>> + Send {
         AgentMailboxService::existing_message(self, agent, message)
     }
 

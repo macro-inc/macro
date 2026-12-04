@@ -150,6 +150,7 @@ vi.mock('@core/user', () => ({
       : `Teammate ${id.slice('macro|teammate-'.length, id.indexOf('@'))}`,
   tryMacroId: (id: string) => id,
   macroIdToEmail: (id: string) => id.slice('macro|'.length),
+  getShownEmailFor: (id: string) => id.slice('macro|'.length),
   useAugmentUserWithDmActivity:
     () => (user: { id: string; email: string; name?: string }) =>
       user,
