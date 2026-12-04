@@ -6,7 +6,8 @@
 //! push to `main`, over the changes since `main` last passed.
 
 use gh_workflow::expr::typed::{
-    Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, github, matrix,
+    Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, failure, github,
+    matrix,
 };
 use gh_workflow::{Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, ZizmorRule};
 
@@ -515,6 +516,7 @@ pub(crate) fn pptx_browser() -> Job {
         .add_step(steps::start_sccache_server())
         .add_step(build_pptx_browser_test_packages())
         .add_step(run_pptx_browser_tests())
+        .add_step(upload_pptx_browser_results())
         .add_step(steps::show_sccache_stats())
         .add_step(steps::teardown_nix())
 }
@@ -888,6 +890,19 @@ fn run_pptx_browser_tests() -> Step<Run> {
     Step::new("Presentation Browser Tests")
         .run("just test-pptx-browser")
         .working_directory(xtask_paths::repo_dir!("apps/web"))
+}
+
+/// The failed tests' traces and screenshots (`test-results`), which hold the
+/// page's console and network: CI runs Playwright's headless shell, which a
+/// local run usually doesn't.
+fn upload_pptx_browser_results() -> Step<Use> {
+    steps::upload_artifact(
+        "pptx-browser-test-results",
+        xtask_paths::runtime_path!("apps/web/src/features/block-pptx/browser-test/test-results"),
+    )
+    .add_with(("if-no-files-found", "ignore"))
+    .add_with(("retention-days", 7))
+    .if_condition(failure())
 }
 
 const CAPTCHA_LAB_GATE: &str = indoc::indoc! {r#"

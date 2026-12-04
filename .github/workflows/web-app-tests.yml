@@ -546,6 +546,14 @@ jobs:
       - name: Presentation Browser Tests
         run: just test-pptx-browser
         working-directory: apps/web
+      - name: Upload pptx-browser-test-results artifact
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: apps/web/src/features/block-pptx/browser-test/test-results
+          name: pptx-browser-test-results
+          if-no-files-found: ignore
+          retention-days: '7'
       - name: show sccache stats
         if: always()
         run: sccache --show-stats || true

@@ -345,4 +345,8 @@ fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
         .expect("package build");
     let suite = job.find("just test-pptx-browser").expect("suite");
     assert!(build < suite, "{job}");
+    let results = job
+        .find("name: pptx-browser-test-results")
+        .expect("failed tests' traces are kept");
+    assert!(suite < results, "{job}");
 }
