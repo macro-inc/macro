@@ -1770,8 +1770,10 @@ export function PptxEditor() {
     return d && d.slide === session.currentSlide()?.id ? d : undefined;
   };
   const startSpelling = async () => {
+    // A pane opened while the dictionary loads keeps the slot.
+    const before = rightPane.pane();
     try {
-      await spellingPane.start();
+      await spellingPane.start(() => rightPane.pane() === before);
     } catch (error) {
       Telemetry.error(error, { surface: 'pptx-spelling' });
       // The pane opens once the dictionary has loaded.

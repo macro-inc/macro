@@ -120,10 +120,15 @@ export function createSpellingPane(options: SpellingPaneOptions) {
     setChoice,
     complete,
     busy,
-    /** Opens the pane and finds the first misspelling from the current slide. */
-    start: () =>
+    /**
+     * Opens the pane and finds the first misspelling from the current slide.
+     * `stillWanted` is asked once the dictionary has loaded: a pane opened
+     * meanwhile keeps the slot.
+     */
+    start: (stillWanted?: () => boolean) =>
       step(async () => {
         await spell.ready();
+        if (stillWanted && !stillWanted()) return;
         start = session.slideIndex();
         ignoredOnce.clear();
         setOpen(true);
