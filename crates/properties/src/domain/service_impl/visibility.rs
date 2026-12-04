@@ -76,12 +76,16 @@ where
         {
             team_definitions.sort_unstable();
             team_definitions.dedup();
-            visible.extend(
-                self.repository
-                    .get_editable_property_definition_ids(&team_definitions, user.as_ref())
-                    .await
-                    .map_err(anyhow::Error::from)?,
-            );
+            // Full property reads have no definition-count limit. Keep each
+            // lookup small enough to use the definition primary-key index.
+            for ids in team_definitions.chunks(1_000) {
+                visible.extend(
+                    self.repository
+                        .get_editable_property_definition_ids(ids, user.as_ref())
+                        .await
+                        .map_err(anyhow::Error::from)?,
+                );
+            }
         }
         Ok(visible)
     }
