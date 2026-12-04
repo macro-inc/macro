@@ -20,6 +20,12 @@ import {
 import { openFixture } from './serve-from-node';
 import { VIEWER_ID } from './stubs/user-context';
 
+// A test can end while the description editor's lazy chunks are still being
+// relayed; closing the context disposes those responses mid-relay.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 /** Opens the weekly review, noon to one on a Wednesday, in the composer. */
 async function editWeeklyReview(page: Page) {
   await openFixture(page, '/composer.html');
