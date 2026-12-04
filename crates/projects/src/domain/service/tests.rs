@@ -475,6 +475,7 @@ fn project(id: &str, owner_id: &str, parent_id: Option<&str>) -> Project {
         created_at: None,
         updated_at: None,
         deleted_at: None,
+        initiative_id: None,
     }
 }
 
@@ -500,6 +501,7 @@ pub(super) fn basic_project(id: Uuid, parent_id: Option<Uuid>, deleted: bool) ->
         parent_id: parent_id.map(|id| id.to_string()),
         name: "Project".to_string(),
         deleted_at: deleted.then(chrono::Utc::now),
+        initiative_id: None,
     }
 }
 
@@ -1559,6 +1561,7 @@ async fn soft_delete_updates_parent_timestamp_and_publishes_event() {
                 project_ids: deleted_ids,
                 document_ids: vec!["document".to_string()],
                 chat_ids: vec!["chat".to_string()],
+                detached_initiative_folders: Vec::new(),
             })
         })
     });
@@ -1615,6 +1618,7 @@ async fn soft_delete_unfiles_the_databases_and_forms_in_every_trashed_folder() {
                     project_ids: deleted_ids,
                     document_ids: Vec::new(),
                     chat_ids: Vec::new(),
+                    detached_initiative_folders: Vec::new(),
                 })
             })
         });
@@ -1809,6 +1813,7 @@ async fn soft_delete_succeeds_when_event_publication_fails() {
                 project_ids: vec![project_id.to_string()],
                 document_ids: Vec::new(),
                 chat_ids: Vec::new(),
+                detached_initiative_folders: Vec::new(),
             })
         })
     });
@@ -2963,4 +2968,46 @@ async fn personal_imported_folder_ignores_team_link_default() {
         )
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn backing_folder_rejects_direct_share_updates_and_soft_delete() {
+    let project_id = Uuid::new_v4();
+    let mut backing = basic_project(project_id, None, false);
+    backing.initiative_id = Some(Uuid::new_v4());
+
+    let service = mutation_service(
+        MockProjectRepo::new(),
+        RecordingEam::default(),
+        RecordingIndexer::default(),
+    );
+
+    let share_result = service
+        .edit_project(
+            mutation_receipt::<EditAccessLevel>(project_id, AccessLevel::Owner),
+            backing.clone(),
+            PatchProjectRequestV2 {
+                name: None,
+                project_parent_id: None,
+                share_permission: Some(
+                    models_permissions::share_permission::UpdateSharePermissionRequestV2 {
+                        link_share: Some(Some(LinkShare::Public)),
+                        link_share_access_level: Some(Some(AccessLevel::View)),
+                        team_share_access_level: None,
+                        channel_share_permissions: None,
+                    },
+                ),
+            },
+        )
+        .await;
+    assert!(matches!(share_result, Err(ProjectError::BadRequest(_))));
+
+    let delete_result = service
+        .soft_delete_project(
+            mutation_receipt::<OwnerAccessLevel>(project_id, AccessLevel::Owner),
+            backing,
+            "unused-actor".to_string(),
+        )
+        .await;
+    assert!(matches!(delete_result, Err(ProjectError::BadRequest(_))));
 }

@@ -214,6 +214,8 @@ fn detail() -> InitiativeDetail {
         user_access_level: AccessLevel::Edit,
         created_at: chrono::Utc::now(),
         updated_at: chrono::Utc::now(),
+        folder_id: None,
+        parent_folder_id: None,
     }
 }
 

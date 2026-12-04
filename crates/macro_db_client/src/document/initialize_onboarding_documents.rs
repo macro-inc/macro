@@ -42,6 +42,7 @@ pub async fn create_project_transaction(
         created_at: row.created_at,
         updated_at: row.updated_at,
         deleted_at: row.deleted_at,
+        initiative_id: None,
     };
 
     create_project_permission(transaction, &project.id, share_permission).await?;

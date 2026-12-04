@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE \"Project\"\n        SET\n            name = CASE WHEN $2 THEN $3 ELSE name END,\n            \"parentId\" = CASE WHEN $4 THEN $5 ELSE \"parentId\" END,\n            \"updatedAt\" = NOW()\n        WHERE id = $1\n        RETURNING\n            id,\n            name,\n            \"userId\" AS user_id,\n            \"parentId\" AS parent_id,\n            \"createdAt\"::timestamptz AS created_at,\n            \"updatedAt\"::timestamptz AS updated_at,\n            \"deletedAt\"::timestamptz AS deleted_at,\n            initiative_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "parent_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "deleted_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "initiative_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "6ec39a9ea28e3810af5b51c6865849a6b0a5d5da72eafda4f46a25d3daf5b543"
+}

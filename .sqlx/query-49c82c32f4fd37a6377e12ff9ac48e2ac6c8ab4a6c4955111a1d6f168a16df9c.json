@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"Pin\" WHERE \"pinnedItemId\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "49c82c32f4fd37a6377e12ff9ac48e2ac6c8ab4a6c4955111a1d6f168a16df9c"
+}

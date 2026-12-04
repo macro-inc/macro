@@ -182,6 +182,7 @@ fn test_project_serde() {
         created_at: Some(chrono::Utc::now()),
         updated_at: Some(chrono::Utc::now()),
         deleted_at: None,
+        initiative_id: None,
     };
 
     let item = Item::Project(project.clone());

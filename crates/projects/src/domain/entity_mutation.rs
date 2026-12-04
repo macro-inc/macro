@@ -112,6 +112,7 @@ where
     ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
         let project = basic_project(self, &entity).await?;
         let parent_id = project.parent_id.clone();
+        let initiative_id = project.initiative_id;
         self.edit_project(
             receipt,
             project,
@@ -123,11 +124,17 @@ where
         )
         .await?;
         Ok(unique_effects(
-            std::iter::once(EntityMutationEffect::updated(entity)).chain(
-                project_refs([parent_id])
-                    .into_iter()
-                    .map(EntityMutationEffect::updated),
-            ),
+            std::iter::once(EntityMutationEffect::updated(entity))
+                .chain(initiative_id.map(|id| {
+                    EntityMutationEffect::updated(
+                        EntityType::Initiative.with_entity_string(id.to_string()),
+                    )
+                }))
+                .chain(
+                    project_refs([parent_id])
+                        .into_iter()
+                        .map(EntityMutationEffect::updated),
+                ),
         ))
     }
 }
@@ -162,6 +169,7 @@ where
         };
         let project = basic_project(self, &entity).await?;
         let old_parent_id = project.parent_id.clone();
+        let initiative_id = project.initiative_id;
         // Moving requires ownership at the API surface; the edit call itself
         // consumes an edit-level receipt. Self-parenting, cycles, and
         // deleted-state are enforced by the project domain service; an empty
@@ -180,11 +188,17 @@ where
         )
         .await?;
         Ok(unique_effects(
-            std::iter::once(EntityMutationEffect::updated(entity)).chain(
-                project_refs([old_parent_id, project_id])
-                    .into_iter()
-                    .map(EntityMutationEffect::updated),
-            ),
+            std::iter::once(EntityMutationEffect::updated(entity))
+                .chain(initiative_id.map(|id| {
+                    EntityMutationEffect::updated(
+                        EntityType::Initiative.with_entity_string(id.to_string()),
+                    )
+                }))
+                .chain(
+                    project_refs([old_parent_id, project_id])
+                        .into_iter()
+                        .map(EntityMutationEffect::updated),
+                ),
         ))
     }
 }
@@ -266,6 +280,22 @@ where
                         .map(EntityMutationEffect::deleted),
                 )
                 .chain(refs(EntityType::Chat, deleted.chat_ids).map(EntityMutationEffect::deleted))
+                .chain(
+                    deleted
+                        .detached_initiative_folders
+                        .into_iter()
+                        .flat_map(|detached| {
+                            [
+                                EntityMutationEffect::updated(
+                                    EntityType::Project.with_entity_string(detached.folder_id),
+                                ),
+                                EntityMutationEffect::updated(
+                                    EntityType::Initiative
+                                        .with_entity_string(detached.initiative_id.to_string()),
+                                ),
+                            ]
+                        }),
+                )
                 .chain(
                     project_refs([parent_id])
                         .into_iter()

@@ -1271,3 +1271,115 @@ async fn a_scoped_session_cant_file_a_folder_in_a_shared_one(
     assert_eq!(created.parent_id.as_deref(), Some(OWNER_ONLY_ID));
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn soft_delete_detaches_nested_project_backing_folder_and_rename_syncs_initiative(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let owner_id = project_owner().principal_id();
+    let owner_email = owner_id.trim_start_matches("macro|");
+    let owner_mu_id = uuid::Uuid::now_v7();
+    sqlx::query(
+        r#"INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $3, $2) ON CONFLICT DO NOTHING"#,
+    )
+    .bind(owner_mu_id)
+    .bind(&owner_id)
+    .bind(owner_email)
+    .execute(&pool)
+    .await?;
+    sqlx::query(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING"#,
+    )
+    .bind(&owner_id)
+    .bind(owner_email)
+    .bind(owner_mu_id)
+    .execute(&pool)
+    .await?;
+
+    let repo = test_repo(pool.clone());
+    let parent = repo
+        .create_project(CreateProjectArgs {
+            owner: project_owner(),
+            name: "Clients".to_owned(),
+            parent_id: None,
+            share_permission: SharePermissionV2::new_project_share_permission(None),
+            updated_at: None,
+        })
+        .await?;
+    let backing = repo
+        .create_project(CreateProjectArgs {
+            owner: project_owner(),
+            name: "Client Portal".to_owned(),
+            parent_id: Some(parent.id.clone()),
+            share_permission: SharePermissionV2::new_project_share_permission(None),
+            updated_at: None,
+        })
+        .await?;
+
+    let initiative_id = uuid::Uuid::now_v7();
+    let sp_id: String = sqlx::query_scalar(
+        r#"INSERT INTO "SharePermission" ("createdAt", "updatedAt") VALUES (NOW(), NOW()) RETURNING id"#,
+    )
+    .fetch_one(&pool)
+    .await?;
+    sqlx::query(
+        r#"INSERT INTO initiative (id, name, owner_user_id, share_permission_id) VALUES ($1, $2, $3, $4)"#,
+    )
+    .bind(initiative_id)
+    .bind("Client Portal")
+    .bind(project_owner().principal_id())
+    .bind(&sp_id)
+    .execute(&pool)
+    .await?;
+    sqlx::query(r#"UPDATE "Project" SET initiative_id = $1 WHERE id = $2"#)
+        .bind(initiative_id)
+        .bind(&backing.id)
+        .execute(&pool)
+        .await?;
+
+    // Renaming the backing folder syncs `initiative.name`.
+    let renamed = repo
+        .edit_project(EditProjectArgs {
+            project_id: backing.id.clone(),
+            name: Some("Client Portal v2".to_owned()),
+            update_parent: false,
+            parent_id: None,
+            share_permission: None,
+            team_share: None,
+        })
+        .await?;
+    assert_eq!(renamed.initiative_id, Some(initiative_id));
+    let init_name: String = sqlx::query_scalar("SELECT name FROM initiative WHERE id = $1")
+        .bind(initiative_id)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(init_name, "Client Portal v2");
+
+    // Folder tree for duplication skips nested project backing folders.
+    let tree = repo.get_project_tree(&parent.id, 100).await?;
+    assert!(tree.folders.is_empty());
+
+    // Soft-deleting the parent folder detaches the nested project backing folder to root
+    // instead of trashing it.
+    let deleted = repo.soft_delete_project(&parent.id).await?;
+    assert_eq!(deleted.project_ids, vec![parent.id.clone()]);
+    assert_eq!(deleted.detached_initiative_folders.len(), 1);
+    assert_eq!(deleted.detached_initiative_folders[0].folder_id, backing.id);
+    assert_eq!(
+        deleted.detached_initiative_folders[0].previous_parent_id,
+        parent.id
+    );
+    assert_eq!(
+        deleted.detached_initiative_folders[0].initiative_id,
+        initiative_id
+    );
+
+    let reloaded = repo
+        .get_basic_project(&backing.id)
+        .await?
+        .expect("backing folder still exists");
+    assert_eq!(reloaded.deleted_at, None);
+    assert_eq!(reloaded.parent_id, None);
+    assert_eq!(reloaded.initiative_id, Some(initiative_id));
+    Ok(())
+}

@@ -112,6 +112,13 @@ pub trait InitiativeRepo: Send + Sync + 'static {
         user_ids: Vec<MacroUserIdStr<'static>>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Idempotently ensure a backing `"Project"` folder exists for an existing initiative,
+    /// returning its UUID.
+    fn ensure_folder(
+        &self,
+        id: InitiativeId,
+    ) -> impl Future<Output = Result<uuid::Uuid, Self::Err>> + Send;
+
     /// Delete the initiative and clean up its own rows in one transaction.
     /// Returns the users who had explicit access (direct, channel and team
     /// grants; no link viewers), read in that transaction before the access
@@ -196,6 +203,13 @@ pub trait InitiativeService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<(), InitiativeError>> + Send;
+
+    /// Idempotently ensure a backing folder (`"Project"`) exists for an initiative the receipt
+    /// authorized for view, returning the backing folder's UUID.
+    fn ensure_folder(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<uuid::Uuid, InitiativeError>> + Send;
 
     /// The description of an initiative the receipt authorized for view, as lossless internal
     /// markdown; empty while no one has opened or written it.

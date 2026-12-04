@@ -111,7 +111,7 @@ pub fn construct_search_result(
         .filter_map(|(entity_id, hits)| {
             if let Some(info) = project_histories
                 .get(&entity_id.to_string())
-                .filter(|info| info.deleted_at.is_none())
+                .filter(|info| info.deleted_at.is_none() && info.initiative_id.is_none())
             {
                 let info = info.clone();
                 let metadata = models_search::project::ProjectMetadata {
