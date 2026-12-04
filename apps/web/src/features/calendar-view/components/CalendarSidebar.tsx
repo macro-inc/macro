@@ -314,10 +314,11 @@ export function TeamOooUpcomingList(
     }
     if (shell.aside.isOverlay()) shell.aside.collapse();
   };
-  // Rows by event id, for a request to open one of them.
-  const rows = new Map<string, HTMLElement>();
+  // Row elements by row key, for a request to open one of them.
+  const rowElements = new Map<string, HTMLElement>();
   // The grid opens what the overlay shows; only this list shows an absence
-  // the overlay hides, so a request to reopen one opens it on its row.
+  // the overlay hides, so a request to reopen one opens it on its row. A
+  // series row stands for every occurrence, so the card opens on it.
   createEffect(() => {
     const target = calendarFocus.pendingTarget();
     if (!target?.inPlace) return;
@@ -331,10 +332,16 @@ export function TeamOooUpcomingList(
       isCalendarEventVisible(window.event, calendarView.isSourceVisible)
     )
       return;
-    const row = rows.get(window.event.id);
-    if (!row?.isConnected) return;
+    const row = rows().find((row) =>
+      row.repeats
+        ? row.next.ownerId === window.ownerId &&
+          row.next.eventId === window.eventId
+        : row.next.event.id === window.event.id
+    );
+    const element = row && rowElements.get(row.key);
+    if (!element?.isConnected) return;
     calendarFocus.consume(target.requestId);
-    calendarView.selectEvent(window.event, row, 'agenda');
+    calendarView.selectEvent(window.event, element, 'agenda');
   });
   // The choice outlives count changes: a list that shrinks to the cap and grows
   // again comes back the way the person left it.
@@ -378,11 +385,12 @@ export function TeamOooUpcomingList(
             <Key each={shownRows()} by={(row) => row.key}>
               {(row) => (
                 <button
-                  ref={(row) => {
-                    const id = window().event.id;
-                    rows.set(id, row);
+                  ref={(element) => {
+                    const key = row().key;
+                    rowElements.set(key, element);
                     onCleanup(() => {
-                      if (rows.get(id) === row) rows.delete(id);
+                      if (rowElements.get(key) === element)
+                        rowElements.delete(key);
                     });
                   }}
                   type="button"

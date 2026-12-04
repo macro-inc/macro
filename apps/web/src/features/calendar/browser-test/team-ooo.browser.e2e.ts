@@ -179,7 +179,9 @@ test.describe('team out of office in the calendar sidebar', () => {
     await expect(tripRow).toContainText('Jan 7 – 9');
     await expect(tripRow).toContainText('Hiking trip');
     await expect(tripRow).not.toContainText('Weekly');
-    await expect(page.getByRole('button')).toHaveCount(2);
+    await expect(
+      page.getByRole('button').filter({ hasNotText: 'My meeting' })
+    ).toHaveCount(2);
 
     await series.click();
     await expect(series).toHaveAttribute('aria-current', 'true');
@@ -237,7 +239,9 @@ test.describe('team out of office in the calendar sidebar', () => {
     }
     await expect(series).toContainText('Jan 9');
     await expect(series).toContainText('Weekly on Wednesday');
-    await expect(page.getByRole('button')).toHaveCount(1);
+    await expect(
+      page.getByRole('button').filter({ hasNotText: 'My meeting' })
+    ).toHaveCount(1);
   });
 
   // Class cal-team-ooo-overlay: when this fails, a web build that goes live
@@ -450,6 +454,39 @@ test.describe('a teammate card the data lease closed while the page was hidden',
     await setPageVisible(page, true);
     await expect(detailsRow).toHaveAttribute('aria-current', 'true');
     await expect(openDetails(page)).toHaveText('Olive Open: Hiking trip');
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a card opened from a
+  // repeating absence's row is gone for good after the tab sat in the
+  // background, because the row stands for the series, not the occurrence.
+  test('reopens on its row a weekly absence the series row opened', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    const weekly = Array.from({ length: 13 }, (_, week) => ({
+      eventId: 'event-weekly',
+      ownerId: SHARES_DETAILS,
+      title: 'Day off',
+      inDays: week * 7,
+      days: 1,
+      series: true as const,
+      recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=WE'],
+    }));
+    await page.route(OOO_ROUTE, (route) => route.fulfill(absences(weekly)));
+    await openFixture(page, '/team-ooo.html');
+    const series = page.getByRole('button', { name: /Olive Open/ });
+    await expect(series).toHaveCount(1);
+    await series.click();
+    await expect(openDetails(page)).toHaveText('Olive Open: Day off');
+
+    await setPageVisible(page, false);
+    await page.clock.fastForward(LEASE_MS + 1_000);
+    await expect(series).toBeHidden();
+    await expect(openDetails(page)).toBeEmpty();
+
+    await setPageVisible(page, true);
+    await expect(series).toHaveAttribute('aria-current', 'true');
+    await expect(openDetails(page)).toHaveText('Olive Open: Day off');
   });
 
   // Class cal-team-ooo-overlay: when this fails, a sync in a background tab
