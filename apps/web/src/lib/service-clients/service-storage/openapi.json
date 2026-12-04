@@ -1367,7 +1367,7 @@
       },
       "post": {
         "tags": ["artifacts"],
-        "summary": "Let the page act as the caller in Macro. Asked once per artifact; a new\nversion asks nothing. Granting again keeps the first consent.",
+        "summary": "Let the page act as the caller in Macro. Asked once per artifact, and\nagain after someone other than the caller or the publisher they agreed to\npublishes a version. Granting again keeps a consent that still applies.",
         "operationId": "grant_artifact_consent",
         "parameters": [
           {
@@ -1974,7 +1974,7 @@
     "/artifacts/{document_id}/shared": {
       "get": {
         "tags": ["artifacts"],
-        "summary": "The artifact's shared reads: what each shows and where it stands.",
+        "summary": "The artifact's shared reads: what each shows and where it stands. Not\nfor someone here only by the public link: it names the owner and their\ndatabases.",
         "operationId": "list_artifact_shared_reads",
         "parameters": [
           {
@@ -2000,6 +2000,16 @@
           },
           "401": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the artifact's link lets the caller in",
             "content": {
               "application/json": {
                 "schema": {
