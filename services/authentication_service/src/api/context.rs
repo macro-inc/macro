@@ -261,6 +261,19 @@ pub(crate) type TeamAgentOwnCostsType = team_agents::domain::own_costs::AgentOwn
     >,
 >;
 
+/// An agent teammate's read of its owner's time zone.
+pub(crate) type TeamAgentOwnerTimeZoneType = team_agents::domain::owner_time_zone::AgentOwnerTimeZones<
+    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    team_agents::outbound::team_membership::TeamsMembership<TeamsServiceType>,
+    agent_credentials::rollout::PgAgentCreators,
+    feature_flags::outbound::posthog::PostHogFeatureFlags,
+    team_agents::outbound::calendar_time_zones::CalendarTimeZones<
+        calendar_events::domain::service::CalendarService<
+            calendar_events::outbound::pg::PgCalendarRepository,
+        >,
+    >,
+>;
+
 pub(crate) type FavoritesServiceType = favorites::domain::service::FavoritesServiceImpl<
     favorites::outbound::pg_favorites_repo::PgFavoritesRepo,
 >;
@@ -365,6 +378,8 @@ pub(crate) struct ApiContext {
     pub team_agent_oversight: Arc<TeamAgentOversightType>,
     /// An agent teammate's read of its own costs.
     pub team_agent_own_costs: Arc<TeamAgentOwnCostsType>,
+    /// An agent teammate's read of its owner's time zone.
+    pub team_agent_owner_time_zone: Arc<TeamAgentOwnerTimeZoneType>,
     /// The address shown beside each account's name: an agent teammate's
     /// mailbox address, never its placeholder.
     pub shown_emails: Arc<

@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
-import { fakeContext } from '../../../../testing/index.ts';
 import packageRoles from '../../../agent/roles.json' with { type: 'json' };
 import { Roles } from '../../../agent/roles.ts';
 import { passthrough } from '../../../agent/trace.ts';
-import { aboutModule, setOwnerTimeZone } from '../index.ts';
+import { aboutModule } from '../index.ts';
 import { type AboutFacts, type AboutPorts, picture } from '../picture.ts';
 
 const facts: AboutFacts = {
@@ -159,24 +158,4 @@ test('aboutMe takes nothing but the context', async () => {
   expect(
     (await invoke(aboutModule, 'aboutMe', context, { secret: true })).kind
   ).toBe('invalid');
-});
-
-test("the owner's zone is recorded in agent.json, and a name that is no zone changes nothing", async () => {
-  const context = fakeContext();
-  const file = context.config.settings;
-  context.disk.seed(file, '{"name": "Ada", "timeZone": "UTC"}\n');
-  const needs = { ...context, about: everything };
-  expect(
-    await setOwnerTimeZone(needs, { timeZone: 'America/New_York' })
-  ).toEqual({ timeZone: 'America/New_York' });
-  expect(JSON.parse(context.disk.files.get(file) ?? '')).toEqual({
-    name: 'Ada',
-    timeZone: 'America/New_York',
-  });
-  await expect(
-    setOwnerTimeZone(needs, { timeZone: 'New York' })
-  ).rejects.toThrow('New York is not a time zone');
-  expect(JSON.parse(context.disk.files.get(file) ?? '').timeZone).toBe(
-    'America/New_York'
-  );
 });

@@ -304,6 +304,15 @@ same `AgentModelCosts` port: today, the last 7 and the last 30 UTC days
 authorized as `PATCH /team_agents/me` is (its own key, `MemberTeamRole`,
 only its own record, 404 for an account that isn't an agent of the receipt's
 team, its creator's rollout). Span `team_agents.own_costs`.
+`GET /team_agents/me/owner_time_zone` (`domain/owner_time_zone.rs`,
+`inbound/owner_time_zone_router.rs`) is the agent's read of its owner's time
+zone, authorized the same way. The owner is who the teammate runtime takes
+orders from: its inviter while they are on its team (`TeamAgentManagers`),
+else the team's owner (`TeamOwners`, the teams service); the zone is
+calendar_events' one answer (`PersonTimeZones`, `outbound/calendar_time_zones.rs`
+over `CalendarOccurrenceService::time_zone`), `timeZone: null` when it has
+none. Only the owner sets it. Span `team_agents.owner_time_zone` (which owner,
+the zone's source).
 
 `mail_index` and `mail_entry` read the agent's mailbox index (email_service's
 `/index` routes: received and sent mail, sends queued past a cap or failed,
@@ -363,6 +372,8 @@ and outcome.
   admins' read-only mail and costs.
 - `src/domain/own_costs.rs` + `src/inbound/own_costs_router.rs`: an
   agent's read of its own costs.
+- `src/domain/owner_time_zone.rs` + `src/inbound/owner_time_zone_router.rs`:
+  an agent's read of its owner's time zone.
 - `src/domain/browser_network.rs`: the browser network the computer runs.
 - `src/domain/browser_proxies.rs`: the proxy pool, its leases and ports;
   `src/outbound/pg_browser_proxies.rs` stores it.

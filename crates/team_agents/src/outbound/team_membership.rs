@@ -2,12 +2,14 @@
 
 use std::sync::Arc;
 
-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt};
+use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt, MemberTeamRole};
+use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use teams::domain::model::RemoveUserFromTeamError;
 use teams::domain::team_repo::TeamService;
 
 use crate::domain::models::TeamAgentError;
+use crate::domain::owner_time_zone::TeamOwners;
 use crate::domain::ports::TeamMembership;
 
 /// Adds agents to teams with the teams service.
@@ -73,5 +75,22 @@ impl<Teams: TeamService> TeamMembership for TeamsMembership<Teams> {
             Ok(()) | Err(RemoveUserFromTeamError::UserNotInTeam) => Ok(()),
             Err(error) => Err(TeamAgentError::internal(error)),
         }
+    }
+}
+
+impl<Teams: TeamService> TeamOwners for TeamsMembership<Teams> {
+    #[tracing::instrument(name = "team_agents.membership.team_owner", skip_all, err)]
+    async fn team_owner(
+        &self,
+        receipt: &EntityAccessReceipt<MemberTeamRole>,
+    ) -> Result<MacroUserIdStr<'static>, TeamAgentError> {
+        let team = self
+            .teams
+            .get_team(receipt.clone())
+            .await
+            .map_err(TeamAgentError::internal)?;
+        MacroUserIdStr::parse_from_str(team.team.owner_id())
+            .map(MacroUserIdStr::into_owned)
+            .map_err(|_| TeamAgentError::Internal(rootcause::report!("a team's owner id is malformed")))
     }
 }

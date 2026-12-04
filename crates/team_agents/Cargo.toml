@@ -11,6 +11,7 @@ inbound = [
   "dep:macro_authorization",
   "dep:model-error-response",
   "dep:utoipa",
+  "calendar_events/schema",
   "hosted_runtimes/schema",
   "entity_access/axum",
   "entity_access/inbound",
@@ -39,6 +40,7 @@ outbound = [
 agent_credentials = { path = "../agent_credentials" }
 agent_mail_events = { path = "../agent_mail_events" }
 agent_git = { path = "../agent_git", default-features = false }
+calendar_events = { path = "../calendar_events", default-features = false }
 agent_mailbox = { path = "../agent_mailbox", optional = true, features = ["wire"] }
 ai_billing = { path = "../ai_billing", optional = true }
 aws-sdk-kms = { workspace = true, optional = true }
@@ -83,6 +85,7 @@ zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+calendar_events = { path = "../calendar_events", features = ["postgres"] }
 agent_credentials = { path = "../agent_credentials", features = ["postgres"] }
 wiremock = { workspace = true }
 model_user = { path = "../model_user" }
