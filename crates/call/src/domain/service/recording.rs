@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument;
 
-/// The stops and resumes of live calls' recordings still running on their
+/// The stops, resumes and discards of live calls' recordings still running on their
 /// own tasks after answering the owner. A graceful shutdown waits for them
 /// ([`CallServiceImpl::finish_recording_changes`]), so a resume answered OK
 /// never leaves a call saying it records with no recorder, and a stop never
@@ -139,7 +139,7 @@ impl<
         Ok((call, recording))
     }
 
-    /// Hold the call's recording for a stop or resume, so two never
+    /// Hold the call's recording for a stop, resume or discard, so two never
     /// interleave: a stop listing the transcription agents could take out
     /// the one a resume just dispatched, and the later announcement must be
     /// the one that holds. While another change holds it, wait for it to let

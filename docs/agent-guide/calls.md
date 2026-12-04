@@ -1041,11 +1041,12 @@ needs a local stack with Doppler (real LiveKit) and a recording bucket.
 At any point in a recorded call, its owner can stop the recording and delete
 everything recorded so far, so nothing from before that moment is kept or
 shared. `POST /call/record/{call_id}/recording/discard` (owner only; programs
-get 403; 404 once the call ended; 409 for an unrecorded call or while another
-stop, discard or resume runs; repeating it answers with the same
+get 403; 404 once the call ended; 409 for an unrecorded call, or when another
+stop, discard or resume still holds the recording after 10 s; repeating it answers with the same
 `{callId, discardedAt}` and redoes its steps) stores the stop and, in the same
-transaction, stamps `calls.recording_discarded_at`, marks every
-`call_recording_parts` row discarded (`discarded_at`), clears the call's own
+transaction, stamps `calls.recording_discarded_at`, marks the live
+session's `call_recording_parts` discarded (`discarded_at`; an earlier session
+of a resumed meeting keeps its recording, transcript and summary), clears the call's own
 `egress_id`, `recording_key`, `preview_url` and `recording_started_at` (part
 0's), and deletes the call's `call_transcripts`. Like a stop, it runs under the
 recording hold on its own task: it announces the discard while the egress and
