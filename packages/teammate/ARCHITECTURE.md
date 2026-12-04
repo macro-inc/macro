@@ -21,6 +21,7 @@ This package:
 index.ts                       builds the real context, the agent and the behavior
 .migrations/<NN>/              brain migrations this release carries, read from here (docs/design/brain-migrations.md); checked by capabilities/migrations/test
 cli.ts                         run the agent, or call any function from a shell (the repository's bin/agent)
+patches.ts                     the boot's patches: the launcher lays the agent's patches/ over the image's packages before it starts
 behavior/
   index.ts                     the whole behavior, composed from the areas
   context/                     the one place IO happens: disk, clock, shell, credentials, Macro, the relay
