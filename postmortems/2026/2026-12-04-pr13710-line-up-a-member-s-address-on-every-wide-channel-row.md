@@ -1,6 +1,6 @@
 ---
 pr: 13710
-title: "fix(search): put a member's address in the same place on every wide channel row"
+title: "fix(search): line up a member's address on every wide channel row"
 date: 2026-12-04
 area: "search"
 crates:
@@ -13,12 +13,12 @@ paths:
   - "apps/web/src/features/entity/browser-test/member-address.browser.e2e.ts"
   - "apps/web/src/features/entity/AGENTS.md"
   - "docs/agent-guide/search.md"
-  - "postmortems/2026/2026-12-04-pr13710-put-a-member-s-address-in-the-same-place-on-every-wide-channel-row.md"
+  - "postmortems/2026/2026-12-04-pr13710-line-up-a-member-s-address-on-every-wide-channel-row.md"
 severity: user-facing
 source: written
 ---
 
-# fix(search): put a member's address in the same place on every wide channel row
+# fix(search): line up a member's address on every wide channel row
 
 [#13710](https://github.com/macro-inc/macro/pull/13710), merged 2026-12-04.
 
