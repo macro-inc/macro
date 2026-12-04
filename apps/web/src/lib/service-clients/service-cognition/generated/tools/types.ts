@@ -8523,6 +8523,10 @@ export interface CreateInitiative {
    * Defaults to true. False creates without an explicit team grant.
    */
   shareWithTeam?: boolean | null;
+  /**
+   * Optional parent Drive folder id to nest the project inside upon creation.
+   */
+  parentFolderId?: string | null;
 }
 /**
  * Current project state, including visibility-filtered task membership.
@@ -8540,6 +8544,14 @@ export interface ProjectDetails {
    * Project owner.
    */
   ownerId: string;
+  /**
+   * Backing Drive folder id storing documents and subfolders for this project, when provisioned.
+   */
+  folderId?: string | null;
+  /**
+   * Parent Drive folder id when this project is nested inside a Drive folder.
+   */
+  parentFolderId?: string | null;
   /**
    * Collaboration members, distinct from property assignees.
    */
@@ -17190,6 +17202,14 @@ export interface UpdateInitiative {
    * Owner-only complete replacement member list; omitted preserves existing members, [] clears it.
    */
   memberIds?: string[] | null;
+  /**
+   * Owner-only target parent Drive folder id to move the project into.
+   */
+  parentFolderId?: string | null;
+  /**
+   * Owner-only flag to move the project to Drive root (clears parentFolderId when true).
+   */
+  moveToRoot?: boolean | null;
 }
 /**
  * Change a project's team, link or channel sharing. Only the actual project owner may change sharing. Each omitted field remains unchanged; off disables that share. Project and description document permissions change together. Collaboration member changes use UpdateInitiative.
