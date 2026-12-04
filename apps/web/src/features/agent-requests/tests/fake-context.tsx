@@ -105,6 +105,7 @@ export function createFakeAgentRequestsContext(options: {
           canManage: true,
           canEdit: true,
           credentialUse: null,
+          cardBrand: null,
           createdAt: answeredAt,
           updatedAt: answeredAt,
           lastUsedAt: null,
