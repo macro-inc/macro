@@ -1,0 +1,312 @@
+crates/public_address/src/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-55
+crates/code_execution/src/outbound/deno/test/module.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-728
+packages/sdk/src/entities/routines/suggestion.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 75
+crates/code_execution/src/outbound/deno/module_egress/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-96
+crates/agent_code_mode/src/domain/user.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 167
+crates/agent_permissions/src/domain/service/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-769
+crates/code_execution/src/outbound/deno/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 2-4,71,185,283,338,405,612,854,882,1009,1055,1117,1418,1493,1749,1803,1862,1895,1921,1969,2026,2067
+packages/sdk/src/entities/passwords/item.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 213-217,239-243,260-261,302-306,329-333,349-353
+packages/sdk-mcp/scripts/generate.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 5-7,31-52,57-59,86,95,97-98,628,732-735,737
+packages/sdk/src/entities/passwords/namespace.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 62-66,94-95,139-140,185-186
+services/document_storage_service/src/outbound/agent_permissions_directory.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-36
+crates/agent_permissions/AGENTS.md
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-38
+nix/cloud-storage.nix
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 283
+packages/sdk/generated/storage/index.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 4
+crates/agent_permissions/src/outbound.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-8
+crates/connectors/src/outbound/guarded_http/address_policy.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-2,4
+crates/code_execution/src/domain/context.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 43-60,71-74,82-83
+  s_1448bfc0b2c3bd::t_787abd29437ffd 84
+crates/agent_permissions/src/outbound/pg.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-612
+packages/sdk/generated/storage/sdk.gen.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 5,125-170
+  s_1448bfc0b2c3bd::t_04dfe08164114f 171
+packages/sdk/generated/storage/types.gen.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 508-730,10984-10988,16601-16606,19538-19542,28234-28341
+  s_1448bfc0b2c3bd::t_b1e4f7a313ef2f 28342
+packages/sdk/src/entities/properties/property-definition.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 76-80,85-89,94-98,103-107,112-116,121-125,130-134
+crates/agent_permissions/src/inbound/axum_router/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-485
+packages/sdk-mcp/src/kind-table.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-122
+crates/public_address/Cargo.toml
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-9
+packages/sdk/src/entities/suggestions/namespace.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 161-162,179-183,220-221,246-247,296-297
+packages/sdk-mcp/scripts/kind-table.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-1245
+crates/connectors/Cargo.toml
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 32
+packages/sdk/src/entities/crm/pipeline-entry.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 141-142,161-165
+crates/agent_permissions/src/outbound/pg/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-540
+crates/agent_code_mode/src/domain/gate.rs
+  s_1448bfc0b2c3bd::t_ec79136d38f206 138
+crates/code_mode_assets/src/lib.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 19-24
+crates/agent_permissions/Cargo.toml
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-44
+crates/code_execution/src/domain/service/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 46,75-76,268,414,427,438,449,461,479,493,505,520,536,552,693,706-789
+packages/sdk/src/entities/calls/call-record.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 137-141
+services/document_storage_service/Cargo.toml
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 51
+.agents/rules/sdk.md
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 24-27
+crates/agent_permissions/src/outbound/sdk_catalog/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-64
+crates/code_execution/README.md
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 131-215,237-239,300-302
+crates/code_execution/src/outbound/deno.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 26-28,175-180,199-202,215-217,221-227,283-285,292-303,321-323,350-366,403,445-449,453,496-498,505-603,685-687,750,764,799-809,885-887
+crates/code_execution/AGENTS.md
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 44-45
+crates/code_execution/src/outbound/deno/egress.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 57,92-105,117
+crates/agent_permissions/src/domain/resolve.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-214
+crates/agent_permissions/src/inbound.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-3
+crates/code_execution/src/outbound/deno/module_egress.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-445
+packages/sdk/src/entities/agent-sessions/agent-session.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 912-916,924-928
+packages/sdk-mcp/scripts/sdk.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-279
+services/agent_harness_service/src/code_mode/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 967
+services/document_storage_service/src/outbound/mod.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 6
+crates/public_address/src/lib.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-87
+crates/sdk_catalog/Cargo.toml
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-18
+crates/macro_service_urls/src/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 888-900
+packages/sdk/src/coverage/skipped.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 366-371
+crates/macro_service_urls/src/lib.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 480-485
+packages/sdk-mcp/AGENTS.md
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 11-17,23-28,46-47
+services/agent_harness_service/src/routine_code.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 354
+services/document_storage_service/src/api.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 353-355
+crates/code_execution/src/outbound/deno/bootstrap.mjs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 2,22-25,27,100-102,110-194,200-202,366
+packages/code-mode-sdk/scripts/generate.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 3-5,16,214-221
+crates/agent_permissions/src/inbound/axum_router.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-331
+crates/sdk_catalog/src/lib.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-601
+docs/architecture/mcp-surfaces.md
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 35-37
+.github/workspace-dep-closures.json
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 553,723,981,1202,1426,1541-1564,2446,2851,4133,4385-4387,4389,5454,6470,6683,6694,9147,12272,12336,12379,12422,12465,12508,12551,12594,12637,12679,14836,15404-15409,15949-15953,17047,17192
+crates/macro_db_client/AGENTS.md
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 5-6
+packages/sdk/src/entities/agent-sessions/code-execution.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 38-42,45-49,55-59
+Cargo.toml
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 9,44,176
+crates/code_execution/src/domain/service.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 37-40,42-47,83,86-88,147-155,169,177,201,216-221,224,227,246,253-256,284,314,330,342,344,349,454,464,544-545,554,568
+services/document_storage_service/src/server.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 2986-2994,3336-3340
+crates/agent_code_mode/src/domain/service.rs
+  s_1448bfc0b2c3bd::t_c3666590536f9b 751
+crates/agent_permissions/src/outbound/sdk_catalog.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-72
+crates/agent_permissions/src/lib.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-19
+crates/code_execution/src/outbound/deno/module_setup.mjs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-64
+crates/code_execution/src/outbound/deno/plain.mjs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-92
+crates/agent_permissions/src/domain/service.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-384
+packages/sdk/specs/storage.json
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 521-744,36388-36665,52176-52180,61136-61140,65862-65866
+crates/code_execution/src/outbound/deno/exit/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 213,273
+crates/code_mode_assets/AGENTS.md
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 5-9
+packages/sdk/src/entities/routines/namespace.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 397
+crates/agent_permissions/src/outbound/memory_catalog.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-68
+crates/agent_permissions/src/domain/ports.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-160
+crates/agent_permissions/src/domain/model.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-593
+crates/agent_permissions/src/domain/resolve/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-376
+crates/code_execution/src/domain/models.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 11-12,16-18,22-29,148-153,170-171,191-192,215-217
+crates/code_mode_assets/build.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 16-19,28-30
+crates/sdk_catalog/src/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-313
+packages/sdk/src/entities/suggestions/suggestion.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 302-303,318-319,337-338,353-354,368-369,390-391,412-413
+packages/sdk/src/macro.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 476
+packages/sdk-mcp/src/kind-table.test.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-359
+packages/sdk/src/entities/ui/namespace.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 72-73
+crates/code_execution/Cargo.toml
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 11-12
+crates/agent_code_mode/src/inbound/toolset/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 419
+packages/code-mode-sdk/README.md
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 61-63
+crates/agent_permissions/src/domain.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-6
+packages/sdk/src/events/receiver.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 137
+crates/macro_db_client/migrations/20261204200002_agent_permission_policies.sql
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-75
+crates/code_execution/src/outbound/deno/module_host.mjs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-46
+packages/sdk/src/entities/passwords/credential-request.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 89-93
+services/document_storage_service/src/api/context.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 593-608,1197
+crates/agent_permissions/src/domain/model/test.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 1-106
+packages/sdk/src/entities/agent-mailbox/namespace.ts
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 206
+services/document_storage_service/src/api/swagger.rs
+  s_1448bfc0b2c3bd::t_5c1a234f2fd012 477-482,1274-1287
+.sqlx/query-05c9cc599d951fb2b2f3ce429c76fc09797858e879b77ae9c49b3e11cf985e14.json
+  s_1448bfc0b2c3bd::t_4b0136ce0608c2 1-24
+.sqlx/query-07c1e73029c8d42be22b77b904988f75518ae08d2008626a701a530040d9a6fd.json
+  s_1448bfc0b2c3bd::t_06838d5b314666 1-18
+.sqlx/query-0b31e8c05eebc083b7d2b60f622e77adbb7cd356e546d0e163edfeea776db320.json
+  s_1448bfc0b2c3bd::t_503b9d1b7a78bb 1-16
+.sqlx/query-0d33260c317c7957acabb615f4c537bc0b6ec7763d14ced488b377627868f891.json
+  s_1448bfc0b2c3bd::t_579f7cf2d79db6 1-23
+.sqlx/query-0e22bee7afacb8d774601cbb3dd15ddf31bd366e49e17b9b33b26b6108f0155c.json
+  s_1448bfc0b2c3bd::t_e60a5314f034dc 1-46
+.sqlx/query-3ac91b005761c8830d761e492efd1048738a112a5f552d4a7aafc3875c0a91ee.json
+  s_1448bfc0b2c3bd::t_4960c7eece391d 1-23
+.sqlx/query-444dc118c19a1a916469f355d2434eb6c86a27ae08b34cf183514ccf4a957e1d.json
+  s_1448bfc0b2c3bd::t_8246be0eb00e05 1-16
+.sqlx/query-4a2b1dca8f113adcd5cfef8d6629f80978d459c5c20357b896f947c060d6dbf0.json
+  s_1448bfc0b2c3bd::t_27e82e250a5018 1-15
+.sqlx/query-67a39920a0a8f7068e97836eebb4cbe0e78a71b05a234b5447d0fd349cd214eb.json
+  s_1448bfc0b2c3bd::t_a67e5976ab0b70 1-18
+.sqlx/query-8727785037cc4ea46a267bf64eb2d2d72bb11759728f3cca8722014745ee70b4.json
+  s_1448bfc0b2c3bd::t_22917710fd2b85 1-16
+.sqlx/query-879e44194ea0cc46420d95c84bcfa61421a7d2bb90d4a03e4cdd186c5681a3af.json
+  s_1448bfc0b2c3bd::t_9f66e08abc158e 1-23
+.sqlx/query-bef6c4b3d081a0ab1329d6c3a8373ff51666f8591fb286751ae8706d0277c6c8.json
+  s_1448bfc0b2c3bd::t_6bf6992587adde 1-15
+.sqlx/query-c073dd02096cad02cf1ce3c3c275d6b0484f3f1218dc1b54548af33392d07f4f.json
+  s_1448bfc0b2c3bd::t_d8904aca47d875 1-29
+.sqlx/query-cde6a326b615a5bba6520dcf7f5af20c56f40fa88e6ce8e80a407ae011db8664.json
+  s_1448bfc0b2c3bd::t_0a6c1e270fe756 1-55
+.sqlx/query-f0fdf4194df5e14ee54f70fb639e9ab68f28dd640d4a18086049e8482522212b.json
+  s_1448bfc0b2c3bd::t_b9c1f521446eaa 1-15
+.sqlx/query-f92d3d63a588fbb5a729fee25277f796dbe7b6b4ec2e77601ad65d58a1dd36fb.json
+  s_1448bfc0b2c3bd::t_8edf7c0ca707bb 1-23
+Cargo.lock
+  s_1448bfc0b2c3bd::t_df0d967a750c7f 1045-1073,5025,5029,5659,7267,17627-17634,19262-19275
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionAgentPolicy.ts
+  s_1448bfc0b2c3bd::t_edd079fcc1cc42 1-27
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionAgentPolicyFollowsAgentId.ts
+  s_1448bfc0b2c3bd::t_0c2b3add61daa8 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionCatalog.ts
+  s_1448bfc0b2c3bd::t_c3580ae283bda8 1-18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionCatalogEntity.ts
+  s_1448bfc0b2c3bd::t_d0257be2090119 1-23
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionCatalogMethod.ts
+  s_1448bfc0b2c3bd::t_ce1bacf70720b8 1-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionEntry.ts
+  s_1448bfc0b2c3bd::t_aec9fab6c38999 1-23
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionEntryChange.ts
+  s_1448bfc0b2c3bd::t_e9edc72a7548d2 1-18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionEntryChanges.ts
+  s_1448bfc0b2c3bd::t_f41516a4d3c3d9 1-19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionError.ts
+  s_1448bfc0b2c3bd::t_7c95f7ec1dde4b 1-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionErrorTargets.ts
+  s_1448bfc0b2c3bd::t_923559628e124d 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionKind.ts
+  s_1448bfc0b2c3bd::t_4475cbd749dd31 1-21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionPolicy.ts
+  s_1448bfc0b2c3bd::t_49be1adb32ee3a 1-18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionPolicyChoice.ts
+  s_1448bfc0b2c3bd::t_17627fed3a6a1f 1-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionPolicyChoiceFollowAgentId.ts
+  s_1448bfc0b2c3bd::t_44ca7079090ab3 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionPolicyChoiceOwn.ts
+  s_1448bfc0b2c3bd::t_16e713fb1cffb8 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionSetBy.ts
+  s_1448bfc0b2c3bd::t_0cb29be2ce4cbd 1-18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionState.ts
+  s_1448bfc0b2c3bd::t_eb5c2ab127e04e 1-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionTarget.ts
+  s_1448bfc0b2c3bd::t_bb347aeaa9c1f8 1-19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionTargetOneOf.ts
+  s_1448bfc0b2c3bd::t_64dde14b082bff 1-19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionTargetOneOfThree.ts
+  s_1448bfc0b2c3bd::t_c22118974ff38f 1-15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionTargetOneOfTwo.ts
+  s_1448bfc0b2c3bd::t_9be6444541c414 1-15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/entityName.ts
+  s_1448bfc0b2c3bd::t_ce8418a4bfe0b3 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_1448bfc0b2c3bd::t_520bb3a2d8071d 69-89,1526,2313,2732
+apps/web/src/lib/service-clients/service-storage/generated/schemas/methodKey.ts
+  s_1448bfc0b2c3bd::t_271cbe1ab9bf3f 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/policyId.ts
+  s_1448bfc0b2c3bd::t_9a101c18c56f5c 1-11
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_1448bfc0b2c3bd::t_d898de17762732 333-723
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_1448bfc0b2c3bd::t_2da40c0dcb312b 521-744,36388-36665,52176-52180,61136-61140,65862-65866
+crates/agent_permissions/CLAUDE.md
+  s_1448bfc0b2c3bd::t_0c19c80418035e 1
+packages/sdk-mcp/src/__snapshots__/kinds.snapshot.json
+  s_1448bfc0b2c3bd::t_547f8dec4f11e4 1-3998
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c6f62b3a1dfcc0553b3ce5b95081df69a8ed429f",
+  "prompts": {},
+  "sessions": {
+    "s_1448bfc0b2c3bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3f61309-144f-43f0-bd29-b0dcaef686ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
