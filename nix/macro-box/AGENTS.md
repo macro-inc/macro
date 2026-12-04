@@ -164,7 +164,9 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `/run/macrod/agent-traceparent` (root, 0644, at most 128 bytes; a failure
   never stops the environment's install), and `start-agent` exports it as
   `MACRO_SETUP_TRACEPARENT` for the first start only (it records the one used
-  in `~macro/agent/state/setup-traceparent`). It times its own steps and
+  in `~macro/agent/state/setup-traceparent`). It exports
+  `MACRO_COMPUTER_IMAGE` from `/run/macro/image` when that holds a valid
+  image name (the runtime tags its spans `computer.image`). It times its own steps and
   passes them as `MACRO_LAUNCH_TIMINGS`, which the runtime exports as
   `agent.launch.*` spans (the script has no exporter).
 - `macrod.service` loads `/var/lib/macrod/telemetry.env` (written by
@@ -526,7 +528,7 @@ and restores every computer from that snapshot. Contract with the host:
   The golden VM has MMDS but no `macro.identity` (404 → nothing happens; an
   unreachable MMDS fails `macro-restore`). Before resuming a restore, or
   starting a computer from its own disk, the host puts
-  `{"macro": {"identity": {"id", "time_unix_ms", "network": {"address",
+  `{"macro": {"identity": {"id", "role", "image", "time_unix_ms", "network": {"address",
   "gateway", "dns" (at least one resolver), "mac"?}}, "enrollment":
   <Enrollment>}}` and removes
   `macro.enrollment` once macrod connects.
@@ -535,7 +537,10 @@ and restores every computer from that snapshot. Contract with the host:
   host starts it after every restore and wake through its guest agent
   (`systemctl start macro-restore.service`; its exit status is the result,
   and it logs each step's milliseconds and writes them to
-  `/run/macro-restore/timings.json`). The guest cannot see a restore itself: the
+  `/run/macro-restore/timings.json`). Each run writes `identity.image` (the
+  image of the system disk the host boots, which the image's own files
+  can't know; an older host sends none) to `/run/macro/image` (0644), or
+  removes it when that is missing or malformed. The guest cannot see a restore itself: the
   6.18 vmgenid driver reseeds the kernel RNG and sends no uevent. It steps the
   clock forward to `time_unix_ms` when the guest is behind (never back).
   A wake (same `id` as last applied, `/home` mounted) stops there. Otherwise,

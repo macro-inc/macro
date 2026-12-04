@@ -14,6 +14,7 @@ let
     id: role:
     builtins.toJSON {
       inherit id role;
+      image = "macro-box-agent/2030-01-01a";
       # 2030-01-01T00:00:00Z
       time_unix_ms = 1893456000000;
       network = {
@@ -127,6 +128,9 @@ pkgs.testers.runNixOSTest {
         first_id = machine.succeed("cat /etc/machine-id").strip()
         assert first_id != golden_id, first_id
         machine.succeed("date --utc +%Y | grep -x 2030")
+        # The image this boot runs, for the agent's spans.
+        machine.succeed("stat -c '%U %a' /run/macro/image | grep -x 'root 644'")
+        machine.succeed("grep -x macro-box-agent/2030-01-01a /run/macro/image")
         machine.wait_until_succeeds("ip -4 address show dev eth0 | grep -F 10.200.7.2/24")
         machine.succeed("ip -4 address show dev eth0 | grep -F 169.254.0.2/16")
         # The guest keeps the golden's MAC (its own netns makes the host's moot).
