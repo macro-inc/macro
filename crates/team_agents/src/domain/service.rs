@@ -11,17 +11,17 @@ use hosted_runtimes::domain::{
     enrollment::EnrollmentGeneration,
 };
 use macro_user_id::cowlike::CowLike;
-use macro_user_id::user_id::MacroUserIdStr;
+use macro_user_id::user_id::{AGENT_EMAIL_DOMAIN, MacroUserIdStr};
 use tracing::Instrument as _;
 use uuid::Uuid;
 
 use super::browser_network::BrowserCountry;
 use super::browser_network::key::BrowserNetworkKey;
 use super::models::{
-    AGENT_EMAIL_DOMAIN, AgentApiKey, AgentName, AgentReady, ComputerId, ComputerPurchase,
-    ComputerState, CreateTeamAgent, CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount,
-    PersonaSeed, PurchaseKey, TeamAgent, TeamAgentError, TeamAgentInvite, TeamAgentRecord,
-    TeamAgentStatus, TeamAgents, UpdateTeamAgent,
+    AgentApiKey, AgentName, AgentReady, ComputerId, ComputerPurchase, ComputerState,
+    CreateTeamAgent, CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount, PersonaSeed, PurchaseKey,
+    TeamAgent, TeamAgentError, TeamAgentInvite, TeamAgentRecord, TeamAgentStatus, TeamAgents,
+    UpdateTeamAgent,
 };
 use super::ports::{
     AgentApiKeys, AgentConnections, AgentMailboxes, AgentPictureEvents, AgentReadyNotices,
