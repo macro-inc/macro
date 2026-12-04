@@ -417,12 +417,14 @@ export function createPresentationSession(
     saveState,
     apply: (ops, group) => run(() => engine.apply(ops, group)),
     applyStep: async (ops, group) => {
-      let step: number | undefined;
-      const result = await run(async () => {
-        const outcome = await engine.apply(ops, group);
-        step = outcome.history.undoStep;
-        return outcome;
+      // What the engine committed, kept even if refreshing the outline
+      // afterwards fails: the step exists either way.
+      const committed: { outcome?: EditOutcome } = {};
+      await run(async () => {
+        committed.outcome = await engine.apply(ops, group);
+        return committed.outcome;
       });
+      const result = committed.outcome?.result;
       // A batch that changed nothing made no step: the one on top is older.
       const changed =
         result &&
@@ -430,7 +432,7 @@ export function createPresentationSession(
           (result.changedLayouts?.length ?? 0) > 0 ||
           result.structureChanged ||
           result.created.length > 0);
-      return changed ? step : undefined;
+      return changed ? committed.outcome?.history.undoStep : undefined;
     },
     undo: () => run(() => engine.undo()),
     redo: () => run(() => engine.redo()),

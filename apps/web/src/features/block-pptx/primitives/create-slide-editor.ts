@@ -107,6 +107,19 @@ export interface EditingState {
   goalX?: number;
 }
 
+/**
+ * A press on text whose first layout is still loading: where it landed,
+ * what it selects, where a drag from it has got to, and whether the pointer
+ * is still down.
+ */
+interface PendingPress {
+  shape: number;
+  at: Point;
+  unit: SelectUnit;
+  to?: Point;
+  pressed: boolean;
+}
+
 /** An undo step made by editing text, and where the selection was around it. */
 interface TextStep {
   slide: number;
@@ -341,8 +354,12 @@ export function createSlideEditor(options: SlideEditorOptions) {
   });
   onCleanup(() => unsubscribeRemote?.());
 
+  /** Counts editing sessions, so late async work can tell it outlived one. */
+  let editSession = 0;
+
   // A reloaded presentation invalidates selection and text editing.
   session.onReplaced(() => {
+    editSession++;
     batch(() => {
       setEditing(null);
       setSelected(null);
@@ -408,7 +425,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       // Shift extends by characters, however quickly it follows a press.
       const unit = opts.shift ? 'char' : unitForClicks(opts.clicks);
       if (inside && !edit.layout && loadingShape === edit.shape) {
-        pendingPress = { shape: edit.shape, at, unit };
+        pendingPress = { shape: edit.shape, at, unit, pressed: true };
         return;
       }
       if (inside && edit.layout) {
@@ -470,6 +487,11 @@ export function createSlideEditor(options: SlideEditorOptions) {
 
   function pointerMove(at: Point, opts: { shift: boolean; alt?: boolean }) {
     const edit = editing();
+    if (edit && !edit.layout && pendingPress?.pressed) {
+      // Applied once the layout lands (`firstSelection`).
+      pendingPress.to = at;
+      return;
+    }
     if (edit && textDrag && edit.layout) {
       const pos = positionAt(edit.layout, at);
       if (pos)
@@ -596,6 +618,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
 
   async function pointerUp() {
     textDrag = null;
+    if (pendingPress) pendingPress.pressed = false;
     const d = drag();
     setDrag(null);
     setGuides(null);
@@ -740,8 +763,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
    * A press on the edited text while its first layout is still loading
    * (the third press of a fast triple-click): applied when the layout lands.
    */
-  let pendingPress: { shape: number; at: Point; unit: SelectUnit } | null =
-    null;
+  let pendingPress: PendingPress | null = null;
 
   /**
    * Enters text editing. With `at`, selects the `unit` there (a caret by
@@ -758,6 +780,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     if (!cell && !shape.textEditable) return;
     pendingPress = null;
     loadingShape = shapeId;
+    editSession++;
     batch(() => {
       setSelectedIds([shapeId]);
       setDrag(null);
@@ -780,7 +803,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
           Telemetry.error(error, { surface: 'pptx-editor' })
         ),
       ]);
-      const press = finishLoading(shapeId) ?? (at ? { at, unit } : null);
+      const press =
+        finishLoading(shapeId) ?? (at ? { at, unit, pressed: false } : null);
       const selection = firstSelection(layout, press, !!cell);
       setEditing((e) =>
         e && e.shape === shapeId && sameCell(e.cell, cell?.ref)
@@ -792,9 +816,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
   }
 
   /** Ends a first layout load; returns the press made on it meanwhile. */
-  function finishLoading(
-    shapeId: number
-  ): { at: Point; unit: SelectUnit } | null {
+  function finishLoading(shapeId: number): PendingPress | null {
     const press = pendingPress?.shape === shapeId ? pendingPress : null;
     if (loadingShape === shapeId) {
       loadingShape = null;
@@ -809,15 +831,20 @@ export function createSlideEditor(options: SlideEditorOptions) {
    */
   function firstSelection(
     layout: TextLayoutInfo | null,
-    press: { at: Point; unit: SelectUnit } | null,
+    press: Omit<PendingPress, 'shape'> | null,
     inCell: boolean
   ): TextSelection {
     const start = { paragraph: 0, offset: 0 };
     if (!layout) return { anchor: start, focus: start };
     const pos = press && positionAt(layout, press.at);
     if (press && pos) {
-      const [anchor, focus] = unitAt(layout, pos, press.unit);
-      return { anchor, focus };
+      const range = unitAt(layout, pos, press.unit);
+      // A drag that went on while the layout loaded, and goes on if the
+      // pointer is still down.
+      if (press.pressed) textDrag = { start: range, unit: press.unit };
+      const to = press.to && positionAt(layout, press.to);
+      if (to) return extendSelection(layout, range, to, press.unit);
+      return { anchor: range[0], focus: range[1] };
     }
     if (inCell) return { anchor: textEnd(layout), focus: textEnd(layout) };
     return selectAll_(layout);
@@ -825,6 +852,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
 
   function stopEditing() {
     if (!editing()) return;
+    editSession++;
     setEditing(null);
     textDrag = null;
     pendingPress = null;
@@ -886,12 +914,14 @@ export function createSlideEditor(options: SlideEditorOptions) {
   ) {
     if (ops.length === 0) return;
     const edit = editing();
+    const slideId = slide()?.id;
     setEditingSelection({ anchor: caret, focus: caret });
     pendingTextOps++;
     const done = (async () => {
       try {
         const step = await session.applyStep(ops, group);
-        if (edit) noteTextStep(step, edit, edit.selection);
+        if (edit && slideId !== undefined)
+          noteTextStep(step, slideId, edit, edit.selection);
       } finally {
         pendingTextOps--;
       }
@@ -911,17 +941,20 @@ export function createSlideEditor(options: SlideEditorOptions) {
   /** Notes the undo step a text edit just made or extended. */
   function noteTextStep(
     step: number | undefined,
+    slideId: number,
     edited: EditingState,
     before: TextSelection
   ) {
-    const s = slide();
-    if (step === undefined || !s) return;
+    if (step === undefined) return;
     const known = textSteps.get(step);
     // The selection after is the edited text's own, if it is still edited.
     const now = editing();
-    const same = now?.shape === edited.shape && sameCell(now.cell, edited.cell);
+    const same =
+      slide()?.id === slideId &&
+      now?.shape === edited.shape &&
+      sameCell(now.cell, edited.cell);
     textSteps.set(step, {
-      slide: s.id,
+      slide: slideId,
       shape: edited.shape,
       cell: edited.cell,
       before: known?.before ?? before,
@@ -929,12 +962,6 @@ export function createSlideEditor(options: SlideEditorOptions) {
     });
   }
 
-  /**
-   * Undoes (or redoes) the next step in place when it only edited the text
-   * being edited: editing goes on with the selection where it was. False
-   * when the step did anything else, which the caller undoes after leaving
-   * editing.
-   */
   /** An undo or redo running in the text being edited. */
   let undoing: Promise<unknown> = Promise.resolve();
 
@@ -944,6 +971,12 @@ export function createSlideEditor(options: SlideEditorOptions) {
     await undoing;
   }
 
+  /**
+   * Undoes (or redoes) the next step in place when it only edited the text
+   * being edited: editing goes on with the selection where it was. False
+   * when the step did anything else, which the caller undoes after leaving
+   * editing.
+   */
   function undoText(redo: boolean): Promise<boolean> {
     const run = undoTextNow(redo);
     undoing = run.catch(() => {});
@@ -965,7 +998,11 @@ export function createSlideEditor(options: SlideEditorOptions) {
       !sameCell(note.cell, edit.cell)
     )
       return false;
+    const started = editSession;
     await (redo ? session.redo() : session.undo());
+    // Editing moved on (another box) while the step ran: it keeps its own
+    // selection.
+    if (editSession !== started) return true;
     setEditingSelection(redo ? note.after : note.before);
     await refreshEditing();
     return true;
@@ -1145,7 +1182,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       const range = formatRange(edit.layout, edit.selection);
       const done = (async () => {
         const step = await session.applyStep([build(t, range)]);
-        noteTextStep(step, edit, edit.selection);
+        noteTextStep(step, s.id, edit, edit.selection);
         await refreshEditing();
       })();
       lastText = done.catch(() => {});
@@ -1187,6 +1224,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       untrack(() => {
         const edit = editing();
         if (edit && !kept.includes(edit.shape)) {
+          editSession++;
           setEditing(null);
           pendingPress = null;
         }
