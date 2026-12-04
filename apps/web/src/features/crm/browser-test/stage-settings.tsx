@@ -31,7 +31,10 @@ function mutation<Input, Output>(
 ): CrmMutation<Input, Output> {
   return {
     isPending: false,
-    mutate: (input, options) => options?.onSuccess?.(apply(input)),
+    mutate: (input, options) => {
+      options?.onSuccess?.(apply(input));
+      options?.onSettled?.();
+    },
     mutateAsync: async (input) => apply(input),
   };
 }

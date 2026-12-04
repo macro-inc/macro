@@ -96,13 +96,34 @@ for (const viewport of [
       await expect(deleteDialog).toBeHidden();
       await expect(deleteDemo).toBeFocused();
 
+      // A confirmed delete hands focus to the stage that took the row's place,
+      // and with one stage left, which can't be deleted, to Reset to defaults.
+      const confirmDelete = deleteDialog.getByRole('button', {
+        name: 'Delete',
+        exact: true,
+      });
+      await deleteDemo[activate]();
+      await holdsFocus(deleteDialog);
+      await confirmDelete[activate]();
+      await expect(deleteDialog).toBeHidden();
+      const deleteCustomer = page.getByRole('button', {
+        name: 'Delete Customer',
+        exact: true,
+      });
+      await expect(deleteCustomer).toBeFocused();
+      await deleteCustomer[activate]();
+      await holdsFocus(deleteDialog);
+      await confirmDelete[activate]();
+      await expect(deleteDialog).toBeHidden();
+      await expect(reset).toBeFocused();
+
       await reset[activate]();
       await holdsFocus(resetDialog);
       await confirmReset[activate]();
       await expect(resetDialog).toBeHidden();
       await expect(
         page.getByRole('button', { name: 'Customize', exact: true })
-      ).toBeVisible();
+      ).toBeFocused();
     });
   });
 }
