@@ -23,8 +23,8 @@ source: written
 
 ## Symptom
 
-On a phone, a PDF opened from Home, Search or its own link opened its find
-bar (Cmd+F on a keyboard) under the floating top bar: the top bar's "Show
+On a phone, a PDF that fills the screen (opened from Search or its own link)
+opened its find bar (Cmd+F on a keyboard) under the floating top bar: the top bar's "Show
 details" button covered the bar's close button, so a tap opened the details
 instead of closing the bar. The bar was also wider than the screen (418px on
 a 390px phone), so its field started off the left edge.
