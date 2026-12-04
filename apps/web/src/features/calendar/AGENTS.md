@@ -104,6 +104,7 @@ Gallery examples supplement real-route checks; they do not replace them.
 - Preserve unknown availability as unknown; never infer free status from unsupported or failed reads.
 - Reject nonexistent DST times and preserve RRULE fields when changing time zone.
 - Word a series' repeat rule in the reader's zone wherever it sits beside dates in that zone (`eventRecurrenceDescription`), naming the event's zone only for a rule no wording says there. Read another zone's calendar day through `Intl.DateTimeFormat` parts: under Playwright's fixed clock (`page.clock`) `TZDateMini.tz` reads the local day.
+- The server stores an event's time zone on the event, never on its occurrences: `mapCalendarOccurrence` gives an occurrence without one the series' zone, and event details name it (Original time) only when its clock differs from the reader's.
 - Event details, the teammate card and the Outlook Replace dialog speak the interface language; the composer and the email invitation card don't yet. A part both kinds render (the guest picker, Forward invitation, the RSVP scope dialog and its errors, reminder labels, guest restrictions) takes an `english` option (`inEnglishWhen`), or an `InEnglish` variant, that the untranslated surface sets.
 - Mount scoped popover content only while open so focus attaches and restores correctly.
 - Keep the agent tool's single proposed time and unsupported visibility read-only; do not invent alternatives.

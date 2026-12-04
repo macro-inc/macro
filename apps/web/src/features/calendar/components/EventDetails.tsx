@@ -68,7 +68,10 @@ import {
   calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from '../utils/macro-call-link';
-import { eventRecurrenceDescription } from '../utils/recurrence';
+import {
+  eventRecurrenceDescription,
+  zoneReadsReaderClock,
+} from '../utils/recurrence';
 import { CALENDAR_TIME_FORMAT_OPTIONS } from '../utils/time-format';
 
 const ATTENDEE_RESPONSE = {
@@ -461,13 +464,15 @@ function formatOriginalTimeZone(
   timeFormat: CalendarTimeFormat
 ) {
   if (event.allDay || !event.timeZone) return undefined;
+  const start = parseCalendarDate(event.start);
+  if (zoneReadsReaderClock(event.timeZone, start)) return undefined;
 
   try {
     const time = new Intl.DateTimeFormat(formatLocale(), {
       ...CALENDAR_TIME_FORMAT_OPTIONS[timeFormat],
       timeZone: event.timeZone,
       timeZoneName: 'short',
-    }).format(parseCalendarDate(event.start));
+    }).format(start);
     return t('calendar.originalTime', { time, timeZone: event.timeZone });
   } catch {
     return t('calendar.originalTimeZone', { timeZone: event.timeZone });

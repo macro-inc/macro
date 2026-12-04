@@ -378,3 +378,50 @@ test('long guest addresses wrap inside the popover and the phone drawer', async 
   expect(address.y).toBeGreaterThanOrEqual((await box(name)).bottom - 1);
   await expectAddressWraps(details, ADDRESS_ONLY_GUEST);
 });
+
+async function openSeries(page: Page, isMobile: boolean) {
+  if (!isMobile) return (await openDetails(page, 'series')).details;
+  await page.goto('/?series');
+  await page
+    .getByRole('button', { name: 'Planning review', exact: true })
+    .click();
+  const details = page.getByRole('dialog', { name: 'Planning review' });
+  await expect(details).toBeVisible();
+  return details;
+}
+
+// `?series` repeats on Thursdays at 9 pm in New York. Its occurrence comes
+// without a zone, as the server sends it, so only the series names New York.
+test.describe('a New York series read in UTC', () => {
+  test.use({ timezoneId: 'UTC' });
+
+  test("repeats on the reader's Fridays and gives its own time", async ({
+    page,
+    isMobile,
+  }) => {
+    const details = await openSeries(page, isMobile);
+
+    await expect(
+      details.getByText('Weekly on Friday', { exact: true })
+    ).toBeVisible();
+    await expect(details.getByText(/^Original time:/)).toHaveText(
+      /^Original time: 9:00\sPM EDT · America\/New_York$/
+    );
+  });
+});
+
+test.describe('a New York series read in New York', () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  test('repeats on Thursdays without repeating its time', async ({
+    page,
+    isMobile,
+  }) => {
+    const details = await openSeries(page, isMobile);
+
+    await expect(
+      details.getByText('Weekly on Thursday', { exact: true })
+    ).toBeVisible();
+    await expect(details.getByText(/^Original time:/)).toHaveCount(0);
+  });
+});

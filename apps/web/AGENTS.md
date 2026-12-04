@@ -834,7 +834,10 @@ suite covers the Add guests and Forward invitation editors (the real
 `EventGuests` over a stand-in contact picker) on desktop and phone, long
 guest addresses wrapping in both, over a selectable week (`?grid`) a click on
 empty time closing an open editor, then the details, before the next click
-creates an event, and the phone hour gutter (`axis.html`, the real
+creates an event, a New York weekly series mapped as the grid maps it
+(`?series`, its occurrence without a zone, as the server sends it) naming
+the reader's weekday in UTC and New York, with its Original time only where
+the clocks differ, and the phone hour gutter (`axis.html`, the real
 `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
 hiding an hour label the current time would overlap:
 `just test-calendar-details-browser`. CI runs

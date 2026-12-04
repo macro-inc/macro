@@ -447,7 +447,7 @@ describe('details opened on an event whose create has not landed', () => {
         attendees: [expect.objectContaining({ isSelf: true })],
         viewerCan: expect.objectContaining({ rsvp: true }),
       });
-      expect(view().selectedEvent()?.timeZone).toBeUndefined();
+      expect(view().selectedEvent()?.timeZone).toBe('America/New_York');
       expect(view().selectedEventAnchor()).toBe(chip);
       expect(focused).toHaveBeenLastCalledWith('server-1', KEY);
     });
