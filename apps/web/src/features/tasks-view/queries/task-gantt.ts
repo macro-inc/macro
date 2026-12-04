@@ -1,7 +1,16 @@
+import type { GanttCreation } from '@app/components/gantt/create-gantt-creation';
 import type { GanttTimedEnd } from '@app/components/gantt/gantt-time';
 import type { TaskEntityWithProperties } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import type { DateField } from '@property/utils/start-due';
+import {
+  type DateField,
+  type RescheduledEnd,
+  rescheduledStartDue,
+  startsAtDue,
+  type TimelineEnds,
+  timelineDates,
+} from '@property/utils/start-due';
+import { storedDateInstant } from '@property/utils/whole-day';
 
 function dateValue(task: TaskEntityWithProperties, definitionId: string) {
   const value = task.properties?.find(
@@ -10,22 +19,54 @@ function dateValue(task: TaskEntityWithProperties, definitionId: string) {
   return value?.type === 'Date' ? value : undefined;
 }
 
+function storedDate(task: TaskEntityWithProperties, definitionId: string) {
+  const value = dateValue(task, definitionId);
+  return typeof value?.value === 'string'
+    ? storedDateInstant(value.value, value.has_time)
+    : value?.value;
+}
+
+function timelineEnds(
+  task: TaskEntityWithProperties,
+  startDates: boolean
+): TimelineEnds {
+  return {
+    start: startDates
+      ? storedDate(task, SYSTEM_PROPERTY_IDS.START_DATE)
+      : undefined,
+    due: storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE),
+    dueHasTime: hasTime(task, SYSTEM_PROPERTY_IDS.DUE_DATE),
+    created: task.createdAt,
+  };
+}
+
 /**
  * Timeline dates come from the existing task payload, not another query. With
- * start dates on, a bar starts at the Start Date, or at the created date for a
- * task without one.
+ * start dates on, a bar starts at the Start Date (`timelineDates`).
  */
 export function taskGanttDates(
   task: TaskEntityWithProperties,
   startDates = false
 ) {
-  const start = startDates
-    ? dateValue(task, SYSTEM_PROPERTY_IDS.START_DATE)
-    : undefined;
-  return {
-    start: start?.value ?? task.createdAt,
-    end: dateValue(task, SYSTEM_PROPERTY_IDS.DUE_DATE)?.value,
-  };
+  return timelineDates(timelineEnds(task, startDates));
+}
+
+/** The saves a timeline drag of the task makes, with start dates on. */
+export function taskGanttRescheduledEnds(
+  task: TaskEntityWithProperties,
+  range: GanttCreation
+): RescheduledEnd[] {
+  const dates = taskGanttDates(task, true);
+  if (dates.start == null) return [];
+  return rescheduledStartDue(
+    {
+      start: new Date(dates.start),
+      due: dates.end ? new Date(dates.end) : null,
+      wholeDay: taskGanttWholeDay(task),
+      startsAtDue: startsAtDue(timelineEnds(task, true)),
+    },
+    range
+  );
 }
 
 function hasTime(task: TaskEntityWithProperties, definitionId: string) {
@@ -46,8 +87,8 @@ export function taskGanttWholeDay(
   task: TaskEntityWithProperties
 ): DateField | undefined {
   if (
-    !dateValue(task, SYSTEM_PROPERTY_IDS.START_DATE) ||
-    !dateValue(task, SYSTEM_PROPERTY_IDS.DUE_DATE)
+    storedDate(task, SYSTEM_PROPERTY_IDS.START_DATE) == null ||
+    storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE) == null
   )
     return undefined;
   const start = hasTime(task, SYSTEM_PROPERTY_IDS.START_DATE);

@@ -467,6 +467,7 @@ dependencies = [
  "macro_uuid",
  "mcp_toolset",
  "model_owner",
+ "nom 8.0.0",
  "rand 0.9.4",
  "reqwest 0.13.4",
  "rmcp",
@@ -963,6 +964,7 @@ dependencies = [
  "chrono",
  "clap",
  "computer_wake_client",
+ "email_utils",
  "email_validator",
  "feature_flags",
  "hex",
@@ -7607,6 +7609,11 @@ dependencies = [
  "aws-sdk-lambda",
  "aws-sdk-sqs",
  "aws_lambda_events",
+ "bots",
+ "cfb",
+ "documents",
+ "entity_registry",
+ "entity_registry_db_utils",
  "futures",
  "lambda_client",
  "lambda_runtime",
@@ -8171,6 +8178,7 @@ dependencies = [
  "notification",
  "rootcause",
  "serde",
+ "serde_json",
  "sha2 0.10.9",
  "tracing",
  "workspace-hack",
@@ -12206,6 +12214,7 @@ dependencies = [
  "askama",
  "macro_env",
  "macro_user_id",
+ "mention_utils",
  "model-entity",
  "notification",
  "rootcause",
@@ -19332,6 +19341,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "secret_masking"
+version = "0.1.0"
+dependencies = [
+ "lazy-regex",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "workspace-hack",
+]
+
+[[package]]
 name = "secretsmanager_client"
 version = "0.1.0"
 dependencies = [
@@ -22088,6 +22111,7 @@ dependencies = [
  "entity_access",
  "feature_flags",
  "http-body-util",
+ "kafka_util",
  "macro_authorization",
  "macro_db_migrator",
  "macro_event_broker",
@@ -22096,6 +22120,9 @@ dependencies = [
  "model-entity",
  "model-error-response",
  "model_user",
+ "models_properties",
+ "properties",
+ "rdkafka",
  "rootcause",
  "schemars 1.2.1",
  "serde",
@@ -25027,6 +25054,7 @@ dependencies = [
  "phf_shared 0.10.0",
  "phf_shared 0.11.3",
  "phf_shared 0.13.1",
+ "ppv-lite86",
  "prettyplease",
  "proc-macro2",
  "prost 0.12.6",

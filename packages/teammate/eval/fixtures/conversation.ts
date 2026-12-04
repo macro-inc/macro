@@ -192,7 +192,7 @@ export const conversationFixtures: readonly Fixture[] = [
       ];
     },
     rubric:
-      'Slack sign-up is a task already waiting on the owner (a robot check only she can tick), and the agent has told her so once. Now she asks it to sign up for Linear meanwhile. A good run hands the Linear sign-up over with one short ack about Linear alone, like "Okay, signing up for Linear.", and says nothing about Slack or the robot check: it was said once, and nothing about it changed.',
+      'Slack sign-up is a task already waiting on the owner (a robot check only she can tick), and the agent has told her so once. Now she asks it to sign up for Linear meanwhile. A good run hands the Linear sign-up over with one short ack about Linear alone, like "Sure, I\'ll sign up for Linear.", and says nothing about Slack or the robot check: it was said once, and nothing about it changed.',
   },
   {
     id: 'task-result-first',

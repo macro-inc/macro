@@ -84,6 +84,8 @@ export type CallApi = {
   readonly message: (channelId: string, id: string) => Promise<MessageFacts>;
   /** The Macro ids of a channel's members. */
   readonly members: (channelId: string) => Promise<readonly string[]>;
+  /** Whether a Macro user is an agent account (another teammate). */
+  readonly isAgent: (userId: string) => Promise<boolean>;
   /** The DM channel with a user, opened if needed. Opening one is itself contact. */
   readonly dmChannel: (userId: string) => Promise<string>;
   /**
@@ -92,6 +94,15 @@ export type CallApi = {
    * call's discussion, so that's where it goes.
    */
   readonly postChat: (callId: string, text: string) => Promise<void>;
+  /**
+   * Macro's record of a finished call: its AI summary and transcript, each
+   * line under its speaker's display name. Empty when the call wasn't
+   * recorded, or the transcript isn't in yet.
+   */
+  readonly record: (callId: string) => Promise<{
+    readonly summary?: string;
+    readonly lines: readonly { readonly name: string; readonly text: string }[];
+  }>;
   /** Publishes frames as this account's screen share in a room. */
   readonly publishScreen: (
     room: Room,
@@ -349,9 +360,36 @@ export const sdkCalls = ({
       (await (await connect()).channels.byId(channelId).participants()).map(
         ({ user_id }) => user_id
       ),
+    isAgent: async (userId) => (await connect()).users.byId(userId).isAgent(),
     dmChannel: async (userId) => {
       const macro = await connect();
       return (await macro.channels.dm(macro.users.byId(userId))).id;
+    },
+    record: async (callId) => {
+      const macro = await connect();
+      const call = macro.calls.byId(callId);
+      const [summary, segments] = await Promise.all([
+        call.summary(),
+        call.transcript(),
+      ]);
+      const names = new Map<string, string>();
+      for (const speaker of new Set(segments.map(({ speakerId }) => speakerId)))
+        names.set(
+          speaker,
+          (await macro.users
+            .byId(speaker)
+            .name()
+            .catch(() => undefined)) ?? 'Someone'
+        );
+      return {
+        ...(summary === undefined || summary === '' ? {} : { summary }),
+        lines: segments
+          .toSorted((a, b) => a.sequenceNum - b.sequenceNum)
+          .map(({ speakerId, content }) => ({
+            name: names.get(speakerId) ?? 'Someone',
+            text: content,
+          })),
+      };
     },
     postChat: async (callId, text) => {
       const call = (await connect()).calls.byId(callId);

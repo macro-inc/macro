@@ -617,7 +617,29 @@ the same browser-local preferences) controls the app rail's Calendar badge:
 hides the badge and stops its upcoming-events fetch. The row previews the
 Calendar button beside the switch, with a sample `23m` pill only while it is on.
 
-Desktop `Booking links` is a persisted collapsible section below the mini calendar.
+With `enable-calendar-tasks` (read with `enable-task-start-date` by
+`useCalendarTasksFlag`), a persisted collapsible `Tasks` section sits directly below
+the mini calendar, above Booking links: the viewer's open tasks (the Tasks view's
+My tasks, default statuses), soonest due first and undated last, five rows and then
+`More tasks`, which pages through the rest. The header's `Assigned to me` is a fixed
+label, not a menu. A row's circle completes the task (as the Tasks list does) and
+the row opens it in a new split beside the calendar, or focuses the split already
+showing it; on touch it opens in place. Each task with a due date, completed ones
+included and canceled ones not, also shows on its local due day as an all-day item
+with a flag (red once overdue): a chip in Day, 3-day and Week's all-day row (timed
+dues too), a bar in phone Month whose day sheet lists it with its checkbox, and a
+row in Agenda. Chips sort after a day's events, so they are the first to fold
+into the all-day row's `+N more`; while that link hides one it carries the flag
+(`Includes tasks due`, or a red `Includes overdue tasks` if a hidden task is
+overdue), and in a day too narrow for both (phone Week, a narrow Month) it reads
+`+N` beside the flag. Phone Month's own `+N` carries no flag. Due days are read
+through `startDueOf`, as the task's pill reads them. Pages read fixed 91-day
+windows of due dates (`taskDueWindows`), so adjacent pages share a read; a page
+shows no flags until every window covering it answers.
+With the flag off nothing mounts and no task query runs.
+
+Desktop `Booking links` is a persisted collapsible section below the Tasks section,
+or the mini calendar without it.
 Up to five active links appear with leading link icons and separate hover copy/edit
 actions. `+n more` shows all active links, with search above ten or while a filter is
 active. An open overflow stays available when refreshed links fit in the sidebar.
@@ -645,7 +667,14 @@ choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps
 show progress; the event summary and selected time stay visible. Choose another
 time preserves attendee input. Event booking pages do not show an All meetings
-link back to the profile chooser.
+link back to the profile chooser. The month is one Tab stop (`@corvu/calendar`,
+as the app's date pickers): arrows move a day or a week, Home and End to the
+week's ends, Page Up/Down a month (Shift for a year), never before today. The
+Tab stop is the last day clicked or moved to (today at first and after a time
+zone change, in that zone); a new month keeps its date, or its last day (Feb 28
+after Jan 31). Choosing a time
+moves the keyboard to the `Your details` heading, and Choose another time
+returns it to that time.
 A booking page whose profile read fails on the network or with a 5xx reads it
 again up to three times (after 1, 2 and 4 seconds) while showing `Loading booking
 page…`, then says `We could not load this booking page.` with **Try again**. A link
@@ -730,8 +759,12 @@ section. It starts collapsed, with member-calendar visibility controls nested
 beneath it. Its parent checkbox toggles the chosen overlays without resetting member
 choices. At most five chosen members appear inline, prioritizing the selected event's
 member. Configure reuses the assignee people picker, with full-width search,
-selected-first ordering when opened, stable row positions while toggling, and the
-same keyboard and phone-sheet behavior. Choices persist per viewer/team; a new
+selected-first ordering when opened, stable row positions while toggling, a
+checkbox drawn on every row, and the same keyboard and phone-sheet behavior.
+**Select all** and **Reset** sit above its search, which the desktop popover
+focuses on open; Reset forgets the saved choice, so the default follows the team. On desktop picks apply at once; the
+phone sheet keeps them as a draft until Done, and Cancel or Escape discards
+them. Choices persist per viewer/team; a new
 team defaults to five alphabetical teammates, or all for a smaller team. Folding
 does not change visibility. Account, Calendars, and team disclosures persist per
 user. With no chosen teammates, only the Team row and Configure remain; upcoming
@@ -758,8 +791,9 @@ opens the same shell `NavigationSheet` used by Email, with Calendar in the fixed
 header and Agenda, Day, 3 days, Week, and Month below; Agenda is text-only, not a
 second hamburger. A choice closes the drawer. Calendars are grouped by account, with
 standard visibility checkboxes beside color swatches; hold a calendar for its color and **Show only this
-calendar**. Booking links lists enabled links, copy actions, New, Copy availability,
-and Manage booking links. Mini-month, New event, upcoming events, routines,
+calendar**. With `enable-calendar-tasks`, `Tasks` (the same rows as the desktop
+section) follows the views, above Calendars. Booking links lists enabled links, copy
+actions, New, Copy availability, and Manage booking links. Mini-month, New event, upcoming events, routines,
 tutorials, and connection promotions remain desktop-only sidebar content.
 Settings stays in a fixed rounded group below the scrolling drawer list. Both
 scroll edges use the shared fades. Settings opens `/app/calendar/settings`, with
@@ -967,7 +1001,10 @@ requested calendar's account is gone) open it only to connect a new account,
 and go straight to the consent of the viewer's own inbox without working
 calendar access (`useConnectCalendar`). A draft's `Reconnect calendar` (shown
 when its requested calendar's inbox lost access) goes straight to that inbox's
-consent. Every other
+consent. A draft whose viewer has no calendar to write to, no inbox holding
+the requested calendar and no inbox still discovering its first calendars
+reads `Connect a calendar to create this event.` beside `Connect calendar`
+rather than asking them to wait for a sync. Every other
 entry point, the universal composer's Connect Google included, titles it
 `Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar

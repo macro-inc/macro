@@ -26,6 +26,10 @@ test("the package's roles: the brain thinks little, deep thinks hard, quick is H
       model: { provider: 'openai', id: 'gpt-6.2-sol' },
       thinking: 'low',
     },
+    listen: {
+      model: { provider: 'google', id: 'gemini-4-hydrogen' },
+      thinking: 'off',
+    },
   });
 });
 

@@ -10,7 +10,8 @@ import {
 } from '@queries/email/draft-queue';
 import { useNonPrimaryEmailLinkIdHeader } from '@queries/email/link';
 import {
-  readThreadDrafts,
+  readLocalThreadDrafts,
+  readServerThreadDrafts,
   type ThreadDraftHandle,
 } from '@queries/email/thread-drafts';
 import { err, ok, type Result, ResultAsync } from 'neverthrow';
@@ -76,25 +77,44 @@ export const makeDiscardDraftAction = () => {
     return ok(undefined);
   };
 
+  const deleteDrafts = async (
+    drafts: readonly ThreadDraftHandle[]
+  ): Promise<Result<void, DiscardFailure>> => {
+    for (const draft of drafts) {
+      const deleted = await deleteDraft(draft);
+      if (deleted.isErr()) return deleted;
+    }
+    return ok(undefined);
+  };
+
   const discardThreadDrafts = (
     thread: EmailEntity
   ): Promise<Result<number, DiscardFailure>> =>
     Telemetry.span('email.draft_discard.list', async (span) => {
       span.setAttr('email.thread_id', thread.id);
-      const drafts = await readThreadDrafts(thread.id);
-      if (drafts.isErr()) {
+      // Working copies on this device are queued while the thread is read,
+      // so a page closed during the read still discards them: the next tab
+      // replays the queue. The server's drafts need the read for their IDs.
+      const local = await readLocalThreadDrafts(thread.id);
+      const serverRead = readServerThreadDrafts(thread.id, local);
+      const deletedLocal = await deleteDrafts(local.handles);
+      const server = await serverRead;
+      if (deletedLocal.isErr()) {
+        span.error(`Draft discard ${deletedLocal.error.kind}`);
+        return err(deletedLocal.error);
+      }
+      if (server.isErr()) {
         span.error('Thread drafts unavailable');
-        return err(drafts.error);
+        return err(server.error);
       }
-      span.setAttr('email.draft_discard.count', drafts.value.length);
-      for (const draft of drafts.value) {
-        const deleted = await deleteDraft(draft);
-        if (deleted.isErr()) {
-          span.error(`Draft discard ${deleted.error.kind}`);
-          return err(deleted.error);
-        }
+      const count = local.handles.length + server.value.length;
+      span.setAttr('email.draft_discard.count', count);
+      const deletedServer = await deleteDrafts(server.value);
+      if (deletedServer.isErr()) {
+        span.error(`Draft discard ${deletedServer.error.kind}`);
+        return err(deletedServer.error);
       }
-      return ok(drafts.value.length);
+      return ok(count);
     });
 
   const reportFailure = (failure: DiscardFailure) =>

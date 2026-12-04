@@ -188,32 +188,20 @@ divider; in a narrow pane it starts hidden, and the header's button opens it
 over the conversation without a scrim, a click beside it closing it; on touch
 it is a bottom sheet. Desktop remembers whether it is open in a wide pane,
 its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
-in a split; Computer shows its screen live with Take over and Hand back (the
-screen split's own controls) and says so when the computer was deleted; Mail
-lists its mailbox read-only; Access lists the passwords it holds or asks for,
-with Approve, Deny and Revoke, and the channels it is in; Costs shows this
-month's actual model usage at API prices, per day, with the part counted
-against the AI allowance on a line under the total.
-
-A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
-teammate's sidebar, toggled from the header's sidebar button, its own button
-to the right of Call (an island on touch). While the agent runs, its status
-line follows the Messages / Attachments / Calls tabs on desktop, giving up
-width with an ellipsis as the header narrows (its full text as the tooltip).
-The sidebar shows its face, role and status, then one pane at a time picked from
-**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. On a wide desktop
-pane it docks at the right like the left sidebar, resized by dragging the
-divider; in a narrow pane it starts hidden, and the header's button opens it
-over the conversation without a scrim, a click beside it closing it; on touch
-it is a bottom sheet. Desktop remembers whether it is open in a wide pane,
-its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
-in a split; Computer shows its screen live with Take over and Hand back (the
+in a split; it reads its list again whenever a task assigned to the teammate
+is created, changed, renamed or deleted (or the teammate is taken off one),
+which the server pushes to everyone viewing the DM; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 shows its address on top (while its mailbox, made when it is added, is still
-being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only; Access lists the passwords it holds or asks for,
+being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only. An opened message with an HTML body
+renders through the email renderer (`packages/email-renderer`, in a shadow
+root) with remote and inline images blocked, its quoted reply and signature
+folded behind the "Show quoted text" button; one without HTML shows its plain
+text; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, its account manager row (see Account manager
 requests), and the channels it is in; Costs shows this
-month's actual model usage at API prices, in total and per day.
+month's actual model usage at API prices, per day, with the part counted
+against the AI allowance on a line under the total.
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
@@ -1390,7 +1378,10 @@ back to Messages; changing unread notifications does not restart navigation.
 With the keyboard on the conversation (the message list, after Esc leaves the
 composer), Tab, Shift+Tab and the number keys move along those tabs; in the
 composer Tab stays the composer's, and in a split beside a list (Home, New
-Home) the list's own tabs keep its keys.
+Home) the list's own tabs keep its keys. In the Calls tab, Enter on a focused
+button beside the call rows (the channel's actions menu, **Ask Macro**,
+**Invite**, **Call**) or on **Load more** does what a click does instead of
+opening the highlighted call (the list controller's `element` option).
 
 On desktop, switching conversations selects and mounts the cached conversation
 immediately. Messages load alongside the notification refresh. Explicit message
