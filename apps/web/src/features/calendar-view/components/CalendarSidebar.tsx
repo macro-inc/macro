@@ -66,7 +66,7 @@ import { CalendarCreateMenu } from './CalendarCreateMenu';
 import { ConnectCalendarsPromotion } from './ConnectCalendarsPromotion';
 import {
   type TeamOooMemberChoice,
-  TeamOooMemberPicker,
+  TeamOooMemberPopoverContent,
   TeamOooMemberSheet,
 } from './TeamOooMemberPicker';
 
@@ -502,20 +502,11 @@ function CalendarTeamOooSources(props: {
                 {triggerContent()}
               </Popover.Trigger>
               <Show when={configureOpen()}>
-                <Popover.Portal>
-                  <Popover.Content
-                    class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]"
-                    onPointerDownOutside={closeMenuWithoutCreatingEvent}
-                  >
-                    <Popover.Title class="sr-only">
-                      Configure team calendars
-                    </Popover.Title>
-                    <TeamOooMemberPicker
-                      choice={choice}
-                      onCancel={() => changeOpen(false)}
-                    />
-                  </Popover.Content>
-                </Popover.Portal>
+                <TeamOooMemberPopoverContent
+                  choice={choice}
+                  onClose={() => changeOpen(false)}
+                  onPointerDownOutside={closeMenuWithoutCreatingEvent}
+                />
               </Show>
             </Popover>
           }

@@ -29,6 +29,9 @@ async function openPicker(page: Page, theme = 'dark') {
   await openFixture(page, `/team-ooo-picker.html?theme=${theme}`);
 }
 
+const configure = (page: Page) =>
+  page.getByRole('button', { name: 'Configure team calendars' });
+
 const shown = (page: Page) =>
   page.getByRole('status', { name: 'Shown teammates' });
 
@@ -98,6 +101,7 @@ test.describe('the Team out of office teammate picker', () => {
     }) => {
       await openPicker(page, theme);
       await expect(shown(page)).toHaveText(FIRST_FIVE.join(' '));
+      await configure(page).click();
       const search = page.getByRole('textbox', { name: 'Search teammates' });
 
       // An unchosen teammate's box is drawn too, not only on hover, with the
@@ -127,7 +131,8 @@ test.describe('the Team out of office teammate picker', () => {
     const selectAll = page.getByRole('button', { name: 'Select all' });
     const reset = page.getByRole('button', { name: 'Reset' });
 
-    await search.focus();
+    await configure(page).click();
+    await expect(search).toBeFocused();
     await selectAll.click();
     await expect(shown(page)).toHaveText(TEAMMATES.join(' '));
     // The search keeps focus, as it does when a row is picked.
@@ -152,6 +157,23 @@ test.describe('the Team out of office teammate picker', () => {
     await expect(shown(page)).toHaveText(FIRST_FIVE.join(' '));
   });
 
+  test('Configure opens on the search, so typing at once searches and chooses no one', async ({
+    page,
+  }) => {
+    await openPicker(page);
+    // The popover focused its first control, Select all, before the search
+    // took focus, so the first letters were lost (and a Space pressed it).
+    await configure(page).focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('ri');
+    await expect(
+      page.getByRole('textbox', { name: 'Search teammates' })
+    ).toHaveValue('ri');
+    await expect(row(page, 'Riley Reed')).toBeVisible();
+    await expect(shown(page)).toHaveText(FIRST_FIVE.join(' '));
+    expect(await savedChoice(page)).toBeUndefined();
+  });
+
   test.describe('on a phone', () => {
     test.use({
       viewport: { width: 390, height: 844 },
@@ -163,13 +185,10 @@ test.describe('the Team out of office teammate picker', () => {
       page,
     }) => {
       await openPicker(page);
-      const configure = page.getByRole('button', {
-        name: 'Configure team calendars',
-      });
       const selectAll = page.getByRole('button', { name: 'Select all' });
       const reset = page.getByRole('button', { name: 'Reset' });
 
-      await configure.tap();
+      await configure(page).tap();
       await selectAll.tap();
       await expect(
         page.getByRole('checkbox', { name: /Riley Reed/ })
@@ -180,12 +199,12 @@ test.describe('the Team out of office teammate picker', () => {
       await expect(shown(page)).toHaveText(FIRST_FIVE.join(' '));
       expect(await savedChoice(page)).toBeUndefined();
 
-      await configure.tap();
+      await configure(page).tap();
       await selectAll.tap();
       await page.getByRole('button', { name: 'Done' }).tap();
       await expect(shown(page)).toHaveText(TEAMMATES.join(' '));
 
-      await configure.tap();
+      await configure(page).tap();
       await expect(
         page.getByRole('checkbox', { name: /Riley Reed/ })
       ).toBeChecked();

@@ -1,8 +1,14 @@
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { idToDisplayName, idToEmail } from '@core/user';
+import { Popover } from '@kobalte/core/popover';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import { Button, cn } from '@ui';
-import { type Accessor, createMemo, createSignal } from 'solid-js';
+import {
+  type Accessor,
+  type ComponentProps,
+  createMemo,
+  createSignal,
+} from 'solid-js';
 
 /** Whose time off the Team out of office section shows, and how to change it. */
 export interface TeamOooMemberChoice {
@@ -84,6 +90,39 @@ export function TeamOooMemberPicker(props: {
         onCancel={props.onCancel}
       />
     </div>
+  );
+}
+
+/**
+ * The desktop popover's content. It opens on the search, as it did when the
+ * search was its first control: the popover would focus Select all, and a
+ * held Enter or a Space would press it before the search took focus.
+ */
+export function TeamOooMemberPopoverContent(props: {
+  choice: TeamOooMemberChoice;
+  onClose: () => void;
+  onPointerDownOutside?: ComponentProps<
+    typeof Popover.Content
+  >['onPointerDownOutside'];
+}) {
+  let content: HTMLDivElement | undefined;
+  return (
+    <Popover.Portal>
+      <Popover.Content
+        ref={content}
+        class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]"
+        onOpenAutoFocus={(event: Event) => {
+          event.preventDefault();
+          content
+            ?.querySelector<HTMLInputElement>('input:not([type="checkbox"])')
+            ?.focus();
+        }}
+        onPointerDownOutside={props.onPointerDownOutside}
+      >
+        <Popover.Title class="sr-only">Configure team calendars</Popover.Title>
+        <TeamOooMemberPicker choice={props.choice} onCancel={props.onClose} />
+      </Popover.Content>
+    </Popover.Portal>
   );
 }
 
