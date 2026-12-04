@@ -517,6 +517,17 @@ Keep `KnobEntityValue` an inline grid whose name column can shrink to 0: an
 inline flex row is as wide as its whole name, which pushed the card's edge aside:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts knob-overflow.browser.e2e.ts`.
 
+A shared routine template opened by someone else (the real template card,
+new routine page with its template review, and the created routine's page,
+over a fixture template with private items, the author's person knob and a
+scoped trigger) has a backend-free desktop/phone regression: the card's one
+button, each kind of missing value red and listed while both Creates stay
+off, one of the author's items in two places picked once for both, an Ask AI step's agent the viewer can't run required until picked (and
+kept when they can), a listed value scrolling to its flashed field, the top card's Create
+when every value was filled in, and Create once everything is filled in,
+posting no placeholder:
+`bunx playwright test --config src/features/routines/browser-test/playwright.config.ts templates.browser.e2e.ts`.
+
 The video review player (the real `VideoReview` over a bundled clip and
 comments kept in memory) has a backend-free desktop and phone regression:
 timeline marks, comments at the playhead and on the whole video, regions
@@ -897,7 +908,7 @@ emulation (`phone-language.browser.e2e.ts`), the desktop sidebar
 (`sidebar.html`: its title, sections, Watch tutorial, the Settings menu and
 an upcoming event's start; `sidebar-language.browser.e2e.ts`), and the
 time-zone and notifications prompts and the turn-off confirmation, which
-Settings shows in English (`prompts.html`, which waits for the interface
+Settings → Email shows in English (`prompts.html`, which waits for the interface
 language as the app's first render does; `prompts-language.browser.e2e.ts`).
 A prompt opened before the messages arrive (`prompts.html?late`) or left open
 while the language changes reads its title and buttons again: the time-zone,
@@ -1012,8 +1023,7 @@ too (`grid.browser.e2e.ts`). The Copy availability dialog speaks it whole on
 desktop and phone (`copy-availability.browser.e2e.ts`, the real dialog over
 the calendar routes): its ranges, each range button's name, its times and
 their wheels, and what it says once it has copied; the text it copies keeps
-its own format. Settings → Calendar keeps its availability wheels in English
-(`AvailabilityPhoneTime`'s `english`).
+its own format.
 Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
@@ -1030,12 +1040,24 @@ details speak it whole on desktop and phone, with their delete confirmation
 and guest editors (`calendar-view/browser-test/language.browser.e2e.ts`,
 in `just test-calendar-details-browser`), and so does the Outlook Replace
 dialog (`email-compose/browser-test/calendar-replacement.browser.e2e.ts`),
-and the card a mentioned event opens on hover
+and a mentioned event's chip and the card it opens on hover
 (`LexicalMarkdown/component/decorator/browser-test/event-mention.browser.e2e.ts`:
-where the viewer holds it, its schedule, Ask to join and Add to calendar
-with their toasts, a deleted event and one the viewer can't open, and its
-dates under a browser in another language; the reference menu every item's
-card shares stays English). Parts they share with the email
+when the chip says the event starts, at a fixed clock on either 12/24-hour
+setting, where the viewer holds it, its schedule, Ask to join and Add to
+calendar with their toasts, a deleted event and one the viewer can't open,
+and its dates under a browser in another language; the reference menu every
+item's card shares stays English). The same file walks the card by keyboard
+over the app's hotkey engine, in a stand-in message list whose Escape returns
+to the list as a channel's does: Tab from the chip into the card's buttons,
+Shift+Tab back, Tab past the last on to the next chip, Enter pressing a
+button (Ask to join, disabled while its request is out and then turned into
+Requested, leaves the keyboard on the control now in its place), Escape in the card or on the chip closing it
+with the keyboard left on the chip, and a scroll closing the card around the
+keyboard leaving it on the chip without the card opening again, and the card
+mounting once per open (HoverCard's `keyboard` option,
+`createHoverCardKeyboard`). The keyboard walk runs in WebKit too
+(`--project webkit`), whose disabled control stays focused until the next
+frame. Parts they share with the email
 invitation card take an `english` option there (`inEnglishWhen`; Add to
 calendar's in `calendar-invitation.test.tsx`) until it is translated. The phone
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real
@@ -1048,10 +1070,14 @@ its empty search. The Tasks list's rows and its empty and failed states are chec
 from before the header and the desktop Booking links were translated. Show
 sidebar and the sheet it
 opens are in the view shell suite's `touch-sidebar-language.browser.e2e.ts`.
-Settings → Calendar keeps
-the color picker in English (`CalendarColorPicker`'s `english`), which
-`colors.browser.e2e.ts` checks in German. The banners above the grid and in
-Agenda speak it too (`setup.browser.e2e.ts`, the grid's real
+Settings → Calendar speaks it whole, its color picker and turn-off
+confirmation included, and so do the phone Calendar settings page, its
+availability wheels and its Busy calendars (`settings-language.browser.e2e.ts`, the real
+`CalendarSettings` and `MobileCalendarSettingsPage` over the calendar, inbox,
+availability, time zone and team sharing routes in `settings.html`;
+`SETTINGS_SCREENSHOT_DIR` saves its screenshots); `colors.browser.e2e.ts`
+checks the picker Settings → Calendar opens in German. The banners above the
+grid and in Agenda speak it too (`setup.browser.e2e.ts`, the grid's real
 `CalendarGridColumn` over the inbox and calendar queries): each setup state
 (connect, grant access, turned off, reconnect, a calendar that stopped
 syncing), the first sync, dates the calendar doesn't hold, and German messages
@@ -2475,7 +2501,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   shows); only the public booking pages use it, through
   `createBookingLanguage` in their shell, which turns it off on leaving.
 - When adding or changing a feature flag, follow the `feature-flags` skill.
-- Gate routine template actions, pages, dialogs, and message cards on `enable-routine-sharing`; keep ordinary routines usable while it is off. The server reads a routine (`GET /scheduled-actions/{id}`) only to its owner and refuses everyone else (401/404): a routine page shows the template on that refusal (`readRefused`), and routine mention previews fall back to the template's read.
+- Gate routine template actions, pages, dialogs, and message cards on `enable-routine-sharing`; keep ordinary routines usable while it is off. The server reads a routine (`GET /scheduled-actions/{id}`) only to its owner and refuses everyone else (401/404): a routine page opens the template as a new routine to review and create (`RoutineFromTemplate`) on that refusal (`readRefused`), and routine mention previews fall back to the template's read.
 - Gate the Agent pings notification setting and its settings-search entry on `enable-agent-notifications`; the notification service refuses `notifications.send` for a sender under the same key.
 - When adding or changing a view's feature tour, follow the `add-tour` skill.
 - Keep Tasks date ranges on view-owned date-bucket boundaries in `features/tasks-view/core/task-due-date.ts`; send `sort_method=property` with the selected definition and direction, use keyed `date_ranges` grouping, and restart pages when midnight/timezone/resume changes the query key; preserve text-search ordering.
@@ -3035,7 +3061,14 @@ draws (as bars a pixel or so wide at phone width, on a 1x display too, where
 hovering a day's outermost edges or a bar low beside a shorter one names that
 day), a view titled like its chart prints the title once, and
 only several series get a legend; `CHART_SCREENSHOT_DIR` saves a screenshot of
-each view. Run it under `tests/view-parity/isolated-network.sh ""` while a local
+each view. Its `messages.browser.e2e.ts` lays out an items list's channel
+message rows (the real `ChannelMessageRowView` over `messageRow` from
+synthetic channel previews: author, words as inert one-line Markdown, channel
+and date) at 1100, 390 and 320px: long words, links and names truncate inside
+the card, touch rows are 44px, an attachment-only message says so, rows the
+viewer can't read, deleted or still loading are no buttons (deleted struck),
+and pressing a row's words opens it, a reply in its thread;
+`MESSAGE_ROWS_SCREENSHOT_DIR` saves its screenshots. Run it under `tests/view-parity/isolated-network.sh ""` while a local
 stack runs.
 
 ### Inline property values

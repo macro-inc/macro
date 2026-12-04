@@ -419,6 +419,15 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   or the old entity keeps every occurrence until the tombstone syncs, and
   `truncate_recurring_event` reads a tombstone as gone, so a delete from a copy
   or later slice that has not synced yet retires it too.
+- A write to one Google occurrence (edit, delete, answer, add guests) finds
+  Google's instance by its original start (`instance_id_at`). Google's
+  `events.instances` lists an instance where it is now, so the one-day window
+  around the original start misses an occurrence moved further; the lookup
+  then takes the series' live exception with that `originalStartTime` from
+  the `iCalUID` listing. Only an occurrence missing from both is gone: an
+  edit or invite is refused (`OccurrenceNotFound`), and a delete or answer
+  refreshes the series and writes nothing. Each write's span records
+  `instance_lookup` (`near`, `moved`, `none`).
 - Copies of one meeting pair by `calendar_meeting_uid(ical_uid)`, not the raw
   UID: Exchange gives a meeting it imports from an invitation its own UID that
   wraps the original after `vCal-Uid`, and the SQL function unwraps it, so an

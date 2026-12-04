@@ -1640,10 +1640,11 @@ Deleting a project leaves its tasks in the workspace. Deleted from its own
 title menu, the page keeps showing the project, with the dialog's Delete
 pending, until the server answers; then it toasts `Deleted` at once and its
 pane goes back to what was open before the project (the Projects list when
-nothing was, which no longer lists it), and the app's Back and Forward no
-longer reach it in any split;
-the browser's own Back can still reach a section visited before the delete,
-which shows `Project unavailable`.
+nothing was, which no longer lists it), and neither the app's Back and Forward
+nor, on the web, the browser's reach it again in any split, after a reload
+too, except a browser entry the pane's own Back had already left behind, which
+a reload lets through. In the desktop and mobile apps a webview's own Back
+(such as a mouse back button it handles) can still reach it.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
 reviews it under Share's `Permission requests`, and once granted the open

@@ -55,6 +55,91 @@ pub struct ExecutionIdentity {
     pub turn: Uuid,
 }
 
+/// What a session execution runs, and its deadline.
+pub struct ProgramRequest {
+    /// The module to run.
+    pub program: Program,
+    /// Total deadline in milliseconds, including queueing and API calls.
+    pub timeout_ms: u64,
+}
+
+/// The module a session execution runs.
+pub enum Program {
+    /// A whole TypeScript module.
+    Source(String),
+    /// An earlier execution's module, changed by edits.
+    Revision(Revision),
+}
+
+/// Changes to the module an earlier execution of the same caller ran (the
+/// session's, or the user's on the public MCP), so a fix sends only what
+/// changed instead of the whole module again.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Revision {
+    /// The executionId an earlier ExecuteCode call reported, whatever its outcome.
+    pub execution_id: ExecutionId,
+    /// Replacements applied in order to that execution's module.
+    pub edits: Vec<SourceEdit>,
+}
+
+/// One exact replacement in a module.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SourceEdit {
+    /// Text copied exactly from the module, occurring in it exactly once; include surrounding lines to make it unique.
+    pub old_text: String,
+    /// The text that replaces it; empty deletes it.
+    pub new_text: String,
+}
+
+impl Revision {
+    /// The earlier module with each edit applied in order, each to the module
+    /// the edits before it left. An edit whose text is missing or occurs more
+    /// than once is refused, so a revision never changes a place it did not
+    /// name.
+    pub fn apply(&self, module: &str) -> Result<String, CodeModeError> {
+        if self.edits.is_empty() {
+            return Err(CodeModeError::Invalid(
+                "revise needs at least one edit; send the whole program as source to run it unchanged.".into(),
+            ));
+        }
+
+        let mut revised = module.to_owned();
+        for (index, edit) in self.edits.iter().enumerate() {
+            if edit.old_text.is_empty() {
+                return Err(CodeModeError::Invalid(format!(
+                    "edits[{index}].old_text is empty; nothing ran. Copy the text to replace exactly from execution {}'s program.",
+                    self.execution_id
+                )));
+            }
+            // The first and last match are the same place only when the
+            // text occurs once; comparing them also catches overlapping
+            // matches, which counting disjoint ones would miss.
+            let first = revised.find(edit.old_text.as_str());
+            let last = revised.rfind(edit.old_text.as_str());
+            match (first, last) {
+                (Some(first), Some(last)) if first == last => {
+                    revised.replace_range(first..first + edit.old_text.len(), &edit.new_text);
+                }
+                (None, _) | (_, None) => {
+                    return Err(CodeModeError::Invalid(format!(
+                        "edits[{index}].old_text is not in execution {}'s program; nothing ran. Copy it exactly from that program.",
+                        self.execution_id
+                    )));
+                }
+                _ => {
+                    return Err(CodeModeError::Invalid(format!(
+                        "edits[{index}].old_text occurs more than once in execution {}'s program; nothing ran. Include surrounding text so it occurs once.",
+                        self.execution_id
+                    )));
+                }
+            }
+        }
+        Ok(revised)
+    }
+}
+
 /// The recorded outcome of a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(rename_all = "snake_case")]

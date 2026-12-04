@@ -1,4 +1,4 @@
-import { formatLocale, inEnglishWhen, t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { createMemo, Show } from 'solid-js';
 import {
   WheelColumn,
@@ -23,8 +23,6 @@ export interface TimeWheelProps {
   label: string;
   minMinutes?: number;
   maxMinutes?: number;
-  /** Names the columns in English, for a surface not translated yet. */
-  english?: boolean;
 }
 
 /** Locale-aware clock columns; the caller owns dates and the supported clock range. */
@@ -92,7 +90,7 @@ export function TimeWheel(props: TimeWheelProps) {
   return (
     <WheelPicker label={props.label} trailingLabel={props.duration}>
       <WheelColumn
-        label={inEnglishWhen(props.english, () => t('calendar.wheelHour'))}
+        label={t('calendar.wheelHour')}
         width={64}
         loop={hours().length > 1}
         options={hours()}
@@ -101,7 +99,7 @@ export function TimeWheel(props: TimeWheelProps) {
         onChange={(value) => change('hour', value)}
       />
       <WheelColumn
-        label={inEnglishWhen(props.english, () => t('calendar.wheelMinute'))}
+        label={t('calendar.wheelMinute')}
         width={64}
         loop={minutes().length > 1}
         options={minutes()}
@@ -111,7 +109,7 @@ export function TimeWheel(props: TimeWheelProps) {
       />
       <Show when={twelveHour()}>
         <WheelColumn
-          label={inEnglishWhen(props.english, () => t('calendar.wheelPeriod'))}
+          label={t('calendar.wheelPeriod')}
           width={64}
           options={periods()}
           value={parts().period}

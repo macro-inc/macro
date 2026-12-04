@@ -1,3 +1,4 @@
+import { TZDateMini } from '@date-fns/tz';
 import { format } from 'date-fns';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
@@ -52,6 +53,7 @@ function controllerFor(
       | 'defaultCalendarId'
       | 'recurrenceTimeZone'
       | 'clockInRecurrenceTimeZone'
+      | 'clockTimeZone'
     >
   >
 ) {
@@ -295,6 +297,84 @@ describe('recurrence submission', () => {
       recurrenceLines: [nextRule],
     });
     expect(controller.submitValues()?.recurrenceLines).toEqual([nextRule]);
+  });
+});
+
+/** Runs the rest of the test on a device in `timeZone`. */
+function onDeviceIn(timeZone: string) {
+  const device = process.env.TZ;
+  process.env.TZ = timeZone;
+  onTestFinished(() => {
+    if (device === undefined) delete process.env.TZ;
+    else process.env.TZ = device;
+  });
+}
+
+// Class web-cal-form-device-zone: when this fails, the event form reads the
+// times of an event in another zone on the device's clock, refusing a valid
+// time or saving another moment than the one shown.
+describe('a form whose clock is in another zone than the device’s', () => {
+  const inNewYork = { clockTimeZone: () => 'America/New_York' };
+
+  it('saves a time the device skips but the event’s zone keeps', () => {
+    // London skips 01:00–02:00 on March 31, 2030; New York does not.
+    onDeviceIn('Europe/London');
+    const controller = controllerFor(
+      {
+        title: 'Standup',
+        start: '2030-03-31T01:30',
+        end: '2030-03-31T02:00',
+      },
+      inNewYork
+    );
+    expect(controller.dateRangeError()).toBeUndefined();
+    expect(controller.canSave()).toBe(true);
+    expect(controller.submitValues()?.time).toEqual({
+      kind: 'timed',
+      startsAt: '2030-03-31T05:30:00.000Z',
+      endsAt: '2030-03-31T06:00:00.000Z',
+      timeZone: 'America/New_York',
+    });
+  });
+
+  it('refuses a time the event’s zone skips', () => {
+    // New York skips 02:00–03:00 on March 10, 2030; London does not.
+    onDeviceIn('Europe/London');
+    const controller = controllerFor(
+      {
+        title: 'Standup',
+        start: '2030-03-10T02:30',
+        end: '2030-03-10T03:30',
+      },
+      inNewYork
+    );
+    expect(controller.dateRangeError()).toBe(
+      'These times do not form a valid range in the selected time zone.'
+    );
+    expect(controller.canSave()).toBe(false);
+  });
+
+  it('warns about guests once the event ended in its own zone', () => {
+    // An hour ago in Kiritimati is tomorrow on a New York device's clock.
+    onDeviceIn('America/New_York');
+    const clockInKiritimati = (hoursFromNow: number) =>
+      format(
+        TZDateMini.tz(
+          'Pacific/Kiritimati',
+          new Date(Date.now() + hoursFromNow * HOUR_MS)
+        ),
+        DATETIME_VALUE
+      );
+    const controller = controllerFor(
+      {
+        title: 'Retro',
+        start: clockInKiritimati(-2),
+        end: clockInKiritimati(-1),
+        guests: 'guest@example.com',
+      },
+      { clockTimeZone: () => 'Pacific/Kiritimati' }
+    );
+    expect(controller.pastEventWarning()).toBe(pastEventGuestsWarning());
   });
 });
 

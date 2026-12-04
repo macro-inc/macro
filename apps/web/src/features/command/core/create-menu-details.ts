@@ -118,6 +118,11 @@ const DETAILS: Record<string, CreateMenuDetails> = {
     'create.canvasExample2',
     'create.canvasExample3',
   ]),
+  Deck: details('design', 'create.slidesTagline', 'create.slidesDetails', [
+    'create.slidesExample1',
+    'create.slidesExample2',
+    'create.slidesExample3',
+  ]),
   Design: details('design', 'create.designTagline', 'create.designDetails', [
     'create.designExample1',
     'create.designExample2',
@@ -313,6 +318,7 @@ const SHORT_TAGLINES: Record<string, TranslationKey> = {
   Code: 'create.codeShortTagline',
   Folder: 'create.folderShortTagline',
   Canvas: 'create.canvasShortTagline',
+  Deck: 'create.slidesShortTagline',
   Design: 'create.designShortTagline',
   Spreadsheet: 'create.spreadsheetShortTagline',
   Database: 'create.databaseShortTagline',
