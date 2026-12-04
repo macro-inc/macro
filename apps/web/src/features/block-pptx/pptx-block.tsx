@@ -5,13 +5,13 @@
 
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { useBlockId } from '@core/block';
+import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
+import { toast } from '@core/component/Toast/Toast';
+import { useShareModal } from '@core/component/TopBar/shareModal';
 import {
   enablePptxEditor,
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
-import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
-import { toast } from '@core/component/Toast/Toast';
-import { useShareModal } from '@core/component/TopBar/shareModal';
 import { useAuthor, useUserId } from '@core/context/user';
 import { blockDataSignal } from '@core/internal/BlockLoader';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';

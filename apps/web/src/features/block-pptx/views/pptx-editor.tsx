@@ -78,6 +78,7 @@ import { MediaPlayButton, MediaPlayer } from '../components/media-player';
 import { NotesPanel } from '../components/notes-panel';
 import { Collaborators, PeerSelections } from '../components/peer-presence';
 import { PlaceholderOutlines } from '../components/placeholder-outlines';
+import { PresentationSkeleton } from '../components/presentation-skeleton';
 import { PresenterView } from '../components/presenter-view';
 import { PrintDialog } from '../components/print-dialog';
 import { RenameLayoutDialog } from '../components/rename-layout-dialog';
@@ -186,7 +187,6 @@ import {
   type Squiggle,
 } from '../primitives/create-spell-check';
 import { createSpellingPane } from '../primitives/create-spelling-pane';
-import { PresentationSkeleton } from '../components/presentation-skeleton';
 import { createThumbnails } from '../primitives/create-thumbnails';
 import { createViewOptions } from '../primitives/create-view-options';
 import { shapePicture } from '../primitives/export-pictures';
