@@ -1042,6 +1042,34 @@ async fn an_upgrade_whose_computers_are_gone_still_prepares_every_admitting_host
 }
 
 #[tokio::test]
+async fn an_upgrade_of_no_computers_stages_every_admitting_host_and_finishes() {
+    let operator = upgrade_operator(vec![]).await;
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    operator
+        .start_image_upgrade(&request(vec![], 1))
+        .await
+        .unwrap()
+        .unwrap();
+    *operator.fleet.microvm.staged.lock().unwrap() = vec![StagedImage::Ready(Some(files()))];
+
+    operator.advance_image_upgrade().await.unwrap();
+    operator.advance_image_upgrade().await.unwrap();
+
+    assert_eq!(
+        operator.fleet.microvm.logged(&format!("stage {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(
+        operator
+            .fleet
+            .microvm
+            .logged(&format!("build golden {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(upgrade_state(&operator), (UpgradeState::Done, true));
+}
+
+#[tokio::test]
 async fn the_goldens_pass_builds_what_an_admitting_host_lacks_and_leaves_ready_ones_alone() {
     let operator = upgrade_operator(vec![]).await.with_golden_images(vec![
         GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
