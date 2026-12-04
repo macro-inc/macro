@@ -3,6 +3,7 @@ import { getMeetingShareToken, getMeetingUrl } from '@channel/Call/call-link';
 import { toast } from '@core/component/Toast/Toast';
 import { useVisibleCalendarsQuery } from '@queries/calendar/calendars';
 import {
+  isCalendarEventGone,
   isGuestEditRefused,
   serverIssuedEventId,
   useCreateCalendarEventMutation,
@@ -624,6 +625,8 @@ export function useEventEditor(props: UseEventEditorProps) {
       } else if (event && isGuestEditRefused(error)) {
         setDetailEditsRefused(true);
         toast.failure(guestEditsRestrictedMessage());
+      } else if (event && isCalendarEventGone(error)) {
+        toast.failure(t('calendar.previewEventGone'));
       } else {
         toast.failure(
           event

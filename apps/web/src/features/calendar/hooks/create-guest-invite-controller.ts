@@ -8,6 +8,7 @@ import {
 } from '@queries/calendar/forward';
 import {
   type InviteCalendarEventGuestsArgs,
+  isCalendarEventGone,
   isGuestInviteRefused,
   isGuestListHiddenRefusal,
   useInviteCalendarEventGuestsMutation,
@@ -100,6 +101,10 @@ export function createGuestInviteController(
     if (refusedWith) {
       setRefusal(refusedWith);
       toast.failure(guestInviteRestrictionMessage(refusedWith, false));
+      return;
+    }
+    if (isCalendarEventGone(result.error)) {
+      toast.failure(t('calendar.previewEventGone'));
       return;
     }
     toast.failure(t('calendar.invitationsFailed'), {

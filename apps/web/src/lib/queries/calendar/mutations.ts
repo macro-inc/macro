@@ -532,6 +532,17 @@ export function isGuestEditRefused(error: unknown): boolean {
   );
 }
 
+/** Whether a write failed because the event, or the occurrence it named, was removed elsewhere. */
+export function isCalendarEventGone(error: unknown): boolean {
+  return (
+    hasCalendarMutationCode(error, CalendarMutationErrorCode.not_found) ||
+    hasCalendarMutationCode(
+      error,
+      CalendarMutationErrorCode.occurrence_not_found
+    )
+  );
+}
+
 /**
  * Whether an invitation reached the provider, or waits in the durable queue
  * until the cache reconnects.

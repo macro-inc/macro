@@ -91,7 +91,9 @@ until the grid replaces it. A local copy, new or moved, shows no
 `Original time` line: the server keeps a time zone on the event, never on its
 occurrences. A refused save shows
 `Failed to create event` or `Failed to update event` afterwards, and a refused
-create leaves the grid. An edit that adds a new Macro call still waits for the
+create leaves the grid. A save, move or Add guests refused because the event or
+occurrence was deleted or cancelled elsewhere shows only `This event was deleted
+or cancelled.` An edit that adds a new Macro call still waits for the
 call to be linked. Over REST the composer closes when the provider answers,
 without waiting for the week to be read again; a create sent before the cache
 has answered a read still shows the same local copy at once, and the copy takes

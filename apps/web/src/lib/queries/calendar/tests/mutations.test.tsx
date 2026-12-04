@@ -11,6 +11,7 @@ import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authKeys } from '../../auth/keys';
 import {
+  CalendarMutationError,
   createdCalendarEventId,
   isCalendarEventCreating,
 } from '../graphql/mutations';
@@ -21,6 +22,7 @@ import {
 import { invalidateInvitationScheduling } from '../invitations';
 import { calendarKeys } from '../keys';
 import {
+  isCalendarEventGone,
   isGuestInviteRefused,
   useCreateCalendarEventMutation,
   useDeleteCalendarEventMutation,
@@ -848,6 +850,41 @@ describe('useUpdateCalendarEventMutation', () => {
     expect(descriptionAt(keys[0])).toBe('shared notes');
     expect(descriptionAt(keys[1])).toBe('shared notes');
     expect(descriptionAt(keys[2])).toBe('shared notes');
+  });
+
+  it('reads a save refused for an event or occurrence removed elsewhere as gone', async () => {
+    const update = renderHook(() => useUpdateCalendarEventMutation());
+    const refusal = async (answer: unknown) => {
+      updateCalendarEventMock.mockResolvedValueOnce(answer);
+      try {
+        await update.mutateAsync({
+          eventId: 'event-1',
+          patch: { title: 'Renamed' },
+        });
+      } catch (caught) {
+        return caught;
+      }
+      return undefined;
+    };
+
+    for (const code of ['not_found', 'occurrence_not_found'] as const) {
+      const error = await refusal(
+        err([{ code, message: 'the event is gone' }])
+      );
+      expect(isCalendarEventGone(error)).toBe(true);
+    }
+    expect(isCalendarEventGone(await refusal(failure()))).toBe(false);
+    // The cache's GraphQL path refuses with the same codes.
+    expect(
+      isCalendarEventGone(
+        new CalendarMutationError('gone', 'occurrence_not_found', false)
+      )
+    ).toBe(true);
+    expect(
+      isCalendarEventGone(
+        new CalendarMutationError('no', 'guests_cannot_modify', false)
+      )
+    ).toBe(false);
   });
 });
 
