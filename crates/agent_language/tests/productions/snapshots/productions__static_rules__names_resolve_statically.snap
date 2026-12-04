@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/static_rules.rs
-expression: "reject_bodies(&[\"n = missing;\",\n\"const res = await fetch('https://example.com');\", \"n = globalThis;\",\n\"n = later; const later = 1;\", \"const f = () => later; const later = 1;\",\n\"const x = x + 1;\", \"const [y = y] = [];\", \"{ const inner = 1; } n = inner;\",\n\"for (const x of x) {}\", \"n = session;\", \"eval('1');\",\n\"setTimeout(() => 1, 10);\",])"
+expression: "reject_bodies(&[\"n = missing;\",\n\"const res = await fetch('https://example.com');\", \"n = globalThis;\",\n\"n = later; const later = 1;\", \"const f = () => later; const later = 1;\",\n\"const x = x + 1;\", \"const [y = y] = [];\", \"const [p = q, q] = [1, 2];\",\n\"const { k = j, j } = { k: 1, j: 2 };\", \"{ const inner = 1; } n = inner;\",\n\"for (const x of x) {}\", \"n = session;\", \"eval('1');\",\n\"setTimeout(() => 1, 10);\",])"
 ---
 === n = missing;
 error[E-NAME] 7:5
@@ -57,6 +57,22 @@ error[E-NAME] 7:12
 found: `y` used in its own initializer
 why:   the value does not exist until its initializer has finished
 write: compute the value from other names first
+
+=== const [p = q, q] = [1, 2];
+error[E-NAME] 7:12
+    const [p = q, q] = [1, 2];
+               ^
+found: `q` used before its declaration at 7:15
+why:   a `const` or `let` is declared earlier in the text than every use of it, closures included
+write: move the declaration of `q` above this use
+
+=== const { k = j, j } = { k: 1, j: 2 };
+error[E-NAME] 7:13
+    const { k = j, j } = { k: 1, j: 2 };
+                ^
+found: `j` used before its declaration at 7:16
+why:   a `const` or `let` is declared earlier in the text than every use of it, closures included
+write: move the declaration of `j` above this use
 
 === { const inner = 1; } n = inner;
 error[E-NAME] 7:26

@@ -60,6 +60,8 @@ fn arrow_functions() {
         "const r = xs.map((x) => x * 2).filter((x) => x > 2);",
         "const r = a ? (x) => x : (y) => y;",
         "const r = (a) ? b : c;",
+        "const f = async => async;",
+        "const f = (async) => async;",
     ]);
     insta::assert_snapshot!(reject_bodies(&[
         "const f = (x): number => x;",
@@ -70,6 +72,7 @@ fn arrow_functions() {
         "const f = <T>(x: T) => x;",
         "const f = (x)\n=> x;",
         "const f = async\n(x) => x;",
+        "const f = async\n=> async;",
         "const f = () => { return 1 };",
         "const f = x => y => z;",
     ]));

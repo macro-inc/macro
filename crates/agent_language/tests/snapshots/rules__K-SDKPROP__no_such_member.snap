@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOMEMBER] 10:18
+      const x = task.nothing;
+                     ^^^^^^^
+found: `nothing`, which a Task does not have
+why:   the property cannot be matched to an SDK member
+write: a Task has: access, appearance, branchName, branchedFrom, bytes, canvas, comment, … (ReadCodeDocs "Task" for all)

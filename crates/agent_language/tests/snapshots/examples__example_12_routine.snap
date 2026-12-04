@@ -1,0 +1,5 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& analysis)
+---
+4:40 call routines.create write

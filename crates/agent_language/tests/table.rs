@@ -29,7 +29,7 @@ fn the_sdk_fixture_loads_with_the_members_the_examples_use() {
     assert_eq!(table.lookup("Task", "client"), Lookup::Hidden);
     assert_eq!(table.lookup("Task", "secret"), Lookup::Absent);
     assert!(table.is_image("CanvasRenderImage"));
-    assert!(table.error_fields().contains("status"));
+    assert!(table.error_fields().iter().any(|field| field == "status"));
 }
 
 proptest! {

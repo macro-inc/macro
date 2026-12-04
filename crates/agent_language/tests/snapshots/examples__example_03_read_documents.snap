@@ -1,0 +1,6 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& analysis)
+---
+4:43 call documents.recent read
+5:54 call Document.content read

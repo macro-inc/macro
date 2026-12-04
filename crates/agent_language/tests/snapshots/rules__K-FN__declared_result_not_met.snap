@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-RETURNTYPE] 1:42
+    function pick(t: Task): Channel { return t; }
+                                             ^
+found: returns a Task where the result type says a Channel
+why:   a declared result type is checked at every `return`
+write: change the result type to `Task`

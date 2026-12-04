@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-SPREAD] 10:14
+      const { ...rest } = task;
+                 ^^^^
+found: `...` on a Task
+why:   spreading an SDK object copies its internals, not its fields
+write: name what you need: `{ id: rest.id, name: await rest.name() }`

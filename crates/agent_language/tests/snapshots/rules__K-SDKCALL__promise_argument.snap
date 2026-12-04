@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-SDKARG] 10:22
+      await channel.send(task.name());
+                         ^^^^^^^^^^^
+found: a promise passed to `Channel.send`
+why:   SDK methods take data and SDK objects
+write: await it first: `.send(await task.name())`

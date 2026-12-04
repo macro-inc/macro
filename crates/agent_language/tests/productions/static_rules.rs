@@ -14,7 +14,14 @@ fn names_resolve_statically() {
         "const f = (x: number) => { const y = [() => f]; };",
         "for (const x of xs) { const y = x; } for (const x of xs) { n = x; }",
         "try { n = 1; } catch (e) { const f = () => e; }",
+        "const f = ([x1, x2 = x1]: number[]) => x2;",
+        "const { k, j = k } = { k: 1, j: undefined };",
+        "const [p, { q = p }] = [1, { q: undefined }];",
+        "const f = ({ k, j = k }: { k: number; j?: number }, m = j) => m;",
     ]);
+    accept(
+        "function fn3([x1, x2 = x1]: number[]) { return x2; }\nexport async function main({ macro }: CodeContext) {}\n",
+    );
     accept(
         "function helper(macro: Macro) { return macro; }\nexport async function main({ macro }: CodeContext) {\n  return { data: helper(macro) };\n}\n",
     );
@@ -26,6 +33,8 @@ fn names_resolve_statically() {
         "const f = () => later; const later = 1;",
         "const x = x + 1;",
         "const [y = y] = [];",
+        "const [p = q, q] = [1, 2];",
+        "const { k = j, j } = { k: 1, j: 2 };",
         "{ const inner = 1; } n = inner;",
         "for (const x of x) {}",
         "n = session;",
@@ -59,6 +68,7 @@ fn built_in_names_only_in_their_forms() {
         "console.log(1); console.info(1); console.debug(1); console.warn(1); console.error(1);",
         "const t = xs.map(String); const u = xs.map(Number); const v = xs.filter(Boolean);",
         "const t = undefined; const u = NaN; const v = -Infinity;",
+        "undefined.toBAZ(); undefined(); n = NaN.toFixed(2) ? Infinity[0] : 0;",
         "const e = new Error('x'); n = e instanceof Error ? 1 : 0;",
     ]);
     insta::assert_snapshot!(reject_bodies(&[

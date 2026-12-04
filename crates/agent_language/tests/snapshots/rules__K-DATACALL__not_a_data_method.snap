@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NODATAMETHOD] 10:21
+      const first = ids.first();
+                        ^^^^^
+found: `first` called on plain data
+why:   it is not one of the built-in string, array, Map, Set or Date methods
+write: use a built-in method (`slice`, `find`, `includes`, …) or an index: `ids[0]`

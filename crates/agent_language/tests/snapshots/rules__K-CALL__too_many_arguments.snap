@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ARG] 10:20
+      const x = one(1, 2);
+                       ^
+found: a second argument to `one`, which has 1 parameters
+why:   each argument goes to the parameter at its position
+write: pass at most 1 arguments

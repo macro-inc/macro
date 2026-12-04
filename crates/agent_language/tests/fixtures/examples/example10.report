@@ -1,0 +1,5 @@
+// calls: search.all (read), Document.content (read), Message.content (read),
+//        and `content` of every other class in the hit union that has one
+// free:  <Class>.webUrl for each class in the union
+// `hit.entity : Obj({Document, Message, EmailThread, Chat, Project, …})`. There is no narrowing on
+// `hit.type` (Q8), so the report is wider than what runs: an extra prompt, never a missed call.

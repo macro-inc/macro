@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-RESULT] 10:21
+      return { data: 1, extra: 2 };
+                        ^^^^^
+found: `extra` in main's result
+why:   main returns `{ data, reviews?, images? }`
+write: return { data: { … } };

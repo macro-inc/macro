@@ -19,6 +19,7 @@
     )
 )]
 
+pub mod analyze;
 pub mod ast;
 pub mod diagnostic;
 #[cfg(feature = "generate")]
@@ -29,10 +30,11 @@ mod rules;
 pub mod table;
 pub mod ts_tree;
 
+pub use analyze::{Analysis, CallSite, Outcome, SiteKind, analyze_module};
 pub use ast::Module;
 pub use diagnostic::{Diagnostic, ErrorCode, LineIndex, Span};
 pub use kinds::{Kind, Receiver};
-pub use table::{Hint, KindTable, Lookup, TableError};
+pub use table::{Hint, KindTable, KindTableError, Lookup};
 
 pub use parser::{BINARY_LEVELS, MAX_DEPTH, PRODUCTIONS};
 
@@ -43,4 +45,11 @@ pub fn parse(src: &str) -> Result<Module, Vec<Diagnostic>> {
     let module = parser::parse_tree(src).map_err(|diagnostic| vec![diagnostic])?;
     rules::check(&module, src).map_err(|diagnostic| vec![diagnostic])?;
     Ok(module)
+}
+
+/// Parses and analyzes a program against a kind table (sections 2 and 3):
+/// its report, or the diagnostics that refuse it.
+pub fn analyze(src: &str, table: &KindTable) -> Result<Analysis, Vec<Diagnostic>> {
+    let module = parse(src)?;
+    analyze_module(&module, src, table).into_result()
 }
