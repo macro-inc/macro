@@ -54,8 +54,9 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - Hosted by `email_service` (`composition/agent_mailboxes.rs`).
 - Provision is called by authentication_service's invite; release on agent
   removal (best effort, then the reconciler) and account deletion (retried);
-  the read-only `GET`s by its team_agents oversight reads
-  (`outbound/agent_mailboxes.rs`).
+  the read-only `GET`s (`/user/{id}`, `/messages`, `/index`) by team_agents'
+  oversight reads (`team_agents::outbound::email_service_mail`), which
+  authentication_service serves over REST and DSS over GraphQL.
 - authentication_service's name reads (`/user/get_names*`, `/user/name`)
   show an agent teammate's ready mailbox address as its `email` through the
   `MailboxAddresses` port (`outbound/pg/addresses.rs`, one primary-key batch),
