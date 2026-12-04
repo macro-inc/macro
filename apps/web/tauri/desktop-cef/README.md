@@ -15,11 +15,13 @@ build against a Vite server and connect Playwright via `connectOverCDP`:
    - `.root_cache_path("<scratch dir>")` on the `Cef` builder.
 2. `echo development > ../src-tauri/.macro-tauri-env` (gitignored; otherwise
    `build.rs` expects a built `dist/`).
-3. Build the `macro-cef` Tauri CLI once from cargo's checkout
+3. From `apps/web/tauri/desktop-cef`, fetch Cargo's git dependencies so the
+   `macro-cef` Tauri checkout exists: `cargo fetch`.
+4. Build the `macro-cef` Tauri CLI once from cargo's checkout
    (`~/.cargo/git/checkouts/tauri-*/9284281`):
    `RUSTUP_TOOLCHAIN=1.95.0 cargo build --release -p tauri-cli`. Put `ninja` on
    `PATH` (`nix shell nixpkgs#ninja`) and point `CEF_PATH` at a disk with room.
-4. Run from `apps/web/tauri/desktop-cef`:
+5. Run from `apps/web/tauri/desktop-cef`:
    ```sh
    RUSTUP_TOOLCHAIN=1.95.0 <cli>/cargo-tauri dev --no-watch \
      -c '{"identifier":"com.macro.app.<name>","productName":"Macro <name>","build":{"beforeDevCommand":"","devUrl":"http://localhost:3009/<page>"}}'
@@ -28,7 +30,7 @@ build against a Vite server and connect Playwright via `connectOverCDP`:
    Support data and single-instance lock. Only `localhost:3000`–`3009`
    (`ALLOWED_DOMAINS` in `../src-tauri/src/lib.rs`) render inside the webview;
    backend-free `browser-test/*.html` fixtures work with no sign-in.
-5. Attach via `chromium.connectOverCDP('http://127.0.0.1:9334')`. CDP enters
+6. Attach via `chromium.connectOverCDP('http://127.0.0.1:9334')`. CDP enters
    Chromium's renderer input pipeline directly and skips AppKit event timing.
 
 ## Bumping CEF with proprietary codecs

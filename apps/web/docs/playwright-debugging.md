@@ -59,22 +59,30 @@ Feature Playwright fixtures live at `src/features/<name>/browser-test/playwright
 
 ## Instrumenting a flash, blank, or remount
 
-A screenshot cannot distinguish a repaint from a remount, and automated browser tabs often run with `document.visibilityState === 'hidden'`, where `requestAnimationFrame` never fires. Tag nodes and record mutations with a `MutationObserver`:
+A screenshot cannot distinguish a repaint from a remount, and automated browser tabs often run with `document.visibilityState === 'hidden'`, where `requestAnimationFrame` never fires. Tag nodes and record mutations with a `MutationObserver` (replace `SELECTOR` with a selector for the subtree you are investigating, e.g. `.fc` for FullCalendar):
 
 ```js
 window.__inst = { log: [], seq: 0 };
 const I = window.__inst;
+const SELECTOR = '<replace-with-subtree-selector>';
 const tag = (el) => (el.dataset.instId ||= String(++I.seq));
-const snap = () => [...document.querySelectorAll('.fc')].map(tag).join(',');
+const idsIn = (nodes) =>
+  [...nodes]
+    .filter((n) => n.nodeType === 1)
+    .flatMap((el) => (el.matches(SELECTOR) ? [el] : [...el.querySelectorAll(SELECTOR)]))
+    .map(tag);
+const snap = () => [...document.querySelectorAll(SELECTOR)].map(tag).join(',');
 I.last = snap();
-new MutationObserver(() => {
+new MutationObserver((records) => {
+  const removed = records.flatMap((r) => idsIn(r.removedNodes));
+  const added = records.flatMap((r) => idsIn(r.addedNodes));
   const s = snap();
-  if (s !== I.last) {
-    I.log.push({ t: Math.round(performance.now()), from: I.last, to: s });
+  if (s !== I.last || removed.length || added.length) {
+    I.log.push({ t: Math.round(performance.now()), from: I.last, to: s, removed, added });
     I.last = s;
   }
 }).observe(document.body, { childList: true, subtree: true });
 ```
 
-Trigger the interaction and inspect `window.__inst.log`: `'1,2,3' → '' → '1,2,3'` (same IDs returning) is a `<Suspense>` detach/re-attach; fresh IDs are a true remount; empty means the subtree stayed mounted. Re-running the interaction a second time quickly distinguishes a cold-cache once-per-session settle from a repeat bug.
+Trigger the interaction and inspect `window.__inst.log`: the same IDs appearing in `removed` and `added` (or `'1,2,3' → '' → '1,2,3'`) show a detach and re-attach of existing nodes (for example from `<Suspense>` or portal reparenting); fresh IDs are a true remount; an empty log means the matched subtree stayed mounted. Re-running the interaction a second time quickly distinguishes a cold-cache once-per-session settle from a repeat bug.
 

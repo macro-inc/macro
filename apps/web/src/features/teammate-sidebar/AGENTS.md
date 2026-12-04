@@ -15,7 +15,7 @@ identity header, status, and lazy panes (Tasks, Computer, Mail, Access, Costs).
 - `views/shared/teammate-sidebar-body.tsx` + `views/panes/`: header, switcher,
   and one lazy-loaded file per pane.
 - `primitives/teammate-edits.ts`: owner/admin name, role, portrait, and remove
-  mutations (`PATCH /team_agents/{agent}`, `remove-team-agent.tsx`).
+  mutations (`PATCH /team_agents/{agent}`, `../settings/views/remove-team-agent.tsx`).
 
 ## Scope & boundaries
 

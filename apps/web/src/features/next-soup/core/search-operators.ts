@@ -758,11 +758,33 @@ function leavesOutSenders(group: SearchOperatorGroup): boolean {
 }
 
 /**
- * The kinds `group` narrows a search to: those it applies to when `type:`
- * names kinds, else those it implies, `author:` meaning a task's creator.
+ * Whether `groups` narrow a search by the kinds they imply, `author:`
+ * meaning a task's creator, rather than every kind they apply to: while no
+ * `type:` names kinds and every other operator applies to tasks too. Beside
+ * one that applies to no task, as `from:` does, each keeps the kinds it
+ * applies to, so `from:me author:me` finds the events you organized.
  */
-function narrowedBy(group: SearchOperatorGroup, types: number | undefined) {
-  if (types === undefined && group.name === 'author') return KINDS.task;
+function narrowsByDefault(
+  groups: readonly SearchOperatorGroup[],
+  types: number | undefined
+): boolean {
+  return (
+    types === undefined &&
+    groups.every(
+      (group) =>
+        group.name === 'type' ||
+        group.name === 'author' ||
+        (applies(group) & KINDS.task) !== 0
+    )
+  );
+}
+
+/**
+ * The kinds `group` narrows a search to: those it implies when the search
+ * narrows by default (`narrowsByDefault`), else those it applies to.
+ */
+function narrowedBy(group: SearchOperatorGroup, implied: boolean) {
+  if (implied && group.name === 'author') return KINDS.task;
   return applies(group);
 }
 
@@ -819,25 +841,36 @@ export function readSearchOperators(
     typeKinds.length > 0 || scoped !== undefined
       ? typeKinds.reduce((all, kinds) => all & kinds, scoped ?? ALL_KINDS)
       : undefined;
+  // With no `type:` and no email left for Mail's operators, a `from:` or an
+  // `in:` the others leave none of its kinds for still reads, and the search
+  // matches nothing: as a word it would only search for its own text.
+  const besideOtherKinds = (reached: number) =>
+    types === undefined && reachesSenders && (reached & KINDS.email) === 0;
   const readable = (group: SearchOperatorGroup, reached: number) => {
     if (!inScope(group)) return false;
     if (group.name === 'from')
       return (
         (reached & WITH_SENDERS) !== 0 ||
         ((joinsMailSenders(group) || leavesOutSenders(group)) &&
-          (reached & KINDS.email) !== 0)
+          (reached & KINDS.email) !== 0) ||
+        besideOtherKinds(reached)
       );
-    if (group.name === 'in') return (reached & CHANNEL_OR_CALL) !== 0;
+    if (group.name === 'in')
+      return (reached & CHANNEL_OR_CALL) !== 0 || besideOtherKinds(reached);
     if (group.name === 'status') return callStatuses(group).length <= 1;
     return true;
   };
+  const implied = narrowsByDefault(
+    read.flatMap((entry) => ('group' in entry ? [entry.group] : [])),
+    types
+  );
   const narrowed = read.reduce((kinds, entry) => {
     if (!('group' in entry)) return kinds;
     const { group } = entry;
     if (group.name === 'type' || group.name === 'in' || group.name === 'from')
       return kinds;
     if (!readable(group, 0)) return kinds;
-    return kinds & narrowedBy(group, types);
+    return kinds & narrowedBy(group, implied);
   }, types ?? ALL_KINDS);
   const reached = reachesSenders ? narrowed : 0;
 
@@ -873,13 +906,39 @@ export function readsAsSearchOperator(term: string): boolean {
  * types; every type when none narrows them.
  */
 export function searchOperatorIndexes(read: SearchOperators): SearchIndexId[] {
+  const implied = narrowsByDefault(read.groups, read.types);
   let kinds = read.types ?? ALL_KINDS;
   for (const group of read.groups) {
-    if (group.name !== 'type') kinds &= narrowedBy(group, read.types);
+    if (group.name !== 'type') kinds &= narrowedBy(group, implied);
   }
   return SEARCH_OPERATOR_TYPES.filter(
     (type) => (kinds & KINDS[type]) !== 0
   ).map((type) => KIND_INDEX[type]);
+}
+
+/**
+ * Two operators of `read`, as typed, that apply to no kind of item in common
+ * (`from:me` and `assignee:me`) when they leave the search nothing to find,
+ * or undefined while it finds some kind.
+ */
+export function searchOperatorsApart(
+  read: SearchOperators
+): [string, string] | undefined {
+  if (searchOperatorIndexes(read).length > 0) return undefined;
+  const implied = narrowsByDefault(read.groups, read.types);
+  const kinds = read.groups.map((group) =>
+    group.name === 'type' ? applies(group) : narrowedBy(group, implied)
+  );
+  for (const [first, firstKinds] of kinds.entries()) {
+    for (const [second, secondKinds] of kinds.entries()) {
+      const left = read.groups[first];
+      const right = read.groups[second];
+      if (second <= first || !left || !right) continue;
+      if ((firstKinds & secondKinds) === 0)
+        return [left.terms.join(' '), right.terms.join(' ')];
+    }
+  }
+  return undefined;
 }
 
 /**
