@@ -84,7 +84,7 @@ export default function DocxBlock(props: { share?: string }) {
   const docxDownload = createDocxDownload({
     documentId,
     fileName,
-    onError: reportError,
+    onFailure: ({ title, subtext }) => toast.failure(title, { subtext }),
   });
 
   return (
