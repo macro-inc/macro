@@ -105,6 +105,16 @@ pub trait PlannedSessionService: Send + Sync + 'static {
         session_id: Uuid,
         log: LogPlannedSession,
     ) -> impl Future<Output = Result<LoggedTime, TimeTrackingError>> + Send;
+
+    /// A task closed at `closed_at` (Completed or Canceled): remove its
+    /// sessions that had not started by then, everyone's, and tell each
+    /// person. Time logged on it stays. Returns how many people had one.
+    /// Applying a close twice removes nothing more.
+    fn release_task_sessions(
+        &self,
+        task_id: &str,
+        closed_at: DateTime<Utc>,
+    ) -> impl Future<Output = Result<usize, TimeTrackingError>> + Send;
 }
 
 /// Whether an access check let the caller through, said no, or failed.
@@ -581,5 +591,28 @@ where
         Err(TimeTrackingError::Conflict(
             "the session moved on another device while logging it; try again",
         ))
+    }
+
+    #[tracing::instrument(
+        name = "time.release_sessions",
+        skip(self),
+        fields(people = Empty),
+        err(level = Level::INFO)
+    )]
+    async fn release_task_sessions(
+        &self,
+        task_id: &str,
+        closed_at: DateTime<Utc>,
+    ) -> Result<usize, TimeTrackingError> {
+        let people = self
+            .repo
+            .release_sessions(task_id, closed_at)
+            .await
+            .map_err(repository)?;
+        tracing::Span::current().record("people", people.len());
+        for person in &people {
+            self.sessions_changed(person, task_id);
+        }
+        Ok(people.len())
     }
 }

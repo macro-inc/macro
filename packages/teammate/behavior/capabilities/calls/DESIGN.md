@@ -180,7 +180,10 @@ someone's call. Held: on a call that protects it (the owner's, or an order).
 | any other live call     | 9     | skip | skip | skip |
 
 `join` seats the agent. `move` leaves what it's in, saying why, and seats it
-once it's out. `tell` is the busy line, once per call, and it waits. `wait`
+once it's out. `tell` is the busy line, once per call, and it waits; the
+caller is then owed a follow-up (`state/run/calls/follow-up/<id>.json`,
+`followUps`): once the agent is free, a call still on is joined, and one that
+ended first gets `followUpLine` where the busy line went, once. `wait`
 waits and nobody's told. `skip` isn't its. "owner calling" is one it hasn't
 answered: after a clean exit that call is a "person calling", or a ghost of
 it would pull the agent out forever.
@@ -384,6 +387,16 @@ A write that blocks the call's one JS thread is silence at the far end.
   8 s (`rejoinDelay`); after a clean exit it waits 15 s.
 - The agent leaves as soon as the last human goes (1.5 s, for a reconnect
   blip), 60 s if nobody came, and a call it placed after the 40 s ring.
+
+## The call's conversation
+
+A channel's or DM's call belongs to that conversation (`conversation.ts`).
+The brain's first message carries its messages from the last 30 minutes, by
+display name, the agent's own as "You", newest kept within 4,000 characters;
+the read runs beside the briefing and never holds up the call. While the call
+runs, the join reads the conversation every 5 s (`chatPollMs`), and each new
+message reaches the brain's next turn as a context line marked "(in the
+chat)" (`Addressing.noted`). So "I just sent you X" works.
 
 ## Placing calls
 

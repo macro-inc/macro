@@ -97,6 +97,16 @@ export type Step =
 /** How a fast-loop step decided on a page that has since changed starts its error: the loop observes and decides again. */
 export const staleMark = 'stale:';
 
+/** How a paste that left its field as it was starts its error: the clipboard held nothing, or the page refused it. */
+export const nothingPastedMark = 'nothing_pasted:';
+
+/** What a paste that pasted nothing says: copy again, then paste at once. */
+export const nothingPasted = `${nothingPastedMark} nothing was pasted, the field is as it was: the clipboard was empty (a copied secret lasts for one paste or 20 seconds), or the page refuses pastes into this field. Copy it again (copySecret or copySecretCode) right before pasteInto; if that fails too, the page refuses pastes here: say so, and don't type the secret.`;
+
+/** Whether a step's error says its paste pasted nothing. */
+export const isNothingPasted = (error: unknown): boolean =>
+  error instanceof Error && error.message.startsWith(nothingPastedMark);
+
 /** A fast-loop operation, checked against the page it was decided on before it runs. */
 export type FastAct = {
   readonly operation: Executed;
@@ -499,6 +509,7 @@ export const step = async (
           span.set('browser.target_id', seen.attach.targetId);
         if (seen.fullSnapshot !== undefined)
           span.set('browser.snapshot_cut', true);
+        if (action.kind === 'paste') span.set('browser.paste', 'pasted');
         outcome('ok');
         return wrapped(seen);
       } catch (error) {
@@ -511,6 +522,7 @@ export const step = async (
           !(error instanceof Error) ||
           !('reached' in error) ||
           error.reached !== false;
+        if (isNothingPasted(error)) span.set('browser.paste', 'nothing_pasted');
         outcome(reached ? 'error' : 'unavailable');
         span.fail?.(reached ? 'browser_step_failed' : 'browser_unavailable');
         throw error;

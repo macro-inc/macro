@@ -984,4 +984,12 @@ export default {
     confirmNewTime: '確認新時間',
     keepCurrentTime: '保留目前時間',
   },
+  calendar: {
+    moreEvents: {
+      other: '還有 {{count}} 項',
+    },
+    showMoreEvents: {
+      other: '顯示其餘 {{count}} 個活動',
+    },
+  },
 } satisfies PartialDictionary;

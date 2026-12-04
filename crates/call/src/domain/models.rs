@@ -81,8 +81,10 @@ pub struct ArchivedCall {
     pub ended_at: DateTime<Utc>,
     /// Call duration in milliseconds.
     pub duration_ms: i64,
-    /// Whether a recording egress was started before the call was archived.
-    pub has_recording: bool,
+    /// The archived session's recorder, if one was attached before it was
+    /// archived. Teardown stops this one: a recorder attached later finds the
+    /// session ended and stops itself.
+    pub egress_id: Option<String>,
     /// Whether the recorder had already finished and its file was stored
     /// before the call was archived, e.g. because its owner stopped it.
     pub recording_ready: bool,
@@ -931,8 +933,9 @@ pub struct CallRecordGuest {
 }
 
 /// One recorded stretch of a call whose owner stopped and resumed its
-/// recording: from the call's start or a resume, until a stop or the call's
-/// end. Each part has its own file.
+/// recording, or of a scheduled meeting rejoined before its end: from the
+/// call's start, a resume or a later session's start, until a stop or the
+/// session's end. Each part has its own file.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
@@ -1020,9 +1023,11 @@ pub struct CallRecord {
     /// did and it stayed stopped. The recording and transcript end there.
     pub recording_stopped_at: Option<DateTime<Utc>>,
     /// The recorded stretches of a call whose owner stopped and resumed its
-    /// recording, in order, each with its own file; what was said between
-    /// them was not recorded. Empty for a call never stopped: its one
-    /// recording is `recording_url`, which is also part 0's file.
+    /// recording, or of a scheduled meeting that emptied and was rejoined
+    /// before its end (one or more per session), in order, each with its own
+    /// file; what was said between them was not recorded. Empty for a call
+    /// never stopped or resumed: its one recording is `recording_url`, which
+    /// is also part 0's file.
     pub recording_parts: Vec<CallRecordingPart>,
     /// Viewer-relative call status when fetched in the context of a specific user.
     #[serde(skip_serializing_if = "Option::is_none")]

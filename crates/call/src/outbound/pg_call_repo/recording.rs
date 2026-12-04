@@ -429,8 +429,14 @@ impl PgCallRepo {
         let Some(part) = part else {
             return Ok(None);
         };
+        // A resumed meeting has its record while it is live again: archived
+        // only once no session is live.
         let archived = sqlx::query!(
-            "SELECT channel_id FROM call_records WHERE id = $1",
+            r#"
+            SELECT channel_id FROM call_records
+             WHERE id = $1
+               AND NOT EXISTS (SELECT 1 FROM calls WHERE id = $1)
+            "#,
             part.call_id,
         )
         .fetch_optional(&self.pool)

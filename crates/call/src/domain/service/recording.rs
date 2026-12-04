@@ -988,7 +988,16 @@ async fn dispatch_first_transcription_agent<R: CallRepository, C: CallRtcClient>
 /// Whether the call records and its owner never stopped it.
 async fn never_stopped<R: CallRepository>(repo: &R, call: &Call) -> bool {
     match repo.get_call_recording(&call.id).await {
-        Ok(Some(recording)) => recording.is_recording() && recording.periods.is_empty(),
+        // A resumed meeting's session opens its own part as it starts; any
+        // part started later is an owner's resume, which dispatched its agent.
+        Ok(Some(recording)) => {
+            recording.is_recording()
+                && recording
+                    .periods
+                    .iter()
+                    .filter(|period| period.started_at >= call.created_at)
+                    .all(|period| period.started_at == call.created_at)
+        }
         Ok(None) => false,
         Err(error) => {
             tracing::error!(error=?error, "failed to read whether the call's recording stopped");
