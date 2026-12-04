@@ -2,7 +2,7 @@
 //! (`48f2fd0`) `lib/email-client/imap/mailbox.js` and `sync-operations.js`.
 //! No IMAP, SQL, clock or I/O: the driver in `service/folder_sync.rs` feeds it
 //! observed counters and rows and applies what it returns.
-use crate::domain::ids::{ModSeq, UidNext, UidValidity};
+use crate::domain::ids::{ModSeq, Uid, UidNext, UidValidity};
 use chrono::{DateTime, Duration, Utc};
 
 pub mod identity;
@@ -111,7 +111,7 @@ pub struct ScanProgress {
     pub kind: ScanKind,
     /// The narrowed end of the next window after an overflow or a deadline cut, so
     /// a later round does not retry the wider one.
-    pub window_end: Option<u32>,
+    pub window_end: Option<Uid>,
 }
 
 /// Most server rows one full-scan window may return before it is narrowed.
@@ -147,13 +147,13 @@ pub struct ServerCaps {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UidRange {
     /// First UID, at least 1.
-    pub first: u32,
+    pub first: Uid,
     /// Last UID, at least `first`.
-    pub last: u32,
+    pub last: Uid,
 }
 impl UidRange {
     /// Whether `uid` lies inside the range.
-    pub fn contains(&self, uid: u32) -> bool {
+    pub fn contains(&self, uid: Uid) -> bool {
         (self.first..=self.last).contains(&uid)
     }
 }

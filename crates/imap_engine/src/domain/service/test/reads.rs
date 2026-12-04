@@ -183,7 +183,7 @@ async fn recent_inbox_defers_one_busy_body_without_restarting_the_batch() {
                 },
             );
             state.locations.push(Location {
-                uid,
+                uid: Uid::new(uid),
                 message_id: id,
                 ..location.clone()
             });
@@ -226,7 +226,7 @@ async fn recent_inbox_stops_before_fetching_a_body_past_its_response_budget() {
         };
         state.messages.insert(older.id.clone(), older);
         let location = Location {
-            uid: 2,
+            uid: Uid::new(2),
             message_id: "m:2".into(),
             ..state.locations[0].clone()
         };

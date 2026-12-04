@@ -119,7 +119,7 @@ impl Rig {
         self.state()
             .locations
             .iter()
-            .find(|l| l.folder_id == folder && l.uid == uid && l.vanished_at.is_none())
+            .find(|l| l.folder_id == folder && l.uid == Uid::new(uid) && l.vanished_at.is_none())
             .map(|l| l.message_id.clone())
     }
     fn live(&self, folder: &str) -> Vec<u32> {
@@ -128,7 +128,7 @@ impl Rig {
             .locations
             .iter()
             .filter(|l| l.folder_id == folder && l.vanished_at.is_none())
-            .map(|l| l.uid)
+            .filter_map(|l| l.uid.map(Uid::get))
             .collect::<Vec<_>>();
         uids.sort();
         uids

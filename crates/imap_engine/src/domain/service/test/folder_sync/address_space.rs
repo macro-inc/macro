@@ -231,14 +231,17 @@ fn locators_resolve_to_their_own_mailbox(rig: &Rig, server: &FakeServer, history
             s.folders
                 .get(&folder.path)
                 .filter(|mailbox| UidValidity::new(mailbox.uid_validity) == location.uid_validity)
-                .and_then(|mailbox| mailbox.messages.get(&location.uid))
+                .and_then(|mailbox| mailbox.messages.get(&location.uid?.get()))
                 .and_then(|message| message.native.message_id.clone())
         });
         if let Some(occupant) = occupant {
             assert_eq!(
-                occupant, location.message_id,
+                occupant,
+                location.message_id,
                 "{}:{} through {} names another message after {history:?}",
-                location.folder_id, location.uid, folder.path
+                location.folder_id,
+                location.uid.map_or(0, Uid::get),
+                folder.path
             );
         }
     }

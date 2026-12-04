@@ -10,8 +10,8 @@ use crate::domain::sync_core::{
 use chrono::{DateTime, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn uid(value: i64) -> Result<u32, Error> {
-    u32::try_from(value).map_err(corrupt_state)
+fn stored_uid(value: i64) -> Result<Uid, Error> {
+    Uid::try_from(value).map_err(corrupt_state)
 }
 
 fn uid_validity(value: i64) -> Result<UidValidity, Error> {
@@ -41,7 +41,7 @@ impl TryFrom<RangeRow> for StoredRow {
     type Error = Error;
     fn try_from(row: RangeRow) -> Result<Self, Error> {
         Ok(Self {
-            uid: uid(row.uid)?,
+            uid: stored_uid(row.uid)?,
             message_id: row.message_id,
             flags: row.flags,
             modseq: modseq(row.modseq),
@@ -73,7 +73,7 @@ impl LocationRow {
         Ok(Some(Location {
             folder_id: self.folder_id,
             uid_validity: Some(uid_validity(self.uid_validity)?),
-            uid: uid(self.uid)?,
+            uid: Some(stored_uid(self.uid)?),
             message_id,
             fingerprint: MessageFingerprint::from_bytes(&fingerprint)?,
             flags: self.flags,
@@ -101,7 +101,7 @@ pub(super) struct LocationRecord<'a> {
 }
 
 impl<'a> LocationRecord<'a> {
-    pub(super) fn unreadable(key: &'a FolderKey, uid: u32, reason: &'a str) -> Self {
+    pub(super) fn unreadable(key: &'a FolderKey, uid: Uid, reason: &'a str) -> Self {
         Self {
             folder_id: &key.folder_id,
             uid_validity: i64::from(key.uid_validity),
@@ -120,7 +120,7 @@ impl<'a> LocationRecord<'a> {
         Ok(Self {
             folder_id: &location.folder_id,
             uid_validity: location.uid_validity.map_or(0, i64::from),
-            uid: i64::from(location.uid),
+            uid: location.uid.map_or(0, i64::from),
             message_id: Some(&location.message_id),
             fingerprint: Some(
                 base64::engine::general_purpose::STANDARD.encode(location.fingerprint.as_bytes()),
@@ -157,7 +157,7 @@ impl<'a> From<&'a Locator> for LocatorRecord<'a> {
         Self {
             folder_id: &locator.folder_id,
             uid_validity: locator.uid_validity.map_or(0, i64::from),
-            uid: i64::from(locator.uid),
+            uid: locator.uid.map_or(0, i64::from),
         }
     }
 }
@@ -167,7 +167,7 @@ impl<'a> From<&'a Location> for LocatorRecord<'a> {
         Self {
             folder_id: &location.folder_id,
             uid_validity: location.uid_validity.map_or(0, i64::from),
-            uid: i64::from(location.uid),
+            uid: location.uid.map_or(0, i64::from),
         }
     }
 }
@@ -494,7 +494,7 @@ impl FolderIndex for PgRepository {
         key: &FolderKey,
         after: u32,
         rows: u32,
-    ) -> Result<Option<u32>, Error> {
+    ) -> Result<Option<Uid>, Error> {
         let row = sqlx::query_scalar!(
             r#"
             SELECT uid
@@ -517,7 +517,7 @@ impl FolderIndex for PgRepository {
         .fetch_optional(&self.pool)
         .await
         .map_err(db_error)?;
-        row.map(uid).transpose()
+        row.map(stored_uid).transpose()
     }
 
     async fn read_range(
@@ -556,7 +556,7 @@ impl FolderIndex for PgRepository {
         &self,
         account: &Account,
         key: &FolderKey,
-        uids: &[u32],
+        uids: &[Uid],
     ) -> Result<Vec<StoredRow>, Error> {
         let uids = uids
             .iter()
@@ -661,7 +661,7 @@ impl FolderIndex for PgRepository {
         rows.into_iter()
             .map(|row| {
                 Ok(RepairRow {
-                    uid: uid(row.uid)?,
+                    uid: stored_uid(row.uid)?,
                     reason: row
                         .unreadable_reason
                         .map(|reason| reason.parse().map_err(corrupt_state))
@@ -708,7 +708,7 @@ impl FolderIndex for PgRepository {
         account: &Account,
         folders: &[String],
         uid_validity: UidValidity,
-        uids: &[u32],
+        uids: &[Uid],
     ) -> Result<Vec<Location>, Error> {
         let uids = uids
             .iter()
@@ -749,7 +749,7 @@ impl FolderIndex for PgRepository {
         account: &Account,
         key: &FolderKey,
         message_ids: &[String],
-        excluding: &[u32],
+        excluding: &[Uid],
     ) -> Result<BTreeSet<String>, Error> {
         let excluding = excluding
             .iter()
@@ -797,7 +797,7 @@ impl FolderIndex for PgRepository {
             .collect::<Vec<_>>();
         let uids = excluding
             .iter()
-            .map(|locator| i64::from(locator.uid))
+            .map(|locator| locator.uid.map_or(0, i64::from))
             .collect::<Vec<_>>();
         let rows = sqlx::query_scalar!(
             r#"
@@ -856,7 +856,7 @@ impl FolderIndex for PgRepository {
             .collect::<Vec<_>>();
         let uids = excluding
             .iter()
-            .map(|locator| i64::from(locator.uid))
+            .map(|locator| locator.uid.map_or(0, i64::from))
             .collect::<Vec<_>>();
         let rows = sqlx::query_as!(
             LocationRow,
@@ -1259,7 +1259,7 @@ impl FolderIndex for PgRepository {
         let stale = commit
             .stale
             .iter()
-            .map(|(key, uid)| LocatorRecord::new(&key.folder_id, key.uid_validity.get(), *uid))
+            .map(|(key, uid)| LocatorRecord::new(&key.folder_id, key.uid_validity.get(), uid.get()))
             .collect::<Vec<_>>();
         for chunk in stale.chunks(RECORD_CHUNK) {
             let data = serde_json::to_value(chunk).map_err(|_| Error::Invalid)?;

@@ -123,7 +123,7 @@ impl Engine {
         headers: Option<&FetchedRows>,
         counts: &mut FolderCounts,
         now: DateTime<Utc>,
-    ) -> Result<Vec<u32>, Error> {
+    ) -> Result<Vec<Uid>, Error> {
         let mut page = PageWrite::new(folder);
         self.apply_departures(account, &mut page, key, &diff.vanished, counts, now)
             .await?;

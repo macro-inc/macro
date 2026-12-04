@@ -75,7 +75,7 @@ impl Engine {
                     locator: Locator {
                         folder_id: key.folder_id.clone(),
                         uid_validity: Some(key.uid_validity),
-                        uid: row.uid,
+                        uid: Some(row.uid),
                     },
                     native_message_id: row.native.message_id.clone(),
                     fingerprint: MessageFingerprint::new(header, received, size),
@@ -199,7 +199,7 @@ impl Engine {
                     message_id,
                     consumed,
                 } => {
-                    if consumed.uid == 0 {
+                    if consumed.uid.is_none() {
                         page.commit
                             .removed_reservations
                             .push((consumed.folder_id.clone(), message_id.clone()));
@@ -295,7 +295,7 @@ impl Engine {
             let location = Location {
                 folder_id: key.folder_id.clone(),
                 uid_validity: Some(key.uid_validity),
-                uid: row.uid,
+                uid: Some(row.uid),
                 message_id: id.clone(),
                 fingerprint: item.arrival.fingerprint,
                 flags,

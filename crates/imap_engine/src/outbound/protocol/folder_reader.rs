@@ -30,9 +30,9 @@ enum Running {
 /// One exact FETCH command.
 enum Attempt {
     /// A sub-batch, or a half of one whose reply was oversized.
-    Batch(Vec<u32>),
+    Batch(Vec<Uid>),
     /// The metadata of one UID whose header reply alone was oversized.
-    Metadata(u32),
+    Metadata(Uid),
 }
 
 pub(super) struct ProtocolFolderReader {
@@ -117,7 +117,7 @@ fn parse_row(attributes: &[AttributeValue<'_>]) -> (Option<ServerRow>, Option<Ve
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     let mut uid = None;
     let mut row = ServerRow {
-        uid: 0,
+        uid: Uid::MIN,
         flags: None,
         modseq: None,
         labels: None,
@@ -165,7 +165,11 @@ fn parse_row(attributes: &[AttributeValue<'_>]) -> (Option<ServerRow>, Option<Ve
             _ => {}
         }
     }
-    (uid.map(|uid| ServerRow { uid, ..row }), header)
+    // A UID of zero is no UID: the row stays unidentified.
+    (
+        uid.and_then(Uid::new).map(|uid| ServerRow { uid, ..row }),
+        header,
+    )
 }
 
 impl ProtocolFolderReader {
@@ -347,7 +351,7 @@ impl ProtocolFolderReader {
         let fields = self.fields(headers);
         let set = batch
             .iter()
-            .map(u32::to_string)
+            .map(Uid::to_string)
             .collect::<Vec<_>>()
             .join(",");
         let limit = if headers {

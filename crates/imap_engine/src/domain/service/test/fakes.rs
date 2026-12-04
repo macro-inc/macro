@@ -418,8 +418,9 @@ impl MailTransport for UncertainTransport {
         _: &Credentials,
         _: &str,
         _: UidValidity,
-        uid: u32,
+        uid: Uid,
     ) -> Result<Option<RemoteMessage>, Error> {
+        let uid = uid.get();
         if let Some(control) = &self.provider_work
             && let Some(organization) = &control.organization
         {
@@ -435,7 +436,7 @@ impl MailTransport for UncertainTransport {
             };
             return Ok(Some(RemoteMessage {
                 gmail_labels: None,
-                uid,
+                uid: Uid::new(uid).unwrap(),
                 flags: if organization.seen.load(Ordering::SeqCst) {
                     vec!["\\Seen".into()]
                 } else {
@@ -460,8 +461,9 @@ impl MailTransport for UncertainTransport {
         credentials: &Credentials,
         _: &str,
         _: UidValidity,
-        uid: u32,
+        uid: Uid,
     ) -> Result<Vec<u8>, Error> {
+        let uid = uid.get();
         if let Some(control) = &self.provider_work {
             control.wait(credentials).await?;
             if let Some(error) = control.failures.get(&uid) {
@@ -514,7 +516,7 @@ impl MailTransport for UncertainTransport {
         _: &Credentials,
         _: &str,
         _: UidValidity,
-        _: u32,
+        _: Uid,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, ApplyError> {
         if let Some(control) = &self.provider_work
@@ -675,11 +677,11 @@ impl MemoryRepository {
             .filter(|l| {
                 l.folder_id == key.folder_id
                     && l.uid_validity == Some(key.uid_validity)
-                    && l.uid > 0
+                    && l.uid.is_some()
                     && l.vanished_at.is_none()
             })
             .map(|l| crate::domain::sync_core::StoredRow {
-                uid: l.uid,
+                uid: l.uid.expect("a live location has a UID"),
                 message_id: Some(l.message_id.clone()),
                 flags: l.flags.clone(),
                 modseq: l.modseq,
@@ -687,7 +689,7 @@ impl MemoryRepository {
                 needs_refresh: stale.contains(&(
                     l.folder_id.clone(),
                     l.uid_validity.map_or(0, UidValidity::get),
-                    l.uid,
+                    l.uid.map_or(0, Uid::get),
                 )),
             })
             .collect::<Vec<_>>();
@@ -700,7 +702,7 @@ impl MemoryRepository {
                     *folder == key.folder_id && *epoch == key.uid_validity.get()
                 })
                 .map(|(_, _, uid)| crate::domain::sync_core::StoredRow {
-                    uid: *uid,
+                    uid: Uid::new(*uid).unwrap(),
                     message_id: None,
                     flags: Vec::new(),
                     modseq: None,
@@ -744,11 +746,11 @@ impl FolderIndex for MemoryRepository {
         key: &FolderKey,
         after: u32,
         rows: u32,
-    ) -> Result<Option<u32>, Error> {
+    ) -> Result<Option<Uid>, Error> {
         Ok(self
             .live(key)
             .into_iter()
-            .filter(|r| r.message_id.is_some() && r.uid > after)
+            .filter(|r| r.message_id.is_some() && r.uid.get() > after)
             .nth(usize::try_from(rows.saturating_sub(1)).unwrap())
             .map(|r| r.uid))
     }
@@ -770,7 +772,7 @@ impl FolderIndex for MemoryRepository {
         &self,
         _: &Account,
         key: &FolderKey,
-        uids: &[u32],
+        uids: &[Uid],
     ) -> Result<Vec<crate::domain::sync_core::StoredRow>, Error> {
         Ok(self
             .live(key)
@@ -794,7 +796,7 @@ impl FolderIndex for MemoryRepository {
             .filter(|l| {
                 l.folder_id == key.folder_id
                     && l.uid_validity == Some(key.uid_validity)
-                    && l.uid > after
+                    && l.uid.is_some_and(|uid| uid.get() > after)
                     && l.vanished_at.is_none()
             })
             .cloned()
@@ -823,7 +825,7 @@ impl FolderIndex for MemoryRepository {
                     && (include_unreadable || **reason == UnreadableReason::Pending)
             })
             .map(|((_, _, uid), reason)| RepairRow {
-                uid: *uid,
+                uid: Uid::new(*uid).unwrap(),
                 reason: Some(*reason),
             })
             .collect::<Vec<_>>();
@@ -836,7 +838,7 @@ impl FolderIndex for MemoryRepository {
                     *folder == key.folder_id && *epoch == key.uid_validity.get() && *uid > after
                 })
                 .map(|(_, _, uid)| RepairRow {
-                    uid: *uid,
+                    uid: Uid::new(*uid).unwrap(),
                     reason: None,
                 }),
         );
@@ -868,9 +870,8 @@ impl FolderIndex for MemoryRepository {
         _: &Account,
         folders: &[String],
         uid_validity: UidValidity,
-        uids: &[u32],
+        uids: &[Uid],
     ) -> Result<Vec<Location>, Error> {
-        let uid_validity = uid_validity.get();
         Ok(self
             .state
             .lock()
@@ -879,8 +880,8 @@ impl FolderIndex for MemoryRepository {
             .iter()
             .filter(|l| {
                 folders.contains(&l.folder_id)
-                    && l.uid_validity == UidValidity::new(uid_validity)
-                    && uids.contains(&l.uid)
+                    && l.uid_validity == Some(uid_validity)
+                    && l.uid.is_some_and(|uid| uids.contains(&uid))
                     && l.vanished_at.is_none()
             })
             .cloned()
@@ -891,7 +892,7 @@ impl FolderIndex for MemoryRepository {
         _: &Account,
         key: &FolderKey,
         ids: &[String],
-        excluding: &[u32],
+        excluding: &[Uid],
     ) -> Result<BTreeSet<String>, Error> {
         Ok(self
             .state
@@ -902,10 +903,10 @@ impl FolderIndex for MemoryRepository {
             .filter(|l| {
                 l.folder_id == key.folder_id
                     && l.uid_validity == Some(key.uid_validity)
-                    && l.uid > 0
+                    && l.uid.is_some()
                     && l.vanished_at.is_none()
                     && ids.contains(&l.message_id)
-                    && !excluding.contains(&l.uid)
+                    && !l.uid.is_some_and(|uid| excluding.contains(&uid))
             })
             .map(|l| l.message_id.clone())
             .collect())
@@ -921,7 +922,7 @@ impl FolderIndex for MemoryRepository {
             .locations
             .iter()
             .filter(|l| {
-                l.uid > 0
+                l.uid.is_some()
                     && l.vanished_at.is_none()
                     && ids.contains(&l.message_id)
                     && Self::current_epoch(&state, &l.folder_id).is_some_and(|epoch| {
@@ -939,7 +940,7 @@ impl FolderIndex for MemoryRepository {
             .unwrap()
             .locations
             .iter()
-            .filter(|l| ids.contains(&l.message_id) && l.uid > 0)
+            .filter(|l| ids.contains(&l.message_id) && l.uid.is_some())
             .cloned()
             .collect())
     }
@@ -955,7 +956,7 @@ impl FolderIndex for MemoryRepository {
             .locations
             .iter()
             .filter(|l| {
-                l.uid > 0
+                l.uid.is_some()
                     && l.vanished_at.is_none()
                     && ids.contains(&l.message_id)
                     && !skip_folders.contains(&l.folder_id)
@@ -989,7 +990,7 @@ impl FolderIndex for MemoryRepository {
             .locations
             .iter()
             .filter(|l| {
-                l.uid == 0
+                l.uid.is_none()
                     && ids.contains(&l.message_id)
                     && l.folder_id != destination
                     && l.fresh_since.is_some_and(|reserved| {
@@ -1020,7 +1021,7 @@ impl FolderIndex for MemoryRepository {
             .iter()
             .filter(|l| fingerprints.contains(&l.fingerprint))
             .filter(|l| {
-                if l.uid == 0 {
+                if l.uid.is_none() {
                     // A reservation for the destination, matchable until it expires.
                     return destination == Some(l.folder_id.as_str())
                         && l.fresh_since.is_some_and(|reserved| {
@@ -1156,7 +1157,7 @@ impl FolderIndex for MemoryRepository {
                 .locations
                 .retain(|l| !commit.removed_locations.iter().any(|r| same(l, r)));
             state.locations.retain(|l| {
-                l.uid != 0
+                l.uid.is_some()
                     || !commit
                         .removed_reservations
                         .iter()
@@ -1168,15 +1169,19 @@ impl FolderIndex for MemoryRepository {
                 !commit.removed_locations.iter().any(|r| {
                     r.folder_id == *folder
                         && r.uid_validity == UidValidity::new(*epoch)
-                        && r.uid == *uid
+                        && r.uid == Uid::new(*uid)
                 }) && !commit.locations.contains_key(&(
                     folder.clone(),
                     UidValidity::new(*epoch),
-                    *uid,
+                    Uid::new(*uid),
                 ))
             });
             for (key, location) in commit.locations {
-                stale.remove(&(key.0.clone(), key.1.map_or(0, UidValidity::get), key.2));
+                stale.remove(&(
+                    key.0.clone(),
+                    key.1.map_or(0, UidValidity::get),
+                    key.2.map_or(0, Uid::get),
+                ));
                 state.locations.retain(|l| {
                     !(l.folder_id == location.folder_id
                         && l.uid_validity == location.uid_validity
@@ -1185,10 +1190,10 @@ impl FolderIndex for MemoryRepository {
                 state.locations.push(location);
             }
             for (key, uid, reason) in commit.unreadable {
-                unreadable.insert((key.folder_id, key.uid_validity.get(), uid), reason);
+                unreadable.insert((key.folder_id, key.uid_validity.get(), uid.get()), reason);
             }
             for (key, uid) in commit.stale {
-                stale.insert((key.folder_id, key.uid_validity.get(), uid));
+                stale.insert((key.folder_id, key.uid_validity.get(), uid.get()));
             }
             for vanished in &commit.vanished {
                 for location in state.locations.iter_mut().filter(|l| same(l, vanished)) {
@@ -1272,7 +1277,7 @@ impl FolderIndex for MemoryRepository {
                 .locations
                 .iter_mut()
                 .filter(|l| {
-                    l.uid > 0
+                    l.uid.is_some()
                         && l.vanished_at.is_none()
                         && epochs.get(&l.folder_id).is_none_or(|epoch| {
                             *epoch != UidValidity::new(0) && *epoch != l.uid_validity
@@ -1297,7 +1302,7 @@ impl FolderIndex for MemoryRepository {
             let due = state
                 .locations
                 .iter()
-                .filter(|l| l.uid > 0 && l.vanished_at.is_some_and(|at| at < vanished_before))
+                .filter(|l| l.uid.is_some() && l.vanished_at.is_some_and(|at| at < vanished_before))
                 .take(batch)
                 .map(|l| {
                     (
@@ -1332,7 +1337,7 @@ impl FolderIndex for MemoryRepository {
                 .locations
                 .iter()
                 .filter(|l| {
-                    l.uid == 0
+                    l.uid.is_none()
                         && l.fresh_since
                             .is_some_and(|reserved| reserved < reserved_before)
                 })
@@ -1340,7 +1345,7 @@ impl FolderIndex for MemoryRepository {
                 .collect::<BTreeSet<_>>();
             let before = state.locations.len();
             state.locations.retain(|l| {
-                l.uid != 0
+                l.uid.is_some()
                     || l.fresh_since
                         .is_none_or(|reserved| reserved >= reserved_before)
             });

@@ -17,7 +17,7 @@ pub struct NativeIds {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerRow {
     /// UID.
-    pub uid: u32,
+    pub uid: Uid,
     /// None for a partial row that came back without FLAGS (`classifyFetchRow`).
     pub flags: Option<Vec<String>>,
     /// MODSEQ, on a CONDSTORE session.
@@ -46,7 +46,7 @@ pub struct ServerPage {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredRow {
     /// UID.
-    pub uid: u32,
+    pub uid: Uid,
     /// Logical message, or None for an unreadable location.
     pub message_id: Option<String>,
     /// Flags at the last comparison, without `\Recent`, sorted.
@@ -87,7 +87,7 @@ pub struct PageDiff {
     /// Rows outside the range (mid-pass arrivals, unsolicited FETCH), ignored.
     pub ignored: u32,
     /// Known UIDs that came back without FLAGS: present, not compared, refetched.
-    pub stale: Vec<u32>,
+    pub stale: Vec<Uid>,
 }
 
 /// Flags as compared and stored: without the session-only `\Recent`, sorted, unique.
@@ -124,7 +124,7 @@ pub fn reconcile_page(
 ) -> PageDiff {
     let mut diff = PageDiff::default();
     // classifyFetchRow:765 drops repeats; here a row with FLAGS wins over a partial one.
-    let mut rows = std::collections::BTreeMap::<u32, &ServerRow>::new();
+    let mut rows = std::collections::BTreeMap::<Uid, &ServerRow>::new();
     for row in &server.rows {
         if !range.contains(row.uid) {
             diff.ignored += 1;
@@ -182,15 +182,15 @@ pub fn reconcile_page(
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Presence {
     /// Asked for and not returned, in a reply that accounted for every row: gone.
-    pub absent: Vec<u32>,
+    pub absent: Vec<Uid>,
     /// Asked for and not returned, in a reply with rows without a UID: unknown.
-    pub ambiguous: Vec<u32>,
+    pub ambiguous: Vec<Uid>,
 }
 
 /// Classify `requested` UIDs by an exact FETCH's `returned` UIDs. A UID FETCH of an
 /// explicit set returns every UID that exists; a reply with a row it could not
 /// parse a UID from proves nothing about the UIDs it left out.
-pub fn presence(requested: &[u32], returned: &[u32], unidentified: u32) -> Presence {
+pub fn presence(requested: &[Uid], returned: &[Uid], unidentified: u32) -> Presence {
     let returned = returned
         .iter()
         .copied()

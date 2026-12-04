@@ -175,7 +175,12 @@ async fn concurrent_body_reads_keep_three_command_sessions_and_leave_sync_indepe
         let credentials = credentials.clone();
         reads.spawn(async move {
             transport
-                .source(&credentials, "INBOX", UidValidity::new(1).unwrap(), 1)
+                .source(
+                    &credentials,
+                    "INBOX",
+                    UidValidity::new(1).unwrap(),
+                    Uid::new(1).unwrap(),
+                )
                 .await
         });
     }
@@ -193,7 +198,12 @@ async fn concurrent_body_reads_keep_three_command_sessions_and_leave_sync_indepe
     shared_mailbox.binding.as_mut().unwrap().link_id = uuid::Uuid::now_v7();
     assert!(matches!(
         transport
-            .source(&shared_mailbox, "INBOX", UidValidity::new(1).unwrap(), 1)
+            .source(
+                &shared_mailbox,
+                "INBOX",
+                UidValidity::new(1).unwrap(),
+                Uid::new(1).unwrap()
+            )
             .await,
         Err(Error::AccountBusy)
     ));
@@ -220,7 +230,12 @@ async fn concurrent_body_reads_keep_three_command_sessions_and_leave_sync_indepe
     for _ in 0..5 {
         assert!(
             transport
-                .source(&credentials, "INBOX", UidValidity::new(1).unwrap(), 1)
+                .source(
+                    &credentials,
+                    "INBOX",
+                    UidValidity::new(1).unwrap(),
+                    Uid::new(1).unwrap()
+                )
                 .await
                 .unwrap()
                 .ends_with(b"Test body\r\n")
@@ -308,7 +323,7 @@ fn indexed_engine(transport: Arc<ProtocolTransport>) -> Arc<crate::domain::servi
     state.locations.push(Location::new(
         "inbox".into(),
         UidValidity::new(1).unwrap(),
-        1,
+        Uid::new(1).unwrap(),
         "m:one".into(),
         MessageFingerprint::new(
             b"synthetic",
@@ -426,7 +441,12 @@ async fn idle_start_and_sent_recovery_do_not_wait_behind_body_reads() {
         let credentials = credentials.clone();
         reads.spawn(async move {
             transport
-                .source(&credentials, "INBOX", UidValidity::new(1).unwrap(), 1)
+                .source(
+                    &credentials,
+                    "INBOX",
+                    UidValidity::new(1).unwrap(),
+                    Uid::new(1).unwrap(),
+                )
                 .await
         });
     }
@@ -599,7 +619,7 @@ async fn apply_admission_is_retryable_but_a_lost_store_reply_is_uncertain() {
                 &credentials,
                 "INBOX",
                 UidValidity::new(1).unwrap(),
-                1,
+                Uid::new(1).unwrap(),
                 action()
             )
             .await,
@@ -614,7 +634,7 @@ async fn apply_admission_is_retryable_but_a_lost_store_reply_is_uncertain() {
                 &credentials,
                 "INBOX",
                 UidValidity::new(1).unwrap(),
-                1,
+                Uid::new(1).unwrap(),
                 action()
             )
             .await,
@@ -637,7 +657,12 @@ async fn a_pooled_connection_can_read_more_than_512_mib_across_bounded_commands(
     release.add_permits(30);
     for _ in 0..30 {
         let source = transport
-            .source(&credentials, "INBOX", UidValidity::new(1).unwrap(), 1)
+            .source(
+                &credentials,
+                "INBOX",
+                UidValidity::new(1).unwrap(),
+                Uid::new(1).unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(source.len(), 20 * 1024 * 1024);

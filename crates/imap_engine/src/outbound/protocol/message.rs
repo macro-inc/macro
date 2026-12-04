@@ -6,8 +6,9 @@ impl ProtocolTransport {
         c: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
     ) -> Result<Option<RemoteMessage>, Error> {
+        let wire_uid = uid.get();
         timeout(IO_TIMEOUT, async {
             let mut session = self.command_session(c).await?;
             let capabilities = session
@@ -56,7 +57,9 @@ impl ProtocolTransport {
             }
             let result = if let Some(item) = fetched.first() {
                 Some(RemoteMessage {
-                    gmail_labels: native.get(&uid).and_then(|(_, _, labels)| labels.clone()),
+                    gmail_labels: native
+                        .get(&wire_uid)
+                        .and_then(|(_, _, labels)| labels.clone()),
                     uid,
                     flags: item.flags().map(flag_name).collect(),
                     mime: item.header().ok_or(Error::ConnectionUnavailable)?.into(),
@@ -67,8 +70,8 @@ impl ProtocolTransport {
                         .unwrap_or(chrono::DateTime::UNIX_EPOCH),
                     modseq: item.modseq.and_then(ModSeq::new),
                     gmail_message_id: item.gmail_msg_id().copied(),
-                    native_message_id: native.get(&uid).and_then(|(m, _, _)| m.clone()),
-                    native_thread_id: native.get(&uid).and_then(|(_, t, _)| t.clone()),
+                    native_message_id: native.get(&wire_uid).and_then(|(m, _, _)| m.clone()),
+                    native_thread_id: native.get(&wire_uid).and_then(|(_, t, _)| t.clone()),
                 })
             } else {
                 None

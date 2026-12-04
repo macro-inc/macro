@@ -234,7 +234,7 @@ fn candidate_state(
     if let Some(since) = location.vanished_at {
         return CandidateState::PendingVanish { since };
     }
-    if location.uid == 0 {
+    if location.uid.is_none() {
         return CandidateState::MovePlaceholder {
             reserved_at: location.fresh_since.unwrap_or(now),
         };

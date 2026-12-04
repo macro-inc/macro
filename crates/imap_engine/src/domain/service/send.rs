@@ -193,7 +193,7 @@ impl Engine {
                 .state
                 .locations
                 .iter()
-                .find(|l| l.message_id == reply && l.uid > 0)
+                .find(|l| l.message_id == reply && l.uid.is_some())
                 .cloned();
             let result = if let Some(location) = location {
                 let folder = a
@@ -206,7 +206,7 @@ impl Engine {
                         &credentials,
                         &folder.path,
                         location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
-                        location.uid,
+                        location.uid.ok_or(Error::ConnectionUnavailable)?,
                         RemoteAction::Flag {
                             flag: "\\Answered".into(),
                             enabled: true,

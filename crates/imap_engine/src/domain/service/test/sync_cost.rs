@@ -48,7 +48,7 @@ pub(crate) fn indexed_inbox(header: &[u8], size: u32) -> AccountState {
     state.locations.push(Location::new(
         "inbox".into(),
         UidValidity::new(1).unwrap(),
-        1,
+        Uid::new(1).unwrap(),
         id.clone(),
         MessageFingerprint::new(header, received, size),
     ));

@@ -1,10 +1,11 @@
 use super::*;
+use crate::domain::ids::{test_uid, test_uids};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
 
 fn row(uid: u32, flags: &[&str]) -> ServerRow {
     ServerRow {
-        uid,
+        uid: Uid::new(uid).unwrap(),
         flags: Some(flags.iter().map(|f| (*f).to_owned()).collect()),
         modseq: None,
         labels: None,
@@ -16,7 +17,7 @@ fn row(uid: u32, flags: &[&str]) -> ServerRow {
 
 fn stored(uid: u32, flags: &[&str]) -> StoredRow {
     StoredRow {
-        uid,
+        uid: Uid::new(uid).unwrap(),
         message_id: Some(format!("m:{uid}")),
         flags: flags.iter().map(|f| (*f).to_owned()).collect(),
         modseq: None,
@@ -32,7 +33,10 @@ fn page(rows: Vec<ServerRow>) -> ServerPage {
     }
 }
 
-const RANGE: UidRange = UidRange { first: 1, last: 10 };
+const RANGE: UidRange = UidRange {
+    first: Uid::new(1).unwrap(),
+    last: Uid::new(10).unwrap(),
+};
 
 #[test]
 fn unknown_uids_are_fresh_and_missing_stored_uids_vanished() {
@@ -42,9 +46,15 @@ fn unknown_uids_are_fresh_and_missing_stored_uids_vanished() {
         RANGE,
         true,
     );
-    assert_eq!(diff.fresh.iter().map(|r| r.uid).collect::<Vec<_>>(), [5]);
     assert_eq!(
-        diff.vanished.iter().map(|r| r.uid).collect::<Vec<_>>(),
+        diff.fresh.iter().map(|r| r.uid.get()).collect::<Vec<_>>(),
+        [5]
+    );
+    assert_eq!(
+        diff.vanished
+            .iter()
+            .map(|r| r.uid.get())
+            .collect::<Vec<_>>(),
         [1, 3]
     );
     assert!(diff.changed.is_empty());
@@ -60,12 +70,19 @@ fn trailing_stored_rows_after_the_last_server_row_vanish_in_a_complete_window() 
         true,
     );
     assert_eq!(
-        diff.vanished.iter().map(|r| r.uid).collect::<Vec<_>>(),
+        diff.vanished
+            .iter()
+            .map(|r| r.uid.get())
+            .collect::<Vec<_>>(),
         [9, 10]
     );
     let empty = reconcile_page(&page(Vec::new()), &[stored(4, &[])], RANGE, true);
     assert_eq!(
-        empty.vanished.iter().map(|r| r.uid).collect::<Vec<_>>(),
+        empty
+            .vanished
+            .iter()
+            .map(|r| r.uid.get())
+            .collect::<Vec<_>>(),
         [4]
     );
 }
@@ -102,7 +119,7 @@ fn a_partial_row_is_present_but_not_compared() {
     let diff = reconcile_page(&page(vec![partial]), &[stored(2, &["\\Seen"])], RANGE, true);
     assert!(diff.vanished.is_empty());
     assert!(diff.changed.is_empty());
-    assert_eq!(diff.stale, [2]);
+    assert_eq!(diff.stale, test_uids(&[2]));
 }
 
 #[test]
@@ -110,7 +127,10 @@ fn a_partial_unknown_row_is_still_fresh_because_its_headers_are_fetched_anyway()
     let mut partial = row(4, &[]);
     partial.flags = None;
     let diff = reconcile_page(&page(vec![partial]), &[], RANGE, true);
-    assert_eq!(diff.fresh.iter().map(|r| r.uid).collect::<Vec<_>>(), [4]);
+    assert_eq!(
+        diff.fresh.iter().map(|r| r.uid.get()).collect::<Vec<_>>(),
+        [4]
+    );
 }
 
 #[test]
@@ -138,7 +158,7 @@ fn flag_changes_ignore_recent_and_order() {
         true,
     );
     assert_eq!(diff.changed.len(), 1);
-    assert_eq!(diff.changed[0].stored.uid, 2);
+    assert_eq!(diff.changed[0].stored.uid, Uid::new(2).unwrap());
     assert_eq!(diff.changed[0].flags, ["\\Flagged"]);
     assert!(diff.changed[0].visible);
 }
@@ -170,7 +190,10 @@ fn an_unreadable_location_is_retried_as_fresh() {
     let mut unreadable = stored(3, &[]);
     unreadable.message_id = None;
     let diff = reconcile_page(&page(vec![row(3, &[])]), &[unreadable], RANGE, true);
-    assert_eq!(diff.fresh.iter().map(|r| r.uid).collect::<Vec<_>>(), [3]);
+    assert_eq!(
+        diff.fresh.iter().map(|r| r.uid.get()).collect::<Vec<_>>(),
+        [3]
+    );
     assert!(diff.vanished.is_empty());
 }
 
@@ -187,9 +210,18 @@ fn repeated_and_unordered_rows_are_compared_once() {
         RANGE,
         true,
     );
-    assert_eq!(diff.fresh.iter().map(|r| r.uid).collect::<Vec<_>>(), [5]);
+    assert_eq!(
+        diff.fresh.iter().map(|r| r.uid.get()).collect::<Vec<_>>(),
+        [5]
+    );
     assert_eq!(diff.changed.len(), 1);
-    assert_eq!(diff.vanished.iter().map(|r| r.uid).collect::<Vec<_>>(), [4]);
+    assert_eq!(
+        diff.vanished
+            .iter()
+            .map(|r| r.uid.get())
+            .collect::<Vec<_>>(),
+        [4]
+    );
 }
 
 /// A folder model: UID -> flags.
@@ -254,19 +286,19 @@ fn pass(
         let index_end = index
             .range(cursor.after + 1..)
             .nth(FETCH_BATCH_SIZE as usize - 1)
-            .map(|(uid, _)| *uid);
+            .map(|(uid, _)| test_uid(*uid));
         let Some(range) = get_fetch_range(cursor, index_end) else {
             break;
         };
         let rows = server
-            .range(range.first..=range.last)
+            .range(range.first.get()..=range.last.get())
             .map(|(uid, flags)| ServerRow {
                 flags: Some(flags.clone()),
                 ..row(*uid, &[])
             })
             .collect::<Vec<_>>();
         let stored_rows = index
-            .range(range.first..=range.last)
+            .range(range.first.get()..=range.last.get())
             .map(|(uid, flags)| StoredRow {
                 flags: flags.clone(),
                 ..stored(*uid, &[])
@@ -275,19 +307,19 @@ fn pass(
         let returned = u32::try_from(rows.len()).unwrap();
         let diff = reconcile_page(&page(rows), &stored_rows, range, true);
         for gone in &diff.vanished {
-            if server.contains_key(&gone.uid) {
-                wrong.push(gone.uid);
+            if server.contains_key(&gone.uid.get()) {
+                wrong.push(gone.uid.get());
             }
-            index.remove(&gone.uid);
+            index.remove(&gone.uid.get());
         }
         for fresh in diff.fresh {
-            index.insert(fresh.uid, fresh.flags.unwrap_or_default());
+            index.insert(fresh.uid.get(), fresh.flags.unwrap_or_default());
         }
         for changed in diff.changed {
-            index.insert(changed.stored.uid, changed.flags);
+            index.insert(changed.stored.uid.get(), changed.flags);
         }
         cursor = ScanCursor {
-            after: range.last,
+            after: range.last.get(),
             end,
             remaining_messages: cursor.remaining_messages.saturating_sub(returned),
         };

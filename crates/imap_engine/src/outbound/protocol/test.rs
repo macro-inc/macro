@@ -80,7 +80,10 @@ pub(super) async fn lab_snapshot(
         {
             reader
                 .fetch(
-                    FetchSet::Window(UidRange { first: 1, last }),
+                    FetchSet::Window(UidRange {
+                        first: Uid::MIN,
+                        last: Uid::new(last).unwrap(),
+                    }),
                     FetchItems { headers: false },
                     None,
                 )
@@ -101,7 +104,7 @@ pub(super) async fn lab_snapshot(
             while let Some(mut rows) = reader.next_rows(1000).await? {
                 for row in rows.page.rows {
                     messages.push(LabMessage {
-                        uid: row.uid,
+                        uid: row.uid.get(),
                         flags: row.flags.unwrap_or_default(),
                         labels: row.labels,
                         modseq: row.modseq.map(ModSeq::get),
@@ -252,7 +255,7 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
             &credentials,
             &inbox.path,
             UidValidity::new(inbox.uid_validity).unwrap(),
-            message.uid,
+            Uid::new(message.uid).unwrap(),
         )
         .await
         .unwrap();
@@ -266,7 +269,7 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
             &credentials,
             &inbox.path,
             UidValidity::new(inbox.uid_validity).unwrap(),
-            message.uid,
+            Uid::new(message.uid).unwrap(),
             RemoteAction::Flag {
                 flag: "\\Seen".into(),
                 enabled: true,
@@ -281,7 +284,7 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
                     &credentials,
                     &inbox.path,
                     UidValidity::new(inbox.uid_validity).unwrap(),
-                    message.uid,
+                    Uid::new(message.uid).unwrap(),
                     RemoteAction::IfUnchanged {
                         modseq: ModSeq::new(modseq).unwrap(),
                         action: Box::new(RemoteAction::Flag {
@@ -299,7 +302,7 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
             &credentials,
             &inbox.path,
             UidValidity::new(inbox.uid_validity).unwrap(),
-            message.uid,
+            Uid::new(message.uid).unwrap(),
             RemoteAction::Move("Archive".into()),
         )
         .await
@@ -774,7 +777,7 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
             &credentials,
             &inbox.path,
             UidValidity::new(inbox.uid_validity).unwrap(),
-            message.uid,
+            Uid::new(message.uid).unwrap(),
         )
         .await
         .unwrap();
@@ -784,7 +787,7 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
             &credentials,
             &inbox.path,
             UidValidity::new(inbox.uid_validity).unwrap(),
-            message.uid,
+            Uid::new(message.uid).unwrap(),
             RemoteAction::Flag {
                 flag: "\\Seen".into(),
                 enabled: true,
@@ -797,7 +800,7 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
             &credentials,
             &inbox.path,
             UidValidity::new(inbox.uid_validity).unwrap(),
-            message.uid,
+            Uid::new(message.uid).unwrap(),
             RemoteAction::Move(destination.clone()),
         )
         .await

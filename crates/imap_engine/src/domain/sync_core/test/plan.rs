@@ -213,7 +213,9 @@ fn plan_fetches_new_mail_only_without_condstore_when_the_deltas_agree() {
     let s = stored(status(7, 11, 10, None), Duration::minutes(5));
     assert_eq!(
         plan(&s, &status(7, 14, 13, None), &PLAIN, now()),
-        FolderPlan::NewOnly { from_uid: 11 }
+        FolderPlan::NewOnly {
+            from_uid: Uid::new(11).unwrap()
+        }
     );
 }
 
@@ -222,7 +224,9 @@ fn plan_simple_partial_on_a_condstore_session_without_a_stored_modseq_falls_back
     let s = stored(status(7, 11, 10, None), Duration::minutes(5));
     assert_eq!(
         plan(&s, &status(7, 12, 11, Some(4)), &CONDSTORE, now()),
-        FolderPlan::NewOnly { from_uid: 11 }
+        FolderPlan::NewOnly {
+            from_uid: Uid::new(11).unwrap()
+        }
     );
 }
 
@@ -231,7 +235,9 @@ fn plan_condstore_capable_server_without_condstore_enabled_uses_new_only() {
     let s = stored(status(7, 11, 10, Some(90)), Duration::minutes(5));
     assert_eq!(
         plan(&s, &status(7, 12, 11, Some(91)), &PLAIN, now()),
-        FolderPlan::NewOnly { from_uid: 11 }
+        FolderPlan::NewOnly {
+            from_uid: Uid::new(11).unwrap()
+        }
     );
 }
 
@@ -307,7 +313,9 @@ fn helpers_match_upstream_on_their_edge_values() {
     assert!(can_skip_sync(&s, &status(7, 11, 10, Some(91)), now()));
     for plan in [
         FolderPlan::Skip(SkipReason::Empty),
-        FolderPlan::NewOnly { from_uid: 1 },
+        FolderPlan::NewOnly {
+            from_uid: Uid::new(1).unwrap(),
+        },
         FolderPlan::ChangedSince {
             modseq: ModSeq::new(1).unwrap(),
         },
@@ -395,7 +403,9 @@ fn a_due_timer_wins_over_new_mail_without_condstore() {
     let recent = stored(status(7, 101, 100, None), Duration::minutes(5));
     assert_eq!(
         plan(&recent, &status(7, 102, 101, None), &PLAIN, now()),
-        FolderPlan::NewOnly { from_uid: 101 }
+        FolderPlan::NewOnly {
+            from_uid: Uid::new(101).unwrap()
+        }
     );
     // CONDSTORE sees flag changes through CHANGEDSINCE: upstream precedence stays.
     let condstore = stored(status(7, 101, 100, Some(40)), Duration::minutes(40));

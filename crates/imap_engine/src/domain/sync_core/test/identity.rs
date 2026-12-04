@@ -16,7 +16,7 @@ fn at(folder: &str, uid: u32) -> Locator {
     Locator {
         folder_id: folder.into(),
         uid_validity: UidValidity::new(1),
-        uid,
+        uid: Uid::new(uid),
     }
 }
 
@@ -274,7 +274,13 @@ fn candidates(index: &Index, n: u32) -> Vec<Candidate> {
         .iter()
         .filter(|(_, (_, _, number))| *number == n)
         .map(|(locator, (id, state, number))| {
-            candidate(&locator.folder_id, locator.uid, id, *number, *state)
+            candidate(
+                &locator.folder_id,
+                locator.uid.map_or(0, Uid::get),
+                id,
+                *number,
+                *state,
+            )
         })
         .collect()
 }

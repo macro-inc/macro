@@ -70,7 +70,7 @@ pub(super) struct FeedRemoval {
     feed_id: String,
     message_id: String,
     epoch: Option<UidValidity>,
-    uid: u32,
+    uid: Option<Uid>,
 }
 
 impl FeedRemoval {
@@ -141,7 +141,7 @@ impl Engine {
         page: &mut PageWrite<'_>,
         removals: Vec<FeedRemoval>,
     ) -> Result<(), Error> {
-        let mut by_feed = BTreeMap::<FolderKey, (BTreeSet<String>, Vec<u32>)>::new();
+        let mut by_feed = BTreeMap::<FolderKey, (BTreeSet<String>, Vec<Uid>)>::new();
         for removal in removals {
             // A feed location without an epoch is a reservation, with nothing to remove.
             let Some(uid_validity) = removal.epoch else {
@@ -153,7 +153,7 @@ impl Engine {
             };
             let (ids, uids) = by_feed.entry(key).or_default();
             ids.insert(removal.message_id);
-            uids.push(removal.uid);
+            uids.extend(removal.uid);
         }
         for (feed_key, (ids, gone_uids)) in by_feed {
             let feed_id = feed_key.folder_id.clone();
@@ -264,10 +264,20 @@ impl Engine {
                 };
                 let mut end = u32::MAX;
                 if full(&sources) {
-                    end = end.min(sources.last().map_or(u32::MAX, |row| row.uid));
+                    end = end.min(
+                        sources
+                            .last()
+                            .and_then(|row| row.uid)
+                            .map_or(u32::MAX, Uid::get),
+                    );
                 }
                 if full(&projected) {
-                    end = end.min(projected.last().map_or(u32::MAX, |row| row.uid));
+                    end = end.min(
+                        projected
+                            .last()
+                            .and_then(|row| row.uid)
+                            .map_or(u32::MAX, Uid::get),
+                    );
                 }
                 let done = end == u32::MAX;
                 let Some(label) = feed.virtual_label.clone() else {
@@ -275,7 +285,7 @@ impl Engine {
                 };
                 let by_uid = projected
                     .iter()
-                    .filter(|row| row.uid <= end)
+                    .filter(|row| row.uid.is_some_and(|uid| uid.get() <= end))
                     .map(|row| (row.uid, row))
                     .collect::<BTreeMap<_, _>>();
                 // A feed's membership decides canonical folders: recompute them for
@@ -284,7 +294,7 @@ impl Engine {
                 let feeds = feeds_of(&account.state.folders, &physical);
                 let ids = sources
                     .iter()
-                    .filter(|row| row.uid <= end)
+                    .filter(|row| row.uid.is_some_and(|uid| uid.get() <= end))
                     .map(|row| row.message_id.clone())
                     .collect::<BTreeSet<_>>()
                     .into_iter()
@@ -292,10 +302,9 @@ impl Engine {
                 let stored_messages = self.repository.messages(account, &ids).await?;
                 let mut page = PageWrite::new(&mut physical);
                 for mut message in stored_messages {
-                    let Some(source) = sources
-                        .iter()
-                        .find(|row| row.uid <= end && row.message_id == message.id)
-                    else {
+                    let Some(source) = sources.iter().find(|row| {
+                        row.uid.is_some_and(|uid| uid.get() <= end) && row.message_id == message.id
+                    }) else {
                         continue;
                     };
                     let canonical = canonical_folder(
@@ -316,7 +325,10 @@ impl Engine {
                 }
                 let mut kept = BTreeSet::new();
                 let mut replaced = Vec::new();
-                for source in sources.iter().filter(|row| row.uid <= end) {
+                for source in sources
+                    .iter()
+                    .filter(|row| row.uid.is_some_and(|uid| uid.get() <= end))
+                {
                     let member = source
                         .gmail_labels
                         .as_deref()
@@ -358,7 +370,10 @@ impl Engine {
                 // A removed feed row ends membership only when no other UID of the
                 // message stays in the feed, in this batch or beyond it.
                 if !replaced.is_empty() {
-                    let gone_uids = replaced.iter().map(|(uid, _)| *uid).collect::<Vec<_>>();
+                    let gone_uids = replaced
+                        .iter()
+                        .filter_map(|(uid, _)| *uid)
+                        .collect::<Vec<_>>();
                     let ids = replaced
                         .iter()
                         .map(|(_, id)| id.clone())

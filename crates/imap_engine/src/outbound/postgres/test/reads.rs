@@ -133,7 +133,7 @@ async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool:
     writer.state.locations.push(Location::new(
         "inbox".into(),
         UidValidity::new(1).unwrap(),
-        1,
+        Uid::new(1).unwrap(),
         "m:one".into(),
         MessageFingerprint::new(
             b"synthetic",

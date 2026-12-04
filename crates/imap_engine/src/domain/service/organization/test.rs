@@ -31,7 +31,7 @@ fn folder(id: &str, path: &str, label: Option<&str>, role: FolderRole) -> Folder
 fn facts(labels: Option<Vec<&str>>) -> RemoteMessage {
     RemoteMessage {
         gmail_labels: labels.map(|labels| labels.into_iter().map(str::to_owned).collect()),
-        uid: 1,
+        uid: Uid::new(1).unwrap(),
         flags: Vec::new(),
         mime: Vec::new().into(),
         size: 10,

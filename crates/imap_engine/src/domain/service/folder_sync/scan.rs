@@ -111,7 +111,7 @@ impl Engine {
                 folder.progress.rescan_required = true;
             }
             folder.progress.scan = Some(ScanProgress {
-                after: range.last,
+                after: range.last.get(),
                 window_end: None,
                 ..start
             });
@@ -135,7 +135,7 @@ impl Engine {
                 return Ok(PassOutcome::Yielded);
             }
             cursor = ScanCursor {
-                after: range.last,
+                after: range.last.get(),
                 end,
                 remaining_messages: cursor.remaining_messages.saturating_sub(returned),
             };
@@ -148,7 +148,7 @@ impl Engine {
         account: &Account,
         key: &FolderKey,
         cursor: ScanCursor,
-        window_end: Option<u32>,
+        window_end: Option<Uid>,
     ) -> Result<Option<UidRange>, Error> {
         let index_end = self
             .repository
@@ -230,8 +230,8 @@ impl Engine {
         now: DateTime<Utc>,
     ) -> Result<PassOutcome, Error> {
         let range = UidRange {
-            first: 1,
-            last: super::folder::scan_end(observed).max(1),
+            first: Uid::MIN,
+            last: Uid::new(super::folder::scan_end(observed)).unwrap_or(Uid::MIN),
         };
         folder.progress.scan = Some(ScanProgress {
             after: 0,
@@ -338,7 +338,7 @@ impl Engine {
             counts.windows += 1;
             window_end = None;
             folder.progress.scan = Some(ScanProgress {
-                after: range.last,
+                after: range.last.get(),
                 window_end: None,
                 ..start
             });
@@ -349,7 +349,7 @@ impl Engine {
             self.apply_changed(account, folder, key, range, rows, counts, now)
                 .await?;
             cursor = ScanCursor {
-                after: range.last,
+                after: range.last.get(),
                 end,
                 remaining_messages: cursor.remaining_messages,
             };
@@ -390,7 +390,7 @@ impl Engine {
         reader: &mut dyn FolderReader,
         folder: &mut FolderState,
         key: &FolderKey,
-        uids: &[u32],
+        uids: &[Uid],
         budget: &mut WorkBudget,
         counts: &mut FolderCounts,
         now: DateTime<Utc>,
@@ -422,8 +422,8 @@ impl Engine {
                 &rows.page,
                 &stored,
                 UidRange {
-                    first: 1,
-                    last: u32::MAX,
+                    first: Uid::MIN,
+                    last: Uid::MAX,
                 },
                 false,
             );

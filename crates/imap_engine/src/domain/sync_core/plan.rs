@@ -1,6 +1,6 @@
 //! The per-folder decision: `syncOnce` (STATUS) then `onOpen` (SELECT).
 use super::*;
-use crate::domain::ids::{ModSeq, UidNext, UidValidity};
+use crate::domain::ids::{ModSeq, Uid, UidNext, UidValidity};
 
 /// What the STATUS counters allow without selecting the folder (`mailbox.js:892` syncOnce).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +45,7 @@ pub enum FolderPlan {
     /// `runPartialSync` without CONDSTORE: `UID FETCH from_uid:*`.
     NewOnly {
         /// Stored UIDNEXT.
-        from_uid: u32,
+        from_uid: Uid,
     },
     /// `runPartialSync` with CONDSTORE: `UID FETCH 1:* (...) (CHANGEDSINCE modseq)`.
     ChangedSince {
@@ -246,7 +246,11 @@ pub fn plan(
         return match (caps.condstore, previous.highest_modseq) {
             (true, Some(modseq)) => FolderPlan::ChangedSince { modseq },
             _ => FolderPlan::NewOnly {
-                from_uid: previous.uid_next.map_or(1, UidNext::get),
+                from_uid: previous
+                    .uid_next
+                    .and_then(UidNext::last_assigned)
+                    .and_then(Uid::next)
+                    .unwrap_or(Uid::MIN),
             },
         };
     }

@@ -267,7 +267,7 @@ impl MailTransport for ProtocolTransport {
         c: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
     ) -> Result<Option<RemoteMessage>, Error> {
         self.read_remote(c, folder, epoch, uid).await
     }
@@ -276,8 +276,9 @@ impl MailTransport for ProtocolTransport {
         c: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
     ) -> Result<Vec<u8>, Error> {
+        let uid = uid.get();
         timeout(IO_TIMEOUT, async {
             let mut session = self.command_session(c).await?;
             let selected = session
@@ -467,7 +468,7 @@ impl MailTransport for ProtocolTransport {
         c: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, ApplyError> {
         timeout(IO_TIMEOUT, async {
@@ -547,9 +548,10 @@ impl ProtocolTransport {
         mut session: commands::Command,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, Error> {
+        let uid = uid.get();
         let capabilities = session
             .limit_response(ResponseLimit::Metadata)
             .capabilities()

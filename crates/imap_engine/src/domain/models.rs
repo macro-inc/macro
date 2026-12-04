@@ -458,8 +458,8 @@ pub struct Location {
     pub folder_id: String,
     /// UIDVALIDITY epoch; `None` for a move reserved without COPYUID.
     pub uid_validity: Option<UidValidity>,
-    /// Folder-local UID; 0 for a move reserved without COPYUID.
-    pub uid: u32,
+    /// Folder-local UID; `None` for a move reserved without COPYUID.
+    pub uid: Option<Uid>,
     /// Move-stable message identity.
     pub message_id: String,
     /// Cross-folder matching digest, including message bytes and date.
@@ -481,14 +481,14 @@ impl Location {
     pub fn new(
         folder_id: String,
         uid_validity: UidValidity,
-        uid: u32,
+        uid: Uid,
         message_id: String,
         fingerprint: MessageFingerprint,
     ) -> Self {
         Self {
             folder_id,
             uid_validity: Some(uid_validity),
-            uid,
+            uid: Some(uid),
             message_id,
             fingerprint,
             flags: Vec::new(),
@@ -508,8 +508,14 @@ impl Location {
     ) -> Self {
         Self {
             uid_validity: None,
-            uid: 0,
-            ..Self::new(folder_id, UidValidity::MIN, 0, message_id, fingerprint)
+            uid: None,
+            ..Self::new(
+                folder_id,
+                UidValidity::MIN,
+                Uid::MIN,
+                message_id,
+                fingerprint,
+            )
         }
     }
 
@@ -519,7 +525,7 @@ impl Location {
             "{}:{}:{}",
             self.folder_id,
             self.uid_validity.map_or(0, UidValidity::get),
-            self.uid
+            self.uid.map_or(0, Uid::get)
         )
     }
 }

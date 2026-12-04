@@ -264,17 +264,27 @@ async fn range_reads_window_ends_writes_and_expiry(pool: PgPool) {
     };
     assert_eq!(
         repository.window_end(&account, &key, 0, 2).await.unwrap(),
-        Some(2)
+        Uid::new(2)
     );
     assert_eq!(
         repository.window_end(&account, &key, 3, 5).await.unwrap(),
         None
     );
     let range = repository
-        .read_range(&account, &key, UidRange { first: 2, last: 4 })
+        .read_range(
+            &account,
+            &key,
+            UidRange {
+                first: Uid::new(2).unwrap(),
+                last: Uid::new(4).unwrap(),
+            },
+        )
         .await
         .unwrap();
-    assert_eq!(range.iter().map(|r| r.uid).collect::<Vec<_>>(), [2, 3, 4]);
+    assert_eq!(
+        range.iter().map(|r| r.uid.get()).collect::<Vec<_>>(),
+        [2, 3, 4]
+    );
     let vanished_id = range[0].message_id.clone().unwrap();
     let now = Utc::now();
     repository
@@ -284,9 +294,13 @@ async fn range_reads_window_ends_writes_and_expiry(pool: PgPool) {
                 vanished: vec![Locator {
                     folder_id: "inbox".into(),
                     uid_validity: UidValidity::new(1),
-                    uid: 2,
+                    uid: Uid::new(2),
                 }],
-                unreadable: vec![(key.clone(), 9, UnreadableReason::HeaderTooLarge)],
+                unreadable: vec![(
+                    key.clone(),
+                    Uid::new(9).unwrap(),
+                    UnreadableReason::HeaderTooLarge,
+                )],
                 ..PageCommit::default()
             },
             now,
@@ -295,9 +309,16 @@ async fn range_reads_window_ends_writes_and_expiry(pool: PgPool) {
         .unwrap();
     assert_eq!(
         repository.window_end(&account, &key, 0, 2).await.unwrap(),
-        Some(3)
+        Uid::new(3)
     );
-    let rows = repository.read_uids(&account, &key, &[2, 9]).await.unwrap();
+    let rows = repository
+        .read_uids(
+            &account,
+            &key,
+            &[Uid::new(2).unwrap(), Uid::new(9).unwrap()],
+        )
+        .await
+        .unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(
         rows[0].message_id, None,
@@ -531,7 +552,7 @@ async fn expiry_is_fenced_even_when_it_only_deletes_locations(pool: PgPool) {
                 vanished: vec![Locator {
                     folder_id: "inbox".into(),
                     uid_validity: UidValidity::new(1),
-                    uid: 1,
+                    uid: Uid::new(1),
                 }],
                 ..PageCommit::default()
             },
@@ -596,7 +617,7 @@ async fn expiry_keeps_live_younger_and_fallback_messages_and_runs_in_batches(poo
         .apply(
             &mut account,
             PageCommit {
-                vanished: vec![at(1), at(2), at(3)],
+                vanished: vec![at(Uid::new(1)), at(Uid::new(2)), at(Uid::new(3))],
                 ..PageCommit::default()
             },
             old,
@@ -607,7 +628,7 @@ async fn expiry_keeps_live_younger_and_fallback_messages_and_runs_in_batches(poo
         .apply(
             &mut account,
             PageCommit {
-                vanished: vec![at(4)],
+                vanished: vec![at(Uid::new(4))],
                 ..PageCommit::default()
             },
             now,
@@ -2035,7 +2056,7 @@ mod audit3 {
             read.state
                 .locations
                 .iter()
-                .any(|l| l.folder_id == "zulu" && l.uid == 1)
+                .any(|l| l.folder_id == "zulu" && l.uid == Uid::new(1))
         );
     }
 
@@ -2148,7 +2169,7 @@ mod audit3 {
         account.state.locations.push(Location::new(
             "excluded".into(),
             UidValidity::new(9).unwrap(),
-            42,
+            Uid::new(42).unwrap(),
             "m:copied".into(),
             MessageFingerprint::new(b"copied", Utc::now(), 1),
         ));
@@ -2168,7 +2189,7 @@ mod audit3 {
             read.state
                 .locations
                 .iter()
-                .any(|l| l.folder_id == "excluded" && l.uid == 42)
+                .any(|l| l.folder_id == "excluded" && l.uid == Uid::new(42))
         );
     }
 }

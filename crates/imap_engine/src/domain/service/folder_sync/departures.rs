@@ -22,7 +22,7 @@ impl Engine {
             let locator = Locator {
                 folder_id: key.folder_id.clone(),
                 uid_validity: Some(key.uid_validity),
-                uid: row.uid,
+                uid: Some(row.uid),
             };
             match &row.message_id {
                 Some(id) => gone.push((locator, id.clone())),
@@ -39,7 +39,7 @@ impl Engine {
             .collect::<BTreeSet<_>>();
         let gone_uids = gone
             .iter()
-            .map(|(locator, _)| locator.uid)
+            .filter_map(|(locator, _)| locator.uid)
             .collect::<Vec<_>>();
         let ids = gone
             .iter()

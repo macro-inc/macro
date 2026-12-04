@@ -156,7 +156,7 @@ const RESERVATION_SEPARATOR: char = '\u{1f}';
 
 /// The checkpoint key of a location; a reservation is keyed by folder and message.
 fn location_key(location: &Location) -> String {
-    if location.uid == 0 {
+    if location.uid.is_none() {
         format!(
             "{RESERVATION_KEY}{}{RESERVATION_SEPARATOR}{}",
             location.folder_id, location.message_id
@@ -730,7 +730,11 @@ impl PgRepository {
                         Some(crate::domain::sync_core::ScanProgress {
                             kind,
                             after: small(after)?,
-                            window_end: row.scan_window_end.map(small).transpose()?,
+                            window_end: row
+                                .scan_window_end
+                                .map(Uid::try_from)
+                                .transpose()
+                                .map_err(corrupt_state)?,
                             started: crate::domain::sync_core::MailboxStatus {
                                 uid_validity: folder.uid_validity,
                                 uid_next: row
@@ -927,7 +931,7 @@ impl PgRepository {
             let key = (StateEntryKind::Location, location_key(location));
             let hash = location_hash(location)?;
             if a.checkpoint.get(&key) != Some(&hash) {
-                if location.uid == 0 {
+                if location.uid.is_none() {
                     changed_reservations.push(ReservationRecord::of(location));
                 } else {
                     changed_locations.push(LocationRecord::of(location)?);

@@ -65,7 +65,7 @@ fn initial_pages_use_keyset_and_later_changes_remain_visible() {
         state.locations.push(Location::new(
             "inbox".into(),
             UidValidity::new(10).unwrap(),
-            n + 1,
+            Uid::new(n + 1).unwrap(),
             id.clone(),
             MessageFingerprint::new(
                 id.as_bytes(),
@@ -87,7 +87,7 @@ fn initial_pages_use_keyset_and_later_changes_remain_visible() {
     state.locations.push(Location::new(
         "inbox".into(),
         UidValidity::new(10).unwrap(),
-        999,
+        Uid::new(999).unwrap(),
         "m:0000a".into(),
         MessageFingerprint::new(b"new", chrono::DateTime::from_timestamp(0, 0).unwrap(), 0),
     ));

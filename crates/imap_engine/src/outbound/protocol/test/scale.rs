@@ -136,11 +136,17 @@ impl MailTransport for Counting {
         c: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
     ) -> Result<Option<RemoteMessage>, Error> {
+        let uid = uid.get();
         let epoch = epoch.get();
         self.inner
-            .message(c, folder, UidValidity::new(epoch).unwrap(), uid)
+            .message(
+                c,
+                folder,
+                UidValidity::new(epoch).unwrap(),
+                Uid::new(uid).unwrap(),
+            )
             .await
     }
     async fn source(
@@ -148,11 +154,17 @@ impl MailTransport for Counting {
         c: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
     ) -> Result<Vec<u8>, Error> {
+        let uid = uid.get();
         let epoch = epoch.get();
         self.inner
-            .source(c, folder, UidValidity::new(epoch).unwrap(), uid)
+            .source(
+                c,
+                folder,
+                UidValidity::new(epoch).unwrap(),
+                Uid::new(uid).unwrap(),
+            )
             .await
     }
     async fn wait_change(
@@ -176,12 +188,19 @@ impl MailTransport for Counting {
         c: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, ApplyError> {
+        let uid = uid.get();
         let epoch = epoch.get();
         self.inner
-            .apply(c, folder, UidValidity::new(epoch).unwrap(), uid, action)
+            .apply(
+                c,
+                folder,
+                UidValidity::new(epoch).unwrap(),
+                Uid::new(uid).unwrap(),
+                action,
+            )
             .await
     }
     async fn submit(

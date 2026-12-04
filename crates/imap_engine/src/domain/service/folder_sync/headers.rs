@@ -16,7 +16,7 @@ impl HeaderBatch {
     fn count(&self) -> usize {
         (HEADER_TARGET_BYTES / self.largest.max(1)).clamp(1, sync_core::HEADER_BATCH_MAX)
     }
-    fn observe(&mut self, headers: &BTreeMap<u32, Vec<u8>>) {
+    fn observe(&mut self, headers: &BTreeMap<Uid, Vec<u8>>) {
         if let Some(largest) = headers.values().map(Vec::len).max() {
             self.largest = largest.max(1);
         }
@@ -38,7 +38,7 @@ impl Engine {
         reader: &mut dyn FolderReader,
         folder: &mut FolderState,
         key: &FolderKey,
-        uids: &[u32],
+        uids: &[Uid],
         budget: &mut WorkBudget,
         counts: &mut FolderCounts,
         now: DateTime<Utc>,
@@ -112,7 +112,7 @@ impl Engine {
         reader: &mut dyn FolderReader,
         folder: &mut FolderState,
         key: &FolderKey,
-        omitted: &[u32],
+        omitted: &[Uid],
         budget: &mut WorkBudget,
         counts: &mut FolderCounts,
         now: DateTime<Utc>,
@@ -148,7 +148,7 @@ impl Engine {
             page.commit.removed_locations.push(Locator {
                 folder_id: key.folder_id.clone(),
                 uid_validity: Some(key.uid_validity),
-                uid: *uid,
+                uid: Some(*uid),
             });
         }
         if !presence.ambiguous.is_empty() {

@@ -255,7 +255,7 @@ pub struct RemoteMessage {
     /// Raw Gmail labels; None selects ordinary folder semantics.
     pub gmail_labels: Option<Vec<String>>,
     /// UID.
-    pub uid: u32,
+    pub uid: Uid,
     /// Flags, including keywords.
     pub flags: Vec<String>,
     /// Header source used for indexing without downloading bodies.
@@ -287,7 +287,7 @@ pub struct TransportSubmission {
 #[derive(Debug, Clone, Default)]
 pub struct RemoteWriteReceipt {
     /// Destination UIDVALIDITY and UID when UIDPLUS returned COPYUID.
-    pub destination_uid: Option<(UidValidity, u32)>,
+    pub destination_uid: Option<(UidValidity, Uid)>,
 }
 
 /// The supported safe IMAP write vocabulary; no caller supplies a raw command.
@@ -363,7 +363,7 @@ pub trait MailTransport: Send + Sync {
         credentials: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
     ) -> Result<Option<RemoteMessage>, Error>;
     /// Download one source lazily, validating the folder epoch before reading bytes.
     async fn source(
@@ -371,7 +371,7 @@ pub trait MailTransport: Send + Sync {
         credentials: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
     ) -> Result<Vec<u8>, Error>;
     /// Compare the selected folder to committed catalog state before arming IDLE.
     /// A planned absolute restart is successful even while the server sends keepalives.
@@ -396,7 +396,7 @@ pub trait MailTransport: Send + Sync {
         credentials: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, ApplyError>;
     /// SMTP submit once. Everything before the terminating dot is replayable:
@@ -469,7 +469,7 @@ pub enum FetchSet {
     /// A CHANGEDSINCE stream over the folder, read in bounded chunks of any count.
     Stream(sync_core::UidRange),
     /// Exactly these UIDs, for header fetches; the reader may split them further.
-    Uids(Vec<u32>),
+    Uids(Vec<Uid>),
 }
 
 /// The items a FETCH requests besides UID and FLAGS.
@@ -525,9 +525,9 @@ pub struct FetchedRows {
     pub page: sync_core::ServerPage,
     /// Header blocks by UID, when requested. A header over
     /// `MAX_MESSAGE_HEADER_BYTES` is absent and listed in `oversized`.
-    pub headers: BTreeMap<u32, Vec<u8>>,
+    pub headers: BTreeMap<Uid, Vec<u8>>,
     /// UIDs whose header block exceeded the per-message limit.
-    pub oversized: Vec<u32>,
+    pub oversized: Vec<Uid>,
     /// A full-scan window returned more than `WINDOW_ROW_LIMIT` rows or bytes: the
     /// FETCH was abandoned on a fresh, epoch-checked session and these rows are only
     /// a sample to narrow the window with. Nothing may be inferred from them.
@@ -573,7 +573,7 @@ pub struct FolderKey {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepairRow {
     /// UID.
-    pub uid: u32,
+    pub uid: Uid,
     /// Why it holds no message; None for a known message whose flags are stale.
     pub reason: Option<UnreadableReason>,
 }
@@ -586,7 +586,7 @@ pub struct PageCommit {
     /// only the entries to append.
     pub folders: Vec<FolderState>,
     /// New or updated locations by (folder, UIDVALIDITY, UID).
-    pub locations: BTreeMap<(String, Option<UidValidity>, u32), Location>,
+    pub locations: BTreeMap<(String, Option<UidValidity>, Option<Uid>), Location>,
     /// Locations found gone at the commit time.
     pub vanished: Vec<sync_core::identity::Locator>,
     /// Pending-vanish locations consumed by a move, and relinked arrivals.
@@ -594,9 +594,9 @@ pub struct PageCommit {
     /// Move reservations consumed, by (folder, message).
     pub removed_reservations: Vec<(String, String)>,
     /// UIDs that hold no message yet, per folder incarnation.
-    pub unreadable: Vec<(FolderKey, u32, UnreadableReason)>,
+    pub unreadable: Vec<(FolderKey, Uid, UnreadableReason)>,
     /// Known messages whose flags a reply left stale, per folder incarnation.
-    pub stale: Vec<(FolderKey, u32)>,
+    pub stale: Vec<(FolderKey, Uid)>,
     /// New or updated messages by id.
     pub messages: BTreeMap<String, Message>,
     /// Messages replaced by a relink.
@@ -683,7 +683,7 @@ pub trait FolderIndex: Send + Sync {
         key: &FolderKey,
         after: u32,
         rows: u32,
-    ) -> Result<Option<u32>, Error>;
+    ) -> Result<Option<Uid>, Error>;
     /// Live, pending and unreadable locations of `range`, without headers.
     async fn read_range(
         &self,
@@ -696,7 +696,7 @@ pub trait FolderIndex: Send + Sync {
         &self,
         account: &Account,
         key: &FolderKey,
-        uids: &[u32],
+        uids: &[Uid],
     ) -> Result<Vec<sync_core::StoredRow>, Error>;
     /// Live readable locations above `after`, at most `limit`, ascending.
     async fn read_locations(
@@ -725,7 +725,7 @@ pub trait FolderIndex: Send + Sync {
         account: &Account,
         folders: &[String],
         uid_validity: UidValidity,
-        uids: &[u32],
+        uids: &[Uid],
     ) -> Result<Vec<Location>, Error>;
     /// Of `message_ids`, those with a live location in `key`'s incarnation at a UID
     /// not in `excluding`.
@@ -734,7 +734,7 @@ pub trait FolderIndex: Send + Sync {
         account: &Account,
         key: &FolderKey,
         message_ids: &[String],
-        excluding: &[u32],
+        excluding: &[Uid],
     ) -> Result<BTreeSet<String>, Error>;
     /// Of `message_ids`, those with a live location in a current folder incarnation,
     /// other than `excluding`.

@@ -165,5 +165,17 @@ impl std::fmt::Display for ModSeq {
     }
 }
 
+/// A UID literal in a test.
+#[cfg(test)]
+pub(crate) fn test_uid(value: u32) -> Uid {
+    Uid::new(value).expect("test UIDs are nonzero")
+}
+
+/// UID literals in a test.
+#[cfg(test)]
+pub(crate) fn test_uids(values: &[u32]) -> Vec<Uid> {
+    values.iter().copied().map(test_uid).collect()
+}
+
 #[cfg(test)]
 mod test;

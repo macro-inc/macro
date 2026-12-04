@@ -18,7 +18,7 @@ impl Engine {
             .find(|location| {
                 location.message_id == id
                     && location.folder_id == message.folder_id
-                    && location.uid > 0
+                    && location.uid.is_some()
             })
             // A MOVE awaiting its destination UID remains retryable until sync reconciles it.
             .ok_or(Error::ConnectionUnavailable)?;
@@ -38,7 +38,7 @@ impl Engine {
                 &credentials,
                 &folder.path,
                 location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
-                location.uid,
+                location.uid.ok_or(Error::ConnectionUnavailable)?,
             )
             .instrument(tracing::info_span!("imap.organization.fetch"))
             .await?;
@@ -61,7 +61,7 @@ impl Engine {
             .state
             .locations
             .iter()
-            .find(|l| l.message_id == id && l.folder_id == previous.folder_id && l.uid > 0)
+            .find(|l| l.message_id == id && l.folder_id == previous.folder_id && l.uid.is_some())
             .cloned()
             .ok_or(Error::ConnectionUnavailable)?;
         let source = a
@@ -80,7 +80,7 @@ impl Engine {
                 &credentials,
                 &source.path,
                 location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
-                location.uid,
+                location.uid.ok_or(Error::ConnectionUnavailable)?,
             )
             .await?
             .ok_or(Error::NotFound)?;
@@ -127,7 +127,7 @@ impl Engine {
                 &credentials,
                 &source.path,
                 location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
-                location.uid,
+                location.uid.ok_or(Error::ConnectionUnavailable)?,
                 remote,
             )
             .await
@@ -142,7 +142,7 @@ impl Engine {
                         &credentials,
                         &source.path,
                         location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
-                        location.uid,
+                        location.uid.ok_or(Error::ConnectionUnavailable)?,
                     )
                     .await?
                     .ok_or(Error::ConnectionUnavailable)?;
@@ -246,7 +246,7 @@ impl Engine {
                         &credentials,
                         &source.path,
                         location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
-                        location.uid,
+                        location.uid.ok_or(Error::ConnectionUnavailable)?,
                     )
                     .await?
                     .ok_or(Error::ConnectionUnavailable)?;

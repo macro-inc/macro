@@ -162,7 +162,7 @@ impl Engine {
             }
             FolderPlan::NewOnly { from_uid } => {
                 let start = ScanProgress {
-                    after: from_uid.saturating_sub(1),
+                    after: from_uid.get() - 1,
                     started: observed,
                     kind: ScanKind::NewOnly,
                     window_end: None,
@@ -381,7 +381,7 @@ impl Engine {
                 break;
             };
             let batch_start = after;
-            after = last.uid;
+            after = last.uid.get();
             budget.spend_window();
             let stale = rows
                 .iter()

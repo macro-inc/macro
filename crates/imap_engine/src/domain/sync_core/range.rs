@@ -19,7 +19,7 @@ pub struct ScanCursor {
 /// folder's remaining density, and never more than `FETCH_BATCH_SIZE` stored rows:
 /// `index_window_end` is the UID of the `FETCH_BATCH_SIZE`-th live stored row after
 /// `cursor.after`, if there are that many.
-pub fn get_fetch_range(cursor: ScanCursor, index_window_end: Option<u32>) -> Option<UidRange> {
+pub fn get_fetch_range(cursor: ScanCursor, index_window_end: Option<Uid>) -> Option<UidRange> {
     let first = cursor
         .after
         .checked_add(1)
@@ -36,15 +36,17 @@ pub fn get_fetch_range(cursor: ScanCursor, index_window_end: Option<u32>) -> Opt
     let last = [
         u64::from(cursor.end),
         density_end,
-        index_window_end.map_or(u64::MAX, u64::from),
+        index_window_end.map_or(u64::MAX, |uid| u64::from(uid.get())),
     ]
     .into_iter()
     .min()
     .unwrap_or(u64::from(cursor.end))
     .max(u64::from(first));
+    // `first` is at least 1 and `last` at least `first`.
+    let last = u32::try_from(last).unwrap_or(cursor.end);
     Some(UidRange {
-        first,
-        last: u32::try_from(last).unwrap_or(cursor.end),
+        first: Uid::new(first)?,
+        last: Uid::new(last)?,
     })
 }
 
@@ -54,7 +56,7 @@ pub fn get_fetch_range(cursor: ScanCursor, index_window_end: Option<u32>) -> Opt
 /// whatever order, duplicates or stray UIDs the reply had. A window of one UID is
 /// returned as is; at most 32 narrowings reach it. Nothing is inferred from the
 /// abandoned FETCH.
-pub fn narrow_window(range: UidRange, seen: &[u32]) -> UidRange {
+pub fn narrow_window(range: UidRange, seen: &[Uid]) -> UidRange {
     let mut inside = seen
         .iter()
         .copied()
@@ -62,7 +64,9 @@ pub fn narrow_window(range: UidRange, seen: &[u32]) -> UidRange {
         .collect::<Vec<_>>();
     inside.sort_unstable();
     inside.dedup();
-    let halfway = range.first + (range.last - range.first) / 2;
+    let (first, last) = (range.first.get(), range.last.get());
+    // `first` is at least 1, so the midpoint is a valid UID.
+    let halfway = Uid::new(first + (last - first) / 2).unwrap_or(range.first);
     let estimate = inside
         .get(WINDOW_ROW_LIMIT.saturating_sub(1))
         .copied()

@@ -330,7 +330,7 @@ type FakeRow = (Option<ServerRow>, Option<Vec<u8>>, bool);
 
 fn row(uid: u32, message: &FakeMessage, partial: bool, modseq: bool) -> ServerRow {
     ServerRow {
-        uid,
+        uid: Uid::new(uid).unwrap(),
         flags: (!partial).then(|| message.flags.clone()),
         modseq: modseq.then_some(message.modseq).and_then(ModSeq::new),
         labels: message.labels.clone(),
@@ -387,7 +387,7 @@ impl FolderReader for FakeReader {
             }
             FetchSet::Uids(uids) => uids
                 .iter()
-                .map(u32::to_string)
+                .map(Uid::to_string)
                 .collect::<Vec<_>>()
                 .join(","),
         };
@@ -399,7 +399,7 @@ impl FolderReader for FakeReader {
         let split = match &set {
             FetchSet::Uids(uids) => state.uid_attempt_size.map(|size| {
                 uids.chunks(size.max(1))
-                    .map(<[u32]>::to_vec)
+                    .map(<[Uid]>::to_vec)
                     .collect::<Vec<_>>()
             }),
             _ => None,
@@ -415,12 +415,12 @@ impl FolderReader for FakeReader {
         let selected: Vec<u32> = match &set {
             FetchSet::Window(range) | FetchSet::Stream(range) => folder
                 .messages
-                .range(range.first..=range.last)
+                .range(range.first.get()..=range.last.get())
                 .map(|(uid, _)| *uid)
                 .collect(),
             FetchSet::Uids(uids) => uids
                 .iter()
-                .copied()
+                .map(|uid| uid.get())
                 .filter(|uid| folder.messages.contains_key(uid))
                 .filter(|uid| {
                     !items.headers || !state.omitted_headers.contains(&(path.clone(), *uid))
@@ -469,7 +469,7 @@ impl FolderReader for FakeReader {
                     "UID FETCH {}{suffix}",
                     group
                         .iter()
-                        .map(u32::to_string)
+                        .map(Uid::to_string)
                         .collect::<Vec<_>>()
                         .join(",")
                 );
@@ -650,8 +650,9 @@ impl MailTransport for Arc<FakeServer> {
         _: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
     ) -> Result<Option<RemoteMessage>, Error> {
+        let uid = uid.get();
         let epoch = epoch.get();
         let state = self.0.lock().unwrap();
         let Some(folder) = state
@@ -663,7 +664,7 @@ impl MailTransport for Arc<FakeServer> {
         };
         Ok(folder.messages.get(&uid).map(|m| RemoteMessage {
             gmail_labels: m.labels.clone(),
-            uid,
+            uid: Uid::new(uid).unwrap(),
             flags: m.flags.clone(),
             mime: m.header.clone().into(),
             size: m.size(),
@@ -683,8 +684,9 @@ impl MailTransport for Arc<FakeServer> {
         _: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
     ) -> Result<Vec<u8>, Error> {
+        let uid = uid.get();
         let epoch = epoch.get();
         let state = self.0.lock().unwrap();
         let message = state
@@ -716,9 +718,10 @@ impl MailTransport for Arc<FakeServer> {
         _: &Credentials,
         folder: &str,
         epoch: UidValidity,
-        uid: u32,
+        uid: Uid,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, ApplyError> {
+        let uid = uid.get();
         let epoch = epoch.get();
         let mut state = self.0.lock().unwrap();
         if state
@@ -741,7 +744,8 @@ impl MailTransport for Arc<FakeServer> {
                 let new_uid = state.move_message(folder, uid, &destination);
                 let epoch = state.folders[&destination].uid_validity;
                 Ok(RemoteWriteReceipt {
-                    destination_uid: uidplus.then_some((UidValidity::new(epoch).unwrap(), new_uid)),
+                    destination_uid: uidplus
+                        .then_some((UidValidity::new(epoch).unwrap(), Uid::new(new_uid).unwrap())),
                 })
             }
             RemoteAction::Flag { flag, enabled } => {

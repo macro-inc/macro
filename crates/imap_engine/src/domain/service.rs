@@ -613,7 +613,7 @@ impl Engine {
             // locator names its own message in the mailbox it was indexed from, so
             // a canonical folder being rebuilt does not make the message unreadable.
             let live = |l: &&Location| {
-                l.message_id == id && l.uid > 0 && a.state.folders.contains_key(&l.folder_id)
+                l.message_id == id && l.uid.is_some() && a.state.folders.contains_key(&l.folder_id)
             };
             let location = a
                 .state
@@ -638,7 +638,7 @@ impl Engine {
                     &credentials,
                     &folder.path,
                     location.uid_validity.ok_or(Error::ConnectionUnavailable)?,
-                    location.uid,
+                    location.uid.ok_or(Error::ConnectionUnavailable)?,
                 )
                 .await?;
             if source.len()

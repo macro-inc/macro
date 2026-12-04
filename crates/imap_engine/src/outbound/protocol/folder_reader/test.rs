@@ -1,6 +1,7 @@
 //! The IMAP reader against a scripted TLS server: exact commands, row parsing and
 //! bounded chunks. The fake transport in the domain tests models the same contract.
 use super::*;
+use crate::domain::ids::{test_uid, test_uids};
 use crate::domain::sync_core;
 use std::sync::Mutex;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -210,7 +211,10 @@ async fn a_window_streams_bounded_chunks_and_keeps_partial_and_unidentified_rows
     assert_eq!(selected.highest_modseq, ModSeq::new(42));
     peer.reader
         .fetch(
-            FetchSet::Window(UidRange { first: 1, last: 3 }),
+            FetchSet::Window(UidRange {
+                first: Uid::new(1).unwrap(),
+                last: Uid::new(3).unwrap(),
+            }),
             FetchItems { headers: false },
             None,
         )
@@ -218,7 +222,12 @@ async fn a_window_streams_bounded_chunks_and_keeps_partial_and_unidentified_rows
         .unwrap();
     let first = peer.reader.next_rows(2).await.unwrap().unwrap();
     assert_eq!(
-        first.page.rows.iter().map(|r| r.uid).collect::<Vec<_>>(),
+        first
+            .page
+            .rows
+            .iter()
+            .map(|r| r.uid.get())
+            .collect::<Vec<_>>(),
         [1, 2]
     );
     assert_eq!(
@@ -232,7 +241,12 @@ async fn a_window_streams_bounded_chunks_and_keeps_partial_and_unidentified_rows
     assert_eq!(first.page.rows[0].modseq, ModSeq::new(11));
     let second = peer.reader.next_rows(2).await.unwrap().unwrap();
     assert_eq!(
-        second.page.rows.iter().map(|r| r.uid).collect::<Vec<_>>(),
+        second
+            .page
+            .rows
+            .iter()
+            .map(|r| r.uid.get())
+            .collect::<Vec<_>>(),
         [3]
     );
     assert_eq!(second.page.unidentified, 1);
@@ -248,7 +262,10 @@ async fn changedsince_is_one_command_for_the_whole_folder() {
     peer.reader.select("INBOX").await.unwrap();
     peer.reader
         .fetch(
-            FetchSet::Stream(UidRange { first: 1, last: 3 }),
+            FetchSet::Stream(UidRange {
+                first: Uid::new(1).unwrap(),
+                last: Uid::new(3).unwrap(),
+            }),
             FetchItems { headers: false },
             Some(ModSeq::new(12).unwrap()),
         )
@@ -269,7 +286,7 @@ async fn header_fetches_read_literals_dates_sizes_and_native_ids() {
     peer.reader.select("INBOX").await.unwrap();
     peer.reader
         .fetch(
-            FetchSet::Uids(vec![1, 3]),
+            FetchSet::Uids(vec![Uid::new(1).unwrap(), Uid::new(3).unwrap()]),
             FetchItems { headers: true },
             None,
         )
@@ -278,10 +295,17 @@ async fn header_fetches_read_literals_dates_sizes_and_native_ids() {
     let rows = peer.reader.next_rows(500).await.unwrap().unwrap();
     assert!(peer.reader.next_rows(500).await.unwrap().is_none());
     assert_eq!(
-        rows.page.rows.iter().map(|r| r.uid).collect::<Vec<_>>(),
+        rows.page
+            .rows
+            .iter()
+            .map(|r| r.uid.get())
+            .collect::<Vec<_>>(),
         [1, 3]
     );
-    assert_eq!(rows.headers[&3], b"Message-ID: <3@example.net>\r\n\r\n");
+    assert_eq!(
+        rows.headers[&test_uid(3)],
+        b"Message-ID: <3@example.net>\r\n\r\n"
+    );
     let row = &rows.page.rows[1];
     assert_eq!(row.native.message_id.as_deref(), Some("o:RTM"));
     assert_eq!(row.size, Some(41));
@@ -307,7 +331,10 @@ async fn new_mail_is_one_fetch_with_headers() {
     peer.reader.select("INBOX").await.unwrap();
     peer.reader
         .fetch(
-            FetchSet::Window(UidRange { first: 3, last: 3 }),
+            FetchSet::Window(UidRange {
+                first: Uid::new(3).unwrap(),
+                last: Uid::new(3).unwrap(),
+            }),
             FetchItems { headers: true },
             None,
         )
@@ -315,10 +342,14 @@ async fn new_mail_is_one_fetch_with_headers() {
         .unwrap();
     let rows = peer.reader.next_rows(500).await.unwrap().unwrap();
     assert_eq!(
-        rows.page.rows.iter().map(|r| r.uid).collect::<Vec<_>>(),
+        rows.page
+            .rows
+            .iter()
+            .map(|r| r.uid.get())
+            .collect::<Vec<_>>(),
         [3]
     );
-    assert!(rows.headers.contains_key(&3));
+    assert!(rows.headers.contains_key(&test_uid(3)));
     let fetches = peer
         .commands
         .lock()
@@ -338,8 +369,8 @@ async fn a_window_past_its_row_limit_is_abandoned_on_a_fresh_session() {
     peer.reader
         .fetch(
             FetchSet::Window(UidRange {
-                first: 1,
-                last: count,
+                first: Uid::new(1).unwrap(),
+                last: Uid::new(count).unwrap(),
             }),
             FetchItems { headers: false },
             None,
@@ -366,7 +397,10 @@ async fn a_window_past_its_row_limit_is_abandoned_on_a_fresh_session() {
     assert_eq!(selects(&peer), 1);
     peer.reader
         .fetch(
-            FetchSet::Window(UidRange { first: 1, last: 3 }),
+            FetchSet::Window(UidRange {
+                first: Uid::new(1).unwrap(),
+                last: Uid::new(3).unwrap(),
+            }),
             FetchItems { headers: false },
             None,
         )
@@ -396,7 +430,11 @@ async fn an_oversized_header_literal_is_isolated_and_reported_with_its_metadata(
     peer.reader.select("INBOX").await.unwrap();
     peer.reader
         .fetch(
-            FetchSet::Uids(vec![1, 2, 3]),
+            FetchSet::Uids(vec![
+                Uid::new(1).unwrap(),
+                Uid::new(2).unwrap(),
+                Uid::new(3).unwrap(),
+            ]),
             FetchItems { headers: true },
             None,
         )
@@ -406,9 +444,9 @@ async fn an_oversized_header_literal_is_isolated_and_reported_with_its_metadata(
     let mut oversized = Vec::new();
     let mut rows = std::collections::BTreeSet::new();
     while let Some(chunk) = peer.reader.next_rows(500).await.unwrap() {
-        headers.extend(chunk.headers.keys().copied());
-        oversized.extend(chunk.oversized);
-        rows.extend(chunk.page.rows.iter().map(|row| row.uid));
+        headers.extend(chunk.headers.keys().map(|uid| uid.get()));
+        oversized.extend(chunk.oversized.iter().map(|uid| uid.get()));
+        rows.extend(chunk.page.rows.iter().map(|row| row.uid.get()));
     }
     assert_eq!(headers, [1, 3].into_iter().collect());
     assert_eq!(oversized, [2]);
@@ -428,7 +466,11 @@ async fn every_exact_command_after_an_oversized_reply_is_a_separate_granted_atte
     peer.reader.select("INBOX").await.unwrap();
     peer.commands.lock().unwrap().clear();
     peer.reader
-        .fetch(FetchSet::Uids(vec![2]), FetchItems { headers: true }, None)
+        .fetch(
+            FetchSet::Uids(vec![Uid::new(2).unwrap()]),
+            FetchItems { headers: true },
+            None,
+        )
         .await
         .unwrap();
     // The wire commands each `next_rows` call sends, and its attempt markers.
@@ -463,6 +505,6 @@ async fn every_exact_command_after_an_oversized_reply_is_a_separate_granted_atte
             && !sent.last().unwrap().contains("HEADER")
     );
     assert!(*done && !*more);
-    assert_eq!(oversized, &[2]);
+    assert_eq!(oversized, &test_uids(&[2]));
     peer.server.abort();
 }

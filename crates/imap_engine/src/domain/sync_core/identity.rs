@@ -21,7 +21,7 @@ pub struct Locator {
     /// UIDVALIDITY.
     pub uid_validity: Option<UidValidity>,
     /// UID; 0 is a MOVE placeholder without COPYUID.
-    pub uid: u32,
+    pub uid: Option<Uid>,
 }
 impl Locator {
     /// The byte-ordered key shared with storage, used to choose among equal fingerprints.
@@ -30,7 +30,7 @@ impl Locator {
             "{}:{}:{}",
             self.folder_id,
             self.uid_validity.map_or(0, UidValidity::get),
-            self.uid
+            self.uid.map_or(0, Uid::get)
         )
     }
 }
