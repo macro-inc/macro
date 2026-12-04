@@ -631,8 +631,9 @@ dues too), a bar in phone Month whose day sheet lists it with its checkbox, and 
 row in Agenda. Chips sort after a day's events, so they are the first to fold
 into the all-day row's `+N more`; while that link hides one it carries the flag,
 red if a hidden task is overdue. Due days are read through `startDueOf`, as the
-task's pill reads them. Pages read fixed 91-day windows of due dates (`taskDueWindows`), so adjacent
-pages share a read; a page shows no flags until every window covering it answers.
+task's pill reads them. Pages read fixed 91-day windows of due dates
+(`taskDueWindows`), so adjacent pages share a read; a page shows no flags until
+every window covering it answers.
 With the flag off nothing mounts and no task query runs.
 
 Desktop `Booking links` is a persisted collapsible section below the Tasks section,
