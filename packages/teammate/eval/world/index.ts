@@ -163,6 +163,8 @@ const browserConfigOf = (
   screenshots: join(runDirectory, 'screenshots'),
   downloads: join(runDirectory, 'downloads'),
   snapshots: join(runDirectory, 'snapshots'),
+  frames: join(runDirectory, 'frames'),
+  screenGrabber: 'ffmpeg-x11grab',
   screenDriver: join(runDirectory, 'screen-driver'),
   solverLease: join(runDirectory, 'solver-lease.json'),
   busy: undefined,
@@ -207,6 +209,9 @@ export const browserBridge = ({
     snapshots: config.snapshots,
     join,
     places,
+    // An eval's browser is headless: there is no screen to capture.
+    captureScreen: () =>
+      Promise.reject(new Error('an eval has no screen to capture')),
   });
   const handle = bridgeHandler(async (action, parent) => {
     // Macro is the SDK's, never the browser's: an eval never reaches it.

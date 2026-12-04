@@ -8,7 +8,7 @@ Every function waits for the page to settle and returns it as it is now: `{ url,
 
 `events` says what happened since the last step: a tab the page opened (it becomes your current tab), a tab closed, a download saved (with its path), a dialog. While a page's alert, confirm or prompt is open, nothing else on the page runs: answer it with `answerDialog`. `tabs` lists your tabs and `switchTab` changes the current one. `upload` takes a file input, or the button that opens the file chooser.
 
-`screenshotPage` saves a PNG and returns its `path`: read it when the snapshot can't show what you need (a canvas, an image, the layout). `readPage` returns a page's visible text.
+`screenshot` saves a PNG and returns its `path`: of the current tab by default, `{ target: 'screen' }` for your whole screen, `{ target: { element: { ref: 'e12' } } }` for one element, or `{ target: { region: { x, y, width, height } } }` for part of the tab. Read it when the snapshot can't show what you need (a canvas, an image, the layout); to show people what you see, pass it to `postMessage`, `replyInThread`, `dmOwner` or `dmPerson` as `screenshots: [shot]`. Password, card and code fields, and fields you pasted a vault value into, come out blacked out. `readPage` returns a page's visible text.
 
 For anything the functions don't do (a loop over many rows or calendar months, `page.evaluate`, looking at a widget's HTML), use `withPage(context, { run: async (page) => ... })`: `run` gets your current tab as a Playwright `Page`, and what it returns comes back as JSON. Never connect to your browser yourself (`connectOverCDP`, its DevTools port, puppeteer): that is refused, because it skips your owner's take-over of the screen, the CAPTCHA solver and your browser's telemetry.
 
