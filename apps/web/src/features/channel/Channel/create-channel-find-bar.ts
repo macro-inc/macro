@@ -41,6 +41,8 @@ type CreateChannelFindBarOptions = {
   goToMessage: (messageId: string, replyId?: string) => void;
   clearSelection: () => void;
   isMessageLoaded: (messageId: string) => boolean;
+  /** Takes focus when the bar closes and what had it before is gone. */
+  focusMessageList: () => void;
 };
 
 export type ChannelFindBar = FindBarController & {
@@ -236,6 +238,7 @@ export function createChannelFindBar(
         options.clearSelection();
         retryFailedNames();
       },
+      fallbackFocus: options.focusMessageList,
     }
   );
 

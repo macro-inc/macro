@@ -50,6 +50,11 @@ type FindBarControllerOptions = {
    * that must complete before downstream results-driven effects run.
    */
   onBeforeSubmit?: () => void;
+  /**
+   * Takes focus when the bar closes and the element focused before it opened
+   * is gone, as a menu item the bar was opened from is.
+   */
+  fallbackFocus?: () => void;
 };
 
 export function createFindBarController<T>(
@@ -61,6 +66,16 @@ export function createFindBarController<T>(
   const [submittedQuery, setSubmittedQuery] = createSignal('');
   const [activeIndex, setActiveIndex] = createSignal(0);
   const [inputEl, setInputEl] = createSignal<FindBarField>();
+
+  // The bar unmounts with the focus in it, so closing gives the focus back to
+  // where it was before the bar opened.
+  let focusBeforeOpen: HTMLElement | undefined;
+  const returnFocus = () => {
+    const target = focusBeforeOpen;
+    focusBeforeOpen = undefined;
+    if (target?.isConnected) target.focus({ preventScroll: true });
+    else options.fallbackFocus?.();
+  };
 
   const source = makeSource({ isOpen, submittedQuery, activeIndex });
   const validateText = source.validateText ?? ((text) => text.length > 0);
@@ -109,12 +124,18 @@ export function createFindBarController<T>(
 
   const open = () => {
     if (!isOpen()) {
+      const active = document.activeElement;
+      focusBeforeOpen =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : undefined;
       setIsOpen(true);
       return;
     }
     const el = inputEl();
     if (el && el.contains(document.activeElement)) {
       setIsOpen(false);
+      returnFocus();
       return;
     }
     el?.focus();
@@ -125,6 +146,7 @@ export function createFindBarController<T>(
     setIsOpen(false);
     setSubmittedQuery('');
     setActiveIndex(0);
+    returnFocus();
   };
 
   return {
