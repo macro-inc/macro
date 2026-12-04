@@ -18,7 +18,7 @@ import type { RouterPanes } from './types';
 export type Url = ReturnType<typeof createUrl>;
 
 /** The most removals whose entries Back and Forward pass over; the oldest are dropped first. */
-const REMOVALS_LIMIT = 100;
+const REMOVALS_LIMIT = 500;
 
 /** Writes the panes to the URL, and remembers the URL they were last known to show. */
 export function createUrl(options: {

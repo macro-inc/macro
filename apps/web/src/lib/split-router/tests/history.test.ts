@@ -453,7 +453,7 @@ describe('Solid Router history', () => {
     const router = createFakeSolidRouter('/app/project');
     const changes: ExternalChange[] = [];
     const { history, dispose } = createRoot((dispose) => {
-      const history = adapterFor(router);
+      const history = adapterFor(router, { landedState: router.landedState });
       history.subscribe((change) => changes.push(change));
       return { history, dispose };
     });
@@ -471,6 +471,69 @@ describe('Solid Router history', () => {
     expect(readSlice(router.landedState())?.index).toBe(0);
     expect(router.entries()).toHaveLength(2);
     expect(changes).toEqual([]);
+    dispose();
+  });
+
+  it('leaves the entry Back reached while its route is still loading', async () => {
+    vi.useFakeTimers();
+    const router = createFakeSolidRouter('/app/home');
+    const { history, dispose } = createRoot((dispose) => {
+      const history = adapterFor(router, { landedState: router.landedState });
+      history.subscribe(() => {});
+      return { history, dispose };
+    });
+    history.write(at('/home', 'e1'), { mode: 'replace' });
+    vi.runAllTimers();
+    history.write(at('/project', 'e2'), { mode: 'push' });
+    vi.runAllTimers();
+    history.write(at('/mail', 'e3'), { mode: 'push' });
+    vi.runAllTimers();
+    history.forget?.(['e2']);
+    const release = router.holdLandings();
+
+    router.pop(-1);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    vi.advanceTimersByTime(BACK_TIMEOUT_MS);
+    release();
+
+    expect(router.landed()).toBe('/app/home');
+    expect(router.entries()[0]?.path).toBe('/app/home');
+    dispose();
+  });
+
+  it('passes over a forgotten entry HashRouter reached without a hashchange', async () => {
+    vi.useFakeTimers();
+    const router = createFakeSolidRouter('/app/home', [], { hash: true });
+    const changes: ExternalChange[] = [];
+    const { history, dispose } = createRoot((dispose) => {
+      const history = adapterFor(router, {
+        mode: 'hash',
+        landedPath: router.landed,
+        landedState: router.landedState,
+      });
+      history.subscribe((change) => changes.push(change));
+      return { history, dispose };
+    });
+    history.write(at('/home', 'e1'), { mode: 'replace' });
+    vi.runAllTimers();
+    // Two entries with the same hash, as the pane's own Back leaves them.
+    history.write(at('/project', 'e2'), { mode: 'push' });
+    vi.runAllTimers();
+    history.write(at('/project', 'e2'), { mode: 'push' });
+    vi.runAllTimers();
+    history.write(at('/mail', 'e3'), { mode: 'push' });
+    vi.runAllTimers();
+    history.forget?.(['e2']);
+
+    router.pop(-1);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    vi.advanceTimersByTime(BACK_TIMEOUT_MS);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+
+    expect(router.landed()).toBe('/app/home');
+    expect(changes.map((change) => change.location)).toEqual([
+      at('/home', 'e1'),
+    ]);
     dispose();
   });
 

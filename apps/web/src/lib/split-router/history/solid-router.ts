@@ -110,6 +110,7 @@ export function createSolidRouterHistory(
 
   const hasListeners = () => listeners.items().length > 0;
   const landedState = options.landedState ?? (() => window.history.state);
+  const landedPath = options.landedPath ?? (() => windowPath(options.mode));
   const hostState = () => {
     const state = untrack(() => location.state);
     if (state != null || options.mode !== 'hash') return state;
@@ -210,12 +211,22 @@ export function createSolidRouterHistory(
     if (landed) furthest = Math.max(furthest, landed.index);
 
     if (landed && forgotten.shows(next)) {
+      const landedAt = landedPath();
       passing.passOver(landed, previous.index, furthest, {
         go: (delta) => navigate(delta),
         replace: () => navigateTo(previous.location, previous.index, true),
         stay: () => {
-          const stillThere = ownSlice()?.index === landed.index;
-          if (stillThere) navigateTo(previous.location, landed.index, true);
+          // The window, not `location`, which lags while a route transition runs.
+          const stillThere = readSlice(landedState())?.index === landed.index;
+          if (stillThere) {
+            navigateTo(previous.location, landed.index, true);
+            return;
+          }
+
+          // `HashRouter` hears nothing between two entries with the same hash.
+          const movedUnheard =
+            options.mode === 'hash' && landedPath() === landedAt;
+          if (movedUnheard) reportChange();
         },
       });
       return;
@@ -261,8 +272,6 @@ export function createSolidRouterHistory(
     // Unobserved, a revert's landing would never be seen.
     settleReverts();
   };
-
-  const landedPath = options.landedPath ?? (() => windowPath(options.mode));
 
   /** Leaving the router's routes; a write still queued would pull the host back in. */
   const leave = (
