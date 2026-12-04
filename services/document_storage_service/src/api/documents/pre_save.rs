@@ -89,12 +89,8 @@ pub async fn presave_document_handler(
             .send(StatusCode::BAD_REQUEST);
     }
 
-    if let Some(refused) = super::save_document::refuse_new_parts(
-        &state,
-        &document_id,
-        &document_context,
-    )
-    .await
+    if let Some(refused) =
+        super::save_document::refuse_new_parts(&state, &document_id, &document_context).await
     {
         return refused;
     }
