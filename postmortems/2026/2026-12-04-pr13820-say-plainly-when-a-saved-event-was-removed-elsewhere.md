@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13820
 title: "fix(calendar): say plainly when a saved event was removed elsewhere"
 date: 2026-12-04
 area: "calendar"
@@ -22,7 +22,7 @@ source: written
 
 # fix(calendar): say plainly when a saved event was removed elsewhere
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#13820](https://github.com/macro-inc/macro/pull/13820).
 
 ## Symptom
 
