@@ -15,7 +15,10 @@ pub(crate) type Child = (u32, String);
 
 /// The pid and name of the spawned harness process, when one can be found.
 pub(crate) fn harness_child(harness_command: &str) -> Option<Child> {
-    pick(own_children()?, harness_command)
+    let own_name = std::env::current_exe()
+        .ok()
+        .map(|exe| basename(&exe.to_string_lossy()));
+    pick(own_children()?, harness_command, own_name.as_deref())
 }
 
 /// This process's live direct children, as `ps` lists them.
@@ -55,17 +58,23 @@ fn children(table: &str, parent: u32, lister: u32) -> Vec<Child> {
 }
 
 /// Which child is the harness: the one named like the configured command, or
-/// the only child there is - wrapper launchers (`npx`, `uvx`) run the agent
-/// under another name, and with one child there is nothing else it could be.
-fn pick(children: Vec<Child>, harness_command: &str) -> Option<Child> {
+/// the only other child - wrapper launchers (`npx`, `uvx`) run the agent under
+/// another name, and with one child there is nothing else it could be. A
+/// child named `own_name`, like this process, is one of its own helpers (the
+/// browser opener runs as `macrod --open-url` until the browser has started),
+/// so it is found only by its name, when the harness is this program too.
+fn pick(children: Vec<Child>, harness_command: &str, own_name: Option<&str>) -> Option<Child> {
     let target = basename(harness_command);
     if let Some(found) = children.iter().find(|(_, name)| *name == target) {
         return Some(found.clone());
     }
-    if children.len() == 1 {
-        return children.into_iter().next();
+    let mut others = children
+        .into_iter()
+        .filter(|(_, name)| Some(name.as_str()) != own_name);
+    match (others.next(), others.next()) {
+        (Some(only), None) => Some(only),
+        _ => None,
     }
-    None
 }
 
 /// The last path component, or the whole string when it has none.
