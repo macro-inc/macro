@@ -36,6 +36,7 @@ import {
   isDocxSeeded,
 } from '../core/docx-loro';
 import { DOCX_LORO_SCHEMA } from '../core/docx-loro-schema';
+import { isWordPackage } from '../core/word-package';
 
 /** Where a collaborator's caret is: a paragraph and an offset in its text. */
 export type DocxSelection = { block: string; offset: number };
@@ -52,6 +53,11 @@ export type DocxSessionState =
   | { t: 'ready'; doc: LoroDoc }
   /** The uploaded file, read-only, before anyone with edit access opened it. */
   | { t: 'original'; bytes: Uint8Array }
+  /**
+   * The uploaded file isn't a Word package, such as a legacy .doc or a PDF
+   * named .docx: the editor can't read it, but its PDF preview shows it.
+   */
+  | { t: 'not-word' }
   | { t: 'error'; message: string };
 
 export type DocxConnection = {
@@ -258,6 +264,10 @@ export function createDocxSession(options: DocxSessionOptions): DocxSession {
   async function seed(): Promise<boolean> {
     const original = await options.fetchOriginal();
     if (disposed) return false;
+    if (!isWordPackage(original)) {
+      setState({ t: 'not-word' });
+      return false;
+    }
     if (!options.canEdit()) {
       setState({ t: 'original', bytes: original });
       return false;

@@ -469,7 +469,10 @@ as before, since the conversion opens files by their content, and stays
 `{owner}/{document_id}/original.docx` in document storage (the upload bucket
 expires objects after a day), and **Download** (`/documents/{id}/export`)
 serves that copy whenever the document has no parts. Nothing writes
-`not_word_document` yet.
+`not_word_document` yet. The Word editor opens such an upload as its PDF
+preview: when the export's bytes aren't a Word package (a zip), it shows the
+PDF view under its own header instead of the editor, and its **Download**
+still saves the original.
 
 A Word document uploaded before originals were kept can have neither parts
 nor an original. Once it is more than a day old (the upload bucket's expiry),
