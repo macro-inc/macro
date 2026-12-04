@@ -43,6 +43,7 @@ import type {
   EditOutcome,
   HistoryState,
   PresentationEngine,
+  StoredPresentation,
 } from '../context/pptx-editor-context';
 import {
   changesFromEvent,
@@ -51,6 +52,11 @@ import {
   readEntries,
   writeEntryChanges,
 } from '../core/collab-entries';
+import {
+  FILE_VERSION_ORIGIN,
+  recordStoredVersion,
+  storedVersion,
+} from '../core/stored-version';
 
 let nextKey = 0;
 
@@ -113,7 +119,7 @@ export async function openWorkerPresentation(
     undo: () => undoEdit(key),
     redo: () => redoEdit(key),
     reopen: async (next) => {
-      await openPresentation(key, next);
+      await openPresentation(key, next.bytes);
     },
   };
 }
@@ -129,13 +135,17 @@ async function fileEntries(bytes: ArrayBuffer): Promise<EntryChange[]> {
   }
 }
 
-/** The shared maps of a new collaborative presentation, from its file. */
+/**
+ * The shared maps of a new collaborative presentation, from a stored
+ * version, which they are then known to hold.
+ */
 export async function buildPresentationSeed(
-  bytes: ArrayBuffer,
+  stored: StoredPresentation,
   createDoc: () => LoroDoc
 ): Promise<Uint8Array> {
   const doc = createDoc();
-  writeEntryChanges(doc, await fileEntries(bytes), 'pptx-seed');
+  writeEntryChanges(doc, await fileEntries(stored.bytes), 'pptx-seed');
+  recordStoredVersion(doc, stored.version);
   return doc.export({ mode: 'snapshot' });
 }
 
@@ -161,8 +171,12 @@ async function fileDelta(
 }
 
 export interface CollaborativeEngineOptions {
-  /** The stored file the shared maps were last known to match. */
-  storedFile: ArrayBuffer;
+  /** The latest stored version, as this editor opened it. */
+  stored: StoredPresentation;
+  /** Downloads one stored version (the base of changes made elsewhere). */
+  fetchVersion: (version: number) => Promise<ArrayBuffer>;
+  /** Reports a failure to bring in changes made elsewhere while opening. */
+  onCatchUpFailed?: (error: unknown) => void;
 }
 
 /**
@@ -170,19 +184,27 @@ export interface CollaborativeEngineOptions {
  * run in the worker and are written to the document; changes that arrive
  * in the document (other people, undo, redo) are applied to the worker.
  * Undo and redo act on this person's changes only.
+ *
+ * The stored file is changed outside the shared maps too (AI edits write a
+ * new version). The maps record which stored version they hold
+ * (`core/stored-version.ts`); opening, `reopen` and a refused save bring the
+ * changes of every newer version into them, so nothing stored is lost.
  */
 export async function openCollaborativePresentation(
   doc: LoroDoc,
   options: CollaborativeEngineOptions
 ): Promise<PresentationEngine> {
   const key = newKey();
-  const undo = new UndoManager(doc, { mergeInterval: 0, maxUndoSteps: 200 });
+  const undo = new UndoManager(doc, {
+    mergeInterval: 0,
+    maxUndoSteps: 200,
+    excludeOriginPrefixes: [FILE_VERSION_ORIGIN],
+  });
   const remoteListeners = new Set<
     (result: EditResult, history: HistoryState) => void
   >();
   let tail: Promise<unknown> = Promise.resolve();
   let openGroup: string | undefined;
-  let storedFile = options.storedFile;
   /** Keys changed in the document since they were last given to the engine. */
   let pending = new Map<string, { container: string; key: string }>();
   let capturing = false;
@@ -269,8 +291,32 @@ export async function openCollaborativePresentation(
     });
   }
 
+  /**
+   * Brings the changes of stored versions newer than the ones the maps hold,
+   * up to `latest`, into the maps. Must run inside `serial`.
+   */
+  async function catchUp(latest: StoredPresentation) {
+    const held = storedVersion(doc);
+    // Maps from before versions were recorded hold the version opened.
+    if (held === undefined || held >= latest.version) {
+      recordStoredVersion(doc, latest.version);
+      return;
+    }
+    const base = await options.fetchVersion(held);
+    const delta = await fileDelta(base, latest.bytes.slice(0));
+    writeEntryChanges(doc, delta, 'pptx-import');
+    recordStoredVersion(doc, latest.version);
+    const result = await flushPending();
+    if (result) notify(result);
+  }
+
   const entries: CollabEntries = readEntries(doc);
   await openPresentationEntries(key, entries, peerSeed());
+  // An AI edit made while nobody had the deck open is in the stored file
+  // only: bring it in before anyone edits (and saves) without it.
+  await serial(() => catchUp(options.stored)).catch((error: unknown) => {
+    options.onCatchUpFailed?.(error);
+  });
 
   return {
     ...readers(key),
@@ -298,23 +344,14 @@ export async function openCollaborativePresentation(
       }),
     undo: () => step('undo'),
     redo: () => step('redo'),
-    reopen: (next) =>
-      serial(async () => {
-        // A newer stored file (an AI edit, say): bring its differences from
-        // the version this editor last knew into the shared maps.
-        const delta = await fileDelta(storedFile.slice(0), next.slice(0));
-        storedFile = next;
-        writeEntryChanges(doc, delta, 'pptx-import');
-        const result = await flushPending();
-        if (result) notify(result);
-      }),
+    // A newer stored version (an AI edit, say): bring its changes in.
+    reopen: (latest) => serial(() => catchUp(latest)),
+    storedVersion: () => storedVersion(doc),
     onRemoteChange: (listener) => {
       remoteListeners.add(listener);
       return () => remoteListeners.delete(listener);
     },
-    onSaved: (bytes) => {
-      storedFile = bytes.slice().buffer as ArrayBuffer;
-    },
+    onSaved: (version) => recordStoredVersion(doc, version),
     collaborative: true,
     close: () => {
       closed = true;

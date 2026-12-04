@@ -242,6 +242,7 @@ export function PptxEditor() {
   const session = createPresentationSession({
     engine,
     persist: context.persist,
+    storedVersion: context.storedVersion,
     canEdit: context.canEdit,
     notifyError: context.notifyError,
     notifyInfo: context.notifyInfo,

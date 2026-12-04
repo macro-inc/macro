@@ -38,6 +38,7 @@ import {
   PptxEditorProvider,
   type PresentationCollaboration,
   type PresentationEngine,
+  type StoredPresentation,
 } from './context/pptx-editor-context';
 import type { PptxData } from './definition';
 import { createPresentationCollabSession } from './queries/presentation-collab';
@@ -48,6 +49,7 @@ import {
 } from './queries/presentation-engine';
 import {
   fetchPresentationFile,
+  fetchPresentationVersion,
   PPTX_MIME,
   savePresentationFile,
 } from './queries/presentation-file';
@@ -75,7 +77,8 @@ function download(bytes: Uint8Array | Blob, name: string, mimeType?: string) {
 /** Opens a presentation engine and mounts the editor once ready. */
 function PresentationHost(props: {
   documentId: string;
-  bytes: ArrayBuffer;
+  /** The latest stored version, as loaded. */
+  stored: StoredPresentation;
   canEdit: () => boolean;
   fileName: () => string;
   onEngine: (engine: PresentationEngine | undefined) => void;
@@ -89,7 +92,7 @@ function PresentationHost(props: {
   onMount(() => {
     let disposed = false;
     // A copy is transferred, so a remount can open the original again.
-    (props.open?.() ?? openWorkerPresentation(props.bytes.slice(0)))
+    (props.open?.() ?? openWorkerPresentation(props.stored.bytes.slice(0)))
       .then((e) => {
         if (disposed) {
           e.close();
@@ -110,7 +113,9 @@ function PresentationHost(props: {
 
   const context = (e: PresentationEngine): PptxEditorContext => ({
     engine: e,
-    persist: (bytes) => savePresentationFile(props.documentId, bytes),
+    persist: (bytes, expectedVersion) =>
+      savePresentationFile(props.documentId, bytes, expectedVersion),
+    storedVersion: props.stored.version,
     canEdit: props.canEdit,
     fileName: props.fileName,
     download: (bytes, name, mimeType) => download(bytes, name, mimeType),
@@ -120,7 +125,7 @@ function PresentationHost(props: {
       watchPresentationChanges(props.documentId, onChange),
     fetchLatest: () => fetchPresentationFile(props.documentId),
     autosaveDelay:
-      props.bytes.byteLength > LARGE_DECK_BYTES
+      props.stored.bytes.byteLength > LARGE_DECK_BYTES
         ? LARGE_DECK_AUTOSAVE_MS
         : undefined,
     collaboration: props.collaboration,
@@ -165,7 +170,7 @@ const displayName = (userId: string | undefined) =>
  */
 function CollaborativePresentationHost(props: {
   documentId: string;
-  bytes: ArrayBuffer;
+  stored: StoredPresentation;
   canEdit: () => boolean;
   fileName: () => string;
   onEngine: (engine: PresentationEngine | undefined) => void;
@@ -178,7 +183,10 @@ function CollaborativePresentationHost(props: {
     displayName,
     exists: () => presentationSyncExists(props.documentId),
     buildSeed: () =>
-      buildPresentationSeed(props.bytes.slice(0), () => new LoroDoc()),
+      buildPresentationSeed(
+        { bytes: props.stored.bytes.slice(0), version: props.stored.version },
+        () => new LoroDoc()
+      ),
     initialize: (snapshot) =>
       initializePresentationSync(props.documentId, snapshot),
     connect: () => connectPresentationSync(props.documentId),
@@ -209,7 +217,21 @@ function CollaborativePresentationHost(props: {
             {...props}
             open={() =>
               openCollaborativePresentation(doc, {
-                storedFile: props.bytes.slice(0),
+                stored: {
+                  bytes: props.stored.bytes.slice(0),
+                  version: props.stored.version,
+                },
+                fetchVersion: (version) =>
+                  fetchPresentationVersion(props.documentId, version),
+                onCatchUpFailed: (error) => {
+                  console.error(
+                    '[pptx] changes stored elsewhere could not be brought in',
+                    error
+                  );
+                  toast.failure(
+                    'Changes made to this presentation elsewhere could not be loaded.'
+                  );
+                },
               })
             }
             collaboration={session.collaboration}
@@ -312,7 +334,10 @@ export default function PptxBlock(props: { share?: string }) {
                 {(bytes) => (
                   <CollaborativePresentationHost
                     documentId={documentId}
-                    bytes={bytes()}
+                    stored={{
+                      bytes: bytes(),
+                      version: d.documentMetadata.documentVersionId,
+                    }}
                     canEdit={canEdit}
                     fileName={downloadName}
                     onEngine={setEngine}
