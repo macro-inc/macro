@@ -50,9 +50,9 @@ type DeltaPassMessage = { tab: string; sentAt: number };
 const THIS_TAB = crypto.randomUUID();
 
 /**
- * Tells the browser's other tabs when this one schedules or starts a delta.
- * They share the cache, so its pass brings their views forward too and puts
- * off their fallback passes.
+ * Tells the browser's other tabs when this one completes a delta. They share
+ * the cache, so its pass brings their views forward too and puts off their
+ * fallback passes.
  */
 const DELTA_PASSES = createCrossTabBus<DeltaPassMessage>({
   channelName: 'graphql-calendar-delta-pass',
@@ -117,7 +117,7 @@ export function useCalendarCache(active: Accessor<boolean>): void {
     // A reset drops the covered months the backfill lane already filled.
     const controller = new CalendarSyncController(cacheHost, {
       onReset: () => setGeneration((value) => value + 1),
-      onPassScheduled: () =>
+      onPassCompleted: () =>
         DELTA_PASSES.publish({ tab: THIS_TAB, sentAt: Date.now() }),
     });
     const unsubscribePasses = DELTA_PASSES.subscribe(({ tab }) => {

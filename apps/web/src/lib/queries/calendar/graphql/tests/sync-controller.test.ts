@@ -128,7 +128,7 @@ function setup(
   ],
   options: Pick<
     CalendarSyncControllerOptions,
-    'onPassScheduled' | 'fallbackOffsetMs'
+    'onPassCompleted' | 'fallbackOffsetMs'
   > = {}
 ) {
   const host = {
@@ -149,7 +149,7 @@ function setup(
     fetchChanges,
     refetchCalendars,
     debounceMs: 50,
-    fallbackOffsetMs: 0,
+    fallbackOffsetMs: () => 0,
     ...options,
   });
   return { host, fetchChanges, refetchCalendars, controller };
@@ -594,15 +594,42 @@ describe('CalendarSyncController fallback pass', () => {
     controller.dispose();
   });
 
-  it('puts the fallback off a full interval when another tab starts a pass', async () => {
-    const { fetchChanges, controller } = setup([changes()]);
+  it('puts the fallback off a full interval when another tab completes a pass', async () => {
+    const { fetchChanges, controller } = setup([changes(), changes()]);
     controller.pollWhile(() => true);
+    await controller.runDelta();
     await vi.advanceTimersByTimeAsync(20_000);
     controller.passRanElsewhere();
     await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS - 1);
-    expect(fetchChanges).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1 + 50);
     expect(fetchChanges).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1 + 50);
+    expect(fetchChanges).toHaveBeenCalledTimes(2);
+    controller.dispose();
+  });
+
+  it("runs its own fallback while it holds a notice another tab's pass did not cover", async () => {
+    const { fetchChanges, controller } = setup([changes(), changes()]);
+    controller.pollWhile(() => true);
+    await controller.runDelta();
+    controller.noticeChange();
+    await vi.advanceTimersByTimeAsync(20_000);
+    controller.passRanElsewhere();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS - 20_000 + 50);
+    expect(fetchChanges).toHaveBeenCalledTimes(2);
+    controller.dispose();
+  });
+
+  it('runs its own fallback after its passes failed, whatever other tabs run', async () => {
+    const { fetchChanges, controller } = setup([]);
+    fetchChanges.mockRejectedValue(new Error('offline'));
+    controller.pollWhile(() => true);
+    await expect(controller.runDelta()).rejects.toThrow('offline');
+    const lastRetry = DELTA_RETRY_BASE_MS * (2 ** MAX_DELTA_RETRIES - 1);
+    await vi.advanceTimersByTimeAsync(lastRetry + 10_000);
+    const failed = fetchChanges.mock.calls.length;
+    controller.passRanElsewhere();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS - 10_000 + 50);
+    expect(fetchChanges).toHaveBeenCalledTimes(failed + 1);
     controller.dispose();
   });
 
@@ -612,36 +639,44 @@ describe('CalendarSyncController fallback pass', () => {
       for (const [other, tab] of tabs.entries())
         if (other !== index) tab.controller.passRanElsewhere();
     };
-    const pages = () => Array.from({ length: 4 }, () => changes());
+    const pages = () => Array.from({ length: 5 }, () => changes());
     tabs.push(
       setup(pages(), undefined, {
-        fallbackOffsetMs: 0,
-        onPassScheduled: announceFrom(0),
+        fallbackOffsetMs: () => 0,
+        onPassCompleted: announceFrom(0),
       }),
       setup(pages(), undefined, {
-        fallbackOffsetMs: 1_000,
-        onPassScheduled: announceFrom(1),
+        fallbackOffsetMs: () => 1_000,
+        onPassCompleted: announceFrom(1),
       })
     );
-    for (const tab of tabs) tab.controller.pollWhile(() => true);
+    for (const tab of tabs) {
+      tab.controller.pollWhile(() => true);
+      await tab.controller.runDelta();
+    }
 
     await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS * 3 + 1_000);
 
     expect(tabs.map((tab) => tab.fetchChanges.mock.calls.length)).toEqual([
-      3, 0,
+      4, 1,
     ]);
     for (const tab of tabs) tab.controller.dispose();
   });
 
-  it('tells other tabs of every pass it schedules or starts', async () => {
-    const onPassScheduled = vi.fn();
-    const { controller } = setup([changes(), changes()], undefined, {
-      onPassScheduled,
-    });
+  it('tells other tabs of each pass that read the server, and of no failed one', async () => {
+    const onPassCompleted = vi.fn();
+    const { fetchChanges, controller } = setup(
+      [changes(), changes()],
+      undefined,
+      { onPassCompleted }
+    );
     controller.markStale('reconnect');
     await vi.advanceTimersByTimeAsync(50);
     await controller.runDelta();
-    expect(onPassScheduled).toHaveBeenCalledTimes(3);
+    expect(onPassCompleted).toHaveBeenCalledTimes(2);
+    fetchChanges.mockRejectedValueOnce(new Error('offline'));
+    await expect(controller.runDelta()).rejects.toThrow('offline');
+    expect(onPassCompleted).toHaveBeenCalledTimes(2);
     controller.dispose();
   });
 });

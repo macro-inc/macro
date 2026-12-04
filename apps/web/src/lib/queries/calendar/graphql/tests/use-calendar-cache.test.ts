@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   markStale: vi.fn(),
   pollWhile: vi.fn(),
   passRanElsewhere: vi.fn(),
-  controllerOptions: undefined as { onPassScheduled?: () => void } | undefined,
+  controllerOptions: undefined as { onPassCompleted?: () => void } | undefined,
   trackCreates: vi.fn(),
   untrackCreates: vi.fn(),
   activeController: undefined as unknown,
@@ -42,7 +42,7 @@ vi.mock('../sync-controller', () => ({
     markStale = mocks.markStale;
     pollWhile = mocks.pollWhile;
     passRanElsewhere = mocks.passRanElsewhere;
-    constructor(_host: unknown, options: { onPassScheduled?: () => void }) {
+    constructor(_host: unknown, options: { onPassCompleted?: () => void }) {
       mocks.controllerOptions = options;
     }
     dispose() {}
@@ -291,18 +291,26 @@ describe('useCalendarCache fallback pass', () => {
     expect(due()).toBe(false);
   });
 
-  it("puts it off for another tab's pass, not for this tab's own", () => {
+  it('tells other tabs of its passes, and hears theirs but not its own', () => {
     mocks.fetchPage.mockResolvedValue(page('READY'));
     mount();
-    window.dispatchEvent(
-      new StorageEvent('storage', {
-        key: 'macro.graphql-calendar-delta-pass',
-        newValue: JSON.stringify({ tab: 'another-tab', sentAt: 1 }),
-      })
-    );
-    expect(mocks.passRanElsewhere).toHaveBeenCalledOnce();
+    const storageKey = 'macro.graphql-calendar-delta-pass';
+    const arrive = (newValue: string | null) =>
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: storageKey, newValue })
+      );
+    const announce = mocks.controllerOptions?.onPassCompleted;
+    expect(announce).toBeTypeOf('function');
+    announce?.();
+    const own = localStorage.getItem(storageKey);
+    expect(JSON.parse(own ?? 'null')).toEqual({
+      tab: expect.any(String),
+      sentAt: expect.any(Number),
+    });
 
-    mocks.controllerOptions?.onPassScheduled?.();
+    arrive(own);
+    expect(mocks.passRanElsewhere).not.toHaveBeenCalled();
+    arrive(JSON.stringify({ tab: 'another-tab', sentAt: 1 }));
     expect(mocks.passRanElsewhere).toHaveBeenCalledOnce();
   });
 });

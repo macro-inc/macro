@@ -365,10 +365,11 @@ applies edits made elsewhere. While a view reads occurrences in a visible tab
 (a calendar view, an invitation's day, or the rail's next-meeting badge, so
 nearly every desktop tab), a delta also runs 30–35 s after the last one in any
 tab of the browser, whatever started that one, so an edit whose poke was lost
-shows within that. Tabs share the cache, so each announces its passes
-(`graphql-calendar-delta-pass` on the cross-tab bus) and the others put their
-fallback off: one fallback pass per browser, from whichever visible tab's
-randomly offset timer fires first. The delta tracks the user's own inboxes and the
+shows within that. Tabs share the cache, so each announces a pass that read
+the server (`graphql-calendar-delta-pass` on the cross-tab bus) and the others
+put their fallback off, unless one holds a direct answer or notice of its own
+that no pass of its own covered, or its last pass failed: one fallback pass per
+browser, from whichever visible tab's randomly offset timer fires first. The delta tracks the user's own inboxes and the
 ones delegated to them, not teammates' shared calendars. When an inbox becomes
 visible after weeks were cached, the cache drops what it holds and refetches
 the visible weeks: it never adopts the new inbox from a page, so the delta
