@@ -39,11 +39,14 @@ added in #8005.
 
 ## Fix
 
-The Enter handler moved to the group around both boxes, where the keydown
-still arrives before the form submits, so each input keeps Kobalte's handler:
-the arrows step by one, Page Up and Page Down by ten, and Home and End go to
-the box's bounds. The boxes now have bounds for End to reach: the hours box
-the longest duration (8 hours), the minutes box 59.
+The boxes handle the keys themselves and step the whole duration rather
+than each box alone: Kobalte keeps a stepped value inside the box's own
+bounds, clamping past the top to the last whole step below it, so Page Up
+on the hours box went to 0 and on 51 minutes to 50, and minutes could never
+carry into hours. Now the arrows move a minute or an hour, Page Up and Page
+Down ten of them, Home and End the box's bounds, minutes carry into and
+borrow from the hours, and nothing steps past the longest duration (8
+hours). Enter still keeps the editor on Details.
 
 ## How it was found
 
@@ -51,13 +54,14 @@ Walking the duration box fix (#13620) on dev with the keyboard.
 
 ## Prevention
 
-`booking-link-editor.browser.e2e.ts` steps both boxes with every key Kobalte
-handles, checks Enter still leaves the editor on Details, and checks the
-slider follows the total; it fails on the old box at the first ArrowUp.
-`NumberUnitInput`'s doc block says not to give its input an `onKeyDown`.
+`booking-link-editor.browser.e2e.ts` presses every key in both boxes,
+including the carry, the 8-hour limit and typed values past it, checks Enter
+still leaves the editor on Details, and checks the slider follows the total;
+it fails on the old box at the first ArrowUp. `NumberUnitInput`'s doc block
+says an input's own `onKeyDown` must handle the stepping keys.
 
 ## Prior art
 
 None found: no earlier fix covers a number field or spin button that ignored
-arrow keys. The booking sliders beside the boxes step by ten with Page Up and
-Page Down, the precedent the boxes now share.
+arrow keys. The booking sliders beside the boxes move ten steps with Page Up
+and Page Down, the precedent the boxes now share.
