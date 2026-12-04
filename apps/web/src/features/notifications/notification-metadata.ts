@@ -426,10 +426,10 @@ export function getNotificationContent(
       )
       .with({ tag: 'agent_session_mentioned' }, () => undefined)
       .with({ tag: 'routine_run_finished' }, (m) => routineRunText(m.content))
-      .with(
-        { tag: 'routine_template_updated' },
-        (m) =>
-          `${m.content.templateName} has a new version. Review it to accept or ignore it.`
+      .with({ tag: 'routine_template_updated' }, (m) =>
+        t('routineTemplates.updateNotificationBody', {
+          name: m.content.templateName,
+        })
       )
       .with({ tag: 'agent_sign_in_expiry' }, (m) => {
         const agent = agentDisplayName(m.content.agent);

@@ -67,6 +67,12 @@ export default {
   updateRoutine: 'Update routine',
   updating: 'Updating…',
   updated: 'Routine updated',
+  loading: 'Loading…',
+  routineLoadFailed: 'Unable to load this routine. Please try again.',
+  // A routine_template_updated notification's text. {{name}} is the
+  // template's name.
+  updateNotificationBody:
+    '{{name}} has a new version. Review it to accept or ignore it.',
   discardUpdateTitle: 'Discard this update?',
   discardUpdateBody:
     'Your routine stays as it is, and the update is offered again.',

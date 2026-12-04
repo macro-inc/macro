@@ -136,8 +136,14 @@ export function createTemplateUpdateSource(
       ),
     onSuccess: async (saved: ScheduledAction, args: AcceptVariables) => {
       upsertSchedule(saved);
-      queryClient.setQueryData(templateUpdateKey(args.scheduleId), null);
-      await invalidateSchedules();
+      // Hidden at once, then read again: a newer version may have been
+      // published while this one was reviewed.
+      const key = templateUpdateKey(args.scheduleId);
+      queryClient.setQueryData(key, null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: key }),
+        invalidateSchedules(),
+      ]);
     },
   }));
   return {

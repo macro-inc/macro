@@ -105,13 +105,13 @@ function Review(props: {
     <Switch
       fallback={
         <div class="flex size-full items-center justify-center p-3 text-sm text-ink-muted">
-          Loading…
+          {t('routineTemplates.loading')}
         </div>
       }
     >
       <Match when={query.isError}>
         <div class="flex size-full items-center justify-center p-3 text-sm text-ink-muted">
-          Unable to load this routine. Please try again.
+          {t('routineTemplates.routineLoadFailed')}
         </div>
       </Match>
       <Match when={state() === 'cannot_open'}>
