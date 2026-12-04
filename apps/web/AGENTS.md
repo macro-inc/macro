@@ -1523,10 +1523,16 @@ stays cut off.
   less what the Mail projection reads as a sort cleared (an empty inbox time,
   a capsule without an outbound time), which would leave the thread's Mail
   facts unknown so it lists only while a server page does. It takes them from
-  the row a mounted Mail list renders (`shownRecord` on the list's
-  `registerActiveGraphqlSoupQuery` registration, read before the hold hides
-  the row), so it is sent at once even while the cache is busy writing the
-  first Mail pages; only a thread no list shows is read from the cache
+  the row a mounted Mail list renders from the cache's evaluation of its own
+  records (`shownRecord` on the list's `registerActiveGraphqlSoupQuery`
+  registration, read before the hold hides the row), so it is sent at once
+  even while the cache is busy. Never from a server page's row, nor while the
+  evaluation keeps any row on a server page's evidence alone (its
+  `retainedKeys`; the list is then not `cacheMaintained`): the cache may not
+  hold that thread yet, and a restore predicted from that row does not keep
+  it in the cache's lists once the Trash's answer is written, so it would
+  show at Undo and drop out until the restore is answered. Only a thread no
+  list shows that way is read from the cache
   (giving up after 250 ms; a later answer is not used, since the cache worker
   runs queued writes ahead of reads, so it may already show the Trash's own
   prediction). The restore sends them as its optimistic

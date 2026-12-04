@@ -58,7 +58,8 @@ type MailListThread = Extract<
 >;
 
 /** What a Trash keeps of a thread besides its identity. Every Mail list row
- * selects each of them, so a Trash takes them from the row it shows. */
+ * selects each of them, so a Trash takes them from the row a list shows from
+ * the cache. */
 const RESTORE_FIELDS = [
   'cacheProjection',
   'inboxVisible',
@@ -500,7 +501,8 @@ async function reportRestoreRefusal(
   if ((await refused).length > 0) onRefused();
 }
 
-/** Each thread a mounted Mail list shows, as the list renders it, by id. */
+/** Each thread a mounted Mail list shows from the cache, as the list renders
+ * it, by id. */
 function shownRestoreFields(
   threadIds: SetEmailThreadFolderStatesInput['threadIds']
 ): ReadonlyMap<string, EmailTrashRestoreFieldsFragment> {
