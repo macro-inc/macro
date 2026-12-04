@@ -48,8 +48,8 @@ import {
   canForwardInvitation,
   type EventGuestEditing,
   eventGuestEditing,
-  guestEditsRestrictedMessage,
   guestEditsRestricted,
+  guestEditsRestrictedMessage,
   guestInviteRestrictionMessage,
   guestInvitesRestrictedReason,
   guestListChanged,
@@ -622,7 +622,9 @@ export function useEventEditor(props: UseEventEditorProps) {
         toast.failure(guestEditsRestrictedMessage());
       } else {
         toast.failure(
-          event ? t('calendar.updateEventFailed') : t('calendar.createEventFailed'),
+          event
+            ? t('calendar.updateEventFailed')
+            : t('calendar.createEventFailed'),
           { subtext }
         );
       }

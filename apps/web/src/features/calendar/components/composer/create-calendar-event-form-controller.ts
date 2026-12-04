@@ -1,8 +1,8 @@
-import { t } from '@app/lib/i18n';
 import {
   moveAllDayRange,
   moveTimedRange,
 } from '@app/components/date-time-range/time-range';
+import { t } from '@app/lib/i18n';
 import type { OutOfOfficeProperties } from '@service-calendar/generated/schemas/outOfOfficeProperties';
 import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy';
 import { type Accessor, batch, createMemo, createSignal } from 'solid-js';

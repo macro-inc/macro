@@ -1,4 +1,3 @@
-import { t } from '@app/lib/i18n';
 import type {
   EventEditorCalendarOption,
   EventEditorInitialValues,
@@ -16,6 +15,7 @@ import {
   type RecurrenceConfig,
   WEEKDAY_CODES,
 } from '@app/features/calendar/utils/recurrence';
+import { t } from '@app/lib/i18n';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
 import { TZDateMini } from '@date-fns/tz';
 import type { EventTime } from '@service-calendar/generated/schemas/eventTime';
