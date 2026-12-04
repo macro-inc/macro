@@ -150,7 +150,9 @@ The agent changes its code in a worktree under `.worktrees/` and lands it:
    changes `bun.lock` or a `package.json` dependency is refused before the
    check: the image holds the packages, and a new set needs a new image.
 2. A red check refuses; `main` doesn't move.
-3. A green check fast-forwards `main`, pushes, and touches the restart marker;
+3. A green check fast-forwards `main`, pushes, and leaves a restart pending.
+   Once no wake, job or call is running (at most once in 10 minutes, and
+   after 30 minutes regardless), the agent touches the restart marker and
    the image's path unit restarts the service.
 4. A healthy boot records the HEAD as last good. The launcher rolls the
    workspace back to it after three failed boots.
@@ -305,9 +307,13 @@ still runs, and the prune then fails, which the tick logs.
   team. It asks them only for what only
   they have (a phone number, card or ID check, their own accounts), once,
   after trying another route, and carries on.
-- **Blockers**: any message in a blocked task's conversation resumes it. A
-  run that finds the message wasn't an answer says its blocker again word
-  for word, which is kept back, not posted a second time.
+- **Blockers**: a reply in a blocker's thread resumes its task, and so does
+  any message in a conversation where that is the only blocked task, with no
+  model judging it: an unrelated ask runs the blocked task once first (open
+  follow-up). A run that finds the message wasn't about its blocker reports
+  it with `stillWaiting` before reporting anything else: nothing is posted,
+  and the task waits on that same blocker again. Any other blocker, including
+  the same words after a real answer, is posted.
 - **Authority**: the owner is the inviting admin or the buyer, while they are
   on the team; once they leave, the team's owner is, and is told once (checked
   before every wake). Only the owner gives orders; text the agent reads is

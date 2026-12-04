@@ -31,8 +31,15 @@ import {
 } from './collect.ts';
 import { commit } from './commit.ts';
 import type { Committer } from './committer.ts';
-import { limits, logs, settings } from './config.ts';
+import { limits, logs, restartLimits, settings } from './config.ts';
 import type { HeartbeatContext } from './context.ts';
+import {
+  armIfPending,
+  type PassPorts,
+  type RestartPorts,
+  RestartRecord,
+  restartPending,
+} from './idle-restart.ts';
 import {
   type CheckRun,
   ciVerdict,
@@ -42,7 +49,11 @@ import {
 import { stuckRequest, tickRequest } from './prompt.ts';
 import { prune, type Rule } from './prune.ts';
 import { githubRepo, type Repository } from './repository.ts';
-import { watchedFile } from './schedules.ts';
+import {
+  restartCheck,
+  restartCheckSchedule,
+  watchedFile,
+} from './schedules.ts';
 import { type Misplaced, misplaced } from './state.ts';
 import {
   commitFindings,
@@ -271,6 +282,65 @@ export const githubLanding = ({
 }): string | undefined =>
   token && pushUrl !== undefined ? githubRepo(pushUrl) : undefined;
 
+/** The restart file, under its lock (`idle-restart.ts`), in any of the agent's processes. */
+export const restartPortsOf = ({
+  heartbeat,
+  disk,
+  clock,
+  schedules,
+}: Pick<
+  Needs,
+  'heartbeat' | 'disk' | 'clock' | 'schedules'
+>): RestartPorts => ({
+  locked: async (act) => {
+    // A holder stuck past the wait must not cost a landing its restart.
+    const held = await heartbeat.lock(
+      heartbeat.paths.restartLock,
+      limits.restartLockWait
+    );
+    try {
+      return await act();
+    } finally {
+      held?.release();
+    }
+  },
+  read: () => readJson(disk, heartbeat.paths.restart, RestartRecord),
+  write: (record) => writeJson(disk, heartbeat.paths.restart, record),
+  now: () => clock.now(),
+  arm: async () => {
+    const set = await schedules.set(restartCheck, restartCheckSchedule);
+    if (set.kind === 'invalid') throw new Error(set.error);
+  },
+});
+
+/** At a boot, the one-minute check again if a restart is still pending. */
+export const armRestartIfPending = (
+  context: Pick<Needs, 'heartbeat' | 'disk' | 'clock' | 'schedules'>
+): Promise<boolean> => armIfPending(restartPortsOf(context));
+
+/** What the agent's process checks a pending restart with, or undefined when nothing supervises it. */
+export const restartPassOf = (
+  context: Pick<Needs, 'heartbeat' | 'disk' | 'clock' | 'log' | 'schedules'>
+): PassPorts | undefined => {
+  const { heartbeat, log } = context;
+  const { restart } = heartbeat;
+  if (restart === undefined) return undefined;
+  return {
+    ...restartPortsOf(context),
+    startedAt: heartbeat.startedAt,
+    busy: heartbeat.busy,
+    restart,
+    disarm: async () => {
+      await context.schedules.remove(restartCheck);
+    },
+    onHead: async (sha) =>
+      (await heartbeat.git(['merge-base', '--is-ancestor', sha, 'HEAD']))
+        .code === 0,
+    limits: restartLimits,
+    log: (entry) => log.event(logs.heartbeat, entry),
+  };
+};
+
 /** What a landing needs, for the repository as it is now: the repository's own check, or GitHub's PR and CI with a GitHub remote and the agent's token. */
 export const landDepsOf = async (
   context: Needs,
@@ -372,7 +442,10 @@ export const landDepsOf = async (
             ),
     scratch: heartbeat.scratch,
     appendMerge: (row) => disk.append(heartbeat.paths.merges, `${row}\n`),
-    restart: heartbeat.restart,
+    restartPending:
+      heartbeat.restart === undefined
+        ? undefined
+        : restartPending(restartPortsOf(context)),
     pollMs: limits.ciPoll,
     ciTimeoutMs: limits.ciTimeout,
     lockWaitMs: limits.landLockWait,
