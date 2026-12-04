@@ -273,12 +273,31 @@ pub(crate) struct Laid {
 /// not fit the frame at that size.
 type PlaceFn = fn(&Diagram, f32, f32, Sizes, &mut dyn Measure) -> Option<Vec<Placed>>;
 
-/// The secondary size for a primary size, per layout.
-fn secondary(kind: Kind, f: f32) -> f32 {
+/// The secondary size for a primary size, per layout (`None`: fitted on
+/// its own, never above the primary).
+fn secondary(kind: Kind, f: f32) -> Option<f32> {
     match kind {
-        Kind::VerticalBullets => (f * 0.78).round().max(MIN_FONT),
-        _ => f,
+        Kind::VerticalBullets => Some((f * 0.78).round().max(MIN_FONT)),
+        Kind::TableHierarchy => None,
+        _ => Some(f),
     }
+}
+
+/// The largest whole size in `MIN_FONT..=max` that `fits`, if any (fitting
+/// is monotonic in the size).
+fn largest(max: f32, mut fits: impl FnMut(f32) -> bool) -> Option<f32> {
+    let (mut lo, mut hi) = (MIN_FONT as i32, max as i32);
+    let mut best = None;
+    while lo <= hi {
+        let mid = (lo + hi) / 2;
+        if fits(mid as f32) {
+            best = Some(mid as f32);
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    best
 }
 
 fn place_fn(kind: Kind) -> PlaceFn {
@@ -293,6 +312,7 @@ fn place_fn(kind: Kind) -> PlaceFn {
         Kind::Venn => cycle::venn,
         Kind::Hierarchy => hierarchy::hierarchy,
         Kind::OrgChart => hierarchy::org_chart,
+        Kind::TableHierarchy => hierarchy::table_hierarchy,
         Kind::Pyramid => pyramid::pyramid,
     }
 }
@@ -301,9 +321,12 @@ fn place_fn(kind: Kind) -> PlaceFn {
 /// size at which everything fits.
 pub(crate) fn lay_out(kind: Kind, d: &Diagram, w: f32, h: f32, m: &mut dyn Measure) -> Laid {
     let place = place_fn(kind);
+    if secondary(kind, MAX_FONT).is_none() {
+        return lay_out_groups(place, d, w, h, m);
+    }
     let sizes = |f: f32| Sizes {
         primary: f,
-        secondary: secondary(kind, f),
+        secondary: secondary(kind, f).unwrap_or(f),
     };
     let mut attempt = |f: f32| -> Option<Vec<Placed>> {
         let s = sizes(f);
@@ -340,6 +363,34 @@ pub(crate) fn lay_out(kind: Kind, d: &Diagram, w: f32, h: f32, m: &mut dyn Measu
     Laid {
         shapes,
         sizes: sizes(f),
+    }
+}
+
+/// Lays out a diagram whose two font groups fit separately: the primary
+/// size first, then the largest secondary size up to it. The arrangement
+/// must not depend on the sizes.
+fn lay_out_groups(place: PlaceFn, d: &Diagram, w: f32, h: f32, m: &mut dyn Measure) -> Laid {
+    let floor = Sizes {
+        primary: MIN_FONT,
+        secondary: MIN_FONT,
+    };
+    let mut shapes = place(d, w, h, floor, m).unwrap_or_default();
+    let texts: Vec<TextBox> = shapes.iter().filter_map(|p| p.text.clone()).collect();
+    let mut fit = |group: usize, max: f32| {
+        largest(max, |f| {
+            texts
+                .iter()
+                .filter(|t| t.group == group)
+                .all(|t| m.fits(t, f))
+        })
+        .unwrap_or(MIN_FONT)
+    };
+    let primary = fit(0, MAX_FONT);
+    let secondary = fit(1, primary);
+    number_colors(&mut shapes);
+    Laid {
+        shapes,
+        sizes: Sizes { primary, secondary },
     }
 }
 

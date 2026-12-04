@@ -553,7 +553,7 @@ fn corpus(name: &str) -> Option<Vec<u8>> {
 #[test]
 fn galleries_list_and_preview_every_choice() {
     let catalog = crate::edit::smart_art_catalog();
-    assert_eq!(catalog.layouts.len(), 11);
+    assert_eq!(catalog.layouts.len(), 12);
     assert_eq!(catalog.colors.len(), 3 + 5 + 6 * 5);
     assert_eq!(catalog.styles.len(), 5);
     let spec = |layout: &str, colors: &str| crate::edit::SmartArtPreviewSpec {
