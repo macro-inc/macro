@@ -14,6 +14,7 @@ import type {
   CellRef,
   ShapeOutline,
   SlideOutline,
+  TextPos,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
@@ -122,9 +123,12 @@ import {
   type MenuTarget,
   StageMenuItems,
 } from '../components/stage-context-menu';
+import { TextTouchBar } from '../components/text-touch-bar';
 import { usePptxEditorContext } from '../context/pptx-editor-context';
 import {
   caretSegment,
+  comparePos,
+  orderRange,
   positionAt,
   type SelectUnit,
   selectionQuads,
@@ -821,6 +825,7 @@ export function PptxEditor() {
   >();
   /** Abandons the stage's pointer gesture (a drag, marquee or guide). */
   const cancelStageGesture = () => {
+    draggedEnd = null;
     guides.cancel();
     tableGesture = null;
     setBorderGuide(null);
@@ -850,7 +855,9 @@ export function PptxEditor() {
       // The slide and the background around it, not the panels over it.
       ownsTarget: (target) =>
         target === stageHost ||
-        (target instanceof Element && !!target.closest('[data-stage-canvas]')),
+        (target instanceof Element &&
+          !!target.closest('[data-stage-canvas]') &&
+          !target.closest('[data-stage-panel]')),
       onContent: (e) => {
         // A handle (or its finger target) is the stage's.
         if (e.target instanceof SVGElement && e.target.closest('svg'))
@@ -864,6 +871,22 @@ export function PptxEditor() {
           stageHost.scrollHeight > stageHost.clientHeight),
       zoomAt,
       fit: () => setZoom('fit'),
+      holdText: (e) => {
+        // A finger held in the text being edited selects the word there
+        // (the slide's menu is for a press outside it). Handles and the
+        // selection's knobs are dragged, not held.
+        const edit = editor.editing();
+        if (!edit?.layout || draggedEnd || e.target instanceof SVGElement)
+          return false;
+        const shape = editor.findShape(edit.shape);
+        const box = edit.bounds ?? (shape && boxOf(shape));
+        const at = toSlide(e);
+        if (!box || !boxContains(box, at, 2)) return false;
+        if (!positionAt(edit.layout, at)) return false;
+        editor.pointerDown(at, { shift: false, clicks: 2 });
+        fireAndForget(editor.pointerUp(), 'pptx-editor');
+        return true;
+      },
       settle: () => {
         if (zoom() !== 'fit' && scale() < fitScale()) setZoom('fit');
       },
@@ -1045,6 +1068,7 @@ export function PptxEditor() {
   };
 
   const onPointerMove = (e: PointerEvent) => {
+    if (moveSelectionEnd(e)) return;
     const at = toSlide(e);
     if (!stage.hasPointerCapture(e.pointerId)) {
       const index = painter.active() ? undefined : guideUnder(at);
@@ -1090,6 +1114,10 @@ export function PptxEditor() {
   const onPointerUp = (e: PointerEvent) => {
     if (stage.hasPointerCapture(e.pointerId))
       stage.releasePointerCapture(e.pointerId);
+    if (draggedEnd) {
+      draggedEnd = null;
+      return;
+    }
     if (guides.drag()) {
       fireAndForget(guides.end(), 'pptx-editor');
       return;
@@ -1153,7 +1181,12 @@ export function PptxEditor() {
     // selected, as in PowerPoint and Google Slides.
     if (hit.textEditable)
       fireAndForget(
-        startEditing(hit.id, at, 'word').then(() => pickEquationAt(at)),
+        (async () => {
+          await startEditing(hit.id, at, 'word');
+          pickEquationAt(at);
+          // Opened by a finger: a box small on screen is zoomed in on.
+          if (pan.touching()) zoomToText(boxOf(hit));
+        })(),
         'pptx-editor'
       );
   };
@@ -1984,8 +2017,93 @@ export function PptxEditor() {
             edit.selection.focus
           )
         : undefined,
+      selectionEnds: touchSelectionEnds(),
     };
   };
+
+  // ---- text on touch ---------------------------------------------------------
+
+  /** The selected text's two ends, for the knobs a finger drags (touch only). */
+  const touchSelectionEnds = () => {
+    const edit = editor.editing();
+    if (!pan.touching() || !edit?.layout) return undefined;
+    const { anchor, focus } = edit.selection;
+    if (comparePos(anchor, focus) === 0) return undefined;
+    const [from, to] = orderRange(anchor, focus);
+    const start = caretSegment(edit.layout, from);
+    const end = caretSegment(edit.layout, to);
+    return start && end ? { start, end } : undefined;
+  };
+  /** The end of the selected text a finger is dragging, and the other end. */
+  let draggedEnd: { fixed: TextPos } | null = null;
+  const onSelectionEndDown = (which: 'start' | 'end', e: PointerEvent) => {
+    const edit = editor.editing();
+    if (!edit) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const { anchor, focus } = edit.selection;
+    const [from, to] = orderRange(anchor, focus);
+    draggedEnd = { fixed: which === 'start' ? to : from };
+    stage.setPointerCapture(e.pointerId);
+  };
+  /** Moves the dragged end of the selection; returns whether one is dragged. */
+  const moveSelectionEnd = (e: PointerEvent) => {
+    if (!draggedEnd) return false;
+    const layout = editor.editing()?.layout;
+    if (!layout) {
+      draggedEnd = null;
+      return false;
+    }
+    const pos = positionAt(layout, toSlide(e));
+    if (pos) editor.selectText(draggedEnd.fixed, pos);
+    return true;
+  };
+  /** Zooms in on a text box opened by touch while it shows small on screen. */
+  const zoomToText = (box: Box) => {
+    if (!stageHost) return;
+    const host = stageHost;
+    const wanted = Math.min(
+      (host.clientWidth * 0.9) / box.w,
+      fitScale() * 3,
+      4 * PX_PER_PT
+    );
+    if (scale() * box.w >= host.clientWidth * 0.6 || wanted <= scale()) return;
+    setZoom(wanted / PX_PER_PT);
+    const s = scale();
+    host.scrollLeft =
+      STAGE_MARGIN + (box.x + box.w / 2) * s - host.clientWidth / 2;
+    host.scrollTop = STAGE_MARGIN + box.y * s - host.clientHeight * 0.25;
+  };
+
+  /**
+   * When the on-screen keyboard (or anything else) shrinks the visible area
+   * while text is edited by touch, scrolls the caret back into view.
+   */
+  const keepCaretInView = () => {
+    const caret = overlay().caret ?? touchSelectionEnds()?.end;
+    if (!pan.touching() || !caret || !stageHost || !stage) return;
+    const stageBox = stage.getBoundingClientRect();
+    const hostBox = stageHost.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const bottom = Math.min(
+      hostBox.bottom,
+      viewport ? viewport.offsetTop + viewport.height : window.innerHeight
+    );
+    const y = stageBox.top + caret[1].y * scale();
+    const margin = 24;
+    if (y > bottom - margin) stageHost.scrollTop += y - (bottom - margin);
+    else if (y < hostBox.top + margin)
+      stageHost.scrollTop -= hostBox.top + margin - y;
+  };
+  onMount(() => {
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', keepCaretInView);
+    window.addEventListener('resize', keepCaretInView);
+    onCleanup(() => {
+      viewport?.removeEventListener('resize', keepCaretInView);
+      window.removeEventListener('resize', keepCaretInView);
+    });
+  });
 
   // Keep the hidden input next to the caret so IME candidate windows appear there.
   const inputPosition = () => {
@@ -2836,6 +2954,8 @@ export function PptxEditor() {
                           smartGuides={editor.guides() ?? undefined}
                           caret={overlay().caret}
                           textSelection={overlay().textSelection}
+                          selectionEnds={overlay().selectionEnds}
+                          onSelectionEndDown={onSelectionEndDown}
                           editing={!!editor.editing()}
                           onHandleDown={(kind, handle, e) => {
                             e.stopPropagation();
@@ -2843,6 +2963,32 @@ export function PptxEditor() {
                             editor.handleDown(kind, handle, toSlide(e));
                           }}
                         />
+                        <Show when={overlay().selectionEnds}>
+                          {(ends) => (
+                            <TextTouchBar
+                              // Kept on the slide: about half the bar's width in.
+                              x={Math.min(
+                                Math.max(
+                                  ((ends().start[0].x + ends().end[1].x) / 2) *
+                                    scale(),
+                                  130
+                                ),
+                                Math.max(130, slideW() * scale() - 130)
+                              )}
+                              // Below the top edge, with room for the bar.
+                              y={Math.max(
+                                Math.min(ends().start[0].y, ends().end[0].y) *
+                                  scale(),
+                                56
+                              )}
+                              readonly={readonly()}
+                              onCut={cutCommand}
+                              onCopy={copyCommand}
+                              onPaste={pasteCommand}
+                              onSelectAll={() => editor.selectAllText()}
+                            />
+                          )}
+                        </Show>
                         <textarea
                           ref={input}
                           data-testid="pptx-text-input"
