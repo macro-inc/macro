@@ -1099,6 +1099,9 @@ pub(crate) struct ApiContext {
     pub graphql_crm_mutation_context: graphql_crm::CrmMutationContext,
     pub graphql_initiative_context: graphql_initiative::InitiativeGraphqlContext,
     pub graphql_time_tracking_context: graphql_time_tracking::TimeTrackingGraphqlContext,
+    /// An agent teammate's mailbox for its team's admins, read through
+    /// email_service.
+    pub graphql_team_agent_mail_context: graphql_team_agent_mail::TeamAgentMailGraphqlContext,
     pub graphql_time_report_context: graphql_time_tracking::TimeReportGraphqlContext,
     pub graphql_database_rows_context: graphql_databases::DatabaseRowsGraphqlContext,
     /// The databases service's reads of the rows that reference a project.

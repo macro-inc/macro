@@ -3020,6 +3020,22 @@ async fn run_server() -> anyhow::Result<()> {
             time_report_service,
             entity_access_service.clone(),
         ),
+        graphql_team_agent_mail_context:
+            graphql_team_agent_mail::TeamAgentMailGraphqlContext::new(
+                Arc::new(team_agents::domain::oversight::AgentOversight::new(
+                    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+                    Some(flags.clone()),
+                    team_agents::outbound::email_service_mail::EmailServiceMailReader::new(
+                        &macro_service_urls::EmailServiceUrl::new()?,
+                        config.internal_api_key.to_string(),
+                    )
+                    .map_err(|error| anyhow::anyhow!("{error:?}"))?,
+                    team_agents::outbound::billing_model_costs::BillingAgentModelCosts(
+                        ai_billing::outbound::PgUsageReader::new(db.clone()),
+                    ),
+                )),
+                entity_access_service.clone(),
+            ),
         graphql_scheduled_action_context: ScheduledActionGraphqlContext::new(
             scheduled_action_read_service,
         ),
