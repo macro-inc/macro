@@ -16,7 +16,6 @@ where
     Time: Clock,
     SetupNotifier: SetupNotices,
 {
-    /// Carry out due fleet effects; returns how many ran.
     /// Install the environment's runtime on `computer_id` before its agent
     /// first starts. Never fails the hand-off: a lookup or install that
     /// fails, a guest that refuses (its agent already started, or a runtime
@@ -62,6 +61,7 @@ where
         }
     }
 
+    /// Carry out due fleet effects; returns how many ran.
     pub async fn run_fleet_effects(&self) -> Result<usize, ComputerError> {
         self.run_fleet_effects_until(std::future::pending()).await
     }
