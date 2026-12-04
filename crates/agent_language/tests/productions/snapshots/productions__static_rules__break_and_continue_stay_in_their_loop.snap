@@ -1,0 +1,43 @@
+---
+source: crates/agent_language/tests/productions/static_rules.rs
+expression: "reject_bodies(&[\"break;\", \"continue;\", \"if (a) { break; }\",\n\"while (a) { const f = () => { break; }; }\",\n\"for (const x of xs) { function g() { continue; } }\",])"
+---
+=== break;
+error[E-BREAK] 7:1
+    break;
+    ^^^^^^
+found: `break` outside a loop
+why:   `break` jumps within the loop around it, in the same function
+write: use `return` to leave a function, or move the statement into the loop
+
+=== continue;
+error[E-BREAK] 7:1
+    continue;
+    ^^^^^^^^^
+found: `continue` outside a loop
+why:   `continue` jumps within the loop around it, in the same function
+write: use `return` to leave a function, or move the statement into the loop
+
+=== if (a) { break; }
+error[E-BREAK] 7:10
+    if (a) { break; }
+             ^^^^^^
+found: `break` outside a loop
+why:   `break` jumps within the loop around it, in the same function
+write: use `return` to leave a function, or move the statement into the loop
+
+=== while (a) { const f = () => { break; }; }
+error[E-BREAK] 7:31
+    while (a) { const f = () => { break; }; }
+                                  ^^^^^^
+found: `break` outside a loop
+why:   `break` jumps within the loop around it, in the same function
+write: use `return` to leave a function, or move the statement into the loop
+
+=== for (const x of xs) { function g() { continue; } }
+error[E-BREAK] 7:38
+    for (const x of xs) { function g() { continue; } }
+                                         ^^^^^^^^^
+found: `continue` outside a loop
+why:   `continue` jumps within the loop around it, in the same function
+write: use `return` to leave a function, or move the statement into the loop

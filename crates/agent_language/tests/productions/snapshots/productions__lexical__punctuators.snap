@@ -1,0 +1,83 @@
+---
+source: crates/agent_language/tests/productions/lexical.rs
+expression: "reject_bodies(&[\"n = a & b;\", \"n = a | b;\", \"n = a ^ b;\", \"n = ~a;\",\n\"n = a << 1;\", \"n = a >> 1;\", \"n = a >>> 1;\", \"n &= 1;\", \"n >>>= 1;\",\n\"n = #a;\",])"
+---
+=== n = a & b;
+error[E-BITWISE] 7:7
+    n = a & b;
+          ^
+found: the bitwise operator `&`
+why:   it is not part of this language
+write: `Math` functions
+
+=== n = a | b;
+error[E-BITWISE] 7:7
+    n = a | b;
+          ^
+found: the bitwise operator `|`
+why:   it is not part of this language
+write: `Math` functions
+
+=== n = a ^ b;
+error[E-BITWISE] 7:7
+    n = a ^ b;
+          ^
+found: the bitwise operator `^`
+why:   it is not part of this language
+write: `Math` functions
+
+=== n = ~a;
+error[E-BITWISE] 7:5
+    n = ~a;
+        ^
+found: the bitwise operator `~`
+why:   it is not part of this language
+write: `Math` functions
+
+=== n = a << 1;
+error[E-BITWISE] 7:7
+    n = a << 1;
+          ^^
+found: the bitwise operator `<<`
+why:   it is not part of this language
+write: `Math` functions
+
+=== n = a >> 1;
+error[E-BITWISE] 7:7
+    n = a >> 1;
+          ^^
+found: the bitwise operator `>>`
+why:   it is not part of this language
+write: `Math` functions
+
+=== n = a >>> 1;
+error[E-BITWISE] 7:7
+    n = a >>> 1;
+          ^^^
+found: the bitwise operator `>>>`
+why:   it is not part of this language
+write: `Math` functions
+
+=== n &= 1;
+error[E-BITWISE] 7:3
+    n &= 1;
+      ^^
+found: the bitwise assignment `&=`
+why:   it is not part of this language
+write: `Math` functions
+
+=== n >>>= 1;
+error[E-BITWISE] 7:3
+    n >>>= 1;
+      ^^^^
+found: the bitwise assignment `>>>=`
+why:   it is not part of this language
+write: `Math` functions
+
+=== n = #a;
+error[E-CLASS] 7:5
+    n = #a;
+        ^
+found: a private name `#…`
+why:   it is not part of this language
+write: a plain object property

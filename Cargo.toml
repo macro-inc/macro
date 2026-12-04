@@ -484,6 +484,7 @@ readonly = "0.2"
 recursion = "0.5.4"
 redis = "1.0.3"
 regex = "1.11.1"
+regress = { version = "0.12.0", default-features = false, features = ["std"] }
 reqwest = { version = "0.13", default-features = false, features = [
   "form",
   "hickory-dns",
@@ -664,6 +665,12 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.turso_ext]
+opt-level = 2
+
+# The agent-language parser is recursive descent with a fixed nesting limit;
+# unoptimized frames are about 15 times larger and would overflow a 2 MB
+# thread stack (tests, dev hosts) below that limit.
+[profile.dev.package.agent_language]
 opt-level = 2
 
 # Retain Rust DWARF for local cache profiling while keeping release-level LLVM

@@ -1,0 +1,26 @@
+---
+source: crates/agent_language/tests/productions/lexical.rs
+expression: "reject_bodies(&[\"const 1a = 1;\", \"const a-b = 1;\", \"const let = 1;\"])"
+---
+=== const 1a = 1;
+error[E-SYNTAX] 7:7
+    const 1a = 1;
+          ^
+found: `1`
+why:   expected a name here
+
+=== const a-b = 1;
+error[E-INIT] 7:7
+    const a-b = 1;
+          ^
+found: a `const` without a value
+why:   a `const` is given its value where it is declared, and a pattern destructures a value
+write: a = …;
+
+=== const let = 1;
+error[E-RESERVED] 7:7
+    const let = 1;
+          ^^^
+found: `let` as a name
+why:   `let` is a reserved word in a module
+write: choose another name

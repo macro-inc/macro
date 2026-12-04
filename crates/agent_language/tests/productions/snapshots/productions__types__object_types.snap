@@ -1,0 +1,49 @@
+---
+source: crates/agent_language/tests/productions/types.rs
+expression: "reject_bodies(&[\"let t: { [key: string]: number };\", \"let t: { m(): void };\",\n\"let t: { readonly id: string };\", \"let t: { id: string id2: string };\",\n\"let t: { constructor: string };\", \"let t: { id };\",])"
+---
+=== let t: { [key: string]: number };
+error[E-SYNTAX] 7:10
+    let t: { [key: string]: number };
+             ^
+found: an index signature `[key: string]: T`
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: { m(): void };
+error[E-SYNTAX] 7:10
+    let t: { m(): void };
+             ^^
+found: a method signature in an object type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: { readonly id: string };
+error[E-SYNTAX] 7:10
+    let t: { readonly id: string };
+             ^^^^^^^^
+found: `readonly` in an object type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: { id: string id2: string };
+error[E-SYNTAX] 7:21
+    let t: { id: string id2: string };
+                        ^^^
+found: `id2`
+why:   expected `;`, `,` or `}` here
+
+=== let t: { constructor: string };
+error[E-BANNED] 7:10
+    let t: { constructor: string };
+             ^^^^^^^^^^^
+found: `constructor`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== let t: { id };
+error[E-SYNTAX] 7:13
+    let t: { id };
+                ^
+found: `}`
+why:   expected : here

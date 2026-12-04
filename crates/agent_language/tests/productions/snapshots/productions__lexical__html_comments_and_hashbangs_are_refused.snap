@@ -1,0 +1,27 @@
+---
+source: crates/agent_language/tests/productions/lexical.rs
+expression: "reject_programs(&[\"#!/usr/bin/env deno\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"export async function main({ macro }: CodeContext) {\\n  <!-- hidden\\n}\\n\",\n\"export async function main({ macro }: CodeContext) {\\n  let x = 3;\\n  while (x-->0) {}\\n}\\n\",])"
+---
+=== #!/usr/bin/env deno⏎export async function main({ macro }: CodeContext) {}
+error[E-COMMENT] 1:1
+    #!/usr/bin/env deno
+    ^^^^^^^^^^^^^^^^^^^
+found: a hashbang line `#!`
+why:   a module has no hashbang
+write: remove the first line
+
+=== export async function main({ macro }: CodeContext) {⏎  <!-- hidden⏎}
+error[E-COMMENT] 2:3
+      <!-- hidden
+      ^^^^
+found: `<!--`, an HTML-like comment marker
+why:   a module has no HTML-like comments; scripts would read the rest of the line as a comment
+write: use `//` for comments; for a comparison put spaces around the operators
+
+=== export async function main({ macro }: CodeContext) {⏎  let x = 3;⏎  while (x-->0) {}⏎}
+error[E-COMMENT] 3:11
+      while (x-->0) {}
+              ^^^
+found: `-->`, an HTML-like comment marker
+why:   a module has no HTML-like comments; scripts would read the rest of the line as a comment
+write: use `//` for comments; for a comparison put spaces around the operators

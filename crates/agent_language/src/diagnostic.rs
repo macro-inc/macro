@@ -248,7 +248,6 @@ impl ErrorCode {
         Self::Banned,
         Self::Angle,
         Self::Switch,
-        Self::Callee,
         Self::Char,
         Self::Regex,
         Self::Var,
@@ -492,7 +491,8 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
-    /// A diagnostic with every part given.
+    /// A diagnostic with every part given. Line breaks inside a part (from
+    /// quoted source) become single spaces, so each part stays on its line.
     pub fn new(
         code: ErrorCode,
         span: Span,
@@ -503,9 +503,9 @@ impl Diagnostic {
         Self {
             code,
             span,
-            found: found.into(),
-            why: why.into(),
-            write,
+            found: one_line(&found.into()),
+            why: one_line(&why.into()),
+            write: write.map(|write| one_line(&write)),
         }
     }
 
@@ -528,7 +528,14 @@ impl Diagnostic {
 
         let mut out = format!(
             "error[{}] {}:{}\n    {}\n    {}{}\nfound: {}\nwhy:   {}\n",
-            self.code, self.span.line, self.span.col, line_text.text, pad, carets, self.found, self.why
+            self.code,
+            self.span.line,
+            self.span.col,
+            line_text.text,
+            pad,
+            carets,
+            self.found,
+            self.why
         );
         if let Some(write) = &self.write {
             out.push_str("write: ");
@@ -537,6 +544,28 @@ impl Diagnostic {
         }
         out
     }
+}
+
+/// `text` with each line break and the white space around it replaced by
+/// one space.
+fn one_line(text: &str) -> String {
+    let is_break = |ch: char| matches!(ch, '\n' | '\r' | '\u{2028}' | '\u{2029}');
+    if !text.contains(is_break) {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    for (index, line) in text.split(is_break).enumerate() {
+        let line = if index == 0 {
+            line.trim_end()
+        } else {
+            line.trim()
+        };
+        if index > 0 && !line.is_empty() && !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(line);
+    }
+    out
 }
 
 /// The text of one source line, without its terminator.

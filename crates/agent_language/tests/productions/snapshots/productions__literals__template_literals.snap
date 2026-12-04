@@ -1,0 +1,34 @@
+---
+source: crates/agent_language/tests/productions/literals.rs
+expression: "reject_bodies(&[\"const t = `open ${a};\", \"const t = `${a, b}`;\",\n\"const t = `${}`;\", \"const t = `never closed\",])"
+---
+=== const t = `open ${a};
+error[E-SYNTAX] 7:11
+    const t = `open ${a};
+              ^
+found: a template that is never closed
+why:   a template literal ends with a backtick
+write: close the template with `
+
+=== const t = `${a, b}`;
+error[E-COMMA] 7:15
+    const t = `${a, b}`;
+                  ^
+found: the comma operator `,`
+why:   it is not part of this language
+write: separate statements
+
+=== const t = `${}`;
+error[E-SYNTAX] 7:14
+    const t = `${}`;
+                 ^
+found: `}`
+why:   expected an expression here
+
+=== const t = `never closed
+error[E-SYNTAX] 7:11
+    const t = `never closed
+              ^
+found: a template that is never closed
+why:   a template literal ends with a backtick
+write: close the template with `
