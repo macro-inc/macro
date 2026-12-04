@@ -27,7 +27,7 @@ const ENTITY_ICONS: Record<string, Component<{ class?: string }>> = {
   channels: ChatIcon,
   messages: ChatIcon,
   chats: ChatsIcon,
-  'external-chat': ChatsIcon,
+  external_chat: ChatsIcon,
   crm: BuildingsIcon,
   calls: PhoneIcon,
   meetings: VideoIcon,
