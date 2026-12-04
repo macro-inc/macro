@@ -123,7 +123,13 @@ import {
   StageMenuItems,
 } from '../components/stage-context-menu';
 import { usePptxEditorContext } from '../context/pptx-editor-context';
-import { caretSegment, positionAt, selectionQuads } from '../core/caret';
+import {
+  caretSegment,
+  positionAt,
+  type SelectUnit,
+  selectionQuads,
+} from '../core/caret';
+import { afterMove, type ClickRun, nextClick } from '../core/click-count';
 import {
   equationAt,
   equationOfSelection,
@@ -449,9 +455,9 @@ export function PptxEditor() {
   const focusStage = () => stage?.focus({ preventScroll: true });
   const refocus = () => (editor.editing() ? focusInput() : focusStage());
 
-  const startEditing = async (shape: number, at?: Point) => {
+  const startEditing = async (shape: number, at?: Point, unit?: SelectUnit) => {
     setTableRange(null);
-    await editor.startEditing(shape, at);
+    await editor.startEditing(shape, at, undefined, unit);
     focusInput();
   };
   const stopEditing = () => {
@@ -823,8 +829,12 @@ export function PptxEditor() {
 
   // ---- pointer ---------------------------------------------------------------
 
+  let clickRun: ClickRun | null = null;
   const onPointerDown = (e: PointerEvent) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0) {
+      clickRun = null;
+      return;
+    }
     if (cellEdit())
       fireAndForget(
         commitCell(
@@ -835,6 +845,7 @@ export function PptxEditor() {
       );
     const at = toSlide(e);
     if (painter.active() && paintAt(at)) {
+      clickRun = null;
       e.preventDefault();
       return;
     }
@@ -847,6 +858,7 @@ export function PptxEditor() {
       // A click outside the text being edited ends editing; Ctrl+drag
       // copies the guide, as in PowerPoint.
       if (editor.editing()) editor.stopEditing();
+      clickRun = null;
       guides.begin(guide, at, toggle);
       e.preventDefault();
       focusStage();
@@ -858,11 +870,20 @@ export function PptxEditor() {
       const pos = positionAt(editLayout, at);
       const link = pos && linkAt(editLayout, pos);
       if (link) {
+        clickRun = null;
         e.preventDefault();
         followLink(link);
         return;
       }
     }
+    // Only presses that reach text count toward a double or triple click.
+    clickRun = nextClick(clickRun, {
+      x: e.clientX,
+      y: e.clientY,
+      time: e.timeStamp,
+      button: e.button,
+    });
+    const clicks = clickRun.count;
     const t = !e.shiftKey && !toggle && !readonly() ? tableHit(at) : undefined;
     if (t) {
       const edit = editor.editing();
@@ -890,7 +911,7 @@ export function PptxEditor() {
         return;
       }
       if (sameCell) {
-        editor.pointerDown(at, { shift: false, detail: e.detail });
+        editor.pointerDown(at, { shift: false, clicks });
         e.preventDefault();
         focusInput();
         tableGesture = {
@@ -907,7 +928,7 @@ export function PptxEditor() {
       if (!editor.selectedIds().includes(t.shape.id)) {
         if (edit) editor.stopEditing();
         setTableRange(null);
-        editor.pointerDown(at, { shift: false, detail: e.detail });
+        editor.pointerDown(at, { shift: false, clicks });
         tableGesture = { kind: 'frame', shape: t.shape.id, from: t.cell, at };
         e.preventDefault();
         focusStage();
@@ -934,12 +955,12 @@ export function PptxEditor() {
       const slide = session.currentSlide();
       smartArt.pointerDown(slide ? hitTest(slide.shapes, at) : undefined, at);
     }
-    editor.pointerDown(at, { shift: e.shiftKey, toggle, detail: e.detail });
+    editor.pointerDown(at, { shift: e.shiftKey, toggle, clicks });
     if (editor.editing()) {
       e.preventDefault();
       focusInput();
       // A click on an equation selects it whole (double-click edits its text).
-      if (!e.shiftKey) pickEquationAt(at, e.detail >= 2);
+      if (!e.shiftKey) pickEquationAt(at, clicks >= 2);
     } else {
       focusStage();
     }
@@ -977,6 +998,7 @@ export function PptxEditor() {
       );
       return;
     }
+    clickRun = afterMove(clickRun, { x: e.clientX, y: e.clientY });
     if (guides.drag()) {
       guides.move(at, { copy: e.ctrlKey || e.metaKey, free: e.altKey });
       return;
@@ -1070,9 +1092,11 @@ export function PptxEditor() {
       if (node) smartArt.startEditing(node.id);
       return;
     }
+    // A double-click on text starts editing with the word under it
+    // selected, as in PowerPoint and Google Slides.
     if (hit.textEditable)
       fireAndForget(
-        startEditing(hit.id, at).then(() => pickEquationAt(at)),
+        startEditing(hit.id, at, 'word').then(() => pickEquationAt(at)),
         'pptx-editor'
       );
   };
