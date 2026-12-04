@@ -50,7 +50,11 @@ drops it unless no other word is left, as in `OR -draft`), so `tea OR coffee`
 matches both words and no result marks "or"; find in a channel and chat names
 keep it inside the phrase they match (`more or less`). Typed in quotes
 (`"OR"`, `“or”`) it is a word to find, joins nothing, and channel names keep
-it (`split_operator_terms`, `splitOperatorTerms`). `type:` also takes plurals, the Search view's names
+it (`split_operator_terms`, `splitOperatorTerms`). So is any term typed in
+quotes from its start: `"from:me"`, `“type:doc”` and `"-plan"` are searched
+as text, never drawn, read as an operator or left out, in Search, Mail and a
+channel's find bar; a quote after an operator's name or a minus
+(`tag:"team offsite"`, `-"team lunch"`) still holds its value or phrase. `type:` also takes plurals, the Search view's names
 (`tasks`, `documents`, `mail`), `event(s)` and `meeting(s)` for calendar
 events (offered by the name being typed: `type:mee` offers `type:meeting`)
 and Drive's file types (`type:pdf`, `type:md`, `type:video`,

@@ -299,9 +299,11 @@ per-entity-type search plus a unified search across them — mounted into
   `apply_names`, assignees as a property filter it returns. `OR` (in any case) between two of the same
   operator joins their values, and every other `OR` is dropped from the
   terms unless no other word is left to find (`OR -draft`): `tea OR coffee`
-  searches both words, so no row marks "or". An `OR` typed in quotes is a
-  word: `split_operator_terms` keeps its quotes for the reader, which
-  searches it without them (`as_searched`). Chat and company names match
+  searches both words, so no row marks "or". A term typed in quotes from
+  its start (`"OR"`, `"from:me"`, `"-draft"`, `TypedTerm::is_quoted`) is
+  text to find: `split_operator_terms` keeps its quotes through both
+  operator readers and the minus, and `limited_terms` searches it without
+  them (`as_searched`). Chat and company names match
   their words as one phrase, so `name_search_term` puts back an `OR` between
   two words; channel names match word by word and drop it, from the terms as
   typed so a quoted one stays (`channel_name_search_term`), in `/search` and
