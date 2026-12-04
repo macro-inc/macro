@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Duration, Utc};
 use feature_flags::FeatureFlags;
+use macro_kms::SealedEnvelope;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{
     collections::HashMap,
@@ -12,7 +13,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 pub mod token;
-use token::{EncryptedMicrosoftToken, MicrosoftRefreshToken, MicrosoftTokenCipher};
+use token::{MicrosoftRefreshToken, MicrosoftTokenCipher};
 
 #[cfg(test)]
 mod test;
@@ -102,7 +103,7 @@ pub struct StoredGrant {
     pub revision: i64,
     pub owner: String,
     pub email: String,
-    pub envelope: EncryptedMicrosoftToken,
+    pub envelope: SealedEnvelope,
     /// When Microsoft last refused this grant's refresh; `None` once a
     /// refresh works again.
     pub refresh_refused_at: Option<DateTime<Utc>>,
@@ -181,7 +182,7 @@ pub trait MicrosoftGrantRepository: Send + Sync {
         &self,
         attempt: &LinkAttempt,
         identity: &VerifiedGrant,
-        envelope: &EncryptedMicrosoftToken,
+        envelope: &SealedEnvelope,
         grant_id: Uuid,
     ) -> Result<(), MicrosoftAuthError>;
     /// Resolves an active Outlook link's exact grant generation; never accepts a
@@ -212,7 +213,7 @@ pub trait MicrosoftGrantRepository: Send + Sync {
         &self,
         grant: &StoredGrant,
         lease: Uuid,
-        envelope: &EncryptedMicrosoftToken,
+        envelope: &SealedEnvelope,
         scopes: &[String],
     ) -> Result<bool, MicrosoftAuthError>;
     /// Gives the lease back. `refused` records that Microsoft refused the
