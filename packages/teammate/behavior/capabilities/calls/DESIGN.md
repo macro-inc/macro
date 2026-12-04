@@ -51,7 +51,10 @@ it nor its brain's tools can read the enrollment's secrets.
   `rejoinExit`; the watcher starts it again at once (`Tries.rejoin`), with
   `rejoined`, and the new join reads the new voice, says `backLine` instead
   of hello, and reopens the same Pi session, so the brain keeps the
-  conversation. Only the join that ends the call records it. A call it
+  conversation. Only the join that ends the call records it: the join that
+  leaves writes what was said so far to the call's `carried.json`
+  (`CallsPaths.carried`), and the rejoin starts from it, so the saved
+  transcript has the whole call when Macro has none. A call it
   placed (rejoining would ring again) or one with only agents on it (the
   other agent, alone, would leave) keeps its voice; the new one is for the
   next call.
