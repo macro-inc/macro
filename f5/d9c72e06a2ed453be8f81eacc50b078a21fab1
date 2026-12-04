@@ -1,0 +1,14 @@
+apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts
+  h_659b58cf3b37bf 2814,27603,44487,44562
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f5d9c72e06a2ed453be8f81eacc50b078a21fab1",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

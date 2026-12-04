@@ -1,0 +1,20 @@
+apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx
+  s_2862e6b7138d9f::t_e129ccdcdd77de 782-783
+  s_2862e6b7138d9f::t_6ea9ea830f9197 18-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a7e31008bbbb6d211907729c58447ced5baa2860",
+  "prompts": {},
+  "sessions": {
+    "s_2862e6b7138d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1958390d-26d3-4be5-a35d-a15a8bd8de43",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

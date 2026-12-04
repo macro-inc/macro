@@ -1,0 +1,27 @@
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_6fbe4572bb4747::t_48752314dd11f7 90,102-103
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_6fbe4572bb4747::t_51f8a98fab1d50 757-758,814,820,828
+packages/sdk/src/entities/routines/routine.ts
+  s_6fbe4572bb4747::t_9317c8144ddb93 479-544,718-752
+packages/sdk/src/macro.ts
+  s_6fbe4572bb4747::t_046d89363cc78a 217-221
+packages/sdk/src/utils/verbs.ts
+  s_6fbe4572bb4747::t_ec214b8e9a2f34 96,109-110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6d7d1c670863a3747f5392058ae8c5f7e34c720f",
+  "prompts": {},
+  "sessions": {
+    "s_6fbe4572bb4747": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "592b4561-1c6b-4476-854a-de34fd787736",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

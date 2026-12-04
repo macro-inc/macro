@@ -1,0 +1,23 @@
+apps/web/src/features/channel/Call/tests/create-recording-consent.test.ts
+  s_2bd55908c4edba::t_23165160fc6614 1-123
+apps/web/AGENTS.md
+  s_2bd55908c4edba::t_e0ac858429c4ca 1732
+apps/web/src/features/channel/Call/discussion/browser-test/recording-consent.browser.e2e.ts
+  s_2bd55908c4edba::t_a51c0cf21ddf1e 115-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a93b8af1d1b0f1998b5181032d5b0940e30bd7ce",
+  "prompts": {},
+  "sessions": {
+    "s_2bd55908c4edba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db5ea08f-f96b-4741-9b5b-cd5851b2a78b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

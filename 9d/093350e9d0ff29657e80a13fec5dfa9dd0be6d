@@ -1,0 +1,31 @@
+crates/coding_agent_worker/src/bot/service/test.rs
+  s_4249cdbcd77214::t_c87ab9e4f2605a 48-49,52,54-59,99-127,130
+  s_7f8574b2e66784::t_9837940656ad6e 3-5,128-129,131-140
+crates/coding_agent_worker/src/bot/service.rs
+  s_4249cdbcd77214::t_0313b44b11f50e 155,341-348,363,365-370,374,376
+  s_7f8574b2e66784::t_287fade4d9dcb3 80,142-154,156-158,162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9d093350e9d0ff29657e80a13fec5dfa9dd0be6d",
+  "prompts": {},
+  "sessions": {
+    "s_4249cdbcd77214": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6bc2ca7-ca44-4e82-b3ab-251667fd87f7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7f8574b2e66784": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f531f61-566f-4b84-bd3c-c78260ba6419",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

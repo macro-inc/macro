@@ -1,0 +1,25 @@
+packages/teammate/AGENTS.md
+  s_0253a18a4a87ca::t_14c5f875789e14 22
+packages/teammate/eval/fixtures/chat.ts
+  s_0253a18a4a87ca::t_d6226e254c776c 2,5-13,19,201-240,478-551
+packages/teammate/eval/fixtures/index.ts
+  s_0253a18a4a87ca::t_f833ae71c708c6 3-5
+packages/teammate/eval/test/eval.test.ts
+  s_0253a18a4a87ca::t_51670b1865d839 49,54,64,366-400
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7b637889aa8aa00549a31b0e4778d0c8b12fd9b0",
+  "prompts": {},
+  "sessions": {
+    "s_0253a18a4a87ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5dbc8458-3b6d-4745-9bd6-d001c0d981a3",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

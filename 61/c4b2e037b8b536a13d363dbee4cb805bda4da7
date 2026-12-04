@@ -1,0 +1,203 @@
+packages/sdk/specs/storage.json
+  s_5453e5aee01a0d::t_2ff600155ce53c 4007-4016,4063-4143,38142,38210-38216,38229,38497-38544,38594-38596,38604-38607,38629-38632
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_78fe551b88c731::t_5d6fe47debab2b 4206-4210,4231-4235,4528-4532,4553-4557,4887-4922,4939,5185-5189,5210-5214,5347-5376,5570-5574,5595-5599,5640-5644,5665-5669
+apps/web/src/features/meetings/context/meeting-session.ts
+  s_5453e5aee01a0d::t_904d3d85d162ae 20-23
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_78fe551b88c731::t_c38c1d0065ac2b 400-404,1828
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecord.ts
+  s_78fe551b88c731::t_e661d05a82622a 16,64-68,77
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecordingPartRecordingStartedAt.ts
+  s_78fe551b88c731::t_5b6e332b844ffd 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecordingPart.ts
+  s_78fe551b88c731::t_f860a28fba8230 1-30
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callTokenResponse.ts
+  s_78fe551b88c731::t_8330b4b94f1cd9 16-18,33-35
+packages/sdk/generated/storage/sdk.gen.ts
+  s_5453e5aee01a0d::t_696a63e4d47757 5,771-778
+  s_78fe551b88c731::t_0e7801117a6564 779-780
+apps/web/src/features/meetings/primitives/meeting-session.test.ts
+  s_5453e5aee01a0d::t_8103460db053c5 25-26
+apps/web/src/features/channel/Call/tests/native-call-lifecycle.test.ts
+  s_5453e5aee01a0d::t_eed5f5c5b5708f 63-64,77-78,551-552,614-615,695-696
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecordingResumed.ts
+  s_78fe551b88c731::t_d3ebb72b69bea5 1-17
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_78fe551b88c731::t_e6ee4c5a4eb28b 4007-4016,4063-4143,38142,38210-38216,38229,38497-38544,38594-38596,38604-38607,38629-38632
+apps/web/src/lib/service-clients/service-storage/generated/schemas/getCallRecordingParams.ts
+  s_78fe551b88c731::t_0bde6d7e4b663b 1-15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecordRecordingStoppedAt.ts
+  s_78fe551b88c731::t_b5f1a5319b9e36 10
+apps/web/src/features/meetings/primitives/new-meeting.test.ts
+  s_5453e5aee01a0d::t_090242bdb5488a 35-36
+apps/web/src/features/channel/Call/tests/call-session-controller.test.ts
+  s_5453e5aee01a0d::t_08fc66061dea46 30-31
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecordingPartRecordingUrl.ts
+  s_78fe551b88c731::t_1ab2f94215a0d3 1-13
+apps/web/src/lib/queries/call/call.test.tsx
+  s_6e7ec790b8f20c::t_6920b27053e1d0 132
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecordingPartStoppedAt.ts
+  s_78fe551b88c731::t_ed0ae8bf8adc6e 1-11
+packages/sdk/src/coverage/skipped.ts
+  s_5453e5aee01a0d::t_c070cadf749126 398
+  s_b59b0df5d455f4::t_ae8924803b1a04 395-396
+apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts
+  s_5453e5aee01a0d::t_4ba217610b66ed 33-34
+packages/sdk/generated/storage/types.gen.ts
+  s_5453e5aee01a0d::t_0f825e34a3270e 2839-2845,2859,3039-3084,3133-3137,3162-3166,29082-29089,29107-29142
+  s_78fe551b88c731::t_c087f34ca2f238 29143
+apps/web/src/features/meetings/views/meeting-page-auth.test.tsx
+  s_5453e5aee01a0d::t_ed58e2f6905d0c 114-115
+apps/web/src/features/block-call/queries/recording-download.test.ts
+  s_6e7ec790b8f20c::t_188efcea45c60a 19
+apps/web/src/lib/analytics/app-events.ts
+  s_78afb557be9b92::t_b1abb2e2f8267d 360-361
+apps/web/src/components/icon/system/README.md
+  s_7dabb2f36943ba::t_6b33401ab30bf0 165-166
+apps/web/src/features/channel/Call/primitives/create-call-recording.ts
+  s_b59b0df5d455f4::t_e7568ae74c4948 3,27-28,34-36,52-66,68,70,72-90,95-97,106-109,111-116,124-125,131-133,137-144,150-152,166-167,175-176,189-211,215-216,218,220-239,241
+  s_5cd5a58373a419::t_cb7205948176a3 153
+apps/web/src/features/channel/Call/discussion/browser-test/playwright.config.ts
+  s_5cd5a58373a419::t_2f2b554464f6dd 10
+apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
+  s_695cafe799631b::t_4a22d4089faecd 20-22,28-31,56-70,72,75-76,81-84,108
+  s_78fe551b88c731::t_15815d0fc32fee 109
+apps/web/src/features/channel/Call/primitives/create-recording-consent.ts
+  s_02398198606367::t_52844fffa6da04 123-124,139-163
+  s_78fe551b88c731::t_b32f8123e00b74 164-165
+apps/web/AGENTS.md
+  s_cedfcd8d35bb6e::t_e9acd3ff4ff906 567-570
+apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx
+  s_78fe551b88c731::t_bbe1c4506cc418 228-230
+docs/agent-guide/calls.md
+  s_cedfcd8d35bb6e::t_d5944888d59ded 871,873-875,881-941
+apps/web/src/features/channel/Call/CallEventSync.tsx
+  s_78afb557be9b92::t_c46bac3b14cf96 27-28
+apps/web/src/features/channel/Call/discussion/browser-test/resume-recording.browser.e2e.ts
+  s_78fe551b88c731::t_6587f46aded183 41-44,185-195,207-208,214,226-229
+  s_5cd5a58373a419::t_cbc16f75999c15 1-40,45-184,196-206,209-213,215-225,230-244
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
+  s_be8ce2c78c515d::t_50354ca65184e8 216,219-220,226-233,236-237,249-254,256,259-260,271-278,286-290,396-398
+  s_78fe551b88c731::t_0f719d2cb1d912 234-235,299-300,306
+  s_78fe551b88c731::t_64694b67486bad 291
+apps/web/src/lib/service-clients/service-call/client.ts
+  s_b59b0df5d455f4::t_6600825f6b6568 9-10,31-32,346-355
+  s_78fe551b88c731::t_95976c505c7ec4 356
+apps/web/src/lib/queries/call/call.ts
+  s_02398198606367::t_30115cfa24e815 59-71
+  s_78fe551b88c731::t_770e0783a4546c 58
+apps/web/src/features/channel/Call/call-events.ts
+  s_78afb557be9b92::t_5e2af8e65d62b0 40-45,104-115,124-125,136,232-246,262,331-335
+  s_78fe551b88c731::t_a994fe32c0414d 336-337
+apps/web/src/features/channel/Call/CallContext.tsx
+  s_78afb557be9b92::t_7d52e62f2b8f33 18,513,519-525,1896-1925,1927-1928,1934,1936,2159-2161
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_b59b0df5d455f4::t_8581bed93c1dd3 181-184,276,278-282
+apps/web/src/features/channel/Call/components/CallMoreMenu.tsx
+  s_7dabb2f36943ba::t_0f76f34d8c3dce 8,394-404,413
+apps/web/src/features/channel/Call/tests/create-call-recording.test.ts
+  s_7dabb2f36943ba::t_5d7391b25ed6f5 2,11,14,20,25-29,42,45-51,73-75,79-83,95,97,99,209-388,479-562
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_7dabb2f36943ba::t_6d313164c7d9e4 61-64,107-111,514-523,874-884
+  s_78fe551b88c731::t_0a33b6a39bc7a3 885
+apps/web/src/features/channel/Call/discussion/browser-test/stop-recording.browser.e2e.ts
+  s_5453e5aee01a0d::t_9332d41df5014c 41-44
+  s_5cd5a58373a419::t_2bba2c550d7773 59-61,78,83,111,113,115-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "61c4b2e037b8b536a13d363dbee4cb805bda4da7",
+  "prompts": {},
+  "sessions": {
+    "s_02398198606367": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7e6f08b-f68b-4e28-8e04-4554939c40dc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5453e5aee01a0d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e2eed11-81c4-4fd3-8c68-8de73f5fef53",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5cd5a58373a419": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c7e2bfc-67a8-4397-acab-d193afdaa4f3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_695cafe799631b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1bc62c68-1b4e-4243-bba7-d22f0052d31c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6e7ec790b8f20c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "83d539dd-9446-47eb-8837-a5ec24290422",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_78afb557be9b92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5c9dca12-9b19-48d9-bead-4d77cc473f1a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_78fe551b88c731": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cb771976-e070-4cfa-b8c3-58ce39c4016a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7dabb2f36943ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4edf9fae-b7f1-4d2e-b181-1610aadb4d33",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b59b0df5d455f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70339a28-22c9-4b4d-9e39-10274768ad38",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_be8ce2c78c515d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be1c7864-8c43-4f8a-806b-859ea19c05c4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_cedfcd8d35bb6e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "18ccdb8a-34ff-49f2-86ea-eef5a67eabc1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+apps/web/src/lib/queries/call/call.ts
+  s_db2cff0e3940ac::t_26c608c278262a 73-85
+  s_db2cff0e3940ac::t_820cdb1fe1142e 72
+apps/web/src/lib/service-clients/service-call/client.ts
+  s_db2cff0e3940ac::t_a1dea1632409a5 46-48,50-53,364-374
+  s_db2cff0e3940ac::t_dd61ff51cbfe76 49
+  s_db2cff0e3940ac::t_0e193c32e05256 375
+apps/web/src/features/channel/Call/CallContext.tsx
+  s_db2cff0e3940ac::t_26c608c278262a 18,526-528,1943,2170-2172
+  s_db2cff0e3940ac::t_acd10a89bb2ab4 513
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
+  s_db2cff0e3940ac::t_7093daace65827 215-216,233-235,272-277,302,310-312,425-427
+apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx
+  s_db2cff0e3940ac::t_5a69f3b67df8c1 213-214
+  s_db2cff0e3940ac::t_9a450ad90d471f 215
+apps/web/src/features/channel/Call/CallEventSync.tsx
+  s_db2cff0e3940ac::t_faa9c997e5d359 29-30
+apps/web/src/features/channel/Call/call-events.ts
+  s_db2cff0e3940ac::t_faa9c997e5d359 46-51,122-132,142-143,155,266-279,296,372-376
+  s_db2cff0e3940ac::t_bf6f69274aaec6 377-378
+apps/web/src/features/channel/Call/primitives/create-call-recording.ts
+  s_db2cff0e3940ac::t_d1f9801d513667 28
+  s_db2cff0e3940ac::t_1d2bab378816e0 3,29-30,32-37,42,61-62,68,82,84,87-88,96-97,102-103,108-111,123-129,148-159,163,175,198,241,257-283,288-290,293,296,301-303
+apps/web/src/features/channel/Call/tests/call-events.test.ts
+  s_db2cff0e3940ac::t_05fe6b2b549260 16,22,119-135
+  s_db2cff0e3940ac::t_1e3e9484952b62 136-137
+apps/web/src/features/channel/Call/tests/create-call-recording.test.ts
+  s_db2cff0e3940ac::t_05fe6b2b549260 2,21,77-79,87-90,103,107-115,385-487,493-495,513-517
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "557905423533f2bf5f27bf09c7bb426055fc57c6",
+  "prompts": {},
+  "sessions": {
+    "s_db2cff0e3940ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1852db9c-f24c-4189-a3bd-1c5cf048abef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

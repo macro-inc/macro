@@ -1,0 +1,89 @@
+crates/mesh_man/convert/Cargo.toml
+  s_7653959566160f::t_39ad5d37949ed7 1-16
+crates/mesh_man/src/pulse.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-89
+crates/mesh_man/assets/SOURCES.md
+  s_7653959566160f::t_39ad5d37949ed7 1-62
+crates/mesh_man/examples/spin.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-233
+crates/mesh_man/src/assets.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-114
+crates/mesh_man/src/figure.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-337
+crates/mesh_man/src/figures/cyborg.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-560
+crates/mesh_man/src/palette.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-294
+crates/mesh_man/Cargo.toml
+  s_7653959566160f::t_39ad5d37949ed7 1-15
+crates/mesh_man/convert/src/format.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-115
+crates/mesh_man/convert/src/mesh.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-293
+crates/mesh_man/convert/README.md
+  s_7653959566160f::t_39ad5d37949ed7 1-41
+crates/mesh_man/convert/src/main.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-741
+crates/mesh_man/src/figures/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-131
+crates/mesh_man/src/figures.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-53
+crates/mesh_man/src/widget.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-606
+crates/mesh_man/src/figures/xray.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-775
+crates/mesh_man/src/model.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-718
+crates/mesh_man/src/project.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-49
+crates/mesh_man/src/figures/common.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-548
+crates/mesh_man/examples/frames.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-104
+crates/mesh_man/src/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-399
+crates/mesh_man/src/lib.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-364
+Cargo.toml
+  s_7653959566160f::t_0673447262d9e5 6
+  s_7653959566160f::t_ed16972d29feff 5
+  s_7653959566160f::t_ffd92d2988477a 158,354
+.gitignore
+  s_7653959566160f::t_ed16972d29feff 76-77
+crates/mesh_man/convert/src/rig.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-251
+crates/mesh_man/src/figures/neural.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-373
+crates/mesh_man/AGENTS.md
+  s_7653959566160f::t_39ad5d37949ed7 1-77
+crates/mesh_man/CLAUDE.md
+  s_7653959566160f::t_3f9ba372321b6c 1
+crates/mesh_man/convert/Cargo.lock
+  s_7653959566160f::t_714c03001e0a92 1-593
+crates/mesh_man/src/figures/snapshots/mesh_man__figures__test__cyborg_frame_zero_snapshot.snap
+  s_7653959566160f::t_55201b8bf7cdeb 1-39
+crates/mesh_man/src/figures/snapshots/mesh_man__figures__test__neural_frame_zero_snapshot.snap
+  s_7653959566160f::t_dfe2b5ec8d14d1 1-39
+crates/mesh_man/src/figures/snapshots/mesh_man__figures__test__xray_frame_zero_snapshot.snap
+  s_7653959566160f::t_43372bde31c43d 1-39
+crates/mesh_man/src/snapshots/mesh_man__test__frame_zero_snapshot.snap
+  s_7653959566160f::t_3551a431b50414 1-34
+crates/mesh_man/src/snapshots/mesh_man__test__quarter_turn_snapshot.snap
+  s_7653959566160f::t_6222eb6c342428 1-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "12c8a38d83d9321c01dc42172e60847f5b13d0a3",
+  "prompts": {},
+  "sessions": {
+    "s_7653959566160f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057b8a1-c39c-4daf-8508-14259b472906",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

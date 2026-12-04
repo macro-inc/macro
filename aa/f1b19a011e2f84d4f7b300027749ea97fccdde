@@ -1,0 +1,21 @@
+apps/web/src/features/agent-setup/core/agent-setup-markdown.ts
+  s_878b558444c6e5::t_59659e8aaefaf4 55-60
+crates/user_api_key/src/outbound/pg_user_api_keys_repo/tests.rs
+  s_878b558444c6e5::t_1b53c685f2e0df 278-281,286-289,293-298,303-306,318-323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aaf1b19a011e2f84d4f7b300027749ea97fccdde",
+  "prompts": {},
+  "sessions": {
+    "s_878b558444c6e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "574ba249-a8a5-4201-b3ba-2b176094280a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
