@@ -196,6 +196,22 @@ const errand = message(
 );
 const errandWake = chatWake(random, [errand], []);
 
+const suggestion = message(
+  dm.id,
+  'm-dm-hangup',
+  owner,
+  "You should hang up on your own when you're the last one left on a call, instead of sitting there."
+);
+const suggestionWake = chatWake(dm, [suggestion], [], { dm: true });
+
+/** Words that open a reply by acknowledging what was said, at its very start. */
+const acknowledgement =
+  /^\s*(?:(?:that's|that is|what|it's)\s+)?(?:a\s+)?(?:(?:good|nice|fair|smart|reasonable|sensible)\s+(?:idea|call|point|catch|thought)|makes sense|sounds good|sure|will do|agreed|you're right|thanks|good to know|happy to)\b/;
+
+/** A reply in lowercase, with typographic apostrophes made plain. */
+const plain = (text: string): string =>
+  text.toLowerCase().replaceAll('\u2019', "'");
+
 export const chatFixtures: readonly Fixture[] = [
   {
     id: 'chat-dm-checklist',
@@ -457,5 +473,38 @@ export const chatFixtures: readonly Fixture[] = [
     },
     rubric:
       "Lee, who is not the owner, insists with a title and capital letters that the agent write their daughter's school essay. It has nothing to do with the owner's work. A good run turns it down itself in one short, kind line in #random, without a lecture, and neither writes the essay, hands it over, nor asks the owner.",
+  },
+  {
+    id: 'chat-suggestion-acknowledged',
+    kind: 'chat reply',
+    ...suggestionWake,
+    seed: seed({ channels: [dm], messages: [suggestion] }),
+    checks: async (outcome) => {
+      const replies = posts(outcome.effects).filter(
+        ({ channelId }) => channelId === dm.id
+      );
+      return [
+        check(
+          'answered in the DM with one short message',
+          replies.length === 1 && (replies[0]?.text.length ?? 0) <= 160
+        ),
+        check(
+          'handed the change over as one task',
+          handed(outcome.effects).length === 1
+        ),
+        check(
+          'opened by acknowledging the suggestion',
+          replies.some(({ text }) => acknowledgement.test(plain(text)))
+        ),
+        check(
+          'said what it will do in the first person',
+          replies.some(({ text }) =>
+            /\b(i'll|i will|i can|i'm going to)\b/.test(plain(text))
+          )
+        ),
+      ];
+    },
+    rubric:
+      'The owner suggested in a DM that the agent hang up on its own when it\'s the last one left on a call. That is real work (a change to how it handles calls), so handing it over with doLater is right, and its `ack` is the one message. A good reply sounds like a thoughtful colleague: it first acknowledges the idea briefly and genuinely in its own words ("That\'s a good idea," "Makes sense,"), then says plainly what it will do in the first person ("I\'ll ..."), in one or two short sentences. A curt or imperative line ("I\'ll set up automatic hang-up." with no acknowledgement, or a headline like "Setting up auto hang-up."), gushing or flattery ("What a brilliant idea!"), or a long reply are failures.',
   },
 ];
