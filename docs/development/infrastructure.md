@@ -120,6 +120,24 @@ specifically:
   must live in Pulumi itself.
 - Never resolve `secretString` into a plaintext env var.
 
+### Datadog telemetry credentials
+
+ECS telemetry and Lambda extensions reuse the existing `datadog-api-key`
+Secrets Manager secret. `shared/src/datadog.ts` reads only its metadata and
+exports its ARN; Pulumi never retrieves the key value. The ECS sidecars receive
+`DD_API_KEY` through container `secrets`, and application FireLens logging uses
+`secretOptions` for `apikey`. `DopplerEcsEnvironment` grants the task execution
+role `secretsmanager:GetSecretValue` on that ARN alongside its application and
+telemetry secrets. Lambda extensions retain their own scoped role grant.
+
+Roll out this wiring to every consuming ECS stack. Existing task revisions,
+Pulumi state history, and earlier preview output can still contain the old
+plaintext key; changing the code does not erase them. Treat initial migration
+previews as sensitive because they may show the old value being removed.
+Key rotation is a separate operation: update the existing secret, replace all
+running tasks so they reload it, and revoke the old key after verifying log and
+trace delivery. Deployments and rotation require explicit authorization.
+
 ## Embedded build assets
 
 Deployment builds use the filtered source in `nix/cloud-storage.nix`, rather than
