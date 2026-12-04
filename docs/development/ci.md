@@ -99,7 +99,10 @@ that failed with their step, and the test cases the JUnit reports name
 (artifacts `main-tests-report-*`: the Vitest shards and each nextest run,
 including the Deno and OpenSearch ones). The functional and browser suites
 write no JUnit report, and a job that failed before its tests ran has none:
-the message then names only the job and step.
+the message then names only the job and step. A failure stops nothing behind
+it: nextest runs every workspace test, the Deno and OpenSearch runs follow a
+failed workspace run, and the browser suites after the sign-up suite run
+when an earlier one fails, so one alert names every failure.
 
 1. Open the run and the failed job's log.
 2. Run the failing test locally: `bun run test <file>` in `apps/web`,
