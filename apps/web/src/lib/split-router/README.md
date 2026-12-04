@@ -54,6 +54,16 @@ panes keep their tiles: `layoutOf` says how a pane tiles, open or parked;
 `showLayout` brings a group back in its tiles; and snapshots of parked panes
 and `layoutFromHref` carry them.
 
+## Removed entries
+
+`removeEntries` drops a pane's entries that show something gone, such as a
+deleted project. The router then tells its history adapter which entry ids it
+dropped (`forget`), and the browser's Back and Forward pass over browser
+entries that show one in any pane, continuing the same way as the router's own
+Back does; with no known entry beyond, the traversal returns where it started.
+The adapters keep the ids in the tab's `sessionStorage`, so a reload behaves
+the same.
+
 ## Outlets
 
 An outlet outside a pane renders the first available pane. While no pane exists,
