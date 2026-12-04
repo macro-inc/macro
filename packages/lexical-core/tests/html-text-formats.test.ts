@@ -258,12 +258,12 @@ describe('text color Markdown transformers', () => {
     expect(serialized).toBe(
       '<span color="red">wow\\*</span>**<span color="red">a\\_</span>**'
     );
-    expect(readTextStyles(importMarkdown(serialized, ALL_TRANSFORMERS))).toEqual(
-      [
-        { bold: false, style: RED, text: 'wow*', underline: false },
-        { bold: true, style: RED, text: 'a_', underline: false },
-      ]
-    );
+    expect(
+      readTextStyles(importMarkdown(serialized, ALL_TRANSFORMERS))
+    ).toEqual([
+      { bold: false, style: RED, text: 'wow*', underline: false },
+      { bold: true, style: RED, text: 'a_', underline: false },
+    ]);
   });
 
   it('drops colors from external Markdown and keeps the text', () => {
