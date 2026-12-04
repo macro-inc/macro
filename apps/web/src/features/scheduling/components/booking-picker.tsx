@@ -54,6 +54,7 @@ function finishHint(state: FinishState) {
 function flowErrorMessage(error: BookingFlowError) {
   return match(error)
     .with('rejected', () => t('bookingPage.requestRejected'))
+    .with('taken', () => t('bookingPage.timeTaken'))
     .exhaustive();
 }
 
@@ -168,6 +169,7 @@ export function BookingPicker(props: {
   let refreshButton: HTMLButtonElement | undefined;
   let detailsHeading: HTMLHeadingElement | undefined;
   let timesList: HTMLDivElement | undefined;
+  let flowAlert: HTMLParagraphElement | undefined;
   let finishStatus: HTMLDivElement | undefined;
   let confirmButton: HTMLButtonElement | undefined;
   // Sending disables the focused field or button, which drops the keyboard to
@@ -216,9 +218,13 @@ export function BookingPicker(props: {
     const receipt = flow.receipt();
     if (receipt) props.onReceipt(receipt);
     if (!flow.finishing()) setHeld(undefined);
-    // A refused booking keeps the details, with its alert above them.
-    if (!receipt && !flow.finishing())
-      returnKeyboard(sentFrom, detailsHeading, finishStatus);
+    if (receipt || flow.finishing()) return;
+    // A time no longer free goes back to the day's times, and the keyboard to
+    // the alert above them, which a phone would otherwise scroll out of view;
+    // another refusal keeps the details, under its alert.
+    if (flow.error() === 'taken') {
+      if (keyboardAdrift()) flowAlert?.focus();
+    } else returnKeyboard(sentFrom, detailsHeading, finishStatus);
   };
   return (
     <section class="@container overflow-hidden rounded-2xl border border-edge-muted bg-surface-1 text-ink">
@@ -300,8 +306,10 @@ export function BookingPicker(props: {
             <Show when={flow.error()}>
               {(error) => (
                 <p
+                  ref={flowAlert}
                   role="alert"
-                  class="mb-5 rounded-lg bg-surface-0 p-3 text-sm text-failure"
+                  tabIndex={-1}
+                  class="mb-5 rounded-lg bg-surface-0 p-3 text-sm text-failure outline-none"
                 >
                   {flowErrorMessage(error())}
                 </p>

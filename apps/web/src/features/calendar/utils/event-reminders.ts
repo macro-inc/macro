@@ -1,4 +1,4 @@
-import { t } from '@app/lib/i18n';
+import { inEnglish, t } from '@app/lib/i18n';
 import type { EventReminderOverride } from '@service-storage/generated/schemas/eventReminderOverride';
 import type { EventReminders } from '@service-storage/generated/schemas/eventReminders';
 import type { EventType } from '@service-storage/generated/schemas/eventType';
@@ -40,6 +40,11 @@ export function formatReminderOffset(minutes: number): string {
       count: minutes / minutesInHour,
     });
   return t('calendar.reminderMinutesBefore', { count: minutes });
+}
+
+/** The same label in English, for the composer, which isn't translated yet. */
+export function formatReminderOffsetInEnglish(minutes: number): string {
+  return inEnglish(() => formatReminderOffset(minutes));
 }
 
 /** The popup offsets in a reminder list, sorted ascending. */

@@ -1,9 +1,6 @@
 import { AccountManagerAccessRow } from '@app/features/account-manager/account-manager-access-row';
 import { createAgentRequestSource } from '@app/features/passwords/queries/agent-requests';
-import {
-  createPasswordSource,
-  passwordItemsQueryOptions,
-} from '@app/features/passwords/queries/source';
+import { createVaultItemNames } from '@app/features/passwords/queries/vault-metadata';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -16,7 +13,7 @@ import { useQueryAccount } from '@queries/auth/use-query-account';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import type { TeamAgent } from '@service-auth/team-agents';
 import type { PasswordAgentAccessRequestState } from '@service-storage/generated/schemas/passwordAgentAccessRequestState';
-import { useQuery } from '@tanstack/solid-query';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { Button, cn, Dropdown, Item, NavRow } from '@ui';
 import { createMemo, For, type JSX, onCleanup, Show } from 'solid-js';
 import { createAgentAccess } from '../../primitives/agent-access';
@@ -43,7 +40,6 @@ export function AccessPane(props: { agent: TeamAgent }) {
         ? {
             account: viewer,
             teamId,
-            // The vault's own key, so both read one cache of the team's items.
             key: `${viewer.userId}:${viewer.session}:${teamId}`,
           }
         : undefined;
@@ -66,6 +62,13 @@ export function AccessPane(props: { agent: TeamAgent }) {
               isCurrent: () => isCurrentQueryAccount(current.account),
               signal: viewer.signal,
             };
+            // A team's vault id is its team's id; the names come from the
+            // vault list the Passwords view reads too. Built here, not in the
+            // prop: a prop expression reruns on every read of it.
+            const itemNames = createVaultItemNames(
+              getGraphqlSoupClient(),
+              current.teamId
+            );
             return (
               <PasswordAccess
                 agent={props.agent}
@@ -74,7 +77,7 @@ export function AccessPane(props: { agent: TeamAgent }) {
                   current.teamId,
                   sourceScope
                 )}
-                passwords={createPasswordSource(current.teamId, sourceScope)}
+                itemNames={itemNames}
               />
             );
           }}
@@ -96,23 +99,15 @@ function PasswordAccess(props: {
   agent: TeamAgent;
   scopeKey: string;
   agentRequests: ReturnType<typeof createAgentRequestSource>;
-  passwords: ReturnType<typeof createPasswordSource>;
+  itemNames: (itemId: string) => string | undefined;
 }) {
   const access = createAgentAccess({
     source: props.agentRequests,
     scopeKey: props.scopeKey,
     agentAccountId: () => props.agent.userId,
   });
-  const items = useQuery(() =>
-    passwordItemsQueryOptions(props.scopeKey, props.passwords)
-  );
-  const itemName = (itemId: string) => {
-    const loaded = items.isSuccess ? items.data : [];
-    return (
-      loaded.find((item) => item.id === itemId)?.name ??
-      t('teammateSidebar.passwordItem')
-    );
-  };
+  const itemName = (itemId: string) =>
+    props.itemNames(itemId) ?? t('teammateSidebar.passwordItem');
 
   return (
     <>

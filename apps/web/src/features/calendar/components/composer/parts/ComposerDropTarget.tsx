@@ -1,10 +1,11 @@
-import { t } from '@app/lib/i18n';
+import { inEnglishWhen, t } from '@app/lib/i18n';
 import type { ComposerDragBounds } from '../../../core/composer-drag';
 
 /** Preview the future dock without reserving space or moving the calendar. */
 export function ComposerDropTarget(props: {
   bounds: ComposerDragBounds;
   active: boolean;
+  english?: boolean;
 }) {
   return (
     <div
@@ -20,7 +21,7 @@ export function ComposerDropTarget(props: {
         height: `${props.bounds.height}px`,
       }}
     >
-      {t('calendar.pinHere')}
+      {inEnglishWhen(props.english, () => t('calendar.pinHere'))}
     </div>
   );
 }

@@ -21,7 +21,7 @@ import {
 } from '../../../primitives/composer-time-zone';
 import { DEFAULT_CALENDAR_SOURCE } from '../../../types';
 import { focusFirstControl } from '../../../utils/composer-focus';
-import { formatReminderOffset } from '../../../utils/event-reminders';
+import { formatReminderOffsetInEnglish } from '../../../utils/event-reminders';
 import { CalendarSwatch } from '../../CalendarSwatch';
 import { ComposerCalendar } from '../parts/ComposerCalendar';
 import { ComposerConference } from '../parts/ComposerConference';
@@ -134,7 +134,10 @@ export function DesktopComposerFields(props: {
   const calendarDetail = () =>
     desktopSummaryDetails(
       controller.reminderMinutes().length
-        ? controller.reminderMinutes().map(formatReminderOffset).join(', ')
+        ? controller
+            .reminderMinutes()
+            .map(formatReminderOffsetInEnglish)
+            .join(', ')
         : t('calendar.addReminder'),
       model.transparency() === 'transparent'
         ? t('calendar.free').toLowerCase()
