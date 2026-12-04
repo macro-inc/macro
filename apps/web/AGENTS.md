@@ -2769,8 +2769,12 @@ instance proxy retains `/cognition`, `/scheduled-action`, and `/preview`.
 
 ## File downloads
 
-Channel videos, linked video previews, and Drive video/image/code/canvas/unknown previews share
-`createFileDownload` and `FileDownloadButton`. Keep menu and visible controls
+Channel videos, linked video previews, Drive video/image/code/canvas/unknown previews, and the
+panel of a PDF its viewer couldn't display share `createFileDownload` and
+`FileDownloadButton`. That panel (`FileDisplayFailedPanel`, opted in by the PDF
+block and Drive's PDF view) picks its source as the list-row Download does: a
+`.docx` previewed as a PDF from `exportedDocxDownloadSource`, any other file
+from `storedDocumentDownloadSource`. Keep menu and visible controls
 bound to the same controller. Call recording menus use the same controller. The list-row Download
 (`makeDownloadAction`) and email attachment chips run a one-off download
 through `startFileDownload`, under a root of its own, because choosing a
@@ -2796,7 +2800,8 @@ Keep the expanded video first in the dialog's tab order so initial Space presses
 control native playback; restore focus to its opener on close.
 
 The backend-free browser regression downloads real fixture bytes from channel
-cards, the expanded viewer, an email attachment chip, and the shared Drive/standalone header on desktop,
+cards, the expanded viewer, an email attachment chip, the shared Drive/standalone header, and the
+failed PDF panel (a damaged PDF and a `.docx` previewed as a PDF) on desktop,
 phone, and tablet, and checks Space playback on opening and reopening the viewer:
 `bunx playwright test --config src/lib/core/component/FileDownload/browser-test/playwright.config.ts`.
 See the [download walkthrough](../../docs/agent-guide/files.md#downloading-files).
