@@ -7,7 +7,9 @@
 use std::path::Path;
 use std::time::Duration;
 
+use harness_id::HarnessId;
 use tokio::sync::{Notify, watch};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
@@ -56,6 +58,8 @@ pub struct Daemon {
     handoff: HandoffSender,
     runtime_connected: watch::Receiver<bool>,
     trigger_stream: watch::Receiver<TriggerStreamHealth>,
+    credentials_refused: watch::Receiver<Option<Instant>>,
+    harness_id: HarnessId,
     _presence_watch: AbortOnDropHandle<()>,
     logs: OperationalLogs,
 }
@@ -126,7 +130,7 @@ impl Daemon {
         // replay events from just before the start that a previous macrod
         // may have handled. Every later open resumes from a service id, and
         // `StreamPosition` drops repeats within this process.
-        let mut position = StreamPosition::new(std::time::SystemTime::now());
+        let position = StreamPosition::new(std::time::SystemTime::now());
         let runtime = Runtime::start(
             &config.macro_api,
             &credentials,
@@ -166,46 +170,20 @@ impl Daemon {
         let stream_logs = logs.clone();
         let shutdown = cancel.clone();
         let (health, trigger_stream) = watch::channel(TriggerStreamHealth::Connecting);
-        let task = tokio::spawn(async move {
-            let mut delays = reconnect_delays();
-            let mut attempt: u32 = 0;
-            loop {
-                if shutdown.is_cancelled() {
-                    return Ok(());
-                }
-                match serve_once(
-                    &client,
-                    &executor,
-                    &shutdown,
-                    &agents_changed,
-                    &mut position,
-                    &health,
-                    &stream_logs,
-                )
-                .await
-                {
-                    ServeOutcome::Stopped => return Ok(()),
-                    ServeOutcome::Idle => {
-                        delays.reset();
-                        attempt = 0;
-                        health.send_if_modified(TriggerStreamHealth::reopening);
-                    }
-                    ServeOutcome::Ended { error, lasted } => {
-                        tracing::warn!(error = ?error, "event stream ended; reconnecting");
-                        let delay = reconnect_delay(lasted, &mut delays, &mut attempt);
-                        stream_logs.record(stream_reconnect(&error, attempt, delay));
-                        health.send_replace(TriggerStreamHealth::Reconnecting {
-                            attempt,
-                            last_error: error.to_string(),
-                        });
-                        tokio::select! {
-                            () = shutdown.cancelled() => return Ok(()),
-                            () = tokio::time::sleep(delay) => {}
-                        }
-                    }
-                }
-            }
-        });
+        let (refused_since, credentials_refused) = watch::channel(None);
+        let reports = StreamReports {
+            health,
+            refused_since,
+        };
+        let task = tokio::spawn(serve_until_stopped(
+            client,
+            executor,
+            shutdown,
+            agents_changed,
+            position,
+            reports,
+            stream_logs,
+        ));
 
         Ok(Self {
             cancel,
@@ -214,6 +192,8 @@ impl Daemon {
             handoff,
             runtime_connected,
             trigger_stream,
+            credentials_refused,
+            harness_id: credentials.harness_id,
             _presence_watch: presence_watch,
             logs,
         })
@@ -230,6 +210,21 @@ impl Daemon {
     )]
     pub fn trigger_stream_health(&self) -> watch::Receiver<TriggerStreamHealth> {
         self.trigger_stream.clone()
+    }
+
+    /// When the service started refusing this harness's credentials as
+    /// unknown (401, how it answers a removed or revoked harness), `None`
+    /// while it accepts them: set by the first of a run of event stream reads
+    /// refused that way, cleared by any read the service accepts (the bound
+    /// agents, or the stream opening). A 403 never sets it. The daemon keeps
+    /// retrying either way; a removed harness is refused for good.
+    pub fn credentials_refused(&self) -> watch::Receiver<Option<Instant>> {
+        self.credentials_refused.clone()
+    }
+
+    /// The harness this daemon serves.
+    pub fn harness_id(&self) -> HarnessId {
+        self.harness_id
     }
 
     /// Whether this daemon currently holds a runtime connection.
@@ -281,6 +276,96 @@ impl Daemon {
         self.task.abort();
         let _ = self.task.await;
         tracing::info!("daemon stopped");
+    }
+}
+
+/// What the event stream publishes about itself while it serves.
+struct StreamReports {
+    health: watch::Sender<TriggerStreamHealth>,
+    /// When the service started refusing the credentials as unknown, `None`
+    /// while it accepts them ([`Daemon::credentials_refused`]).
+    refused_since: watch::Sender<Option<Instant>>,
+}
+
+impl StreamReports {
+    /// The service refused the credentials as unknown; the first refusal of a
+    /// run starts the clock.
+    fn credentials_refused(&self) {
+        self.refused_since.send_if_modified(|since| {
+            if since.is_some() {
+                return false;
+            }
+            *since = Some(Instant::now());
+            true
+        });
+    }
+
+    /// The service accepted the credentials.
+    fn credentials_accepted(&self) {
+        self.refused_since
+            .send_if_modified(|since| since.take().is_some());
+    }
+}
+
+/// Serve the event stream, reopening it whenever it ends, until `shutdown`.
+async fn serve_until_stopped<Executor: crate::trigger::WorkExecutor>(
+    client: EventStreamClient,
+    executor: Executor,
+    shutdown: CancellationToken,
+    agents_changed: std::sync::Arc<Notify>,
+    mut position: StreamPosition,
+    reports: StreamReports,
+    logs: OperationalLogs,
+) -> rootcause::Result<()> {
+    let mut delays = reconnect_delays();
+    let mut attempt: u32 = 0;
+    loop {
+        if shutdown.is_cancelled() {
+            return Ok(());
+        }
+        match serve_once(
+            &client,
+            &executor,
+            &shutdown,
+            &agents_changed,
+            &mut position,
+            &reports,
+            &logs,
+        )
+        .await
+        {
+            ServeOutcome::Stopped => return Ok(()),
+            ServeOutcome::Idle => {
+                delays.reset();
+                attempt = 0;
+                reports
+                    .health
+                    .send_if_modified(TriggerStreamHealth::reopening);
+            }
+            ServeOutcome::Ended { error, lasted } => {
+                tracing::warn!(error = ?error, "event stream ended; reconnecting");
+                // Only a 401 says the harness may be gone; a 403 refuses a
+                // harness the service knows.
+                if error
+                    .downcast_current_context::<CredentialsRefused>()
+                    .is_some_and(CredentialsRefused::harness_unknown)
+                {
+                    reports.credentials_refused();
+                }
+                let delay = reconnect_delay(lasted, &mut delays, &mut attempt);
+                logs.record(stream_reconnect(&error, attempt, delay));
+                reports
+                    .health
+                    .send_replace(TriggerStreamHealth::Reconnecting {
+                        attempt,
+                        last_error: error.to_string(),
+                    });
+                tokio::select! {
+                    () = shutdown.cancelled() => return Ok(()),
+                    () = tokio::time::sleep(delay) => {}
+                }
+            }
+        }
     }
 }
 
@@ -460,12 +545,14 @@ async fn serve_once<Executor: crate::trigger::WorkExecutor>(
     cancel: &CancellationToken,
     agents_changed: &Notify,
     position: &mut StreamPosition,
-    health: &watch::Sender<TriggerStreamHealth>,
+    reports: &StreamReports,
     logs: &OperationalLogs,
 ) -> ServeOutcome {
+    let health = &reports.health;
     let read_at = std::time::SystemTime::now();
     let bots = match client.bound_agents().await {
         Ok(agents) => {
+            reports.credentials_accepted();
             position.agents_read(&agents.bot_ids, agents.read_by.unwrap_or(read_at));
             agents.bot_ids
         }
@@ -522,14 +609,14 @@ async fn serve_once<Executor: crate::trigger::WorkExecutor>(
         tokio::select! {
             () = cancel.cancelled() => return ServeOutcome::Stopped,
             () = agents_changed.notified() => {
-                match bound_agents_changed(client, &bots, position).await {
+                match bound_agents_changed(client, &bots, position, reports).await {
                     Ok(false) => {}
                     Ok(true) => return ServeOutcome::Idle,
                     Err(error) => return ended(error),
                 }
             }
             () = tokio::time::sleep(BOUND_AGENT_REFRESH) => {
-                match bound_agents_changed(client, &bots, position).await {
+                match bound_agents_changed(client, &bots, position, reports).await {
                     Ok(false) => {}
                     Ok(true) => return ServeOutcome::Idle,
                     Err(error) => return ended(error),
@@ -567,14 +654,17 @@ async fn bound_agents_changed(
     client: &EventStreamClient,
     bots: &[String],
     position: &mut StreamPosition,
+    reports: &StreamReports,
 ) -> Result<bool, rootcause::Report> {
     let read_at = std::time::SystemTime::now();
     match client.bound_agents().await {
         Ok(latest) if latest.bot_ids == bots => {
+            reports.credentials_accepted();
             position.agents_read(&latest.bot_ids, latest.read_by.unwrap_or(read_at));
             Ok(false)
         }
         Ok(_) => {
+            reports.credentials_accepted();
             tracing::info!("bound-agent set changed; reconnecting the event stream");
             Ok(true)
         }

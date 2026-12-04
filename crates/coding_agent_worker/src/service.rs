@@ -9,17 +9,34 @@
 //! `--ignore-stdin-eof` is set for a system service. `macrod detect-agents`
 //! and `macrod inspect`
 //! are the matching one-shot queries.
+//!
+//! A credential the service refuses as unknown (401) for
+//! [`CREDENTIAL_REFUSED_FOR_GOOD`] on end, with no read accepted in between
+//! (the machine was removed on the web, at startup or while serving), is
+//! checked with one more read of its own. Refused as unknown again, it is
+//! dropped from the config and the service pairs again in the same process:
+//! it emits `pairing`, then `paired` and `running` as the new harness. Any
+//! other answer keeps the credential and waits another
+//! [`CREDENTIAL_REFUSED_FOR_GOOD`] before checking again. The desktop app
+//! approves the pairing on its own; under a system service manager (no
+//! desktop app) the pairing code is only printed, and someone must approve it
+//! in Settings → Machines.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::time::Duration;
 
 use rootcause::prelude::ResultExt as _;
 use serde::Serialize;
 use tokio::io::AsyncReadExt as _;
+use tokio::sync::watch;
+use tokio::time::Instant;
 
 use crate::config::{self, Config, ConfigLock, HarnessCredentials};
 use crate::daemon::Daemon;
 use crate::outbound::pairing::{ClaimStatus, PairingClient, machine_name};
+use crate::outbound::stream::{CredentialsRefused, EventStreamClient};
 use crate::profiles::{ConfigSelection, ProfileName};
 use crate::tui::agent_catalog::{self, DetectedAgent, PathCommands};
 use crate::tui::config_form::{ConfigForm, Setting};
@@ -29,6 +46,12 @@ mod test;
 
 /// How often the serving core's liveness is re-checked once running.
 const DAEMON_WATCH: Duration = Duration::from_secs(5);
+
+/// How long the service must refuse the stored credential without a break
+/// before its harness counts as removed and the service pairs again. Long
+/// enough that a brief auth outage on the service does not unpair every
+/// desktop.
+const CREDENTIAL_REFUSED_FOR_GOOD: Duration = Duration::from_secs(60);
 
 /// Everything `macrod service` accepts. Runtime settings (name, ownership,
 /// permission bypass) are set on the web, never here.
@@ -57,7 +80,8 @@ impl ServiceOptions {
 #[derive(Debug, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 enum Event {
-    /// The config loaded; emitted once at startup and after a setup rewrite.
+    /// The config loaded; emitted at startup and again before pairing anew
+    /// after the service refused the stored credential for good.
     Config {
         path: String,
         agent_id: Option<&'static str>,
@@ -115,39 +139,151 @@ fn fatal_root_message(message: &str) -> String {
 pub async fn run(options: ServiceOptions) -> rootcause::Result<()> {
     let selection = ConfigSelection::resolve(options.config.clone(), options.profile.clone())?;
     let path = selection.path.clone();
-    // Held until exit: the TUI shares this config, and one harness must not
-    // be served twice.
+    // Held until exit, across any pairing again: the TUI shares this config,
+    // and one harness must not be served twice.
     let _lock: ConfigLock = config::lock(&path)?;
     let shutdown = shutdown_requested(options.ignore_stdin_eof);
     tokio::pin!(shutdown);
 
+    let starting = async {
+        set_up(&path, &options)?;
+        start(&selection).await
+    };
     let daemon = tokio::select! {
-        daemon = start(&selection, &options) => daemon?,
+        daemon = starting => daemon?,
         () = &mut shutdown => return Ok(()),
     };
+    serve(&selection, daemon, shutdown, CREDENTIAL_REFUSED_FOR_GOOD).await
+}
 
+/// Watch the serving core until `shutdown`. A credential the service has
+/// refused as unknown for `refused_limit` on end, and again when checked, is
+/// forgotten and the machine pairs again, serving as the new harness.
+async fn serve(
+    selection: &ConfigSelection,
+    mut daemon: Daemon,
+    mut shutdown: Pin<&mut impl Future<Output = ()>>,
+    refused_limit: Duration,
+) -> rootcause::Result<()> {
+    // When the credential was last checked and kept: the next check waits a
+    // full `refused_limit` after it, so a refusal run the check did not
+    // confirm is not checked again at once.
+    let mut kept_at: Option<Instant> = None;
     loop {
         tokio::select! {
             () = &mut shutdown => break,
+            () = refused_for(daemon.credentials_refused(), refused_limit, kept_at) => {
+                // Forgetting the credential orphans the harness and every
+                // agent bound to it, so confirm with a fresh read first.
+                let unknown = tokio::select! {
+                    unknown = credential_unknown(&selection.path) => unknown?,
+                    () = &mut shutdown => break,
+                };
+                if !unknown {
+                    kept_at = Some(Instant::now());
+                    continue;
+                }
+                kept_at = None;
+                let removed = daemon.harness_id();
+                tracing::warn!(
+                    harness_id = %removed,
+                    refused_for_seconds = refused_limit.as_secs(),
+                    "the service keeps refusing this machine's credential; it was likely removed, pairing again"
+                );
+                stop(daemon).await;
+                forget_credentials(&selection.path)?;
+                daemon = tokio::select! {
+                    daemon = start(selection) => daemon?,
+                    () = &mut shutdown => return Ok(()),
+                };
+            }
             () = tokio::time::sleep(DAEMON_WATCH) => {
                 if !daemon.is_running() {
-                    let logs = daemon.operational_logs().clone();
-                    daemon.stop().await;
-                    logs.flush().await;
+                    stop(daemon).await;
                     rootcause::bail!("the serving core stopped unexpectedly");
                 }
             }
         }
     }
-    let logs = daemon.operational_logs().clone();
-    daemon.stop().await;
-    logs.flush().await;
+    stop(daemon).await;
     Ok(())
 }
 
-/// Configure, install, pair, and start the serving core.
-async fn start(selection: &ConfigSelection, options: &ServiceOptions) -> rootcause::Result<Daemon> {
-    let path = selection.path.as_path();
+/// Resolve once the service has refused the credential for `limit` without
+/// a break, counting from `not_before` when the run started earlier. Never
+/// resolves once the daemon's stream is gone; the liveness check reports
+/// that.
+async fn refused_for(
+    mut refused: watch::Receiver<Option<Instant>>,
+    limit: Duration,
+    not_before: Option<Instant>,
+) {
+    loop {
+        let since = *refused.borrow_and_update();
+        let changed = match since {
+            Some(since) => tokio::select! {
+                // A credential accepted in the meantime starts the clock over.
+                () = tokio::time::sleep_until(not_before.map_or(since, |at| at.max(since)) + limit) => {
+                    if *refused.borrow() == Some(since) {
+                        return;
+                    }
+                    Ok(())
+                }
+                changed = refused.changed() => changed,
+            },
+            None => refused.changed().await,
+        };
+        if changed.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+/// Read the bound agents once with the stored credential: whether the
+/// service refuses it as unknown (401), as it does a removed harness. Any
+/// other answer, including a failed request, says it may still be good.
+async fn credential_unknown(path: &Path) -> rootcause::Result<bool> {
+    let config = Config::load(path)?;
+    let Some(credentials) = config.credentials else {
+        return Ok(false);
+    };
+    let client = EventStreamClient::new(&config.macro_api, &credentials);
+    match client.bound_agents().await {
+        Ok(_) => Ok(false),
+        Err(error) => {
+            let unknown = error
+                .downcast_current_context::<CredentialsRefused>()
+                .is_some_and(CredentialsRefused::harness_unknown);
+            if !unknown {
+                tracing::warn!(error = ?error, "could not confirm the credential was refused; keeping it");
+            }
+            Ok(unknown)
+        }
+    }
+}
+
+async fn stop(daemon: Daemon) {
+    let logs = daemon.operational_logs().clone();
+    daemon.stop().await;
+    logs.flush().await;
+}
+
+/// Drop the stored credential and the local state that belonged to its
+/// harness, as removing the machine from the panel does, so the next pairing
+/// starts clean.
+fn forget_credentials(path: &Path) -> rootcause::Result<()> {
+    ConfigForm::load(path)?.clear_credentials()?;
+    let webhook_state = path.with_extension("webhook-state.json");
+    if let Err(error) = std::fs::remove_file(&webhook_state)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(error = %error, path = %webhook_state.display(), "could not remove the removed harness's webhook state");
+    }
+    Ok(())
+}
+
+/// Check the config exists, or create or edit it from the setup flags.
+fn set_up(path: &Path, options: &ServiceOptions) -> rootcause::Result<()> {
     if !path.exists() && !options.wants_setup() {
         rootcause::bail!(
             "no config at {}; pass --agent and --workspace to create one",
@@ -158,7 +294,13 @@ async fn start(selection: &ConfigSelection, options: &ServiceOptions) -> rootcau
         let agent = options.agent.as_deref().map(installed_agent).transpose()?;
         configure(path, options, agent)?;
     }
+    Ok(())
+}
 
+/// Load the config, install the agent's adapter, pair when there is no
+/// credential, and start the serving core.
+async fn start(selection: &ConfigSelection) -> rootcause::Result<Daemon> {
+    let path = selection.path.as_path();
     let config = Config::load(path)?;
     let commands = PathCommands::discover();
     let agent = agent_catalog::detected_for(&config.harness, &commands);
