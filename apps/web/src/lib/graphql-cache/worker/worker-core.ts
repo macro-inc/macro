@@ -1334,6 +1334,14 @@ export class CacheWorkerCore {
         if (firstWrite === undefined) continue;
         target = ordered ? operations.rootOf(firstWrite, roots) : firstWrite;
       } else if (running) {
+        // A change that waits for a teardown waits for the commit too, and
+        // still shows in every read the queue ranks behind it.
+        if (
+          !queued.readOnly &&
+          queued.request.kind !== 'teardown' &&
+          runningPriority !== undefined
+        )
+          runningPriority = Math.max(runningPriority, queued.priority);
         continue;
       }
       if (queued.priority > (lent.get(target) ?? target.priority))
@@ -1353,7 +1361,8 @@ export class CacheWorkerCore {
    * if it picked one: that picker's choice over the requests queued before
    * the first teardown, at their own priorities, then past the fences. A
    * search keeps that lead over everything queued past a teardown, writes
-   * included, which now compete with it.
+   * included, which now compete with it, but not over a local change queued
+   * ahead of it: that change shows in the search.
    */
   private typedSearchBeforeTeardown(
     segmentEnd: number,
@@ -1370,9 +1379,12 @@ export class CacheWorkerCore {
     }
     if (firstTeardown === -1) return undefined;
     const index = pick(firstTeardown, ownPriority);
-    return this.queue[index]?.priority === TYPED_SEARCH_PRIORITY
-      ? index
-      : undefined;
+    if (this.queue[index]?.priority !== TYPED_SEARCH_PRIORITY) return undefined;
+    for (let i = 0; i < index; i += 1) {
+      const queued = this.queue[i];
+      if (queued && queued.priority > TYPED_SEARCH_PRIORITY) return undefined;
+    }
+    return index;
   }
 
   /**

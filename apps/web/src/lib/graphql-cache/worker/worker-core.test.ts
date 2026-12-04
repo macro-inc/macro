@@ -5659,7 +5659,7 @@ describe('CacheWorkerCore', () => {
       ]);
     });
 
-    it('runs a typed search sent during a hydrate ahead of an invalidation queued past a teardown', async () => {
+    it('runs a typed search sent during a hydrate past a teardown, but behind an invalidation queued before it', async () => {
       const order: string[] = [];
       const { engine, prepareStarted, release } = splitEngine(order);
       const { core, port } = await start(engine);
@@ -5691,9 +5691,9 @@ describe('CacheWorkerCore', () => {
       await Promise.all(sent);
       expect(order).toEqual([
         'prepare:first',
-        'rows:GraphqlSoupDocument:typed',
         'commit',
         'invalidate',
+        'rows:GraphqlSoupDocument:typed',
         'teardown',
       ]);
     });
@@ -6135,7 +6135,10 @@ describe('CacheWorkerCore', () => {
       query: 'mutation Update { update }',
       data: { update: true },
     });
-    const localChange = (id: number): CacheRequest => ({
+    const localChange = (id: number): CacheRequest => enqueueFor(id);
+    const enqueueFor = (
+      id: number
+    ): Extract<CacheRequest, { kind: 'enqueue-optimistic-mutation' }> => ({
       generation: TEST_AUTHORITY_GENERATION,
       id,
       kind: 'enqueue-optimistic-mutation',
@@ -6299,6 +6302,71 @@ describe('CacheWorkerCore', () => {
         'read:client:visible',
         // A typed search's rows queued behind a local change rank as a read.
         'rows:GraphqlSoupDocument:typed',
+      ]);
+    });
+
+    it('runs a local change queued past a teardown ahead of a typed search sent after it', async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port } = await start({
+        ...engine,
+        teardownOperation: async () => {
+          order.push('teardown');
+        },
+      });
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, { id: 3, kind: 'teardown', opId: 'client:y' }),
+        core.handleRequest(port, optimisticCommit(4)),
+        core.handleRequest(port, typedRows(5, 'typed'))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        'commit-optimistic',
+        // Rows asked for behind a local change rank as a read.
+        'teardown',
+        'rows:GraphqlSoupDocument:typed',
+      ]);
+    });
+
+    it("holds reads between its slices behind a local change waiting for another operation's teardown", async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port } = await start({
+        ...engine,
+        teardownOperation: async () => {
+          order.push('teardown');
+        },
+      });
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, { id: 3, kind: 'teardown', opId: 'client:y' }),
+        core.handleRequest(port, { ...enqueueFor(4), originOpId: 'client:y' }),
+        core.handleRequest(port, read(5, 'client:z', true))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        'teardown',
+        'local-change',
+        'read:client:z',
       ]);
     });
 

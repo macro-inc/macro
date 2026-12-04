@@ -375,8 +375,9 @@ coordinator admission order, except that a typed search (a `search` with a
 query) reaches a new engine first and, inside the engine worker, runs ahead of
 list rereads and past generation checks and operation teardowns. It registers
 nothing and writes nothing, so those fences do not order it; it never passes
-`init` or `clear`. It can run before a write queued ahead of it, returning rows
-that are only older; that write's cache change then refreshes the list.
+`init` or `clear`, nor a change made on this device queued ahead of it. It can
+run before a network write queued ahead of it, returning rows that are only
+older; that write's cache change then refreshes the list.
 The record reads that load the rows a typed search named (`read-records-by-keys`
 with `priority: 'typed-search'`, set by Quick Access through `searchRowHost`)
 rank with it: they run ahead of list rereads and past the same fences, since the
