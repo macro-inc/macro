@@ -24,7 +24,7 @@ source: written
 
 # fix(search): show the matched word in a message row that matches far into its text
 
-[#13587](https://github.com/macro-inc/macro/pull/13587), merged YYYY-MM-DD.
+[#13587](https://github.com/macro-inc/macro/pull/13587), merged 2026-12-04.
 
 ## Symptom
 
