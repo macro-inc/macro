@@ -110,3 +110,12 @@ fn reads_embedding_permissions() {
         Embedding::Restricted
     );
 }
+
+#[test]
+fn unreadable_permissions_are_restricted() {
+    // Starts like a TrueType file but is not one: no permission can be read.
+    assert_eq!(
+        embedding(b"\x00\x01\x00\x00 not a font"),
+        Embedding::Restricted
+    );
+}

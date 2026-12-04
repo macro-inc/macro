@@ -210,3 +210,63 @@ fn structural_edits_keep_the_document_font_database() {
     assert_eq!(pres.slides().len(), 2);
     assert!(Arc::ptr_eq(&before, &pres.document_font_db(base).unwrap()));
 }
+
+#[test]
+fn files_that_only_look_like_fonts_are_unreadable() {
+    let bytes = deck_with_embedded_fonts(
+        &[&slide("Brand Serif")],
+        &[(
+            "Brand Serif",
+            "regular",
+            "font1.fntdata",
+            b"\x00\x01\x00\x00 junk",
+        )],
+    );
+    let mut pres = Presentation::open(bytes).unwrap();
+    assert_eq!(
+        pres.embedded_fonts().unwrap()[0].status,
+        EmbeddedFontStatus::Unreadable
+    );
+}
+
+#[test]
+fn outlines_without_fonts_build_no_document_database() {
+    let bytes = deck_with_embedded_fonts(
+        &[&slide("Brand Serif")],
+        &[("Brand Serif", "regular", "font1.fntdata", CALADEA)],
+    );
+    let base = fonts();
+    let mut pres = Presentation::open(bytes).unwrap();
+    let db = pres.document_font_db(base).unwrap();
+    assert!(pres.document_font_db(&FontDb::new()).is_none());
+    pres.outline().unwrap();
+    // The real database's overlay is still the cached one.
+    assert!(Arc::ptr_eq(&db, &pres.document_font_db(base).unwrap()));
+}
+
+#[test]
+fn missing_fonts_ignore_an_overlay_built_on_another_database() {
+    let bytes = deck_with_embedded_fonts(
+        &[&format!(
+            "{}{}",
+            slide("Brand Serif"),
+            text_box(
+                3,
+                457200,
+                3000000,
+                8229600,
+                1828800,
+                r#"<a:p><a:r><a:rPr lang="en-US"><a:latin typeface="Carlito"/></a:rPr><a:t>x</a:t></a:r></a:p>"#
+            )
+        )],
+        &[("Brand Serif", "regular", "font1.fntdata", CALADEA)],
+    );
+    let mut sparse = FontDb::new();
+    sparse.register(CALADEA_BOLD.to_vec());
+    let mut pres = Presentation::open(bytes).unwrap();
+    // Drawn with a database that lacks Carlito, the overlay notes it missing.
+    pres.render_slide(0, 240, &sparse).unwrap();
+    assert!(pres.missing_fonts(&sparse).iter().any(|m| m == "Carlito"));
+    // Another database, which has Carlito, does not inherit that.
+    assert!(!pres.missing_fonts(fonts()).iter().any(|m| m == "Carlito"));
+}

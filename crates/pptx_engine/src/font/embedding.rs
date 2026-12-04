@@ -11,6 +11,7 @@
 //! - The ECMA-376 obfuscation Word uses for `.odttf`: the first 32 bytes
 //!   XOR'd with the GUID that names the part.
 
+use skrifa::raw::types::Tag;
 use skrifa::raw::{FontRef, TableProvider};
 
 /// What a font's license lets a document reader do with it (OS/2 `fsType`).
@@ -20,7 +21,9 @@ pub enum Embedding {
     Installable,
     /// May be used to view and edit the document.
     Editable,
-    /// May be used to view and print the document, not to edit it.
+    /// May be used to view and print the document. The specification asks
+    /// for such documents to open read-only; the engine still draws the font
+    /// while the document is edited, so its text keeps its look.
     PreviewPrint,
     /// May not be used: the font's license forbids embedding, or it allows
     /// only bitmaps, which the engine does not draw.
@@ -155,12 +158,22 @@ pub fn unwrap(bytes: &[u8], obfuscation_key: Option<&str>) -> Result<Vec<u8>, Un
 
 /// What the license of the font in `sfnt` allows, by its OS/2 `fsType`
 /// (the least restrictive of the bits set, as the OpenType specification
-/// says). A font without an OS/2 table is installable.
+/// says). A font without an OS/2 table is installable; one whose OS/2 table
+/// or file cannot be read is restricted, so an unreadable permission never
+/// reads as a free one. For a collection, its first face decides.
 pub fn embedding(sfnt: &[u8]) -> Embedding {
-    let fs_type = FontRef::new(sfnt)
-        .ok()
-        .and_then(|f| f.os2().ok())
-        .map_or(0, |os2| os2.fs_type());
+    let font = match FontRef::from_index(sfnt, 0) {
+        Ok(font) if crate::font::has_usable_face(sfnt) => font,
+        _ => return Embedding::Restricted,
+    };
+    let fs_type = if font.table_data(Tag::new(b"OS/2")).is_none() {
+        0
+    } else {
+        match font.os2() {
+            Ok(os2) => os2.fs_type(),
+            Err(_) => return Embedding::Restricted,
+        }
+    };
     if fs_type & BITMAP_ONLY != 0 {
         Embedding::Restricted
     } else if fs_type & 0x000F == 0 {

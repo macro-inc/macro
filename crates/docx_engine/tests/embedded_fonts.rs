@@ -1,6 +1,7 @@
-//! Word embeds fonts as obfuscated `.odttf` parts keyed by `w:fontKey`;
-//! the shared reader in `pptx_engine::font::embedding` unwraps them, so
-//! documents and presentations read embedded fonts one way.
+//! Word embeds fonts as obfuscated `.odttf` parts keyed by `w:fontKey`.
+//! The embedded-font reader in `pptx_engine::font::embedding` takes that
+//! key, so documents can read their fonts the way presentations do once
+//! the DOCX engine reads `w:embedRegular` and its siblings.
 
 use pptx_engine::font::embedding::{self, Embedding};
 

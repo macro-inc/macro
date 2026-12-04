@@ -179,6 +179,11 @@ const GLYPH_FALLBACKS: &[&str] = &[
     "Liberation Serif",
 ];
 
+/// Whether face 0 of a font file has the tables every face needs.
+pub(crate) fn has_usable_face(data: &[u8]) -> bool {
+    parse_face(data, 0).is_some()
+}
+
 /// Parses face `index` of a font file, requiring the tables every face needs.
 fn parse_face(data: &[u8], index: u32) -> Option<FontRef<'_>> {
     let font = FontRef::from_index(data, index).ok()?;
@@ -566,6 +571,13 @@ impl FontDb {
     /// Families that were requested but resolved to a substitute or fallback.
     pub fn missing_families(&self) -> Vec<String> {
         self.missing.lock().map(|m| m.clone()).unwrap_or_default()
+    }
+
+    /// Records families as missing (carried over from an earlier database).
+    pub(crate) fn note_missing_all(&self, families: &[String]) {
+        for family in families {
+            self.note_missing(family);
+        }
     }
 
     fn note_missing(&self, family: &str) {

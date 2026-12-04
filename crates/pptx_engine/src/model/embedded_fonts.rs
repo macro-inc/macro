@@ -52,7 +52,9 @@ pub enum EmbeddedFontStatus {
     Installable,
     /// Drawn; its license allows viewing and editing this document.
     Editable,
-    /// Drawn; its license allows viewing and printing this document only.
+    /// Drawn; its license allows viewing and printing this document (the
+    /// specification asks for read-only documents; the engine still draws it
+    /// while editing, so the text keeps its look).
     PreviewPrint,
     /// Not drawn: its license forbids embedding.
     Restricted,
@@ -138,8 +140,9 @@ impl Presentation {
     /// it embeds no usable fonts, else `base` plus its embedded faces (built
     /// once per revision of `base`). `None` means use `base` as it is.
     pub(crate) fn document_font_db(&mut self, base: &FontDb) -> Option<Arc<FontDb>> {
-        // Already this document's database (an entry point calling another).
-        if base.is_document_layer() {
+        // Already this document's database (an entry point calling another),
+        // or no fonts at all (outlines measured without fonts stay so).
+        if base.is_document_layer() || base.is_empty() {
             return None;
         }
         let revision = base.revision();
@@ -165,6 +168,10 @@ impl Presentation {
             return None;
         }
         let db = Arc::new(base.with_document_faces(&faces));
+        // Keep what the previous database found missing until it is drawn again.
+        if let Some((_, previous)) = &self.document_fonts.overlay {
+            db.note_missing_all(&previous.missing_families());
+        }
         self.document_fonts.overlay = Some((revision, Arc::clone(&db)));
         Some(db)
     }
@@ -173,7 +180,9 @@ impl Presentation {
     /// fallback, when drawn with `base` (its embedded families excluded).
     pub fn missing_fonts(&self, base: &FontDb) -> Vec<String> {
         let mut missing = base.missing_families();
-        if let Some((_, overlay)) = &self.document_fonts.overlay {
+        if let Some((built_on, overlay)) = &self.document_fonts.overlay
+            && *built_on == base.revision()
+        {
             for family in overlay.missing_families() {
                 if !missing.iter().any(|m| m.eq_ignore_ascii_case(&family)) {
                     missing.push(family);
@@ -243,6 +252,7 @@ fn font_list(doc: &XmlDoc, rels: &Relationships) -> Vec<(String, FontSlot, Strin
 /// The status and OpenType bytes of an embedded font part.
 fn decode(bytes: &[u8], part: &str) -> (EmbeddedFontStatus, Option<Arc<Vec<u8>>>) {
     match embedding::unwrap(bytes, Some(embedding::part_name_key(part))) {
+        Ok(sfnt) if !crate::font::has_usable_face(&sfnt) => (EmbeddedFontStatus::Unreadable, None),
         Ok(sfnt) => {
             let status = match embedding::embedding(&sfnt) {
                 Embedding::Installable => EmbeddedFontStatus::Installable,
