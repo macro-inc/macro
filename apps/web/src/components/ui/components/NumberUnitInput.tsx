@@ -26,6 +26,8 @@ const ReadOnlyContext = createContext<Accessor<boolean>>();
  * @do Give the input an accessible name and keep unit conversions in the caller.
  * @do Put the number and unit inside Frame, with optional Controls outside it.
  * @dont Use the unit label as the input's only accessible name.
+ * @dont Give Input an onKeyDown: it replaces Kobalte's, which steps the value
+ * with the arrow, Page and Home/End keys. Handle other keys on an ancestor.
  */
 function Root(props: NumberUnitInputProps) {
   const [local, rest] = splitProps(props, ['class']);

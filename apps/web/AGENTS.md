@@ -978,6 +978,8 @@ and the system sans-serif on desktop and phone (`booking-link-editor.browser.e2e
 In the same file, Escape on the duration slider (focused by Next over an
 invalid duration) or a Booking rules slider hides the slider's value first,
 then asks to discard or closes the editor.
+In the same file, the arrow, Page and Home/End keys step both boxes, and Enter
+in them keeps the editor on Details.
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
