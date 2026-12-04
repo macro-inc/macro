@@ -1,13 +1,17 @@
-import type { DeltaOp } from '@core/docx-engine/types';
-
 /**
- * Rich-text deltas (Quill's format, as Loro and the DOCX engine exchange
- * them): operational transformation of one paragraph's concurrent edits.
+ * Rich-text deltas (Quill's format, as Loro and the Office engines exchange
+ * them): operational transformation of one text's concurrent edits.
  *
- * The engine computes each local edit against the text it last knew; when
+ * An engine computes each local edit against the text it last knew; when
  * another peer's change reached the shared document meanwhile, the local
  * delta is transformed past it before it is applied.
  */
+
+/** One step of a rich-text delta (the shape Loro's `applyDelta` takes). */
+export type DeltaOp =
+  | { insert: string; attributes?: Record<string, string> }
+  | { delete: number }
+  | { retain: number; attributes?: Record<string, string | null> };
 
 type Attributes = Record<string, string | null>;
 

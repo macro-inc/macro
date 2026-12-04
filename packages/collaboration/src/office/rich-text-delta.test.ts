@@ -1,6 +1,5 @@
-import type { DeltaOp } from '@core/docx-engine/types';
 import { describe, expect, it } from 'vitest';
-import { applyToText, transform } from './delta';
+import { applyToText, type DeltaOp, transform } from './rich-text-delta';
 
 /** Both orders of applying two concurrent edits give the same text. */
 function converges(text: string, a: DeltaOp[], b: DeltaOp[]) {
