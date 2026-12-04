@@ -1,9 +1,11 @@
 //! Who an agent teammate knows, for its owner: the People pane's data.
 //!
-//! The records live only on the agent's computer
-//! (`packages/teammate/behavior/capabilities/people`). Macro never stores
-//! them: each read asks the computer, through [`PeopleReader`], to work out
-//! the owner's view at that moment, and hands the answer straight back.
+//! The records are the agent's own files
+//! (`packages/teammate/behavior/capabilities/people`), committed and pushed
+//! with the rest of its state. This read takes them live from the computer:
+//! each read asks it, through [`PeopleReader`], to work out the owner's view
+//! at that moment, and hands the answer straight back. Macro stores nothing
+//! from the read.
 //!
 //! Only the teammate's owner reads it: the person who invited it while they
 //! are on its team, else the team's owner (the agent's own "authority"

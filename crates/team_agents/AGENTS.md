@@ -250,14 +250,21 @@ no monitor yet). Those and `agent browser proxy marked bad` (warn) are what
 feels about them, for its owner only (`ManagedBy(m)` → `m`; `Unmanaged` → the
 team's owner, by `AgentTeams`; not a teammate, anyone else, a program run, a
 viewer without `enable-teammate-people` or an agent outside its creator's
-`enable-agent-teammates` → 404 "no such teammate"). The records live only on
-the agent's computer; `PeopleReader` (agent_harness_service's adapter over the
-guest exec, `src/teammates/people.rs`) asks it each time, and nothing is
-stored. Only a `Ready`/`AwaitingAgent` computer is read: `Paused` (hibernated,
-stopped, waking) answers `asleep` and is never woken; none, purchasing,
-setting up or released → `unavailable`/`noComputer`; unhealthy or failed →
-`agentStopped`; the reader's failures → `asleep` (off by then), `outdated`
-(old image or runtime) or `unreachable`. `inbound::people_router` serves
+`enable-agent-teammates` → 404 "no such teammate"; an internal service acting
+for the owner counts as a program). The records are the agent's own files,
+committed and pushed with its state; the read takes them live from the
+computer each time through `PeopleReader` (agent_harness_service's adapter
+over the guest exec, `src/teammates/people.rs`), and Macro stores nothing from
+it. Only a `Ready`/`AwaitingAgent` computer is read: `Paused` (stopped,
+waking, or hibernated: the roster's `hibernated_at`) answers `asleep` and is
+never woken; none, purchasing, setting up or released →
+`unavailable`/`noComputer`; unhealthy or failed → `agentStopped`. Hibernation
+can start after that read, so the reader asks the fleet's awake set
+(`ScreenWaker::power`, over `awake_computers`) before it execs and answers
+`ComputerOff` for a computer outside it, and an exec the fleet refuses as not
+running (`FleetError::is_not_running`, Firecracker's `invalidState`) is
+`ComputerOff` too: both `asleep`, with no error. The reader's other failures →
+`outdated` (old image or runtime) or `unreachable`. `inbound::people_router` serves
 `GET /teammates/{agent_user_id}/people` and `.../people/{person_key}` (a 16-hex
 `PersonKey`, never an email), `no-store`, in span
 `teammate.people.read_request` (telemetry id, `op`, `outcome`, counts and
