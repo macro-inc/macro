@@ -533,6 +533,9 @@ export const solveCaptcha = (
       return answer({ outcome: 'browserUnavailable' });
     }
     span.set('captcha.page_kind', pageKind(url));
+    // Which network met the check: a reputation check shows on one, not the other.
+    const network = await needs.captcha.exit().catch(() => undefined);
+    if (network !== undefined) span.set('browser.exit', network);
     if ('challenge' in found)
       span.set(
         'captcha.data_s',
