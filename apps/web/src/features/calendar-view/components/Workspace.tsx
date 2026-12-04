@@ -227,6 +227,7 @@ function CalendarPageContent(props: { agenda: boolean }) {
 function WorkspaceContent(props: {
   headerLeading?: JSX.Element;
   agenda: boolean;
+  claimPreviewNavigation: (key: string) => boolean;
 }) {
   const panel = useSplitPanelOrThrow();
   const composerHost = useCalendarComposerHost();
@@ -237,19 +238,16 @@ function WorkspaceContent(props: {
     on(
       () =>
         [
+          composerHost?.sessions.state.session?.key,
           composerHost?.preview()?.start,
           composerHost?.preview()?.end,
           rangeReady(),
         ] as const,
-      ([start, end, ready], previous) => {
-        if (
-          !start ||
-          !ready ||
-          (previous?.[0] === start && previous[1] === end && previous[2])
-        )
-          return;
+      ([key, start, end, ready]) => {
+        if (key === undefined || !start || !ready) return;
         const range = navigation.displayRange();
-        if (!range) return;
+        if (!range || !props.claimPreviewNavigation(`${key}/${start}/${end}`))
+          return;
         const date = new Date(start.length === 10 ? `${start}T00:00` : start);
         if (date < range.start || date >= range.end) navigation.gotoDate(date);
       }
@@ -348,6 +346,13 @@ export function Workspace(props: { headerLeading?: JSX.Element }) {
     calendarView.closeEventDetails();
     calendarView.setPeriodView('agenda');
   };
+  // Grid and Agenda remount their content, but a draft move is claimed only once.
+  let followedPreview: string | undefined;
+  const claimPreviewNavigation = (key: string) => {
+    if (followedPreview === key) return false;
+    followedPreview = key;
+    return true;
+  };
 
   return (
     <CalendarViewportProvider value={viewport}>
@@ -356,7 +361,11 @@ export function Workspace(props: { headerLeading?: JSX.Element }) {
           when={gridView()}
           fallback={
             <AgendaNavigation date={date()} onDateChange={setDate}>
-              <WorkspaceContent headerLeading={props.headerLeading} agenda />
+              <WorkspaceContent
+                headerLeading={props.headerLeading}
+                agenda
+                claimPreviewNavigation={claimPreviewNavigation}
+              />
             </AgendaNavigation>
           }
         >
@@ -374,6 +383,7 @@ export function Workspace(props: { headerLeading?: JSX.Element }) {
                 <WorkspaceContent
                   headerLeading={props.headerLeading}
                   agenda={false}
+                  claimPreviewNavigation={claimPreviewNavigation}
                 />
               </CalendarGridNavigation>
             </CalendarPagerContextProvider>
