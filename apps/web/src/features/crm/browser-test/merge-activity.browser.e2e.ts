@@ -416,6 +416,10 @@ for (const device of DEVICES) {
           `${width}px: the person keeps its icon and first letters`
         ).toBeGreaterThanOrEqual(letters);
         expect(
+          person.clipped,
+          `${width}px: the person's name ends in an ellipsis`
+        ).toBe(true);
+        expect(
           await row.evaluate(overlapsOf),
           `${width}px: no word draws over the next`
         ).toEqual([]);
