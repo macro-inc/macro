@@ -36,6 +36,9 @@ import {
 import { useCalendarPreferences } from '../utils/preferences';
 import { useCalendarTeamOooFlag } from './use-calendar-ui-flag';
 
+/** Teammates shown before the viewer chooses: the first by name. */
+const DEFAULT_SHOWN_TEAMMATES = 5;
+
 /** Prefix of every per-teammate visibility-source id. */
 const TEAM_OOO_SOURCE_PREFIX = 'team-ooo:';
 
@@ -81,6 +84,14 @@ export function useTeamOooMemberSelection() {
     const id = team()?.team.id;
     return user && id ? JSON.stringify([user, id]) : undefined;
   };
+  const defaultMemberIds = createMemo<ReadonlySet<string>>(
+    () =>
+      new Set(
+        members()
+          .slice(0, DEFAULT_SHOWN_TEAMMATES)
+          .map((member) => member.user_id)
+      )
+  );
   const selectedMemberIds = createMemo<ReadonlySet<string>>(() => {
     const key = scope();
     if (!key) return new Set<string>();
@@ -92,11 +103,7 @@ export function useTeamOooMemberSelection() {
           .map((member) => member.user_id)
       );
     }
-    return new Set(
-      members()
-        .slice(0, 5)
-        .map((member) => member.user_id)
-    );
+    return defaultMemberIds();
   });
   const setMembersVisible = (ownerIds: readonly string[], visible: boolean) => {
     const key = scope();
@@ -117,11 +124,33 @@ export function useTeamOooMemberSelection() {
     setPreferences('teamOooMemberSelections', key, [...next]);
     return true;
   };
+  /** Shows exactly these teammates. */
+  const setMembers = (ownerIds: readonly string[]) => {
+    const key = scope();
+    if (!key) return;
+    const known = new Set(ownerIds);
+    setPreferences(
+      'teamOooMemberSelections',
+      key,
+      members()
+        .map((member) => member.user_id)
+        .filter((id) => known.has(id))
+    );
+  };
+  /** Forgets the viewer's choice, so the default teammates show again. */
+  const resetMembers = () => {
+    const key = scope();
+    if (!key) return;
+    setPreferences('teamOooMemberSelections', key, undefined);
+  };
   return {
     members,
     selectedMemberIds,
+    defaultMemberIds,
     isMemberVisible: (id: string) => selectedMemberIds().has(id),
     setMembersVisible,
+    setMembers,
+    resetMembers,
   };
 }
 

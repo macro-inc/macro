@@ -752,8 +752,12 @@ section. It starts collapsed, with member-calendar visibility controls nested
 beneath it. Its parent checkbox toggles the chosen overlays without resetting member
 choices. At most five chosen members appear inline, prioritizing the selected event's
 member. Configure reuses the assignee people picker, with full-width search,
-selected-first ordering when opened, stable row positions while toggling, and the
-same keyboard and phone-sheet behavior. Choices persist per viewer/team; a new
+selected-first ordering when opened, stable row positions while toggling, a
+checkbox drawn on every row, and the same keyboard and phone-sheet behavior.
+**Select all** and **Reset** sit above its search, which the desktop popover
+focuses on open; Reset forgets the saved choice, so the default follows the team. On desktop picks apply at once; the
+phone sheet keeps them as a draft until Done, and Cancel or Escape discards
+them. Choices persist per viewer/team; a new
 team defaults to five alphabetical teammates, or all for a smaller team. Folding
 does not change visibility. Account, Calendars, and team disclosures persist per
 user. With no chosen teammates, only the Team row and Configure remain; upcoming
