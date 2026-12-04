@@ -24,6 +24,7 @@ none of it: its idle pane is the composer alone.
   server closes a reply's suggestion from the send's event a moment after
   delivery, so a card still open after that read is read once more 10 s
   later. An Undo of a send that restores a linked draft reads it again.
+  `draftChangeEffect` in `core/suggestion.ts` decides each of these.
   Nothing else polls; `queries/polling.test.tsx` holds these numbers.
 - `primitives/refresh.ts` and `components/refresh-suggestions.tsx` are the
   header's Refresh control (`POST /suggestions/regenerate`): running while a

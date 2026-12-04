@@ -20,10 +20,9 @@ import { ResultAsync } from 'neverthrow';
 import { createEffect, createMemo, onCleanup } from 'solid-js';
 import type { SuggestionsSource } from '../context/suggestions-source';
 import {
-  draftOrigin,
+  draftChangeEffect,
   type Suggestion,
   type SuggestionFeed,
-  withoutDraft,
 } from '../core/suggestion';
 import { useSuggestionsFlag } from '../use-suggestions-flag';
 import { toFeed, toSuggestion } from './decode';
@@ -182,12 +181,10 @@ export function useSuggestionsSource(): SuggestionsSource {
         : held
     );
 
-  // A draft deleted or sent in Mail, in this tab or another. The cards that
-  // link it drop it at once, and the feed is read once the server has the
-  // change: not for a delete still queued behind an earlier write, which the
-  // read would find. The server closes a reply's suggestion a moment after
-  // the reply is delivered, so a card still open after that read is read
-  // once more, a poll later.
+  // Mail's draft changes, in this tab or another (`draftChangeEffect`). The
+  // server closes a reply's suggestion a moment after the reply is delivered,
+  // so a card still open after the read that follows is read once more, a
+  // poll later.
   let answerCheck: ReturnType<typeof setTimeout> | undefined;
   let unmounted = false;
   const isOpen = (id: string) =>
@@ -206,24 +203,16 @@ export function useSuggestionsSource(): SuggestionsSource {
   const draftChanged = (change: DraftLifecycleChange) => {
     const held = queryClient.getQueryData(key());
     if (!held) return;
-    if (change.restoration) {
-      const { originalDraftId } = change.restoration;
-      if (
-        draftOrigin(held, originalDraftId) ||
-        draftOrigin(held, change.draftId)
-      )
-        fireAndForget(refresh(), 'suggestions');
+    const effect = draftChangeEffect(held, change);
+    if (effect.kind === 'none') return;
+    if (effect.kind === 'read') {
+      fireAndForget(refresh(), 'suggestions');
       return;
     }
-    if (!change.deleted && !change.sent) return;
-    const origin = draftOrigin(held, change.draftId);
-    if (!origin) return;
-    queryClient.setQueryData(key(), (now: SuggestionFeed | undefined) =>
-      now ? withoutDraft(now, change.draftId) : now
-    );
-    if (change.sent)
-      fireAndForget(followAnswer(origin.suggestion.id), 'suggestions');
-    else if (!change.queued) fireAndForget(refresh(), 'suggestions');
+    queryClient.setQueryData(key(), effect.feed);
+    if (effect.read === 'now') fireAndForget(refresh(), 'suggestions');
+    if (effect.read === 'until-answered')
+      fireAndForget(followAnswer(effect.suggestionId), 'suggestions');
   };
   onCleanup(subscribeToDraftLifecycleChanges(draftChanged));
   onCleanup(() => {

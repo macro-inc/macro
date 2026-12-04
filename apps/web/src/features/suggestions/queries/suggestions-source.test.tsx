@@ -1,8 +1,6 @@
 import { routineSuggestionKeys } from '@app/features/routine-suggestions/queries/keys';
 import {
   publishDraftDeleted,
-  publishDraftLifecycleChange,
-  publishDraftRestoration,
   publishDraftSent,
 } from '@queries/email/draft-lifecycle-events';
 import type { Suggestion as WireSuggestion } from '@service-scheduled-action/generated/schemas';
@@ -389,57 +387,6 @@ it('drops a draft deleted in Mail from its card at once, then reads the feed', a
 
   await waitFor(() => expect(offeredDraft(source)).toBeUndefined());
   expect(server.reads).toBe(reads + 1);
-});
-
-it('drops a queued delete’s draft without reading the feed, which would still find it', async () => {
-  server.open = [DRAFTED];
-  const { source } = mount();
-  await waitFor(() => expect(offeredDraft(source)).toBe('draft-1'));
-  const reads = server.reads;
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  try {
-    publishDraftDeleted('draft-1', 'inbox-1', { queued: true });
-
-    await vi.waitFor(() => expect(offeredDraft(source)).toBeUndefined());
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(server.reads).toBe(reads);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it('leaves the feed alone for a draft no card links, and for a scheduled one', async () => {
-  server.open = [DRAFTED];
-  const { source } = mount();
-  await waitFor(() => expect(offeredDraft(source)).toBe('draft-1'));
-  const reads = server.reads;
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  try {
-    publishDraftDeleted('another-draft');
-    publishDraftSent('another-draft');
-    // Scheduled or unscheduled: still a draft, as the server says.
-    publishDraftLifecycleChange('draft-1', 'inbox-1');
-
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(offeredDraft(source)).toBe('draft-1');
-    expect(server.reads).toBe(reads);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it('reads the feed when an Undo of a send restores a draft a card links', async () => {
-  server.open = [DRAFTED];
-  const { source } = mount();
-  await waitFor(() => expect(offeredDraft(source)).toBe('draft-1'));
-  const reads = server.reads;
-
-  publishDraftRestoration({
-    draftId: 'draft-2',
-    restoration: { originalDraftId: 'draft-1', threadId: 'thread-1' },
-  });
-
-  await waitFor(() => expect(server.reads).toBe(reads + 1));
 });
 
 it('reads a sent reply’s card once more a moment later, while the server hasn’t closed it', async () => {
