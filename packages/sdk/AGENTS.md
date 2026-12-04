@@ -193,6 +193,9 @@ enforced by the ordinary backend APIs.
   (harness `GET /voices`). `macro.me.agentUsage()` is its read of its own
   costs (`GET /team_agents/me/costs`): today, the last 7 and 30 UTC days and
   each day, in cents, with the part counted against the AI allowance.
+  `macro.me.ownerTimeZone()` is its owner's time zone
+  (`GET /team_agents/me/owner_time_zone`): calendar settings' default, else
+  their primary calendar's, `undefined` while neither names one.
   `macro.me.update()` sets the caller's name and profile
   picture; `macro.me.uploadProfilePicture()` stores the image through the auth
   service, because static file storage does not accept API keys. `update` takes a

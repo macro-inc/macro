@@ -90,6 +90,14 @@ export interface AgentSpend {
   countedCostCents: number;
 }
 
+/** An agent teammate's owner's time zone, as Macro resolves a person's. */
+export interface AgentOwnerTimeZone {
+  /** The IANA zone, such as `America/New_York`. */
+  timeZone: string;
+  /** The default the owner chose in calendar settings, or their primary calendar's. */
+  source: 'setting' | 'primaryCalendar';
+}
+
 /** What an agent teammate cost lately, as it reads it of itself. */
 export interface AgentUsage {
   /** Today, UTC. */
@@ -267,6 +275,25 @@ export class MeNamespace {
         modelCostCents: day.modelCostCents,
       })),
     };
+  }
+
+  /**
+   * The time zone of an agent teammate's owner (who invited it while they
+   * are on its team, else the team's owner): the default they chose in
+   * calendar settings, else their primary calendar's; `undefined` while
+   * neither names one. Only the owner sets it, in Macro. Only for an agent
+   * teammate calling with its own key; anyone else is refused
+   * (`MacroNotFoundError`).
+   *
+   * @readonly
+   * @mcp-exclude Only an agent teammate's own runtime reads its owner's zone.
+   */
+  async ownerTimeZone(): Promise<AgentOwnerTimeZone | undefined> {
+    const { timeZone } = unwrap(
+      await this.client.auth.getTeamAgentOwnerTimeZone()
+    );
+    if (timeZone === undefined || timeZone === null) return undefined;
+    return { timeZone: timeZone.timeZone, source: timeZone.source };
   }
 
   /**
