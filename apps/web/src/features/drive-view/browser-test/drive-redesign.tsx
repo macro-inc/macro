@@ -109,10 +109,10 @@ const realSidebar = params.has('sidebar');
 // Thirty more root folders, documents, shared documents, trashed files and
 // favorites, so My Drive, Recent, Shared with me, Starred, Trash and the
 // sidebar outgrow a phone screen.
-const manyItems = params.has('many');
+const MANY_ITEMS = params.has('many');
 const MANY_COUNT = 30;
 const manyIndexes = () =>
-  manyItems ? Array.from({ length: MANY_COUNT }, (_, index) => index + 1) : [];
+  MANY_ITEMS ? Array.from({ length: MANY_COUNT }, (_, index) => index + 1) : [];
 const padded = (n: number) => String(n).padStart(2, '0');
 declare global {
   interface Window {
@@ -596,7 +596,7 @@ function DriveRedesignFixture() {
         : docs().filter((doc) => 'ownerId' in doc && doc.ownerId === ALICE_ID);
     }
     if (location.tab === 'recent')
-      return docs().slice(0, manyItems ? 8 + MANY_COUNT : 8);
+      return docs().slice(0, MANY_ITEMS ? 8 + MANY_COUNT : 8);
     return [];
   };
 
