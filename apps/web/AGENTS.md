@@ -2302,7 +2302,12 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   records each `link_id` it handles, and the bridge drops a repeat
   (`isRepeatedInboxLinkCallback`), so a later click on that link only brings
   the app forward. Webview origins are not desktop
-  callbacks. Settings → Integrations refetches connection status on window
+  callbacks. Stripe checkout and the billing portal follow the same rule:
+  build every success, cancel and return URL with `browserReturnUrl(<app
+  route>)` (`@core/desktop-return/browser-return-url`), which on desktop
+  returns through `/app/desktop-return.html` (another Vite entry) and opens
+  `macro:///<route>` with the route's query, and elsewhere is
+  `<web origin>/app/<route>`; never `window.location.origin`. Settings → Integrations refetches connection status on window
   `focus`, because returning from the browser does not change page visibility.
   A route the split router takes a navigation over for (a deep link, or any
   in-app navigation into it) mounts before Solid Router's location shows it,

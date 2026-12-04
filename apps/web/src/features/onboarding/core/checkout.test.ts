@@ -3,10 +3,11 @@ import { onboardingCheckoutRequest, parseCheckoutReturn } from './checkout';
 
 const WEB_ORIGIN = 'https://macro.com';
 const ONBOARDING = `${WEB_ORIGIN}/app/onboarding`;
+const webReturn = (appPath: string) => `${WEB_ORIGIN}/app${appPath}`;
 
 describe('onboardingCheckoutRequest', () => {
   it('returns both checkout legs to the onboarding flow with the plan', () => {
-    expect(onboardingCheckoutRequest(WEB_ORIGIN, 'premium', 'trial')).toEqual({
+    expect(onboardingCheckoutRequest(webReturn, 'premium', 'trial')).toEqual({
       successUrl: `${ONBOARDING}?subscriptionSuccess=true&type=premium`,
       cancelUrl: `${ONBOARDING}?subscriptionCancel=true`,
       plan: 'premium',
@@ -17,21 +18,21 @@ describe('onboardingCheckoutRequest', () => {
 
   it('buys Business annually when chosen, and Pro monthly whatever is chosen', () => {
     expect(
-      onboardingCheckoutRequest(WEB_ORIGIN, 'business', 'standard', 'year')
+      onboardingCheckoutRequest(webReturn, 'business', 'standard', 'year')
     ).toMatchObject({
       plan: 'business',
       interval: 'year',
       onboardingTrial: false,
     });
     expect(
-      onboardingCheckoutRequest(WEB_ORIGIN, 'premium', 'standard', 'year')
+      onboardingCheckoutRequest(webReturn, 'premium', 'standard', 'year')
         .interval
     ).toBe('month');
   });
 
   it('uses standard paid terms for Max', () => {
     expect(
-      onboardingCheckoutRequest(WEB_ORIGIN, 'max', 'standard')
+      onboardingCheckoutRequest(webReturn, 'max', 'standard')
     ).toMatchObject({
       plan: 'max',
       onboardingTrial: false,
@@ -39,7 +40,7 @@ describe('onboardingCheckoutRequest', () => {
   });
 
   it('requests the trial only for Pro', () => {
-    const request = onboardingCheckoutRequest(WEB_ORIGIN, 'max', 'trial');
+    const request = onboardingCheckoutRequest(webReturn, 'max', 'trial');
     expect(request.plan).toBe('max');
     expect(request.onboardingTrial).toBe(false);
     expect(request.successUrl).toBe(
@@ -51,7 +52,7 @@ describe('onboardingCheckoutRequest', () => {
 describe('invite offers', () => {
   it('check out with paid terms so the server applies the invite promotion', () => {
     expect(
-      onboardingCheckoutRequest(WEB_ORIGIN, 'premium', 'invite-offer')
+      onboardingCheckoutRequest(webReturn, 'premium', 'invite-offer')
         .onboardingTrial
     ).toBe(false);
   });
@@ -79,7 +80,7 @@ describe('parseCheckoutReturn', () => {
   });
 
   it('round-trips the legs the request builds', () => {
-    const request = onboardingCheckoutRequest(WEB_ORIGIN, 'max', 'trial');
+    const request = onboardingCheckoutRequest(webReturn, 'max', 'trial');
     const leg = (url: string) =>
       Object.fromEntries(new URL(url).searchParams.entries());
     expect(parseCheckoutReturn(leg(request.successUrl))).toEqual({
