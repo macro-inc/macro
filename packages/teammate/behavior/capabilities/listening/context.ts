@@ -215,7 +215,6 @@ const makeCalls = (
       });
     },
     record: (id) => record(base, id),
-    after: (ms) => Bun.sleep(ms),
     showNow: async (now) => {
       const path = base.join(base.state.run(owner), nowFile);
       if (now === undefined) await base.disk.remove(path);
