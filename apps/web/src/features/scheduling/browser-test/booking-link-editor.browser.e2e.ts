@@ -162,51 +162,59 @@ test.describe('Escape on a slider', () => {
 test.describe('keyboard', () => {
   test.use({ viewport: { width: 1280, height: 820 } });
 
-  test('the arrow, Page and Home/End keys step the duration boxes', async ({
+  test('the arrow, Page and Home/End keys step the duration from either box', async ({
     page,
   }) => {
     await openEditor(page, 'existing');
     const hours = page.getByLabel('Duration hours');
     const minutes = page.getByLabel('Duration minutes');
+    const press = async (key: string, expected: [string, string]) => {
+      await page.keyboard.press(key);
+      await expect(hours, key).toHaveValue(expected[0]);
+      await expect(minutes, key).toHaveValue(expected[1]);
+    };
     await expect(hours).toHaveValue('0');
     await expect(minutes).toHaveValue('30');
 
+    // The hours box keeps the minutes and stops at the 8-hour longest.
     await hours.focus();
-    for (const [key, value] of [
-      ['ArrowUp', '1'],
-      ['End', '8'],
-      ['Home', '0'],
-      ['ArrowUp', '1'],
-    ]) {
-      await page.keyboard.press(key);
-      await expect(hours, key).toHaveValue(value);
-    }
+    await press('ArrowUp', ['1', '30']);
+    await press('ArrowDown', ['0', '30']);
+    await press('ArrowDown', ['0', '30']);
+    await press('End', ['8', '0']);
+    await press('ArrowUp', ['8', '0']);
+    await press('Home', ['0', '0']);
+    await press('PageUp', ['8', '0']);
+    await press('PageDown', ['0', '0']);
+    await press('ArrowUp', ['1', '0']);
 
+    // The minutes box borrows from and carries into the hours.
     await minutes.focus();
-    for (const [key, value] of [
-      ['ArrowUp', '31'],
-      ['ArrowDown', '30'],
-      ['ArrowDown', '29'],
-      // Page keys move ten steps, to the next multiple of ten.
-      ['PageUp', '30'],
-      ['PageUp', '40'],
-      ['PageDown', '30'],
-      ['End', '59'],
-      ['Home', '0'],
-      ['PageUp', '10'],
-    ]) {
-      await page.keyboard.press(key);
-      await expect(minutes, key).toHaveValue(value);
-    }
+    await press('ArrowDown', ['0', '59']);
+    await press('ArrowUp', ['1', '0']);
+    await press('PageUp', ['1', '10']);
+    await press('PageDown', ['1', '0']);
+    await press('End', ['1', '59']);
+    await press('Home', ['1', '0']);
+    await press('ArrowUp', ['1', '1']);
+
+    // A typed duration past the longest steps only down.
+    await hours.fill('9');
+    await press('ArrowUp', ['9', '1']);
+    await press('ArrowDown', ['8', '1']);
+
+    // Typed minutes past an hour step from the whole duration.
+    await press('Home', ['0', '1']);
+    await minutes.fill('90');
+    await press('ArrowUp', ['1', '31']);
 
     // Enter keeps the editor on Details, so the box still has the keyboard.
     await page.keyboard.press('Enter');
-    await page.keyboard.press('ArrowUp');
-    await expect(minutes).toHaveValue('11');
+    await press('ArrowUp', ['1', '32']);
     await expect(minutes).toBeFocused();
     await expect(page.getByRole('slider')).toHaveAttribute(
       'aria-valuenow',
-      '71'
+      '92'
     );
   });
 });
