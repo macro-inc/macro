@@ -459,8 +459,9 @@ beside it (`search.memberAddress`, from `onlyMemberAddressMatch`, drawn by
 `EntityTitle`); a DM or a group named after its people doesn't.
 `createSearchState` sets it on both lists it returns, `localFuzzyResults` and
 `serviceSearchResults`, because the Search view builds its rows from those and
-not from the merged `data`. A wide channel row with a latest message draws it
-in its own slot after the 10rem name column (`ChannelWideContent`). Phone
+not from the merged `data`. Every wide channel row draws it in its own slot
+after the 10rem name column, with or without a latest message, so the
+addresses line up (`ChannelWideContent`); narrow rows keep it after the name. Phone
 Search lists Cmd+K's items, which leave it out as Cmd+K does. Local rows
 match a quoted address in part, as they match names loosely, and leave out a
 channel by a minus address (`leavesOutRow`) on the Search view and in Cmd+K's
