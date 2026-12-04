@@ -3,12 +3,15 @@
 //! adapters and reads only the config it needs. See `AGENTS.md` for the
 //! layout and the rules every subcommand keeps.
 
+mod channels;
 mod computers;
 mod confirm;
 mod environment;
 mod harness;
+#[cfg(feature = "mail")]
 mod mail;
 mod proxies;
+mod runtime;
 
 use std::process::ExitCode;
 
@@ -24,6 +27,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Agent teammates' mailboxes at the mail provider.
+    #[cfg(feature = "mail")]
     #[command(subcommand)]
     Mail(mail::MailCommand),
     /// Residential browser proxies leased by agent teammates.
@@ -32,14 +36,23 @@ enum Command {
     /// Agent teammates' Firecracker computers.
     #[command(subcommand)]
     Computers(computers::ComputerCommand),
+    /// Teammate runtime release channels.
+    #[command(subcommand)]
+    Channels(channels::ChannelCommand),
+    /// One dev teammate's runtime update.
+    #[command(subcommand)]
+    Runtime(runtime::RuntimeCommand),
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
     let outcome = match Cli::parse().command {
+        #[cfg(feature = "mail")]
         Command::Mail(command) => mail::run(command).await,
         Command::Proxies(command) => proxies::run(command).await,
         Command::Computers(command) => computers::run(command).await,
+        Command::Channels(command) => channels::run(command).await,
+        Command::Runtime(command) => runtime::run(command).await,
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

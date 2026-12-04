@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { TextField } from '@ui';
 import { keepTitleOnOneLine } from './title-input';
@@ -28,8 +29,8 @@ export function EventTitleInput(props: {
           if (keepTitleOnOneLine(event) && isTouchDevice())
             event.currentTarget.blur();
         }}
-        placeholder="New event"
-        aria-label="Title"
+        placeholder={t('calendar.newEvent')}
+        aria-label={t('calendar.composerTitle')}
         autofocus={props.autofocus}
       />
     </TextField>

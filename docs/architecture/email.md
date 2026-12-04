@@ -677,14 +677,19 @@ draft handle mapping, as it does the draft's own handle, and a sent message
 keeps its binding.
 A delivered send stays in the journal until its message is in the normalized
 cache: the fetch-only status reads write nothing there, and a cached thread
-page still lists the message as a draft under the same id. So before retiring
-a delivered send, `email-send-recovery.ts` reads its status once more through
-the cache client (`graphql/delivered-send.ts`) and waits up to 5 s for the
-answer to be persisted, then ends the request. One tab does this per send (a
-Web Lock on its id), each send on its own, so a slow read holds up neither
-other sends nor Undo restores. A page opened meanwhile shows the send from the
-journal, and the next page's recovery repeats the read if the page that saw the
-delivery closed first.
+page still lists the message as a draft under the same id, or not at all when
+the reply had no server draft before Send. So before retiring a delivered send,
+`email-send-recovery.ts` reads its status once more through the cache client
+(`graphql/delivered-send.ts`), then the thread's first page under the thread
+view's own variables (`graphql/thread-page-variables.ts`), and waits up to 5 s
+for each of the two to be persisted, then ends the request. The status answer
+turns a listed draft into the sent message; only the page read adds a message
+the page never listed. A page answer the cache drops because a write committed
+after the server read it is read again, three times at most, within the page
+read's 5 s. One tab does this per send (a Web Lock on its id), each send on its
+own, so a slow read holds up neither other sends nor Undo restores. A page
+opened meanwhile shows the send from the journal, and the next page's recovery
+repeats the read if the page that saw the delivery closed first.
 When a status check finds a send delivered, `outbox-session.ts` publishes a
 `sent` draft lifecycle change for its draft, once, from the tab that saw it, so
 For you reads again; composers ignore it and follow their own send.
@@ -718,8 +723,16 @@ session expiry loads `/welcome` as a new page, as sign-out does, because a
 cleared draft session never reopens in the same page.
 
 The server accepts the frozen message, attachment set, send attempt, and delivery
-job in one Postgres transaction. The existing recovery scanner and Gmail/Outlook
-provider reconciliation continue delivery after browser closure. Attempt IDs
+job in one Postgres transaction. Once its resolver starts, admission or Undo
+runs on its own task, so a tab closed after that does not cancel it before it
+commits; a request that disconnects before its resolver starts, or never leaves
+the device, waits for the app to open again. The service's `send_email`,
+`cancel_email_send` and `email_send_status` spans carry one child span per
+phase: `email.send.authorize`, `email.send.read_attempt` (with `found`),
+`email.send.prepare`, `email.send.admit` and `email.send.cancel` (with `status`
+and `transitioned`), `email.send.notify` and `email.send.hydrate_response`. The
+existing recovery scanner and Gmail/Outlook provider reconciliation continue
+delivery after browser closure. Attempt IDs
 provide idempotent admission, not a promise of exactly-once provider delivery:
 unknown provider outcomes remain locked and reconcile before any resend.
 Unrecognized GraphQL scheduled-delivery states map to `unconfirmed`, preserving

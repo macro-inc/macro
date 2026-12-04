@@ -652,7 +652,7 @@ Desktop popover and floating-player controls use 14px glyphs, including their
 reaction and leave actions, without shrinking buttons or carets. Main and phone
 controls retain their existing glyph sizes. In a
 call, one floating-menu surface with a hairline edge, soft shadow, 8px padding
-and 8px gaps contains mic, camera, screen sharing, Team, More and Leave. The chat toggle stays outside this panel. The microphone and camera
+and 8px gaps contains the recording pill, mic, camera, screen sharing, Reactions, More and Leave. The chat toggle stays outside this panel. The microphone and camera
 are split buttons (`ButtonGroup`): the left half
 toggles the device; when muted or off, both segments use the subtle danger
 fill and failure ink. Browser-blocked devices instead stay neutral with a muted
@@ -684,11 +684,22 @@ to screen readers. The compact row aligns its speaker
 icon, title and switch on one line. With it on, the browser picker offers
 tab audio (and system audio where Chromium supports it), and other participants
 hear it alongside microphones, even away from the Call tab. Leave call is a
-separate button. Live channel calls also include **Call sharing** in the toolbar:
-its **After the call ends** menu offers **Share with team** and **Channel only**
-for channel-thread discussions. Legacy call-chat and standalone calls retain
-**Private** rather than promise channel access. The control shows Team, Channel
-or Private with the corresponding icon and a caret; it locks while saving.
+separate button. On desktop and tablet the control bar's first button, before
+the microphone, is the **recording pill** (`CallRecordingPill` in
+`CallControls/CallSharingMenu.tsx`): a steady red dot (it never pulses), then
+where the recording goes, **Share with team**, **Share with channel** or
+**Keep private**, for whoever may change it, or **Recording** for everyone
+else, and a caret that flips while its menu is open. Its **After the call
+ends** menu offers **Share with team** and **Share with channel** for
+channel-thread discussions, on meeting pages too; legacy call-chat and
+standalone calls retain **Keep private** rather than promise channel access.
+Where the row has no room for the name (a stage under 704px, or under 880px
+beside a meeting's **Copy Meeting Url**), it folds into the pill's tooltip and
+accessible name (**Recording: Share with team**), and a compact bar keeps only
+the dot. An unrecorded call's pill shows the destination's icon instead of the
+dot (**Call sharing: Keep private**). It locks while saving. Phones keep the
+sharing control in the bottom island, showing Team, Channel or Private with the
+corresponding icon and a caret, with the same menu choices.
 Desktop and tablet keep the device settings dropdowns. The phone call's sharing
 control uses the shared bottom drawer; its media buttons are single-tap toggles
 without device carets.
@@ -726,7 +737,7 @@ visibility toggle on its bottom edge, or its right edge in Sidebar. The caret
 flips while hidden. Grid has no edge caret; its equal participant grid remains
 controlled through More. Tracks stay mounted and audio continues.
 
-Desktop **Reactions** beside Team opens a one-row picker with arrow-key navigation.
+Desktop **Reactions** beside screen sharing opens a one-row picker with arrow-key navigation.
 The picker stays open for repeated reactions; in compact call panes it moves into More.
 The live-call popover and floating player offer the same compact reaction picker
 and 8px-spaced media controls; the popover header stays unchanged. The player shows incoming
@@ -861,12 +872,15 @@ egress id is set. Join as a second person to see the consent notice.
 ### Recording consent
 
 `CallContext` reads both flags from the join response before any media is set
-up (`Call/primitives/create-recording-consent.ts`). A **Recording** chip with a
-red dot stays at the top left of the call stage on every width whenever the
-call is recorded (`recordingEnabled`), and reads **Recording stopped** with a
-grey dot for as long as its owner has stopped it; a call that isn't recorded
-shows none. With `consentRequired` off, media publishes as it always did and no
-notice shows.
+up (`Call/primitives/create-recording-consent.ts`). Whenever the call is
+recorded (`recordingEnabled`) a **Recording** pill with a red dot says so: the
+control bar's recording pill on desktop and tablet (see the call bar above),
+and a chip at the top left of the call stage on phones (`RecordingIndicator`),
+whose bar has no room for it. Both read **Recording stopped** with a grey dot
+for as long as its owner has stopped it; a call that isn't recorded shows
+neither (the desktop pill, for whoever may change the sharing, shows only
+where the call goes). With `consentRequired` off, media publishes as it always
+did and no notice shows.
 
 With `consentRequired` on, in browser call sessions (web, the desktop app,
 phone browsers, and meeting links for members and guests on every platform), a
@@ -914,11 +928,13 @@ second client.
 ### Stopping and resuming a call's recording
 
 While a recorded call runs, its owner can stop the recording until they resume
-it: click or tap the **Recording** pill in the call stage (for the owner it is
-a button, "Recording, stop recording"; desktop shows a Stop recording
-tooltip), or **Stop recording** in the desktop call **More** menu (phones have
-no More menu, so the pill is their way), then confirm. Nobody else gets the
-action, and their pill stays a plain status (join responses carry
+it: **Stop recording** in the recording pill's menu on desktop and tablet
+(below the After the call ends choices, or alone when they don't apply), a tap
+on the phone's **Recording** chip (for the owner a button, "Recording, stop
+recording"), or **Stop recording** in the desktop call **More** menu (phones
+have no More menu, so the chip is their way), then confirm. Nobody else gets
+the action: their pill's menu has none, and a pill with nothing to choose
+is a plain status (join responses carry
 `canStopRecording`, true only for the owner while the call is recorded).
 `POST /call/record/{call_id}/recording/stop` (owner only; programs get 403; 404 once
 the call ended; 409 for an unrecorded call; repeating it answers with the same
@@ -945,17 +961,20 @@ participant, and they turn on what they want without being asked. Later joiners
 get `recordingEnabled: false`, `consentRequired: false` and
 `recordingStopped: true`.
 
-Stopped, everyone's chip reads **Recording stopped** with a grey dot, for as
-long as the recording is stopped (people who join while it is stopped too). It
-is the same chip as while recording, in the same place, size and frame: only
-its dot and text change. It sits on an opaque backing, so a tile's border or
-speaking ring never shows through the owner's see-through dark button face. On
-phones the stage starts below the chip while the call is recorded, so it never
-covers a tile's volume or pin control. The owner's is a button ("Recording stopped, resume
-recording"; desktop shows a Resume recording tooltip), and the desktop More
-menu offers **Resume recording** (the play icon beside Stop recording's stop
-icon) instead of Stop recording; the owner joining a stopped call gets
-`canResumeRecording`. Everyone else's is a plain status. Resuming
+Stopped, everyone's pill or chip reads **Recording stopped** with a grey dot,
+for as long as the recording is stopped (people who join while it is stopped
+too), in the same place and frame as while recording: only its dot and text
+change (the desktop pill keeps where it goes for screen readers: **Recording
+stopped: Share with team**). The phone's chip sits on an opaque backing, so a
+tile's border or speaking ring never shows through the owner's see-through
+dark button face, and the phone stage starts below it while the call is
+recorded, so it never covers a tile's volume or pin control. The owner resumes
+from the pill's menu on desktop and tablet, or the phone chip, a button
+("Recording stopped, resume recording"), and the desktop More menu offers
+**Resume recording** (the play icon beside Stop recording's stop icon) instead
+of Stop recording; the owner joining a stopped call gets `canResumeRecording`.
+Everyone else's is a plain status, or a menu of the sharing choices for
+whoever may change them. Resuming
 asks the owner to confirm ("Resume recording?": everyone's audio and video are
 recorded and transcribed again). `POST /call/record/{call_id}/recording/resume` (owner only;
 programs 403; 404 once the call ended; 409 for an unrecorded call or one never
@@ -978,7 +997,8 @@ shutdown of the service waits for changes still running.
 The owner's client (`createCallRecording` in
 `apps/web/src/features/channel/Call/primitives/create-call-recording.ts`)
 shows the change at once: the confirm closes on click (focus goes back to the
-chip, or to the More button when the menu opened it), and the chip flips to
+desktop pill or the phone chip, or to the More button when the menu opened
+it), and the pill or chip flips to
 what it will be with a spinner in the dot's place (`pending`, `aria-busy`,
 presses ignored) until the server answers. A refused change goes back and
 toasts that it couldn't stop or resume; a resume rolled back later arrives as
@@ -989,8 +1009,9 @@ until its media steps are done, after it answered. One sent meanwhile waits up
 to 10 s for the hold (a stop right after a resume waits out the resume's
 recorder start) and gets 409 if it is still held. The call's start-up agent
 dispatch takes the same hold, never waits, and dispatches nothing once the
-owner has stopped the recording. Every chip reads **Recording resumed** briefly, in the same chip,
-then **Recording**.
+owner has stopped the recording. Every pill and chip reads **Recording
+resumed** briefly, in the same place, then **Recording** (or, on the desktop
+pill, where the recording goes).
 
 When the owner asks people to agree, a resume asks again everyone who never
 agreed in this call (including people who joined while it was stopped): their
@@ -1116,16 +1137,20 @@ to retry. If clipboard access fails, a selectable URL appears below the button.
 A channel call's **Share** dialog has a `Team access` control (None or View) for the
 same canonical team share. Saved-call Details keeps an always-visible **Share
 with team** card below metadata.
-While a call is live, the controls bar instead has a **Call sharing** dropdown with
-**Team sharing** and **Private** options. Each option explains the resulting team
-access under its name; choosing the current option does not save again. Controls
+While a call is live, the recording pill at the start of the controls bar (the
+bottom island's sharing control on phones) instead opens **After the call ends** with
+**Share with team** and **Share with channel** options, or **Keep private** for
+calls without a channel thread. Each option explains the resulting access under
+its name; choosing the current option does not save again. Controls
 are disabled while connecting or saving. Team sharing is canonical **view** access
 (the same `Team access` model documents and AI chats use). Calls in DMs and private
-channels start **Private**; calls in team and public channels start with team
-sharing. Any participant with edit access can change it, and other
-participants see it update live. When the call ends, **Team sharing** lets the
+channels start unshared (**Share with channel**, or **Keep private** without a
+channel thread); calls in team and public channels start with **Share with team**.
+Any participant with edit access can change it, and other
+participants see it update live. When the call ends, **Share with team** lets the
 creator's team open the recorded call, read the transcript and AI summary, and find
-it under Calls and in search; **Private** grants no automatic team access.
+it under Calls and in search; **Share with channel** and **Keep private** grant no
+automatic team access.
 Afterwards only the call's **creator** can change it; everyone else sees the
 current sharing state and an explanation naming the starter, without a switch.
 Team sharing is independent of channel access and of link sharing.

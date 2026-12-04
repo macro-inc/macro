@@ -145,41 +145,21 @@ async fn detail_people_lookup_collects_every_author_once_and_guards_personal_sou
 }
 
 #[tokio::test]
-async fn detail_stack_keeps_provider_order_and_never_trusts_provider_macro_ids() {
-    use crate::domain::{
-        models::{
-            CodeReviewReference, CodeReviewStack, CodeReviewStackError, CodeReviewStackItem,
-            CodeReviewStackSource, CodeReviewStackStatus,
-        },
-        ports::CodeReviewStackProvider,
+async fn detail_stack_keeps_stored_order_and_never_trusts_stored_macro_ids() {
+    use crate::domain::models::{
+        CodeReviewStack, CodeReviewStackItem, CodeReviewStackSource, CodeReviewStackStatus,
     };
-    struct Provider(CodeReviewStack);
-    impl CodeReviewStackProvider for Provider {
-        fn read_stack<'a>(
-            &'a self,
-            _user: &'a MacroUserIdStr<'static>,
-            review: &'a CodeReviewReference,
-        ) -> std::pin::Pin<
-            Box<
-                dyn std::future::Future<
-                        Output = Result<Option<CodeReviewStack>, CodeReviewStackError>,
-                    > + Send
-                    + 'a,
-            >,
-        > {
-            Box::pin(async move {
-                assert_eq!(review.repository, "macro/app");
-                assert_eq!(review.number, 7);
-                Ok(Some(self.0.clone()))
-            })
-        }
-    }
-    let metadata = pull_request(GithubPullRequestStatus::Open)
+    let mut metadata = pull_request(GithubPullRequestStatus::Open)
         .foreign_entity_metadata(None)
         .unwrap();
+    metadata["repositoryId"] = serde_json::json!(99);
     let record = stored_record(&team(), metadata);
     let foreign_entities = StubForeignEntityService::with_records(vec![record.clone()]);
     let rows = StubPullRequestRows::default();
+    let mut typed = GithubPullRequestRow::from_metadata(&record.metadata).unwrap();
+    typed.github_key = record.foreign_entity_id.to_uppercase();
+    typed.title = Some("Current typed title".into());
+    rows.rows.lock().unwrap().push(typed);
     let items: Vec<_> = [6, 7]
         .into_iter()
         .map(|number| CodeReviewStackItem {
@@ -191,19 +171,26 @@ async fn detail_stack_keeps_provider_order_and_never_trusts_provider_macro_ids()
             url: format!("https://github.com/macro/app/pull/{number}"),
         })
         .collect();
-    let provider = Provider(CodeReviewStack {
-        id: "stack-1".into(),
-        source: CodeReviewStackSource::ProviderNative,
-        position: 2,
-        items,
-    });
-    let service = service(&foreign_entities, &rows).with_stack_provider(provider);
-    let stack = service
+    rows.stacks.lock().unwrap().insert(
+        record.foreign_entity_id.to_uppercase(),
+        Some(CodeReviewStack {
+            id: "stack-1".into(),
+            source: CodeReviewStackSource::ProviderNative,
+            position: 2,
+            items,
+        }),
+    );
+    rows.stack_ids
+        .lock()
+        .unwrap()
+        .insert(record.foreign_entity_id.clone(), record.id);
+    let service = service(&foreign_entities, &rows);
+    let result = service
         .get_pull_request(view_receipt(&record))
         .await
-        .unwrap()
-        .stack
         .unwrap();
+    assert_eq!(result.title.as_deref(), Some("Current typed title"));
+    let stack = result.stack.unwrap();
     assert_eq!(stack.position, 2);
     assert_eq!(
         stack
@@ -215,4 +202,13 @@ async fn detail_stack_keeps_provider_order_and_never_trusts_provider_macro_ids()
     );
     assert_eq!(stack.items[0].macro_pr_id, None);
     assert_eq!(stack.items[1].macro_pr_id, Some(record.id));
+    rows.stack_ids.lock().unwrap().clear();
+    assert!(
+        service
+            .get_pull_request(view_receipt(&record))
+            .await
+            .unwrap()
+            .stack
+            .is_none()
+    );
 }
