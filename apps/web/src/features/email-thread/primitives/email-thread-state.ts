@@ -85,6 +85,8 @@ export type EmailThreadState = {
      *  opened. A reply the reader sends from here folds the ones they saw
      *  above it, as it always has. */
     shownExpanded: (message: OpenTargetMessage) => boolean;
+    /** Folded by a reply the reader sent from here, below it. */
+    aboveSentReply: (message: OpenTargetMessage) => boolean;
     targetMessageId: Accessor<string | undefined>;
     clearTargetMessage: () => void;
     focusedId: Accessor<string | undefined>;
@@ -567,6 +569,8 @@ export function createEmailThreadState(
         !aboveOwnReply().includes(message.db_id) &&
         (keptFromFirstShown(firstShown()?.expanded, message) ||
           keptFromFirstShown(firstShown()?.unread, message)),
+      aboveSentReply: (message) =>
+        !!message.db_id && aboveOwnReply().includes(message.db_id),
       unfiltered: createMemo(() => selected()?.messages ?? []),
       // Google's CATEGORY_PERSONAL classification is inconsistent across
       // identical messages, so promote it per-sender across the thread

@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createMessageResizeMotion } from './message-resize-motion';
 
@@ -12,6 +12,7 @@ vi.mock('@solid-primitives/resize-observer', () => ({
 afterEach(() => vi.unstubAllGlobals());
 
 function setup(reducedMotion = false) {
+  const [aboveSentReply, setAboveSentReply] = createSignal(false);
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
   const card = document.createElement('div');
   const content = document.createElement('div');
@@ -35,13 +36,13 @@ function setup(reducedMotion = false) {
   );
   Object.defineProperty(card, 'animate', { value: animate });
   const dispose = createRoot((dispose) => {
-    const motion = createMessageResizeMotion();
+    const motion = createMessageResizeMotion({ aboveSentReply });
     motion.setCard(card);
     motion.setContent(content);
     return dispose;
   });
   resize({ width: 500, height: 40 });
-  return { animate, animations, rect, dispose };
+  return { animate, animations, rect, dispose, setAboveSentReply };
 }
 
 it('continues a reversed transition from the visible height and releases sizing at rest', () => {
@@ -81,4 +82,20 @@ it('skips motion for reduced motion and cancels it on unmount', () => {
   resize({ width: 500, height: 240 });
   active.dispose();
   expect(active.animations[0].cancel).toHaveBeenCalledOnce();
+});
+
+it('folds at once when a send folds the card above its reply, and moves for the reader after', () => {
+  const state = setup();
+  resize({ width: 500, height: 240 });
+  expect(state.animate).toHaveBeenCalledOnce();
+
+  state.setAboveSentReply(true);
+  resize({ width: 500, height: 40 });
+  expect(state.animations[0].cancel).toHaveBeenCalledOnce();
+  expect(state.animate).toHaveBeenCalledOnce();
+
+  resize({ width: 500, height: 240 });
+  resize({ width: 500, height: 40 });
+  expect(state.animate).toHaveBeenCalledTimes(3);
+  state.dispose();
 });

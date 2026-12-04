@@ -3,16 +3,20 @@ import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { createSignal, onCleanup, onMount } from 'solid-js';
 
 /** Keep the card in flow while its message or inline reply changes height. */
-export function createMessageResizeMotion() {
+export function createMessageResizeMotion(options: {
+  aboveSentReply: () => boolean;
+}) {
   let card: HTMLDivElement | undefined;
   const [content, setContent] = createSignal<HTMLDivElement>();
   const motion = createAnimationGroup();
   let previousHeight = 0;
   let previousWidth = 0;
+  let wasAboveSentReply = false;
 
   onMount(() => {
     previousHeight = content()?.getBoundingClientRect().height ?? 0;
     previousWidth = content()?.getBoundingClientRect().width ?? 0;
+    wasAboveSentReply = options.aboveSentReply();
   });
   onCleanup(motion.cancel);
 
@@ -20,9 +24,16 @@ export function createMessageResizeMotion() {
     if (!card) return;
     const fromHeight = previousHeight;
     const widthChanged = Math.abs(width - previousWidth) > 1;
+    // A send folds the cards above its reply at once: the reply appears where
+    // it stays, so a click aimed at it lands. The reader's own expanding and
+    // folding of these cards later still moves.
+    const aboveSentReply = options.aboveSentReply();
+    const foldedBySend =
+      aboveSentReply && !wasAboveSentReply && height < fromHeight;
+    wasAboveSentReply = aboveSentReply;
     previousHeight = height;
     previousWidth = width;
-    if (widthChanged) {
+    if (widthChanged || foldedBySend) {
       motion.cancel();
       return;
     }
