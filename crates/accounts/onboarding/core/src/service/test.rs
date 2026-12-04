@@ -1,5 +1,9 @@
 use super::*;
 
+/// A consumer mail provider, kept apart from the address so it reads as a
+/// domain rather than a person.
+const CONSUMER_DOMAIN: &str = "gmail.com";
+
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from("macro|tester@macro.com".to_string()).expect("valid test user id")
 }
@@ -11,8 +15,8 @@ fn suggested_team_domain_offers_custom_domains_only() {
     assert_eq!(suggested_team_domain(&user()).as_deref(), Some("macro.com"));
 
     // Generic consumer provider: no domain team to suggest.
-    let gmail =
-        MacroUserIdStr::try_from("macro|tester@gmail.com".to_string()).expect("valid test user id");
+    let gmail = MacroUserIdStr::try_from(format!("macro|tester@{CONSUMER_DOMAIN}"))
+        .expect("valid test user id");
     assert_eq!(suggested_team_domain(&gmail), None);
 }
 
