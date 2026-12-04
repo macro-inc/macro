@@ -6,6 +6,7 @@ import type { ActiveCallsResponse } from '@service-storage/generated/schemas/act
 import type { ActiveMeeting as ApiActiveMeeting } from '@service-storage/generated/schemas/activeMeeting';
 import type { CallActiveResponse } from '@service-storage/generated/schemas/callActiveResponse';
 import type { CallRecord } from '@service-storage/generated/schemas/callRecord';
+import type { CallRecordingDiscarded } from '@service-storage/generated/schemas/callRecordingDiscarded';
 import type { CallRecordingPart } from '@service-storage/generated/schemas/callRecordingPart';
 import type { CallRecordingResumed } from '@service-storage/generated/schemas/callRecordingResumed';
 import type { CallRecordingSettings } from '@service-storage/generated/schemas/callRecordingSettings';
@@ -28,6 +29,7 @@ import type { Message } from '@service-storage/messages';
 
 export type {
   CallRecord,
+  CallRecordingDiscarded,
   CallRecordingPart,
   CallRecordingResumed,
   CallRecordingSettings,
@@ -342,6 +344,18 @@ export const callServiceClient = {
   async stopCallRecording(callId: string) {
     return await fetchWithToken<CallRecordingStopped>(
       `${host}/call/record/${callId}/recording/stop`,
+      { method: 'POST' }
+    );
+  },
+
+  /**
+   * `POST /call/record/{id}/recording/discard`: the call's owner stops
+   * recording and transcribing a live call and deletes everything recorded
+   * and transcribed so far. The call is then stopped, and may be resumed.
+   */
+  async discardCallRecording(callId: string) {
+    return await fetchWithToken<CallRecordingDiscarded>(
+      `${host}/call/record/${callId}/recording/discard`,
       { method: 'POST' }
     );
   },
