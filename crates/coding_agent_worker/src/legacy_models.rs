@@ -333,14 +333,25 @@ impl LegacyModels {
                     .get("options")
                     .and_then(Value::as_array)
                     .map_or(0, Vec::len);
+                // A reopening that lists no options keeps the ones the session
+                // had: Macro reads a `session/load` answer as the whole config.
+                let others = match result.get(CONFIG_OPTIONS).and_then(Value::as_array) {
+                    Some(options) => options.clone(),
+                    None => self
+                        .sessions
+                        .get(&session)
+                        .map(|state| state.others.clone())
+                        .unwrap_or_default(),
+                };
                 let state = LegacySession {
                     catalog: self.share(option),
                     current,
-                    others: config_options(result),
+                    others,
                 };
-                if !push_option(result, state.model_option()) {
+                let Some(fields) = result.as_object_mut() else {
                     return false;
-                }
+                };
+                fields.insert(CONFIG_OPTIONS.to_owned(), Value::Array(state.options()));
                 tracing::info!(
                     acp_session = %session,
                     models,
@@ -435,12 +446,4 @@ fn request_id(message: &Value) -> Option<String> {
         .get("id")
         .filter(|id| !id.is_null())
         .map(Value::to_string)
-}
-
-fn config_options(result: &Value) -> Vec<Value> {
-    result
-        .get(CONFIG_OPTIONS)
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
 }

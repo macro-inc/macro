@@ -433,3 +433,39 @@ fn a_reload_that_lists_no_options_keeps_the_sessions_options() {
     assert_eq!(options[0]["id"], "model");
     assert_eq!(options[0]["currentValue"], "custom:fast");
 }
+
+#[test]
+fn a_reload_with_a_catalog_and_no_options_keeps_the_other_options() {
+    let effort = json!({
+        "id": "effort", "name": "Effort", "type": "select",
+        "currentValue": "high", "options": [{"value": "high", "name": "High"}]
+    });
+    let catalog = json!({
+        "availableModels": [{"modelId": "custom:fast", "name": "Fast"}],
+        "currentModelId": "custom:fast"
+    });
+    let mut legacy_models = LegacyModels::default();
+    legacy_models.outbound(&mut json!({
+        "jsonrpc": "2.0", "id": 1, "method": "session/new",
+        "params": {"cwd": "/home/operator/code", "mcpServers": []}
+    }));
+    assert!(
+        legacy_models.inbound(&mut json!({"jsonrpc": "2.0", "id": 1, "result": {
+            "sessionId": "acp-1", "configOptions": [effort.clone()], "models": catalog.clone()
+        }}))
+    );
+    legacy_models.outbound(&mut json!({
+        "jsonrpc": "2.0", "id": 2, "method": "session/load",
+        "params": {"sessionId": "acp-1", "cwd": "/home/operator/code", "mcpServers": []}
+    }));
+    let mut loaded = json!({"jsonrpc": "2.0", "id": 2, "result": {"models": catalog}});
+
+    assert!(legacy_models.inbound(&mut loaded));
+    let options = loaded["result"]["configOptions"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(options.len(), 2);
+    assert_eq!(options[0], effort);
+    assert_eq!(options[1]["id"], "model");
+}
