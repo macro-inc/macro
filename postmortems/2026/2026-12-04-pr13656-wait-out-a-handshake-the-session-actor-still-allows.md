@@ -38,23 +38,28 @@ session was stopped seconds before it opened.
 The actor publishes its handshake deadline while a handshake is under way,
 including while another session on its connection runs `initialize`. The
 caller still gives up after 30 s when none is, and otherwise waits until 5 s
-past the actor's deadline, following a later one from a reload. The command
-span records which wait ran out.
+past the actor's deadline, following a later one from a reload. A handshake
+that ends stays published until the actor has persisted the session and
+delivered what waited on it. The command span records which wait ran out.
 
 ## How it was found
 
 Reports of agents on customers' computers that never answered, traced in
 production: the handshake span of a session still in `session/new` ended in an
-error at 30 s, when the command's wait ran out.
+error at 30 s, when the command's wait ran out. Review of the first version
+found the deadline cleared as soon as the agent answered, before the session was
+persisted and the prompt delivered.
 
 ## Prevention
 
 Tests on paused time in `service/test.rs`: a 45 s `session/new` delivers the
 prompt waiting on it, a handshake that never finishes fails at the actor's
 deadline and not before, a runtime that never comes up still fails within
-30 s, and a session behind another session's `initialize` publishes its
-deadline. The `crates/agent_session/AGENTS.md` gotcha says never to bound a
-caller's wait on a handshake below the actor's.
+30 s, a session behind another session's `initialize` publishes its
+deadline, and a caller whose handshake ends a second before its first wait
+runs out still gets its reply when the batch that follows is held past it.
+The `crates/agent_session/AGENTS.md` gotcha says never to bound a caller's
+wait on a handshake below the actor's.
 
 ## Prior art
 

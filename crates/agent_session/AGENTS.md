@@ -212,7 +212,10 @@ skips the turn before any model call; unset or unreadable, summaries run.
   actor's 60 s `HANDSHAKE_TIMEOUT` counts from when the actor started, or a
   reload began, and fails what waited behind it. Agents on customers'
   computers can take most of a minute to open a session, so never bound a
-  caller's wait on a handshake below the actor's.
+  caller's wait on a handshake below the actor's. A handshake that ends stays
+  published until the actor has run the effects that ended it (persisting the
+  session, delivering what waited), so a caller's wait never runs out between
+  the agent's answer and the reply.
 - MCP credentials never enter the log. `Message`'s serialization applies
   `agent_fold::domain::log::redact_stored_frame`, which storage and every reader
   go through, and `LiveSessionLogWriter` also redacts the frame it holds. Older
