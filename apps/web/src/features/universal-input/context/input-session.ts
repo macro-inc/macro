@@ -6,6 +6,8 @@ import type { InputLayout } from './capabilities';
 export type DraftEdit = {
   /** The edit replaced a selection that held all of the text. */
   replacedAll: boolean;
+  /** The text reads the same: the edit changed only its formatting. */
+  sameWords: boolean;
   /** An input method is still composing, so the text can be its placeholder. */
   composing: boolean;
 };

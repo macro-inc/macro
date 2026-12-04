@@ -336,6 +336,11 @@ export function createUniversalInput(source: InputCapabilities) {
       changed('text');
     });
   };
+  /** Takes the same words with new formatting, keeping what inference found. */
+  const reformat = (text: string) => {
+    if (sending()) return;
+    setDraft((current) => ({ ...current, text }));
+  };
   const choose = (intent?: Intent) => {
     if (sending()) return;
     batch(() => {
@@ -554,6 +559,7 @@ export function createUniversalInput(source: InputCapabilities) {
     error,
     result,
     setText,
+    reformat,
     choose,
     cycle,
     edit,

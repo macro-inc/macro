@@ -52,11 +52,15 @@ export function DraftEditor(props: {
       const now = editor.getEditorState();
       const before =
         commit?.after === now ? commit.before : (commit?.after ?? now);
-      // Formatting all of the selected text changes the Markdown, not the text.
-      const replacedAll =
-        textOf(before) !== textOf(now) && selectsAllText(before);
+      // Formatting changes the Markdown, not the text.
+      const sameWords = textOf(before) === textOf(now);
+      const replacedAll = !sameWords && selectsAllText(before);
       reportedComposing = editor.isComposing();
-      props.onChange(markdown, { replacedAll, composing: reportedComposing });
+      props.onChange(markdown, {
+        replacedAll,
+        sameWords,
+        composing: reportedComposing,
+      });
     })
     .onEnter((event) => {
       if (
@@ -138,6 +142,7 @@ export function DraftEditor(props: {
               { discrete: true }
             );
             editor.getRootElement()?.focus();
+                  sameWords: false,
           }
         }}
       />
