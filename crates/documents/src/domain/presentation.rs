@@ -5,11 +5,16 @@
 //! through [`PresentationFiles`].
 
 mod describe;
+mod render;
 
 pub use describe::describe;
+pub use render::{MAX_PNG_BYTES, MAX_RENDER_SLIDES, SlideImage, plan_images};
+
+use super::rendered_images::{NoRenderedImages, RenderedImageStore};
 
 use anyhow::Context;
 use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
+use macro_user_id::user_id::MacroUserIdStr;
 use pptx_engine::font::FontDb;
 use pptx_engine::{EditOp, Presentation};
 use schemars::JsonSchema;
@@ -86,17 +91,190 @@ pub enum PresentationError {
     /// Too many or too few operations.
     #[error("send between 1 and {MAX_OPERATIONS} operations")]
     BatchSize,
+    /// A slide number outside the deck.
+    #[error("there is no slide {slide}; the presentation has {slide_count} slides")]
+    NoSuchSlide {
+        /// The 1-based slide asked for.
+        slide: usize,
+        /// Slides in the deck.
+        slide_count: usize,
+    },
+    /// An image of these slides is too large to show even at reduced size.
+    #[error("the image of slides {slides:?} is too large to show; render fewer slides at a time")]
+    ImageTooLarge {
+        /// The 1-based slides in the image.
+        slides: Vec<u32>,
+    },
+}
+
+/// A stored image of one or more slides.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderedImage {
+    /// Storage id of the PNG, readable through the presentation's render route.
+    pub file_id: String,
+    /// 1-based slides it shows, left to right, top to bottom.
+    pub slides: Vec<u32>,
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// The PNG bytes, for a model to see now.
+    pub png: Vec<u8>,
+}
+
+/// Slides rendered as images.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderedSlides {
+    /// Slides in the deck.
+    pub slide_count: u32,
+    /// At most two images, in slide order.
+    pub images: Vec<RenderedImage>,
+    /// 1-based slides asked for (or changed) but not shown, over the limit.
+    pub omitted: Vec<u32>,
+}
+
+/// Whether an edit renders the slides it changed.
+#[derive(Debug, Clone)]
+pub enum EditPreview {
+    /// No images.
+    None,
+    /// Render the changed slides and keep the images as `owner`'s files.
+    ChangedSlides {
+        /// Who the stored images belong to.
+        owner: MacroUserIdStr<'static>,
+    },
+}
+
+/// An applied edit and, when asked for, images of the slides it changed.
+#[derive(Debug, Clone)]
+pub struct PresentationEdit {
+    /// What the edit did.
+    pub outcome: PresentationEditOutcome,
+    /// The changed slides as images; `None` when no preview was asked for or
+    /// no remaining slide changed.
+    pub preview: Option<RenderedSlides>,
 }
 
 /// Reads and edits presentations after the caller obtained an access receipt.
 pub struct PresentationService {
     files: Arc<dyn PresentationFiles>,
+    images: Arc<dyn RenderedImageStore>,
 }
 
 impl PresentationService {
-    /// Compose the service over a file store.
+    /// Compose the service over a file store. Rendering fails until images
+    /// have a store ([`Self::with_images`]).
     pub fn new(files: Arc<dyn PresentationFiles>) -> Self {
-        Self { files }
+        Self {
+            files,
+            images: Arc::new(NoRenderedImages),
+        }
+    }
+
+    /// Keep slide renders in `images`.
+    pub fn with_images(mut self, images: Arc<dyn RenderedImageStore>) -> Self {
+        self.images = images;
+        self
+    }
+
+    /// Renders the given 1-based slides (or the first ones) as at most two
+    /// PNGs and keeps them as `owner`'s files.
+    #[tracing::instrument(
+        name = "presentation.render",
+        skip_all,
+        err,
+        fields(
+            document_id = %receipt.entity().entity_id,
+            slides_requested = slides.map(<[usize]>::len),
+            slides_rendered = tracing::field::Empty,
+            images = tracing::field::Empty,
+            png_bytes = tracing::field::Empty,
+        )
+    )]
+    pub async fn render(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        owner: &MacroUserIdStr<'static>,
+        slides: Option<&[usize]>,
+    ) -> anyhow::Result<RenderedSlides> {
+        let document_id = receipt.entity().entity_id.clone();
+        let bytes = self
+            .files
+            .read(&document_id)
+            .await
+            .context("reading the presentation file")?;
+        let slides = slides.map(<[usize]>::to_vec);
+        let span = tracing::Span::current();
+        let (slide_count, images, omitted) = tokio::task::spawn_blocking(move || {
+            let _entered = span.enter();
+            let mut pres = open(bytes)?;
+            let slide_count = pres.slides().len();
+            let selection = render::select_slides(slides.as_deref(), slide_count)?;
+            let images = render::render_images(&mut pres, &selection.shown, embedded_fonts())?;
+            anyhow::Ok((slide_count, images, selection.omitted))
+        })
+        .await
+        .context("rendering the presentation")??;
+        self.store(&document_id, owner, slide_count, images, omitted)
+            .await
+    }
+
+    /// Keeps rendered images as `owner`'s files.
+    async fn store(
+        &self,
+        document_id: &str,
+        owner: &MacroUserIdStr<'static>,
+        slide_count: usize,
+        images: Vec<SlideImage>,
+        omitted: Vec<u32>,
+    ) -> anyhow::Result<RenderedSlides> {
+        let span = tracing::Span::current();
+        span.record(
+            "slides_rendered",
+            images.iter().map(|image| image.slides.len()).sum::<usize>(),
+        );
+        span.record("images", images.len());
+        span.record(
+            "png_bytes",
+            images.iter().map(|image| image.png.len()).sum::<usize>(),
+        );
+        let stored = futures::future::try_join_all(images.into_iter().map(|image| async move {
+            let name = format!(
+                "{}slides-{}.png",
+                render_name_prefix(document_id),
+                slide_list(&image.slides)
+            );
+            let stored = self
+                .images
+                .save_png(owner, &name, image.png.clone())
+                .await
+                .context("storing the slide image")?;
+            anyhow::Ok(RenderedImage {
+                file_id: stored.file_id,
+                slides: image.slides,
+                width: image.width,
+                height: image.height,
+                png: image.png,
+            })
+        }))
+        .await?;
+        Ok(RenderedSlides {
+            slide_count: u32::try_from(slide_count).unwrap_or(u32::MAX),
+            images: stored,
+            omitted,
+        })
+    }
+
+    /// The bytes of a stored render of the receipt's presentation, or `None`
+    /// when `file_id` is not one.
+    pub async fn rendered_image(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        file_id: &str,
+    ) -> anyhow::Result<Option<Vec<u8>>> {
+        self.images
+            .read_png(file_id, &render_name_prefix(&receipt.entity().entity_id))
+            .await
     }
 
     /// Describes the deck (or the given 1-based slides) as text.
@@ -123,6 +301,32 @@ impl PresentationService {
         receipt: EntityAccessReceipt<EditAccessLevel>,
         ops: &[EditOp],
     ) -> anyhow::Result<PresentationEditOutcome> {
+        Ok(self
+            .edit_with_preview(receipt, ops, EditPreview::None)
+            .await?
+            .outcome)
+    }
+
+    /// Applies `ops` atomically and saves the result as a new version; with
+    /// a preview, also renders the slides it changed.
+    #[tracing::instrument(
+        name = "presentation.edit",
+        skip_all,
+        err,
+        fields(
+            document_id = %receipt.entity().entity_id,
+            operations = ops.len(),
+            slides_rendered = tracing::field::Empty,
+            images = tracing::field::Empty,
+            png_bytes = tracing::field::Empty,
+        )
+    )]
+    pub async fn edit_with_preview(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        ops: &[EditOp],
+        preview: EditPreview,
+    ) -> anyhow::Result<PresentationEdit> {
         if ops.is_empty() || ops.len() > MAX_OPERATIONS {
             return Err(PresentationError::BatchSize.into());
         }
@@ -134,17 +338,40 @@ impl PresentationService {
             .context("reading the presentation file")?;
         let ops = ops.to_vec();
         let id = document_id.clone();
-        let (saved, outcome) = tokio::task::spawn_blocking(move || apply(id, bytes, &ops))
-            .await
-            .context("editing the presentation")??;
+        let render = matches!(preview, EditPreview::ChangedSlides { .. });
+        let span = tracing::Span::current();
+        let applied = tokio::task::spawn_blocking(move || {
+            let _entered = span.enter();
+            apply(id, bytes, &ops, render)
+        })
+        .await
+        .context("editing the presentation")??;
         // The write runs to completion even if this request is dropped, so a
         // version is never recorded without its file.
         let files = self.files.clone();
-        tokio::spawn(async move { files.write(&document_id, saved).await })
+        let id = document_id.clone();
+        let saved = applied.saved;
+        tokio::spawn(async move { files.write(&id, saved).await })
             .await
             .context("saving the presentation")?
             .context("saving the presentation")?;
-        Ok(outcome)
+        let preview = match (preview, applied.preview) {
+            (EditPreview::ChangedSlides { owner }, Some(images)) => Some(
+                self.store(
+                    &document_id,
+                    &owner,
+                    applied.slide_count,
+                    images.images,
+                    images.omitted,
+                )
+                .await?,
+            ),
+            _ => None,
+        };
+        Ok(PresentationEdit {
+            outcome: applied.outcome,
+            preview,
+        })
     }
 
     /// Applies `ops` (possibly none) to a copy of the deck and returns the
@@ -177,9 +404,10 @@ impl PresentationService {
             ));
         }
         let ops = ops.to_vec();
-        tokio::task::spawn_blocking(move || apply(String::new(), bytes, &ops))
+        let applied = tokio::task::spawn_blocking(move || apply(String::new(), bytes, &ops, false))
             .await
-            .context("editing the presentation")?
+            .context("editing the presentation")??;
+        Ok((applied.saved, applied.outcome))
     }
 }
 
@@ -187,12 +415,28 @@ fn open(bytes: Vec<u8>) -> anyhow::Result<Presentation> {
     Presentation::open(bytes).map_err(|e| PresentationError::Unreadable(e.to_string()).into())
 }
 
-/// Applies a batch to a deck; returns the new file and what changed.
+/// Images of the slides an edit changed.
+struct PreviewImages {
+    images: Vec<SlideImage>,
+    omitted: Vec<u32>,
+}
+
+/// A batch applied to a deck.
+struct Applied {
+    saved: Vec<u8>,
+    outcome: PresentationEditOutcome,
+    slide_count: usize,
+    preview: Option<PreviewImages>,
+}
+
+/// Applies a batch to a deck; returns the new file, what changed and, when
+/// `render`, images of the changed slides.
 fn apply(
     document_id: String,
     bytes: Vec<u8>,
     ops: &[EditOp],
-) -> anyhow::Result<(Vec<u8>, PresentationEditOutcome)> {
+    render: bool,
+) -> anyhow::Result<Applied> {
     let mut pres = open(bytes)?;
     let result = pres
         .apply(ops, embedded_fonts())
@@ -229,7 +473,36 @@ fn apply(
         structure_changed: result.structure_changed,
         changed_slides,
     };
-    Ok((saved, outcome))
+    let preview = if render && !numbers.is_empty() {
+        let selection = render::select_slides(Some(numbers.as_slice()), pres.slides().len())?;
+        Some(PreviewImages {
+            images: render::render_images(&mut pres, &selection.shown, embedded_fonts())?,
+            omitted: selection.omitted,
+        })
+    } else {
+        None
+    };
+    Ok(Applied {
+        saved,
+        outcome,
+        slide_count: pres.slides().len(),
+        preview,
+    })
+}
+
+/// How the file names of a presentation's renders start; reads checked for
+/// one presentation ask only for these names.
+fn render_name_prefix(document_id: &str) -> String {
+    format!("presentation-{document_id}-")
+}
+
+/// "3-4-5" for slides 3, 4 and 5.
+fn slide_list(slides: &[u32]) -> String {
+    slides
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 /// The engine's bundled, metric-compatible fonts (for text fitting).

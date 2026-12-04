@@ -71,8 +71,12 @@ word docs, Illustrator/Photoshop files).
   `CanvasRouteDeps`. Calls run as `CanvasCaller` (the acting user, plus the bot
   as token actor). `edits` answers 409 `revision_conflict` and 422
   `edit_rejected` when nothing committed, 502 `edit_failed` when it may have;
-  `render` stores the PNG through the `CanvasImageStore` port (DSS adapter:
-  `outbound/canvas_images.rs`).
+  `render` stores the PNG through the `RenderedImageStore` port
+  (`domain/rendered_images.rs`; static file adapter:
+  `outbound/static_file_images.rs`). Callers name renders after their
+  document (`canvas-{id}.png`, `presentation-{id}-slides-….png`), and
+  `read_png` takes that name prefix, so a read checked for one document
+  never returns another's render.
 - `src/inbound/axum_router/spreadsheet.rs`: SDK spreadsheets over the
   spreadsheet tools' `SpreadsheetService`: `POST /create_spreadsheet` and
   `POST /{id}/spreadsheet/read|calculate|edits`. Their tokens name the
@@ -90,6 +94,15 @@ word docs, Illustrator/Photoshop files).
   an acting user; a bot caller's id rides in the worker token as the actor.
   Caller-fixable failures (`PresentationError`, `WordDocumentRejected`, the
   readers' errors) are 400s.
+- `domain/presentation/render.rs`: slide images for models. At most 8 slides
+  a call, in at most two 1568 px PNGs (one or two slides get an image each,
+  more share two-column sheets of four), each under 1.5 MB (re-rendered once
+  at 1024 px). `RenderPresentation` and `EditPresentation` (its changed
+  slides; not with `saveAs`) store the PNGs as the caller's files and return
+  their ids plus transient pixels the model sees once
+  (`ai_toolset::transient_media`); `POST /{id}/presentation/render` returns
+  only the ids, and `GET /{id}/presentation/renders/{file_id}` serves a render
+  of that deck with view access (the web tool rows' thumbnails).
 - `src/domain/markdown_body.rs`: `GET`/`PUT /{id}/markdown`, the SDK's
   `contentWithRevision`/`setContent`. The worker's `POST /markdown` reads the
   body with sync-service's revision and commits a write only at the revision

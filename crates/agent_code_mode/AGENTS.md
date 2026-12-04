@@ -29,7 +29,7 @@ stacks. Process isolation belongs to
   credentials are issued, so a program with type errors never asks the owner
   for approval or gets a token.
   A session program may return up to two SDK images (`images: [await
-  canvas.render()]`); records keep only their static file ids, and every
+  canvas.render()]`, or the images of `document.renderPresentation()`); records keep only their static file ids, and every
   receipt (a saved retry too) loads their PNGs through the `ModelImages` port
   into a top-level `modelMedia`, which `agent::tool_media` turns into image
   blocks as it does for `RenderCanvas`. The harness adapter is
