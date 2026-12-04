@@ -983,6 +983,36 @@ the owner acting elsewhere; `STOP_RECORDING_SCREENSHOT_DIR` and
 `RESUME_RECORDING_SCREENSHOT_DIR` save screenshots). A real stop or resume
 needs a local stack with Doppler (real LiveKit) and a recording bucket.
 
+### Discarding a call's recording
+
+At any point in a recorded call, its owner can stop the recording and delete
+everything recorded so far, so nothing from before that moment is kept or
+shared. `POST /call/record/{call_id}/recording/discard` (owner only; programs
+get 403; 404 once the call ended; 409 for an unrecorded call or while another
+stop, discard or resume runs; repeating it answers with the same
+`{callId, discardedAt}` and redoes its steps) runs the stop's steps and, in the
+same transaction as the stop, stamps `calls.recording_discarded_at`, marks
+every `call_recording_parts` row discarded (`discarded_at`), clears the call's
+own `egress_id`, `recording_key`, `preview_url` and `recording_started_at`
+(part 0's), and deletes the call's `call_transcripts`. Then it stops the egress
+and transcription agent and deletes every discarded part's recording file and
+preview from S3. A recorder still running stores its file when it stops; its
+`egress_ended` finds its part discarded and deletes the file instead of
+attaching or announcing it. Transcript ingest refuses a segment that began
+before the discard, under the call's row lock, so one in flight never
+survives it. The record, its download and the archived call then carry no
+recording, transcript or summary from before the discard.
+
+Everyone learns it live: the room's metadata becomes
+`{"recordingStopped":true,"recordingDiscarded":true}` and Macro participants
+get the `call_recording_discarded` socket event (`call_id`, `channel_id`,
+`discarded_at`). The call is then stopped like any other: later joiners get
+`recordingStopped: true` and `recordingDiscarded: true` (so they read "Not
+recording" rather than paused), and the owner may resume, which starts a new
+part recorded from then on and clears `recordingDiscarded`. A discard whose
+egress would not stop answers 500 without announcing; one whose files could
+not all be deleted announces and answers 500, and a retry deletes them.
+
 ### Programs in calls
 
 An agent account joins with its own API key through the SDK. Starting a channel

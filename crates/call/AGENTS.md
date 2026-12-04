@@ -35,10 +35,11 @@ in-call chat.
 - `src/domain/service/recording.rs`: the owner's recording settings, the gate
   on the recorder and transcription agent, what each join response says
   about the recording (`recording_enabled`, and `consent_required`, which is
-  never set for the owner), and the owner stopping and resuming a live call's
-  recording (`stop_recording`, `resume_recording`).
-- `src/outbound/pg_call_repo/recording.rs`: recording settings, stop/resume
-  writes, the stop/resume hold (`claim_recording_change`), and the recording
+  never set for the owner), and the owner stopping, discarding and resuming a
+  live call's recording (`stop_recording`, `discard_recording`,
+  `resume_recording`).
+- `src/outbound/pg_call_repo/recording.rs`: recording settings, stop, discard
+  and resume writes, their hold (`claim_recording_change`), and the recording
   parts (`call_recording_parts`).
 - Recording downloads use the call record's view-access receipt and stream S3 chunks through `RecordingStorage`; `?part=N` reads one part of a recording that was stopped and resumed.
 
@@ -134,8 +135,20 @@ in-call chat.
   (previews, the call list, downloads without `part`) keep working; recorder
   webhooks update both by egress id. Archive closes an open part at the call's
   end.
-- Stop and resume each hold the call's recording (`recording_change_until`, a
-  30 s lease) for their whole run, and a second one gets 409: a stop lists and
+- Discarding a recording stops it and, in the stop's transaction, stamps
+  `calls.recording_discarded_at`, marks every part `discarded_at`, clears the
+  call's own (part 0's) recorder, file and preview, and deletes its
+  `call_transcripts`; then it deletes the parts' files. Discarded parts keep
+  their rows and file keys: a recorder that finishes later finds its part
+  discarded and its file is deleted, never attached, a resume numbers its
+  part after them, and a retry deletes the files again. Readers of the record
+  skip them (`read_recording_parts`). Transcript ingest takes the call's row
+  `FOR KEY SHARE` and refuses a segment that began before the discard, so a
+  segment in flight never outlives it; a new writer of live transcript or
+  recording rows must respect `recording_discarded_at` the same way.
+- Stop, discard and resume each hold the call's recording
+  (`recording_change_until`, a 30 s lease) for their whole run, and a second
+  one gets 409: a stop lists and
   deletes every transcription dispatch in the room, so it must never run beside
   a resume that just dispatched one, and the later room announcement must be
   the one that holds. A resume announces before it starts the recorder and the
