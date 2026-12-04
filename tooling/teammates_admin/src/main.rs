@@ -10,6 +10,7 @@ mod control_plane;
 #[cfg(feature = "mail")]
 mod environment;
 mod harness;
+mod images;
 #[cfg(feature = "mail")]
 mod mail;
 mod proxies;
@@ -44,6 +45,9 @@ enum Command {
     /// The runtime every teammate runs, and one computer's update.
     #[command(subcommand)]
     Runtime(runtime::RuntimeCommandLine),
+    /// Published images, and the image each family of computers runs.
+    #[command(subcommand)]
+    Images(images::ImagesCommandLine),
 }
 
 #[tokio::main]
@@ -55,6 +59,7 @@ async fn main() -> ExitCode {
         Command::Computers(command) => computers::run(command).await,
         Command::Channels(command) => channels::run(command).await,
         Command::Runtime(command) => runtime::run(command).await,
+        Command::Images(command) => images::run(command).await,
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

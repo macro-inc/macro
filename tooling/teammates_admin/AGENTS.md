@@ -5,8 +5,9 @@
 The one operator CLI for agent teammates (`teammates_admin`). It has
 `mail` for agent mailboxes, `proxies` for residential browser proxies,
 `computers` for Firecracker computer operations, `channels` for teammate
-runtime release channels and `runtime` for the runtime every teammate runs
-and one computer's update. Add provisioning and removal operations under `agents`.
+runtime release channels, `runtime` for the runtime every teammate runs
+and one computer's update, and `images` for published images and the image
+each family of computers runs. Add provisioning and removal operations under `agents`.
 
 ## Layout
 
@@ -21,7 +22,7 @@ and one computer's update. Add provisioning and removal operations under `agents
 - `src/control_plane.rs`: `ControlPlane`, the teammates control plane's one
   endpoint (`POST /internal/admin`) with `TEAMMATES_OPERATOR_KEY` and, in a
   GitHub Actions run, `GITHUB_RUN_ID` as the audited actor. Areas move onto
-  it one by one (`runtime` so far), each clap command mapping straight onto
+  it one by one (`runtime` and `images` so far), each clap command mapping straight onto
   its area's command.
 - `src/environment.rs`: the environment a command acts on (`ENVIRONMENT`).
 - Feature `mail` (default) holds the `mail` area, whose direct provider and
@@ -150,6 +151,27 @@ and one computer's update. Add provisioning and removal operations under `agents
   ask for the typed version or computer id unless `--yes`. The Agent runtime
   rollout workflow runs `update --yes`. See the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+
+- `images` sends the control plane's `images` commands the same way:
+
+  ```bash
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- images status
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    images publish --version macro-box-agent/2026-12-04a \
+    --manifest target/firecracker-image/files.json --by "$USER"
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    images set-desired agent macro-box-agent/2026-12-04a --by "$USER"
+  ```
+
+  `publish` records an image whose files the image workflow uploaded (its
+  `files.json`); `releases` lists the newest. `set-desired <regular|agent>
+  <version>` makes a published image what that family's computers run; the
+  harness upgrades every running one onto it. It sends the desired version
+  it read (`--expected <version|unset>` to name it) and asks for the typed
+  version unless `--yes`.
 
 ## Checks
 
