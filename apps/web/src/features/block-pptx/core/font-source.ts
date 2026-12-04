@@ -36,7 +36,10 @@ export interface PptxFontSource {
   inDeck(): Accessor<FontEntry[]>;
   /** Fonts picked recently, most recent first. */
   recent(): Accessor<FontEntry[]>;
-  /** Fonts matching `query`; the empty query lists every font to browse. */
+  /**
+   * Fonts matching `query`; the empty query lists every font to browse. The
+   * picker calls it while it is open; read signals in it to update the list.
+   */
   search(query: string): FontEntry[];
   /** Resolves once `family` can be measured and drawn. */
   ensure(family: string): Promise<void>;
@@ -171,13 +174,21 @@ export function fontSections(input: {
   return sections.filter((section) => section.options.length > 0);
 }
 
-/** The row that shows the selection's font: its first listing. */
-export function currentOption(
-  sections: FontSection[],
-  current: string | undefined
-): FontOption | null {
-  if (!current) return null;
-  for (const section of sections)
-    for (const o of section.options) if (o.value === current) return o;
-  return null;
+/**
+ * The key of the row that shows the selection's font, its first listing,
+ * without building the list: a theme row, then In this deck, Recently used,
+ * All fonts. A mixed selection (no font) gets a key no row has.
+ */
+export function currentKey(input: {
+  value: string | undefined;
+  inDeck: FontEntry[];
+  recent: FontEntry[];
+}): string {
+  const { value } = input;
+  if (!value) return 'none';
+  if (value === THEME_HEADING_FONT) return 'theme:heading';
+  if (value === THEME_BODY_FONT) return 'theme:body';
+  if (input.inDeck.some((e) => e.family === value)) return `deck:${value}`;
+  if (input.recent.some((e) => e.family === value)) return `recent:${value}`;
+  return `all:${value}`;
 }

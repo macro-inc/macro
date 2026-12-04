@@ -13,11 +13,18 @@ import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import type { CollectionNode } from '@kobalte/core';
 import { Combobox } from '@kobalte/core/combobox';
 import { Dropdown, Layer, Spinner, selectTriggerClasses } from '@ui';
-import { createMemo, createSignal, type JSX, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  type JSX,
+  on,
+  Show,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import {
-  currentOption,
+  currentKey,
   type FontOption,
   type FontSection,
   type FontSectionId,
@@ -49,25 +56,49 @@ export function FontPicker(props: {
   themeFonts?: { major: string; minor: string };
   disabled?: boolean;
   onPick: (font: string) => void;
+  /** Gives the keyboard back to the slide when the list closes unpicked. */
+  onDismiss: () => void;
 }) {
-  let triggerRef: HTMLButtonElement | undefined;
   let searchRef: HTMLInputElement | undefined;
   const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal('');
   const inDeck = props.source.inDeck();
   const recent = props.source.recent();
-  const sectionsFor = (q: string): FontSection[] =>
-    fontSections({
-      query: q,
-      theme: props.themeFonts,
-      inDeck: inDeck(),
-      recent: recent(),
-      results: props.source.search(q),
-      current: props.value,
-    });
-  const sections = createMemo(() => sectionsFor(query()));
-  const selected = createMemo(() =>
-    currentOption(sectionsFor(''), props.value)
+  // Built only while the list shows: a catalog has thousands of families.
+  const sections = createMemo((): FontSection[] =>
+    open()
+      ? fontSections({
+          query: query(),
+          theme: props.themeFonts,
+          inDeck: inDeck(),
+          recent: recent(),
+          results: props.source.search(query()),
+          current: props.value,
+        })
+      : []
+  );
+  // Kobalte treats a missing value as uncontrolled, so a mixed selection
+  // (no font) is a key that matches no row.
+  const selected = createMemo(
+    (): FontOption => ({
+      key: currentKey({
+        value: props.value,
+        inDeck: inDeck(),
+        recent: recent(),
+      }),
+      value: props.value ?? '',
+      family: props.value ?? '',
+      status: 'available',
+    })
+  );
+  // Losing the selection closes the list; regaining it must not reopen it.
+  createEffect(
+    on(
+      () => props.disabled,
+      (disabled) => {
+        if (disabled) setOpen(false);
+      }
+    )
   );
   const shown = () => {
     const value = props.value;
@@ -76,9 +107,13 @@ export function FontPicker(props: {
     if (value === THEME_BODY_FONT) return props.themeFonts?.minor ?? 'Body';
     return value ?? '';
   };
+  let picked = false;
+  let pickToken = 0;
+  // A later pick wins, even when this one's font loads last.
   const pick = async (option: FontOption) => {
+    const token = ++pickToken;
     await props.source.ensure(option.family);
-    props.onPick(option.value);
+    if (token === pickToken) props.onPick(option.value);
   };
 
   return (
@@ -97,12 +132,16 @@ export function FontPicker(props: {
       defaultFilter={() => true}
       value={selected()}
       onChange={(option) => {
-        if (option && !props.disabled) fireAndForget(pick(option), 'pptx-font');
+        // Kobalte deselects the checked row when clicked again: keep it.
+        if (!option || props.disabled) return setOpen(false);
+        picked = true;
+        fireAndForget(pick(option), 'pptx-font');
       }}
       onInputChange={setQuery}
       onOpenChange={(next) => {
         setOpen(next && !props.disabled);
-        if (!next) setQuery('');
+        if (next) picked = false;
+        else setQuery('');
       }}
       virtualized
       allowsEmptyCollection
@@ -111,7 +150,6 @@ export function FontPicker(props: {
     >
       <Combobox.Control>
         <Combobox.Trigger
-          ref={triggerRef}
           type="button"
           aria-label={`Font: ${shown() || 'none'}`}
           data-testid="pptx-font-family"
@@ -142,7 +180,11 @@ export function FontPicker(props: {
           <Layer depth={2}>
             <Combobox.Content
               as={Dropdown.ContentFrame}
-              onCloseAutoFocus={(event) => event.preventDefault()}
+              onCloseAutoFocus={(event) => {
+                // A pick gives the keyboard back to the text itself.
+                event.preventDefault();
+                if (!picked) queueMicrotask(props.onDismiss);
+              }}
               class="w-64 overflow-hidden"
               data-testid="pptx-font-list"
             >
@@ -154,6 +196,13 @@ export function FontPicker(props: {
                   class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
                   placeholder="Search fonts"
                   aria-label="Search fonts"
+                  onKeyDown={(event: KeyboardEvent) => {
+                    // Kobalte closes on Tab without claiming it; the slide's
+                    // Tab would then select the next shape.
+                    if (event.key !== 'Tab') return;
+                    event.preventDefault();
+                    setOpen(false);
+                  }}
                 />
               </div>
               <Dropdown.GroupFrame>

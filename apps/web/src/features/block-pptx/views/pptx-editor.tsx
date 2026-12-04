@@ -1974,6 +1974,7 @@ export function PptxEditor() {
     toggleNotes: () => setNotesVisible((v) => !v),
     download: () => fireAndForget(download(), 'pptx-download'),
     fontSource,
+    refocus,
     deckSetup,
     openSlideMaster: () => fireAndForget(openSlideMaster(), 'pptx-editor'),
     review: { comments, spelling: openSpelling },

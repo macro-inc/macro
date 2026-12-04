@@ -93,6 +93,8 @@ export interface RibbonEnv {
   download: () => void;
   /** The fonts the font picker lists, beside the theme's. */
   fontSource: PptxFontSource;
+  /** Gives the keyboard back to the text being edited, or else the slide. */
+  refocus: () => void;
   /** Extra tabs (tables, charts) contributed by the view. */
   extraTabs?: () => RibbonTab[];
   /** Header & Footer, slide size, and sections (dialogs and section view state). */

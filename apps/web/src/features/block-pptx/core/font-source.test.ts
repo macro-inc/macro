@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentOption, fontSections } from './font-source';
+import { currentKey, fontSections } from './font-source';
 
 const THEME = { major: 'Calibri Light', minor: 'Calibri' };
 
@@ -107,19 +107,20 @@ describe('fontSections', () => {
       'Futura PT',
       'Arial',
     ]);
-    expect(currentOption(sections, 'Futura PT')?.key).toBe('all:Futura PT');
+    expect(currentKey({ value: 'Futura PT', inDeck: [], recent: [] })).toBe(
+      'all:Futura PT'
+    );
+    expect(sections[0].options[0].key).toBe('all:Futura PT');
   });
 
-  it('resolves the selection to its first listing, and a theme reference to its theme row', () => {
-    const sections = fontSections({
-      query: '',
-      theme: THEME,
-      inDeck: [],
-      recent: [{ family: 'Arial', status: 'available' }],
-      results: [{ family: 'Arial', status: 'available' }],
-    });
-    expect(currentOption(sections, 'Arial')?.key).toBe('recent:Arial');
-    expect(currentOption(sections, '+mn-lt')?.key).toBe('theme:body');
-    expect(currentOption(sections, undefined)).toBeNull();
+  it('keys the selection by its first listing, and a mixed selection by no row', () => {
+    const recent = [{ family: 'Arial', status: 'available' as const }];
+    expect(currentKey({ value: 'Arial', inDeck: [], recent })).toBe(
+      'recent:Arial'
+    );
+    expect(currentKey({ value: '+mn-lt', inDeck: [], recent })).toBe(
+      'theme:body'
+    );
+    expect(currentKey({ value: undefined, inDeck: [], recent })).toBe('none');
   });
 });

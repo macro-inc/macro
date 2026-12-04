@@ -61,6 +61,24 @@ test('the font picker searches, and only picks a listed font', async ({
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('pptx-font-list')).toBeHidden();
   expect(await titleFont(page)).toBe(before);
+  // Closing hands the keyboard back to the slide, never to the page.
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement === document.body))
+    .toBe(false);
+
+  // Tab closes the list without moving the selection to another shape.
+  await trigger.click();
+  await page.getByTestId('pptx-font-search').press('Tab');
+  await expect(page.getByTestId('pptx-font-list')).toBeHidden();
+  await expect(page.getByTestId('pptx-tab-shape-format')).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      window.pptxFixture
+        .engine()
+        ?.outline()
+        .then((d) => d.slides[0].shapes.length)
+    )
+  ).toBeGreaterThan(0);
 
   // Arrow keys and Enter pick from the list.
   await trigger.click();
@@ -93,6 +111,9 @@ test('the font size box steps through the standard sizes', async ({ page }) => {
   await size.fill('20');
   await size.press('Enter');
   await size.press('ArrowUp');
+  // The field keeps the keyboard, so the arrows step again.
+  await expect(size).toBeFocused();
+  await size.press('ArrowUp');
   await expect
     .poll(() =>
       page.evaluate(async () => {
@@ -100,9 +121,9 @@ test('the font size box steps through the standard sizes', async ({ page }) => {
         return layout?.styles[0]?.runs[0]?.size;
       })
     )
-    .toBe(24);
+    .toBe(28);
   await page.getByRole('button', { name: 'Font sizes' }).click();
   await expect(
-    page.getByTestId('pptx-font-size-option').filter({ hasText: /^24$/ })
+    page.getByTestId('pptx-font-size-option').filter({ hasText: /^28$/ })
   ).toHaveAttribute('aria-selected', 'true');
 });

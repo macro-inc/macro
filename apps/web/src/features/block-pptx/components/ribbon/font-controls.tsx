@@ -4,6 +4,7 @@
  * sizes. The arrow keys step through those sizes.
  */
 
+import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { Popover } from '@kobalte/core/popover';
@@ -17,7 +18,8 @@ const LIST_ID = 'pptx-font-size-list';
 export function FontSizePicker(props: {
   value?: number;
   disabled?: boolean;
-  onPick: (size: number) => void;
+  /** Applies a size; settles once applied (it then refocuses the text). */
+  onPick: (size: number) => Promise<unknown>;
 }) {
   const [open, setOpen] = createSignal(false);
   let input!: HTMLInputElement;
@@ -28,13 +30,27 @@ export function FontSizePicker(props: {
     const text = input.value.trim();
     const n = Number.parseFloat(text);
     if (text !== shown() && Number.isFinite(n) && n >= 1 && n <= 4000)
-      props.onPick(Math.round(n * 2) / 2);
+      fireAndForget(props.onPick(Math.round(n * 2) / 2), 'pptx-font-size');
     else input.value = shown();
   };
   const pick = (size: number) => {
     setOpen(false);
     input.value = String(size);
-    props.onPick(size);
+    fireAndForget(props.onPick(size), 'pptx-font-size');
+  };
+  // Applying a size hands the keyboard back to the text; an arrow step
+  // keeps it here, so the next arrow steps again.
+  let stepping = false;
+  const step = async (size: number) => {
+    stepping = true;
+    input.value = String(size);
+    try {
+      await props.onPick(size);
+    } finally {
+      stepping = false;
+    }
+    input.focus();
+    input.select();
   };
   return (
     <Popover
@@ -69,19 +85,17 @@ export function FontSizePicker(props: {
               setOpen(false);
             } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault();
-              pick(
-                stepFontSize(
-                  // The size typed last, which may not have reached the
-                  // selection yet.
-                  Number.parseFloat(input.value) ||
-                    props.value ||
-                    FONT_SIZES[0],
-                  e.key === 'ArrowUp' ? 1 : -1
-                )
+              const next = stepFontSize(
+                // The size typed last, which may not have reached the
+                // selection yet.
+                Number.parseFloat(input.value) || props.value || FONT_SIZES[0],
+                e.key === 'ArrowUp' ? 1 : -1
               );
+              fireAndForget(step(next), 'pptx-font-size');
             }
           }}
           onBlur={(e) => {
+            if (stepping) return;
             // A click into the list picks through the list instead.
             const next = e.relatedTarget as Node | null;
             if (next && document.getElementById(LIST_ID)?.contains(next))

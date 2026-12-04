@@ -520,11 +520,12 @@ export function HomeTab() {
           disabled={!text()}
           themeFonts={env.deck()?.themeFonts}
           onPick={(font) => fireAndForget(c.setFont(font), 'pptx-editor')}
+          onDismiss={env.refocus}
         />
         <FontSizePicker
           value={text() ? f().size : undefined}
           disabled={!text()}
-          onPick={(size) => fireAndForget(c.setFontSize(size), 'pptx-editor')}
+          onPick={(size) => c.setFontSize(size)}
         />
         <RibbonButton
           aria-label="Increase font size"
