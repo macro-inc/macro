@@ -135,32 +135,30 @@ pins from the host row (section 2). Its key never leaves the host.
 **Verify:** `openssl x509 -in control-plane-prod.crt -noout -ext extendedKeyUsage`
 prints `TLS Web Client Authentication`.
 
-### 1.3 Change the stack and add the host's NixOS configuration
+### 1.3 The stack and the host's NixOS configuration
 
-In one pull request:
+Already in the repository; check them against 1.1 and 1.2 before 1.4:
 
-- Add `firecracker-host:controlPlaneSources` to `Pulumi.prod.yaml` with the
-  addresses from 1.1, each as `/32`.
-- Add the host file `nix/hosts/_nixos/firecracker-prod-1.nix` and its entry
-  in `nix/hosts.nix`, as the
+- `Pulumi.prod.yaml` sets `firecracker-host:controlPlaneSources` to the
+  addresses from 1.1, each as `/32`, and `firecracker-host:internalAddress`
+  (`10.203.0.2`), the NIC's reserved internal address.
+- `nix/hosts/_nixos/firecracker-prod-1.nix`, wired in `nix/hosts.nix` as
+  `nixosConfigurations.firecracker-prod-1` (with the disko module and the
+  `package` option), as the
   [provisioning guide](../guides/firecracker-host-provisioning.md) describes:
-  `networking.hostName = "firecracker-prod-1"`, a fresh `networking.hostId`
-  (8 hex digits), the disko layout with `tank` on
-  `/dev/disk/by-id/google-durable`, and in `macro.firecrackerHost`:
-  `listenAddress` = the instance's internal address (known after 1.4;
-  `pulumi stack output internalAddress`), `apiSources` = the addresses from
-  1.1, no `tunnel`, `clientCertificates = [ ./certs/control-plane-prod.crt ]`,
-  `storage.goldenRootDiskGib` equal to `ROOT_DISK_GIB`, the Datadog key file,
-  and `environment = "prod"` (the option is an enum of `local`, `dev` and
-  `prod`, the values `macro_env::Environment` parses and the monitors' `env`
-  tag).
-- `nix/hosts.nix` has no `nixosConfigurations` yet and no host file or
-  `certs/` directory is committed (dev's host configuration is not in the
-  repository): the pull request also wires the flake output, the disko
-  module and the `package` option.
-- Update `infra/stacks/firecracker-host/AGENTS.md` and the comment on
-  `controlPlaneSources` in its `index.ts`, which both say production has no
-  API source.
+  `networking.hostName = "firecracker-prod-1"`, its own `networking.hostId`,
+  the disko layout (boot disk `google-persistent-disk-0`; `tank` on
+  `/dev/disk/by-id/google-durable`), and in `macro.firecrackerHost`:
+  `listenAddress` = `internalAddress` from the stack, `apiSources` = the
+  addresses from 1.1, no `tunnel`,
+  `clientCertificates = [ ./certs/control-plane-prod.crt ]` (the public half
+  from 1.2), `storage.goldenRootDiskGib` equal to `ROOT_DISK_GIB`, the
+  Datadog key file, and `environment = "prod"` (the option is an enum of
+  `local`, `dev` and `prod`, the values `macro_env::Environment` parses and
+  the monitors' `env` tag).
+
+If 1.1 prints a different set of addresses, or 1.2 is redone, change both
+files (and the committed certificate) in one pull request first.
 
 From `infra/`: `bun run check` and `bunx biome check stacks/firecracker-host`.
 **Verify:** CI passes; `nix eval .#nixosConfigurations.firecracker-prod-1.config.networking.hostName`
@@ -181,11 +179,19 @@ pulumi stack output internalAddress
 
 The durable disk is `protect`ed and the instance has deletion protection.
 **Verify:** the preview creates the service account, network, subnet, the
-`iap-ssh` and `agent-api` firewall rules, the static address, the disk and the
-instance, and the two IAM members (`logWriter`, `metricWriter`), and
-changes nothing else.
+`iap-ssh` and `agent-api` firewall rules, the static external and internal
+addresses, the disk and the instance (internal address `10.203.0.2`), and
+the two IAM members (`logWriter`, `metricWriter`), and changes nothing else.
 
 ### 1.5 Install NixOS — **Needs approval**
+
+The disko layout names the disks `/dev/disk/by-id/google-persistent-disk-0`
+and `/dev/disk/by-id/google-durable`, which GCE's udev rules make. Run the
+kexec phase alone first (`--phases kexec`, same arguments) and check both
+exist in the installer with `ls -l /dev/disk/by-id`; if not, stop and change
+the layout before formatting anything. If the first boot's
+`zfs-import-tank` refuses the pool as in use by another system (the
+installer's host id), run `zpool import -f tank` once.
 
 nixos-anywhere runs disko, which formats the durable disk: run it once, on a
 host that holds no computers. With no tunnel there is no WireGuard key:

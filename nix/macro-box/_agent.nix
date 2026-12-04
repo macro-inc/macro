@@ -377,6 +377,9 @@ let
     path = runtimePath ++ [
       "/run/wrappers"
       "/run/current-system/sw"
+      # Last: what the teammate installs with Home Manager (`_home.nix`)
+      # adds tools, never replaces the image's.
+      "${home}/.nix-profile"
     ];
     inherit environment;
     unitConfig = {
@@ -651,7 +654,11 @@ in
     systemd.services.macro-agent = agentUnit // {
       description = "Macro agent teammate";
       requires = (agentUnit.requires or [ ]) ++ [ "macro-agent-runtime-boot.service" ];
-      after = agentUnit.after ++ [ "macro-agent-runtime-boot.service" ];
+      wants = agentUnit.wants ++ [ "macro-home-activate.service" ];
+      after = agentUnit.after ++ [
+        "macro-agent-runtime-boot.service"
+        "macro-home-activate.service"
+      ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = hardening // {
         WorkingDirectory = home;
@@ -674,6 +681,26 @@ in
         Type = "oneshot";
         RemainAfterExit = true;
         ExecStart = "${lib.getExe runtimeUpdate} boot";
+      };
+    };
+    # The teammate's Home Manager generation, activated again once per boot
+    # when its store paths survived (`files/home-activate`); never fails the
+    # agent's start.
+    systemd.services.macro-home-activate = {
+      description = "Activate the agent teammate's Home Manager generation";
+      wantedBy = [ "macro-agent.target" ];
+      unitConfig.RequiresMountsFor = "/home";
+      path = [
+        config.nix.package
+        pkgs.coreutils
+      ];
+      environment.HOME = home;
+      serviceConfig = sandbox // {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        Restart = "no";
+        TimeoutStartSec = 120;
+        ExecStart = pkgs.writeShellScript "home-activate" (builtins.readFile ./files/home-activate);
       };
     };
     systemd.services.macro-agent-runtime-recover = {

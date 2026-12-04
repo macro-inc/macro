@@ -4,7 +4,7 @@ import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
 import type { TaskPriority } from '@macro-inc/sdk';
 import { invoke } from '../../../../test/invoke.ts';
 import type { TraceSpan } from '../../../agent/trace.ts';
-import { cancelledError, wakeStops } from '../../../agent/wake.ts';
+import { cancelledWake, wakeStops } from '../../../agent/wake.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import {
   changesSince,
@@ -1599,11 +1599,12 @@ test('the spending cap starts no new job, and says so on it', async () => {
   expect(await context.work.inFlight()).toContain('held: no new task starts');
 });
 
-/** A wake `budgeted` ended out of AI credits (`creditsRefused`). */
+/** A wake `budgeted` ended out of AI credits. */
 const outOfCredits: Woke = {
   kind: 'failed',
+  reason: 'credits',
   error:
-    'out of AI credits: provider_error: 403 {"error":{"message":"out_of_ai_credits: Add credits."}}',
+    'provider_error: 403 {"error":{"message":"out_of_ai_credits: Add credits."}}',
 };
 
 test('a run that ends out of AI credits pauses its job in place, says nothing, and frees the slot', async () => {
@@ -1760,7 +1761,7 @@ test('a running job called off stops its wake, ends cancelled with who stopped i
         { taskId: 'j1', label: 'book the flight' },
         started.resolve
       );
-      return { kind: 'failed', error: cancelledError };
+      return cancelledWake;
     },
     pool: 2,
   });
@@ -1961,7 +1962,7 @@ test("a job's own wake calling it off is answered stopping at once, never waitin
         { taskId: 'j1', label: 'tidy' },
         started.resolve
       );
-      return { kind: 'failed', error: cancelledError };
+      return cancelledWake;
     },
   });
   await context.work.start({ task: 'Tidy.', label: 'tidy' });
