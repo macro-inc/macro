@@ -37,7 +37,7 @@ the website.
 - Use sentence case for headings
 - Bold for UI elements: Click **Settings**
 - Code formatting for file names, commands, paths, and code references
-- Keyboard shortcuts use `<kbd>` tags, e.g. press <kbd>c</kbd> + <kbd>t</kbd>
+- Keyboard shortcuts use `<kbd>` tags, e.g. press <kbd>cmd</kbd> + <kbd>k</kbd>
 - Block tutorial videos embed from `https://macro.com/video/tutorials/<id>.mp4` with `<id>-poster.jpg`; the website publishes these from `apps/marketing/public/video/tutorials/`.
 - Use `<GuideGraphic kind="…" label="…" />` for product illustrations, reusing the feature-page scenes registered in the marketing documentation adapter; do not add product screenshots. Keep existing external-service captures and explanatory diagrams where needed.
 
