@@ -173,7 +173,7 @@ universal_input_core = {workspace = true, default-features = false}
 universal_input_inbound = {workspace = true, default-features = false}
 universal_input_outbound = {workspace = true, default-features = false}
 activity_core = {workspace = true, features = ["reads", "schema"], default-features = false}
-activity_inbound = {workspace = true, features = ["schema"], default-features = false}
+activity_inbound = {workspace = true, default-features = false}
 activity_outbound = {workspace = true,  default-features = false}
 agent_changes_core = {workspace = true, features = ["schema"], default-features = false}
 agent_changes_inbound = {workspace = true, default-features = false}

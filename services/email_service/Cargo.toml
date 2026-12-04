@@ -200,7 +200,7 @@ agent_attribution = {workspace = true}
 agent_correlation_inbound = {workspace = true, default-features = false}
 agent_correlation_outbound = {workspace = true, default-features = false}
 calendar_events_core = {workspace = true, features = ["gateway-refresh", "schema", "postgres"], default-features = false}
-calendar_events_inbound = {workspace = true, features = ["gateway-refresh", "schema", "postgres"], default-features = false}
+calendar_events_inbound = {workspace = true, features = ["gateway-refresh", "postgres"], default-features = false}
 calendar_events_outbound = {workspace = true, features = ["gateway-refresh", "google", "postgres"], default-features = false}
 crm_core = {workspace = true, features = ["call_link"], default-features = true}
 crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup"], default-features = true}

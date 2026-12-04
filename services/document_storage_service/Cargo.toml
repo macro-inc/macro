@@ -219,7 +219,7 @@ bots_core = {workspace = true,  default-features = true}
 bots_inbound = {workspace = true, features = ["realtime"], default-features = true}
 bots_outbound = {workspace = true, features = ["realtime"], default-features = true}
 calendar_events_core = {workspace = true, features = ["dispatch", "dispatch-sqs", "gateway-refresh", "schema", "postgres"], default-features = false}
-calendar_events_inbound = {workspace = true, features = ["dispatch", "dispatch-sqs", "gateway-refresh", "schema", "postgres"], default-features = false}
+calendar_events_inbound = {workspace = true, features = ["dispatch", "dispatch-sqs", "gateway-refresh", "postgres"], default-features = false}
 calendar_events_outbound = {workspace = true, features = ["dispatch", "dispatch-sqs", "gateway-refresh", "mutation-client", "notify", "postgres"], default-features = false}
 calcom_webhooks_core = {workspace = true, default-features = false}
 calcom_webhooks_inbound = {workspace = true, default-features = false}
@@ -233,7 +233,7 @@ channel_bots_core = {workspace = true, default-features = false}
 channel_bots_inbound = {workspace = true, default-features = false}
 channel_bots_outbound = {workspace = true, default-features = false}
 messages_core = {workspace = true, features = ["annotations", "broker", "schema"], default-features = false}
-messages_inbound = {workspace = true, features = ["annotations", "broker", "schema"], default-features = false}
+messages_inbound = {workspace = true, features = ["annotations", "broker"], default-features = false}
 messages_outbound = {workspace = true, features = ["annotations", "broker", "delivery", "schema", "static_media"], default-features = false}
 channels_core = {workspace = true, features = ["entity_mutation", "list"], default-features = false}
 ai_chat_core = {workspace = true, default-features = false}
