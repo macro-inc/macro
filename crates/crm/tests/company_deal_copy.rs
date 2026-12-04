@@ -667,6 +667,96 @@ async fn entries_in_trashed_pipelines_do_not_count(pool: PgPool) {
     assert_ne!(copied.pipeline, sales);
 }
 
+/// Take away the team's grant on a pipeline, leaving it to its owner alone.
+async fn unshare(pool: &PgPool, pipeline: Uuid) {
+    let removed = sqlx::query!(
+        "DELETE FROM entity_access WHERE entity_id = $1 AND entity_type = 'crm_pipeline' AND source_type = 'team'",
+        pipeline
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_eq!(removed.rows_affected(), 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn entries_in_pipelines_the_team_cannot_see_do_not_count(pool: PgPool) {
+    let team = fixture(&pool, LEGACY_SALES_COPY).await;
+    let held = company(&pool, team, false).await;
+    stage(&pool, held, StageOption::Demo).await;
+    migrate_below(&pool, DEAL_COPY).await;
+    let (sales, _) = sales(&pool, team).await;
+    unshare(&pool, sales).await;
+
+    migrate(&pool).await.unwrap();
+
+    let copied = copy(&pool, held).await.unwrap();
+    assert!(copied.copied);
+    assert_ne!(copied.pipeline, sales);
+}
+
+/// Another team with CRM on, of `owner` alone.
+async fn another_team(pool: &PgPool, owner: &str) -> Uuid {
+    let team = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Other deal team', $2)",
+        team,
+        owner
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member')",
+        team,
+        owner
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team_crm_settings (team_id, crm_enabled) VALUES ($1, true)",
+        team
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    team
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_team_whose_entries_stay_busy_has_its_companies_copied_alone(pool: PgPool) {
+    let busy_team = fixture(&pool, LEGACY_SALES_COPY).await;
+    let busy = company(&pool, busy_team, false).await;
+    stage(&pool, busy, StageOption::Demo).await;
+    let calm_team = another_team(&pool, OUTSIDER).await;
+    let calm = company(&pool, calm_team, false).await;
+    stage(&pool, calm, StageOption::Demo).await;
+    migrate_below(&pool, DEAL_COPY).await;
+    let (busy_sales, _) = sales(&pool, busy_team).await;
+    let busy_row = sales_row(&pool, busy_sales, busy).await;
+    let (calm_sales, _) = sales(&pool, calm_team).await;
+    let mut writer = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM entity_properties WHERE entity_type = 'DATABASE_ROW' AND entity_id = $1 LIMIT 1 FOR UPDATE",
+        busy_row.to_string()
+    )
+    .fetch_one(&mut *writer)
+    .await
+    .unwrap();
+
+    migrate(&pool).await.unwrap();
+
+    let copied = copy(&pool, busy).await.unwrap();
+    assert!(copied.copied);
+    assert_ne!(copied.pipeline, busy_sales);
+    let present = copy(&pool, calm).await.unwrap();
+    assert!(!present.copied);
+    assert_eq!(present.pipeline, calm_sales);
+    assert!(deal_pipelines(&pool, calm_team).await.is_empty());
+    writer.rollback().await.unwrap();
+}
+
 #[sqlx::test(migrations = false)]
 async fn customized_stages_copy_as_the_record_showed_them(pool: PgPool) {
     let team = fixture(&pool, DEAL_COPY).await;
@@ -1007,6 +1097,27 @@ async fn a_rerun_after_the_copy_pipeline_is_trashed_makes_a_new_one(pool: PgPool
         panic!("a second Company deals pipeline");
     };
     assert_eq!(copy(&pool, first).await.unwrap().pipeline, trashed);
+    assert_eq!(copy(&pool, later).await.unwrap().pipeline, fresh);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rerun_after_the_copy_pipeline_is_made_private_makes_a_new_one(pool: PgPool) {
+    let team = fixture(&pool, DEAL_COPY).await;
+    let first = company(&pool, team, false).await;
+    stage(&pool, first, StageOption::Lead).await;
+    migrate(&pool).await.unwrap();
+    let [(private, _, _)] = deal_pipelines(&pool, team).await[..] else {
+        panic!("one Company deals pipeline");
+    };
+    unshare(&pool, private).await;
+    let later = company(&pool, team, false).await;
+    stage(&pool, later, StageOption::Demo).await;
+
+    rerun(&pool).await;
+
+    let [(_, _, _), (fresh, _, _)] = deal_pipelines(&pool, team).await[..] else {
+        panic!("a second Company deals pipeline");
+    };
     assert_eq!(copy(&pool, later).await.unwrap().pipeline, fresh);
 }
 

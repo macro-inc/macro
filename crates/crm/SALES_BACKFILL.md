@@ -37,7 +37,8 @@ pipeline per team, owned by its team owner and shaped as new company pipelines
 are (Company, Stage, Outcome, Owner, Revenue, Revenue currency).
 
 - A company's values count as present when a live entry of a company pipeline
-  of its team already holds them (each value the company has: the Stage label,
+  shared with its team (a team grant on the pipeline, as the Sales copy wrote;
+  new pipelines are private) already holds them (each value the company has: the Stage label,
   case-insensitively, the Owner and the Revenue amount, in USD or with no
   currency set, since company revenue was kept in dollars). Present companies are
   recorded, not copied. Every other company with a value gets one entry. A team
@@ -56,7 +57,8 @@ are (Company, Stage, Outcome, Owner, Revenue, Revenue currency).
   resolved. A company with a ledger row is never considered again, whatever
   happened to its entry since.
 - Reruns are safe: the migration copies only companies without a ledger row,
-  into the team's live Company deals pipeline (a new one if that was trashed),
+  into the team's live Company deals pipeline (a new one if that was trashed
+  or no longer shared with the team),
   appends any stage label the pipeline lacks, and journals the rows so open
   editors reload. A rerun writes the fields the team names Stage, Owner and
   Revenue; when that Revenue has no currency field, the team gets a new
@@ -69,9 +71,11 @@ are (Company, Stage, Outcome, Owner, Revenue, Revenue currency).
   key-share locked until commit, so none is deleted under the ledger (one a
   writer holds at that moment, being deleted or merged, is skipped and left for
   the next run), and the entries counted as already holding a company's values
-  are share-locked, with the select options their cells name, and read again, so an edit made in between counts against
-  them and a later one waits for the commit. If those entries stay busy for
-  five seconds, none counts and every company is copied instead. From this release the properties service refuses
+  are share-locked team by team, with the select options their cells name, and
+  read again, so an edit made in between counts against them and a later one
+  waits for the commit. A team whose entries stay busy for five seconds counts
+  none of them (a notice names the team) and its companies are copied instead;
+  other teams' entries still count. From this release the properties service refuses
   every write of these values, and Reset in CRM settings no longer reaches them
   (the team's default stages moved to `team_crm_settings.default_stages`; the
   "Deal Stage" definition stays unchanged).

@@ -2,9 +2,10 @@
 -- entry, so those fields can leave Company. Additive: the company values,
 -- the team's "Deal Stage" definition and every existing entry stay as they are.
 --
--- A company is copied unless one of its live company-pipeline entries already
--- holds every value it has (the Stage by label, trimmed, without regard to
--- case). Each team's copies go into one "Company deals" pipeline built as a new
+-- A company is copied unless one of its entries in a live company pipeline
+-- shared with its team already holds every value it has (the Stage by label,
+-- trimmed, without regard to case): an entry in a pipeline only its owner can
+-- see, as new pipelines are by default, shows the deal to no teammate. Each team's copies go into one "Company deals" pipeline built as a new
 -- company pipeline is today: Company, Stage (the team's default stages), Outcome,
 -- Owner, Revenue, Revenue currency. The Stage is resolved as the record showed
 -- it; one that resolves to nothing showed as no stage and is copied as none.
@@ -14,14 +15,16 @@
 -- present, and is never reconsidered: rerunning this file (the release that
 -- deletes the company values runs it first) copies only companies that got
 -- values after this run, into the team's earlier copy pipeline when it is
--- still live with its fields. That append takes the pipeline's locks in the
+-- still live, shared with the team and with its fields. That append takes the pipeline's locks in the
 -- writers' order and journals its rows; a team whose pipeline is busy for 5s
 -- is skipped and left for the next run, so it stays out of the ledger.
 -- No table locks: a company that old code gives a value while this runs is
 -- copied by the rerun, and a value read here that old code then changes no
 -- longer matches source_values, so the cleanup keeps it. Row locks only: the
 -- companies dealt with (key share, so none is deleted under the ledger) and
--- the entries counted as already holding their values (share, until commit).
+-- the entries counted as already holding their values (share, until commit),
+-- team by team: a team whose entries stay busy for 5s has its companies
+-- copied instead, and the other teams' entries still count.
 SELECT pg_advisory_xact_lock(1413824845, 2);
 SET LOCAL lock_timeout = '5s';
 
@@ -167,6 +170,7 @@ CREATE INDEX ON deal_wanted (team_id);
 ANALYZE deal_wanted;
 
 -- The companies' live entries: rows of the team's live company pipelines
+-- shared with the team (the grant the legacy Sales copy wrote, at any level)
 -- whose Company cell names them, with the Stage, Owner and Revenue (in
 -- dollars) they hold, each from the first field of that name and type. Each pipeline's Company
 -- cells are read in one fenced scan of
@@ -226,6 +230,9 @@ FROM (
         CASE WHEN jsonb_typeof(cell.refs) = 'array' THEN cell.refs ELSE '[]' END) reference
     WHERE p.team_id IN (SELECT team_id FROM deal_wanted)
       AND p.record_type = 'company' AND p.trashed_at IS NULL
+      AND EXISTS (SELECT 1 FROM entity_access ea
+          WHERE ea.entity_id = p.id AND ea.entity_type = 'crm_pipeline'
+            AND ea.source_type = 'team' AND ea.source_id = p.team_id::text)
     OFFSET 0
 ) cells
 JOIN deal_wanted w ON w.company_id = (CASE
@@ -243,36 +250,49 @@ CROSS JOIN LATERAL (
 
 CREATE TEMP TABLE deal_entries ON COMMIT DROP AS SELECT * FROM deal_entry_cells;
 
--- The entries holding every value their company has. Their rows, their cells
--- and the options those cells name (so no Stage label they show is renamed)
--- are locked, then read again: one edited in between no longer counts, and
--- one that still holds the values keeps them until commit. If the locks are
--- not granted within 5s, none counts and every company is copied instead.
+-- The entries holding every value their company has. Team by team, their
+-- rows, their cells and the options those cells name (so no Stage label they
+-- show is renamed) are locked, then read again: one edited in between no
+-- longer counts, and one that still holds the values keeps them until commit.
+-- A team whose locks are not granted within 5s counts none of its entries, and
+-- every one of its companies is copied instead.
 CREATE TEMP TABLE deal_matches ON COMMIT DROP AS
-SELECT DISTINCT e.row_id FROM deal_wanted w JOIN deal_entries e ON e.company_id = w.company_id
+SELECT DISTINCT w.team_id, e.row_id FROM deal_wanted w JOIN deal_entries e ON e.company_id = w.company_id
 WHERE (w.stage_label IS NULL OR lower(trim(w.stage_label)) = e.stage_label)
   AND (w.owner_id IS NULL OR w.owner_id = e.owner_id)
   AND (w.revenue_value IS NULL OR w.revenue_value = e.revenue_value);
-DO $$ BEGIN
-    PERFORM 1 FROM database_rows r WHERE r.id IN (SELECT m.row_id FROM deal_matches m)
-    ORDER BY r.id FOR SHARE;
-    PERFORM 1 FROM entity_properties cell
-    WHERE cell.entity_type = 'DATABASE_ROW' AND cell.entity_id IN (SELECT m.row_id::text FROM deal_matches m)
-    ORDER BY cell.id FOR SHARE;
-    PERFORM 1 FROM property_options o
-    WHERE o.id IN (
-        SELECT CASE WHEN chosen.id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-            THEN chosen.id::uuid END
-        FROM entity_properties cell
-        CROSS JOIN LATERAL jsonb_array_elements_text(
-            CASE WHEN jsonb_typeof(cell.values -> 'value') = 'array' THEN cell.values -> 'value' ELSE '[]' END
-        ) chosen(id)
-        WHERE cell.entity_type = 'DATABASE_ROW' AND cell.entity_id IN (SELECT m.row_id::text FROM deal_matches m)
-          AND cell.values ->> 'type' = 'SelectOption')
-    ORDER BY o.id FOR SHARE;
-EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
-    RAISE NOTICE 'Company deal copy could not hold existing entries; copying every company';
-    DELETE FROM deal_matches;
+CREATE INDEX ON deal_matches (team_id, row_id);
+ANALYZE deal_matches;
+DO $$
+DECLARE
+    t RECORD;
+BEGIN
+    FOR t IN SELECT DISTINCT m.team_id FROM deal_matches m ORDER BY m.team_id LOOP
+        BEGIN
+            PERFORM 1 FROM database_rows r
+            WHERE r.id IN (SELECT m.row_id FROM deal_matches m WHERE m.team_id = t.team_id)
+            ORDER BY r.id FOR SHARE;
+            PERFORM 1 FROM entity_properties cell
+            WHERE cell.entity_type = 'DATABASE_ROW'
+              AND cell.entity_id IN (SELECT m.row_id::text FROM deal_matches m WHERE m.team_id = t.team_id)
+            ORDER BY cell.id FOR SHARE;
+            PERFORM 1 FROM property_options o
+            WHERE o.id IN (
+                SELECT CASE WHEN chosen.id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN chosen.id::uuid END
+                FROM entity_properties cell
+                CROSS JOIN LATERAL jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(cell.values -> 'value') = 'array' THEN cell.values -> 'value' ELSE '[]' END
+                ) chosen(id)
+                WHERE cell.entity_type = 'DATABASE_ROW'
+                  AND cell.entity_id IN (SELECT m.row_id::text FROM deal_matches m WHERE m.team_id = t.team_id)
+                  AND cell.values ->> 'type' = 'SelectOption')
+            ORDER BY o.id FOR SHARE;
+        EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+            RAISE NOTICE 'Company deal copy could not hold the existing entries of team %; copying its companies', t.team_id;
+            DELETE FROM deal_matches m WHERE m.team_id = t.team_id;
+        END;
+    END LOOP;
 END $$;
 TRUNCATE deal_entries;
 INSERT INTO deal_entries SELECT * FROM deal_entry_cells e WHERE e.row_id IN (SELECT m.row_id FROM deal_matches m);
@@ -335,6 +355,9 @@ BEGIN
             INTO v_pipeline, v_database, v_table, v_company, v_outcome
             FROM crm_pipeline_entities p
             WHERE p.team_id = t.team_id AND p.record_type = 'company' AND p.trashed_at IS NULL
+              AND EXISTS (SELECT 1 FROM entity_access ea
+                  WHERE ea.entity_id = p.id AND ea.entity_type = 'crm_pipeline'
+                    AND ea.source_type = 'team' AND ea.source_id = t.team_id::text)
               AND p.id IN (SELECT l.pipeline_id FROM crm_company_deal_copies l
                            JOIN crm_companies c ON c.id = l.company_id
                            WHERE c.team_id = t.team_id AND l.copied)
@@ -494,7 +517,7 @@ BEGIN
             END IF;
         EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
             -- Undone with its subtransaction; the next run copies the team.
-            RAISE NOTICE 'Company deal copy skipped a team whose pipeline was busy';
+            RAISE NOTICE 'Company deal copy skipped team % whose pipeline was busy', t.team_id;
         END;
     END LOOP;
 END $$;
