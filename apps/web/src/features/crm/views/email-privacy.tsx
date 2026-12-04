@@ -538,7 +538,7 @@ function SelectiveEmailPrivacy(
   onMount(() => fireAndForget(settings.loadHistory(), 'crm'));
   const stop = () => {
     const linkId = policy()?.link_id;
-    settings.beginStop();
+    if (!settings.beginStop()) return;
     props.source.update.mutate(
       { action: 'set_consent', enabled: false },
       {

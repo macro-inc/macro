@@ -272,15 +272,22 @@ export function createEmailPolicySettings(
     return true;
   }
 
-  /** Stopping sharing is this editor's own write, and ends its edit. */
+  /**
+   * Stopping sharing is this editor's own write, and ends its edit. Like any
+   * write it waits for the one in flight and holds the next, so no save sends
+   * the policy the stop replaces.
+   */
   function beginStop() {
-    if (current()) setState('writing', true);
+    if (!current() || state.busy) return false;
+    setState({ busy: true, writing: true });
+    return true;
   }
 
   function endStop(stopped: boolean) {
     if (!current()) return;
-    if (!stopped) return setState('writing', false);
+    if (!stopped) return setState({ busy: false, writing: false });
     setState({
+      busy: false,
       writing: false,
       editing: false,
       conflict: false,

@@ -269,6 +269,31 @@ describe('email sharing decisions', () => {
     expect(settings.state.token).toEqual(SAVED.token);
   });
 
+  it('holds every other write while a stop is in flight, and a stop while one is', async () => {
+    const { settings, change } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    expect(settings.beginStop()).toBe(true);
+    expect(settings.canSave()).toBe(false);
+    expect(await settings.save()).toBe(false);
+    expect(await settings.changeMode('enable_all')).toBe(false);
+    expect(change).not.toHaveBeenCalled();
+    settings.endStop(false);
+    let respond = (_: Awaited<ReturnType<EmailPolicySource['change']>>) => {};
+    change.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        })
+    );
+    const saving = settings.save();
+    await vi.waitFor(() => expect(change).toHaveBeenCalled());
+    expect(settings.beginStop()).toBe(false);
+    respond(ok(SAVED));
+    expect(await saving).toBe(true);
+    expect(settings.beginStop()).toBe(true);
+  });
+
   it('keeps the edit when its stop fails', () => {
     const { settings, setView } = mount();
     settings.beginEdit();
