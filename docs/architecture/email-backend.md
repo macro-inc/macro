@@ -55,8 +55,9 @@ an Outlook gateway can never claim IMAP work. Projection uses one shared claimer
 across providers and routes attachment reads through `ProviderAttachmentBytes`
 using the current link provider. Gmail's legacy history ingestion stays separate.
 IMAP skips OAuth token acquisition,
-Graph watches, address-book streams and calendar grants. The engine posts committed
-change or credential-failure hints to `/internal/imap/notifications`; the domain
+Graph watches, address-book streams and calendar grants. The in-process engine
+hands committed change or credential-failure hints to
+`ImapNotificationService` through `outbound/imap_notifier.rs`; the domain
 ignores stale generations, wakes folder work, and records reconnect state once.
 Periodic polling recovers lost hints.
 
@@ -219,7 +220,7 @@ rollout snapshot. Ownership, active/reauth state, generation and lease fences,
 and explicit pause/disconnect/delete controls continue to apply. Uncertain send
 outcomes remain observable without resubmission. Outlook's rollout is separate.
 
-The IMAP gateway adapts the internal engine's stable message ids and journal
+The IMAP gateway adapts the in-process engine's stable message ids and journal
 positions to the mailbox ports. It decodes MIME, sanitizes HTML, exposes decoded
 attachments and calendar parts, and retains independent Sent provenance. Local
 versioned drafts use the existing coordinator, scheduled delivery and attachment

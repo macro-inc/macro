@@ -207,7 +207,17 @@ async fn run_server() -> anyhow::Result<()> {
         },
         background_cancellation.clone().cancelled_owned(),
     ));
+    let imap_engine = crate::composition::imap_engine(
+        &config,
+        std::sync::Arc::new(crate::outbound::imap_notifier::InProcessImapNotifier::new(
+            db.clone(),
+        )),
+        background_tracker.clone(),
+        background_cancellation.clone(),
+    )
+    .await?;
     let state = api_context(ApiDependencies {
+        imap_engine,
         read_receipts,
         agent_mailboxes,
         agent_mail_arrivals,

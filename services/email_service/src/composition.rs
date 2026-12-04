@@ -2,6 +2,7 @@
 
 pub(crate) mod agent_mailboxes;
 pub(crate) mod api;
+pub mod imap;
 pub mod workers;
 
 use crate::outbound::{
@@ -23,19 +24,19 @@ use feature_flags::outbound::posthog::PostHogFeatureFlags;
 use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
 use tokio_util::task::TaskTracker;
 
-/// Build the IMAP gateway once at a composition root.
+pub use imap::imap_engine;
+
+/// The IMAP gateway over this process's engine, for interactive work; workers
+/// derive their background classes with `with_operation_class`.
 pub fn imap_gateway(
+    engine: std::sync::Arc<imap_engine::domain::service::Engine>,
     db: sqlx::PgPool,
-    internal_key: &str,
-) -> anyhow::Result<crate::outbound::email_api::imap::ImapMailboxGateway> {
-    let url = macro_service_urls::ImapServiceUrl::new()?;
-    Ok(crate::outbound::email_api::imap::ImapMailboxGateway {
-        client: imap_service_client::ImapServiceClient::new(
-            url.to_string(),
-            internal_key.to_owned(),
-        )?,
+) -> crate::outbound::email_api::imap::ImapMailboxGateway {
+    crate::outbound::email_api::imap::ImapMailboxGateway {
+        engine,
+        class: imap_engine::domain::models::OperationClass::Interactive,
         health: PgMailboxSync::new(db, email::domain::models::UserProvider::Imap),
-    })
+    }
 }
 
 /// Construct the shared flag loader; a missing project key fails the rollout closed.
@@ -73,7 +74,7 @@ pub type InboxLifecycle = email::domain::mailbox::lifecycle::InboxLifecycleServi
     crate::outbound::inbox_lifecycle::InboxLifecycleClients,
 >;
 pub fn inbox_lifecycle(
-    imap: imap_service_client::ImapServiceClient,
+    imap: std::sync::Arc<dyn imap_engine::domain::inbound::ImapAccounts>,
     outlook: email_api_client::OutlookApiClientRepository,
     db: sqlx::PgPool,
     auth: authentication_service_client::AuthServiceClient,

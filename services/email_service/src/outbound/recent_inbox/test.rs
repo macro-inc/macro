@@ -266,15 +266,12 @@ fn an_outlook_sent_window_dates_mail_by_when_it_was_sent() {
 
 #[tokio::test]
 async fn unsupported_imap_context_never_calls_the_provider() {
-    let server = MockServer::start().await;
+    let engine = super::super::email_api::imap::fake::FakeImapEngine::new();
     let db = sqlx::PgPool::connect_lazy("postgres://unused@127.0.0.1:1/unused").unwrap();
     db.close().await;
     let gateway = super::super::email_api::imap::ImapMailboxGateway {
-        client: imap_service_client::ImapServiceClient::new(
-            server.uri(),
-            "internal-test-key".into(),
-        )
-        .unwrap(),
+        engine: engine.clone(),
+        class: imap_engine::domain::models::OperationClass::Interactive,
         health: email::outbound::mailbox_pg::PgMailboxSync::new(
             db,
             email::domain::models::UserProvider::Imap,
@@ -307,7 +304,7 @@ async fn unsupported_imap_context_never_calls_the_provider() {
             Err(RecentInboxReadError::Unsupported)
         ));
     }
-    assert!(server.received_requests().await.unwrap().is_empty());
+    assert!(engine.calls().is_empty());
     assert_eq!(
         imap_recent_limit(RecentRead {
             folder: RecentMailFolder::Inbox,

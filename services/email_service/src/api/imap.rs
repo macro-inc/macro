@@ -80,7 +80,7 @@ pub(crate) struct ConnectionError(#[from] ImapConnectionError);
 impl IntoResponse for ConnectionError {
     fn into_response(self) -> Response {
         use ImapConnectionErrorCode as Code;
-        use imap_service_client::Error;
+        use imap_engine::domain::models::Error;
         let (status, code) = match &self.0 {
             ImapConnectionError::PersonRequired => (StatusCode::FORBIDDEN, Code::PersonRequired),
             ImapConnectionError::Disabled => (StatusCode::FORBIDDEN, Code::Disabled),
@@ -187,7 +187,7 @@ pub(crate) async fn suggestion(
     path = "/email/links/imap/discover",
     operation_id = "imap_discover",
     responses(
-        (status = 200, body = imap_service_client::Discovery),
+        (status = 200, body = imap_engine::domain::models::Discovery),
         (status = 401, body = model::response::ErrorResponse),
         (status = 403, body = ImapConnectionErrorResponse),
         (status = 429, body = ImapConnectionErrorResponse,
@@ -200,7 +200,7 @@ pub(crate) async fn suggestion(
 pub(crate) async fn discover(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, AccountHolderOrInternal>,
-) -> Result<Json<imap_service_client::Discovery>, ConnectionError> {
+) -> Result<Json<imap_engine::domain::models::Discovery>, ConnectionError> {
     Ok(Json(
         ctx.imap_connections
             .discover(&authorization.authorization.user.macro_user_id)

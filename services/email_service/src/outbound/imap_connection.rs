@@ -1,10 +1,11 @@
-//! PostgreSQL reservations and internal engine calls for verified-address linking.
+//! PostgreSQL reservations and in-process engine calls for verified-address linking.
 
 use email::domain::inbox_entitlement::InboxConnectionFacts;
 use email::domain::mailbox::imap_connection::*;
 use email::domain::models::UserProvider;
-use imap_service_client::{
-    Binding, ConnectRequest, Discovery, ImapServiceClient, Verification, VerifyRequest,
+use imap_engine::domain::{
+    inbound::ImapAccounts,
+    models::{Binding, ConnectRequest, Discovery, Verification, VerifyRequest},
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{
@@ -752,13 +753,13 @@ impl ImapConnectionRepository for PgImapConnections {
 }
 #[derive(Clone)]
 pub struct ImapConnectionClient {
-    pub(super) client: ImapServiceClient,
+    pub(super) accounts: std::sync::Arc<dyn ImapAccounts>,
     hints: std::sync::Arc<imap_engine::outbound::provider_hint::ProviderHints>,
 }
 impl ImapConnectionClient {
-    pub fn new(client: ImapServiceClient) -> Self {
+    pub fn new(accounts: std::sync::Arc<dyn ImapAccounts>) -> Self {
         Self {
-            client,
+            accounts,
             hints: Default::default(),
         }
     }
@@ -774,17 +775,17 @@ impl ImapConnectionGateway for ImapConnectionClient {
         &self,
         email: &Email<ArcCowStr<'_>>,
     ) -> Result<Discovery, ImapConnectionError> {
-        Ok(self.client.discover(email).await?)
+        Ok(self.accounts.discover(email).await?)
     }
     async fn verify(&self, input: &VerifyRequest) -> Result<Verification, ImapConnectionError> {
-        Ok(self.client.verify(input).await?)
+        Ok(self.accounts.verify(input.clone()).await?)
     }
     async fn connect(
         &self,
         link: Uuid,
         input: &ConnectRequest,
     ) -> Result<Binding, ImapConnectionError> {
-        Ok(self.client.connect(link, input).await?)
+        Ok(self.accounts.connect(link, input.clone()).await?)
     }
 }
 

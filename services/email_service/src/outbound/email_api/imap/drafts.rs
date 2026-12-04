@@ -70,7 +70,10 @@ impl DraftGateway for ImapMailboxGateway {
         mailbox: MailboxKey,
         id: &ProviderId,
     ) -> Result<Option<ProviderDraft>, EmailApiError> {
-        let result = self.client.get_draft(binding(mailbox), id.as_str()).await;
+        let result = self
+            .engine
+            .draft(binding(mailbox), self.class, id.as_str())
+            .await;
         self.record(mailbox, result).await?.map(draft).transpose()
     }
     async fn find_drafts(
@@ -78,7 +81,10 @@ impl DraftGateway for ImapMailboxGateway {
         mailbox: MailboxKey,
         id: Uuid,
     ) -> Result<Vec<ProviderDraft>, EmailApiError> {
-        let result = self.client.find_drafts(binding(mailbox), id).await;
+        let result = self
+            .engine
+            .find_drafts(binding(mailbox), self.class, id)
+            .await;
         self.record(mailbox, result)
             .await?
             .into_iter()
@@ -91,8 +97,8 @@ impl DraftGateway for ImapMailboxGateway {
         request: &DraftRequest,
     ) -> Result<ProviderDraft, EmailApiError> {
         let result = self
-            .client
-            .create_draft(binding(mailbox), input(request)?)
+            .engine
+            .create_draft(binding(mailbox), self.class, input(request)?)
             .await;
         draft(self.record(mailbox, result).await?)
     }
@@ -104,8 +110,14 @@ impl DraftGateway for ImapMailboxGateway {
         version: &str,
     ) -> Result<ProviderDraft, EmailApiError> {
         let result = self
-            .client
-            .update_draft(binding(mailbox), id.as_str(), input(request)?, version)
+            .engine
+            .update_draft(
+                binding(mailbox),
+                self.class,
+                id.as_str(),
+                version,
+                input(request)?,
+            )
             .await;
         draft(self.record(mailbox, result).await?)
     }
@@ -116,8 +128,8 @@ impl DraftGateway for ImapMailboxGateway {
         version: &str,
     ) -> Result<(), EmailApiError> {
         let result = self
-            .client
-            .delete_draft(binding(mailbox), id.as_str(), version)
+            .engine
+            .delete_draft(binding(mailbox), self.class, id.as_str(), version)
             .await;
         self.record(mailbox, result).await
     }
@@ -126,7 +138,10 @@ impl DraftGateway for ImapMailboxGateway {
         mailbox: MailboxKey,
         id: &ProviderId,
     ) -> Result<Vec<DraftAttachment>, EmailApiError> {
-        let result = self.client.attachments(binding(mailbox), id.as_str()).await;
+        let result = self
+            .engine
+            .attachments(binding(mailbox), self.class, id.as_str())
+            .await;
         self.record(mailbox, result)
             .await?
             .into_iter()
@@ -140,8 +155,13 @@ impl DraftGateway for ImapMailboxGateway {
         content: AttachmentContent<'_>,
     ) -> Result<DraftAttachment, EmailApiError> {
         let result = self
-            .client
-            .add_attachment(binding(mailbox), id.as_str(), attachment_input(content))
+            .engine
+            .add_attachment(
+                binding(mailbox),
+                self.class,
+                id.as_str(),
+                attachment_input(content),
+            )
             .await;
         attachment(self.record(mailbox, result).await?)
     }
@@ -152,8 +172,13 @@ impl DraftGateway for ImapMailboxGateway {
         attachment: &ProviderId,
     ) -> Result<(), EmailApiError> {
         let result = self
-            .client
-            .delete_attachment(binding(mailbox), id.as_str(), attachment.as_str())
+            .engine
+            .delete_attachment(
+                binding(mailbox),
+                self.class,
+                id.as_str(),
+                attachment.as_str(),
+            )
             .await;
         self.record(mailbox, result).await
     }
@@ -168,8 +193,8 @@ impl DraftGateway for ImapMailboxGateway {
             ..content
         });
         let result = self
-            .client
-            .create_upload(binding(mailbox), id.as_str(), content)
+            .engine
+            .create_upload(binding(mailbox), self.class, id.as_str(), content)
             .await;
         Ok(upload(mailbox, self.record(mailbox, result).await?))
     }
@@ -179,8 +204,8 @@ impl DraftGateway for ImapMailboxGateway {
         url: &UploadUrl,
     ) -> Result<AttachmentUploadSession, EmailApiError> {
         let result = self
-            .client
-            .inspect_upload(binding(mailbox), upload_id(mailbox, url)?)
+            .engine
+            .inspect_upload(binding(mailbox), self.class, upload_id(mailbox, url)?)
             .await;
         Ok(upload(mailbox, self.record(mailbox, result).await?))
     }
@@ -193,13 +218,14 @@ impl DraftGateway for ImapMailboxGateway {
         bytes: &[u8],
     ) -> Result<UploadProgress, EmailApiError> {
         let result = self
-            .client
+            .engine
             .upload_range(
                 binding(mailbox),
+                self.class,
                 upload_id(mailbox, url)?,
                 offset,
                 total,
-                bytes,
+                bytes.to_vec(),
             )
             .await;
         let session = self.record(mailbox, result).await?;
@@ -220,7 +246,11 @@ impl DraftGateway for ImapMailboxGateway {
         mailbox: MailboxKey,
         id: &ProviderId,
     ) -> Result<SubmissionOutcome, EmailApiError> {
-        let result = self.client.submit(binding(mailbox), id.as_str()).await;
+        let result = self
+            .engine
+            .clone()
+            .submit(binding(mailbox), self.class, id.as_str())
+            .await;
         match result {
             // The engine lost its command lease or binding before committing
             // an outcome, or is stopping. Either way it sent no terminator;

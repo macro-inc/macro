@@ -14,7 +14,7 @@ use email_api_client::domain::models::{AccessToken, EmailApiError, MailboxAccess
 use email_api_client::domain::ports::{MailboxWatchClient, ScopedMailboxRepository};
 
 pub struct InboxLifecycleClients {
-    pub imap: imap_service_client::ImapServiceClient,
+    pub imap: std::sync::Arc<dyn imap_engine::domain::inbound::ImapAccounts>,
     pub outlook: email_api_client::OutlookApiClientRepository,
     pub auth: authentication_service_client::AuthServiceClient,
     pub queue: sqs_client::SQS,
@@ -29,14 +29,14 @@ impl InboxLifecycleEffects for InboxLifecycleClients {
             } => {
                 match self
                     .imap
-                    .delete(imap_service_client::Binding {
+                    .disconnect(imap_engine::domain::models::Binding {
                         link_id: link,
                         sync_generation: *sync_generation,
                         grant_generation: *grant_generation,
                     })
                     .await
                 {
-                    Ok(()) | Err(imap_service_client::Error::NotFound) => Ok(()),
+                    Ok(()) | Err(imap_engine::domain::models::Error::NotFound) => Ok(()),
                     Err(error) => Err(super::email_api::imap::error(error).into()),
                 }
             }

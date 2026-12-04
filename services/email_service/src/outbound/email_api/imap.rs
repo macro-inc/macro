@@ -1,4 +1,4 @@
-//! Link-scoped HTTP gateway for the stateful IMAP engine.
+//! Link-scoped gateway over the in-process IMAP engine.
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use email::domain::mailbox::{
@@ -7,9 +7,14 @@ use email::domain::mailbox::{
     projection::MailboxAttachmentAccess,
 };
 use email_api_client::domain::models::*;
-use imap_service_client::{self as models, ImapServiceClient};
+use imap_engine::domain::{inbound::ImapEngine, models};
+use std::sync::Arc;
 
 mod drafts;
+#[cfg(test)]
+pub(crate) mod fake;
+#[cfg(test)]
+mod in_process_test;
 mod mime;
 #[cfg(test)]
 mod test;
@@ -17,7 +22,9 @@ mod test;
 /// The IMAP adapter uses a fenced mailbox binding, never an OAuth token.
 #[derive(Clone)]
 pub struct ImapMailboxGateway {
-    pub client: ImapServiceClient,
+    pub engine: Arc<dyn ImapEngine>,
+    /// Admission class of every call this gateway makes.
+    pub class: models::OperationClass,
     pub health: email::outbound::mailbox_pg::PgMailboxSync,
 }
 
@@ -31,7 +38,7 @@ pub(super) fn binding(mailbox: MailboxKey) -> models::Binding {
 
 impl ImapMailboxGateway {
     pub fn with_operation_class(mut self, class: models::OperationClass) -> Self {
-        self.client = self.client.with_operation_class(class);
+        self.class = class;
         self
     }
 
@@ -64,7 +71,7 @@ impl ImapMailboxGateway {
         mailbox: MailboxKey,
         id: &str,
     ) -> Result<Vec<u8>, EmailApiError> {
-        let result = self.client.mime(binding(mailbox), id).await;
+        let result = self.engine.mime(binding(mailbox), self.class, id).await;
         self.record(mailbox, result).await
     }
 
@@ -74,8 +81,8 @@ impl ImapMailboxGateway {
         limit: u16,
     ) -> Result<Vec<models_email::service::message::Message>, EmailApiError> {
         let result = self
-            .client
-            .recent_inbox(binding(mailbox), u32::from(limit))
+            .engine
+            .recent_inbox(binding(mailbox), self.class, u32::from(limit))
             .await;
         let sources = self.record(mailbox, result).await?;
         let received = sources.len();
@@ -99,7 +106,7 @@ impl ImapMailboxGateway {
 impl MailboxGateway for ImapMailboxGateway {
     #[tracing::instrument(skip_all, fields(mailbox.link_id = %mailbox.link_id), err)]
     async fn folders(&self, mailbox: MailboxKey) -> Result<MailFolderCatalog, EmailApiError> {
-        let result = self.client.folders(binding(mailbox)).await;
+        let result = self.engine.folders(binding(mailbox), self.class).await;
         let folders = self
             .record(mailbox, result)
             .await?
@@ -135,9 +142,10 @@ impl MailboxGateway for ImapMailboxGateway {
         _start: RoundStart,
     ) -> Result<MailboxChangePage, EmailApiError> {
         let result = self
-            .client
+            .engine
             .changes(
                 binding(mailbox),
+                self.class,
                 folder.as_str(),
                 position.map(StreamToken::expose),
             )
@@ -170,7 +178,10 @@ impl MailboxGateway for ImapMailboxGateway {
         id: &ProviderId,
         folders: &[MailFolder],
     ) -> Result<Option<MailboxMessage>, EmailApiError> {
-        let result = self.client.message(binding(mailbox), id.as_str()).await;
+        let result = self
+            .engine
+            .message(binding(mailbox), self.class, id.as_str())
+            .await;
         let source = match self.record(mailbox, result).await {
             Ok(Some(source)) => source,
             Ok(None) | Err(EmailApiError::NotFound) => return Ok(None),
@@ -209,14 +220,9 @@ impl email::domain::mailbox::commands::MailboxCommandGateway for ImapMailboxGate
         message: &ProviderId,
         folders: &[MailFolder],
     ) -> Result<Option<MailboxOrganization>, EmailApiError> {
-        let result: Result<Option<models::Message>, models::Error> = self
-            .client
-            .operation(
-                binding(mailbox),
-                &models::Operation::Organization {
-                    id: message.as_str().to_owned(),
-                },
-            )
+        let result = self
+            .engine
+            .organization(binding(mailbox), self.class, message.as_str())
             .await;
         let Some(source) = self.record(mailbox, result).await? else {
             return Ok(None);
@@ -229,14 +235,9 @@ impl email::domain::mailbox::commands::MailboxCommandGateway for ImapMailboxGate
         message: &ProviderId,
         folders: &[MailFolder],
     ) -> Result<Option<MailboxOrganization>, EmailApiError> {
-        let result: Result<Option<models::Message>, models::Error> = self
-            .client
-            .operation(
-                binding(mailbox),
-                &models::Operation::LiveOrganization {
-                    id: message.as_str().to_owned(),
-                },
-            )
+        let result = self
+            .engine
+            .live_organization(binding(mailbox), self.class, message.as_str())
             .await;
         let Some(source) = self.record(mailbox, result).await? else {
             return Ok(None);
@@ -251,12 +252,13 @@ impl email::domain::mailbox::commands::MailboxCommandGateway for ImapMailboxGate
         action: &MessageAction,
         expected_version: Option<&str>,
     ) -> Result<MessageWriteReceipt, EmailApiError> {
-        let action = serde_json::to_value(action).map_err(|_| EmailApiError::Permanent {
-            message: "invalid IMAP action".into(),
-        })?;
+        let request = models::ActionRequest {
+            action: action.clone(),
+            expected_version: expected_version.map(str::to_owned),
+        };
         let result = self
-            .client
-            .apply(binding(mailbox), message.as_str(), action, expected_version)
+            .engine
+            .apply(binding(mailbox), self.class, message.as_str(), request)
             .await;
         let receipt = self.record(mailbox, result).await?;
         Ok(MessageWriteReceipt {
@@ -278,8 +280,8 @@ impl MailboxAttachmentAccess for ImapMailboxGateway {
             return Err(email::domain::mailbox::MailboxError::Stale);
         }
         let result = self
-            .client
-            .attachment(binding(mailbox), message_id, attachment_id)
+            .engine
+            .attachment(binding(mailbox), self.class, message_id, attachment_id)
             .await;
         Ok(self.record(mailbox, result).await?)
     }
@@ -323,7 +325,7 @@ pub(crate) fn error(error: models::Error) -> EmailApiError {
         models::Error::MessageTooLarge => EmailApiError::ContentTooLarge,
         // A stopping engine refused the work before any provider IO.
         models::Error::ShuttingDown => EmailApiError::Transient {
-            message: "IMAP service is restarting".into(),
+            message: "Email service is restarting".into(),
         },
         models::Error::RateLimited {
             retry_after_seconds,

@@ -62,11 +62,14 @@ pub(crate) struct ApiDependencies {
     pub notified_message_reads: email::domain::mailbox::watches::NotifiedMessageReads,
     /// Default-off grouped-command rollout, shared with every API action writer.
     pub mailbox_action_chunks: email::domain::models::mailbox_action::MailboxActionChunking,
+    /// This process's IMAP engine; the API does not run its account actors.
+    pub imap_engine: Arc<imap_engine::domain::service::Engine>,
 }
 
 /// Wires the services for the production listener.
 pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiContext> {
     let ApiDependencies {
+        imap_engine: engine,
         read_receipts,
         agent_mailboxes,
         agent_mail_arrivals,
@@ -224,8 +227,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         )
         .with_outlook_writes_enabled(config.outlook_writes_enabled),
     );
-    let imap_gateway =
-        crate::composition::imap_gateway(db.clone(), config.internal_api_key.as_ref())?;
+    let imap_gateway = crate::composition::imap_gateway(engine.clone(), db.clone());
     let outlook_mailbox_api = |budget| -> anyhow::Result<crate::api::context::OutlookApi> {
         Ok(
             email_api_client::domain::service::mailbox::MailboxApiService::new(
@@ -315,9 +317,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
     let imap_connections = Arc::new(
         email::domain::mailbox::imap_connection::ImapConnectionService {
             repository: crate::outbound::imap_connection::PgImapConnections(db.clone()),
-            gateway: crate::outbound::imap_connection::ImapConnectionClient::new(
-                imap_gateway.client.clone(),
-            ),
+            gateway: crate::outbound::imap_connection::ImapConnectionClient::new(engine.clone()),
             enrollment: crate::composition::imap_enrollment(&config)?,
         },
     );
@@ -330,14 +330,6 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         agent_mail_arrivals,
         deadsimple_webhook_secret: agent_mailbox::inbound::webhook::WebhookSecret::new(
             config.deadsimple_webhook_secret.as_ref().to_owned(),
-        ),
-        imap_notifications: Arc::new(
-            email::domain::mailbox::imap_notifications::ImapNotificationService(
-                email::outbound::mailbox_pg::PgMailboxSync::new(
-                    db.clone(),
-                    email::domain::models::UserProvider::Imap,
-                ),
-            ),
         ),
         imap_connections,
         gmail_push: Arc::new(email::domain::mailbox::gmail_push::GmailPushService {
@@ -410,7 +402,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             },
         }),
         inbox_lifecycle: Arc::new(crate::composition::inbox_lifecycle(
-            imap_gateway.client.clone(),
+            engine.clone(),
             email_api_client::OutlookApiClientRepository::with_gate(Arc::new(
                 crate::outbound::email_api::RedisMicrosoftRequestGate::new(
                     redis_conn.clone(),

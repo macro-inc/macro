@@ -185,11 +185,6 @@ pub(crate) type InvitationSvc = email::domain::invitations::InvitationService<
 
 #[derive(Clone, FromRef)]
 pub(crate) struct ApiContext {
-    pub imap_notifications: Arc<
-        email::domain::mailbox::imap_notifications::ImapNotificationService<
-            email::outbound::mailbox_pg::PgMailboxSync,
-        >,
-    >,
     pub imap_connections: Arc<ImapConnectionSvc>,
     pub gmail_push: Arc<GmailPushSvc>,
     pub agent_mailboxes: Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,

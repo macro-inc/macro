@@ -317,16 +317,28 @@ async fn main() -> anyhow::Result<()> {
         sqs_client.clone(),
         RateBudget::Sync,
     );
-    let imap_gateway =
-        email_service::composition::imap_gateway(db.clone(), config.internal_api_key.as_ref())?;
+    // The IMAP engine runs in this process: its account actors, IDLE watches
+    // and admitted submissions share the workers' tracker and shutdown, so the
+    // drain below covers them.
+    let engine = email_service::composition::imap_engine(
+        &config,
+        Arc::new(email_service::outbound::imap_notifier::InProcessImapNotifier::new(db.clone())),
+        worker_tracker.clone(),
+        worker_cancellation_token.clone(),
+    )
+    .await?;
+    worker_tracker.spawn(imap_engine::domain::inbound::ImapRuntime::run(
+        engine.clone(),
+    ));
+    let imap_gateway = email_service::composition::imap_gateway(engine.clone(), db.clone());
     // Live and import ingestion have separate admission. The shared gateway
     // keeps interactive admission for commands and draft materialization.
     let imap_ingestion = imap_gateway
         .clone()
-        .with_operation_class(imap_service_client::OperationClass::Ingestion);
+        .with_operation_class(imap_engine::domain::models::OperationClass::Ingestion);
     let imap_import = imap_gateway
         .clone()
-        .with_operation_class(imap_service_client::OperationClass::Import);
+        .with_operation_class(imap_engine::domain::models::OperationClass::Import);
     let outlook_repository = email_api_client::OutlookApiClientRepository::with_gate(Arc::new(
         email_service::outbound::email_api::RedisMicrosoftRequestGate::new(
             redis_conn.clone(),
@@ -436,7 +448,7 @@ async fn main() -> anyhow::Result<()> {
     );
     worker_tracker.spawn(email_service::mailbox_sync_worker::run_lifecycle(
         email_service::composition::inbox_lifecycle(
-            imap_gateway.client.clone(),
+            engine.clone(),
             outlook_repository,
             db.clone(),
             auth_service_client.clone(),
@@ -578,7 +590,7 @@ async fn main() -> anyhow::Result<()> {
         email::domain::mailbox::imap_connection::ImapConnectionService {
             repository: email_service::outbound::imap_connection::PgImapConnections(db.clone()),
             gateway: email_service::outbound::imap_connection::ImapConnectionClient::new(
-                imap_gateway.client.clone(),
+                engine.clone(),
             ),
             enrollment: imap_flags.clone(),
         },

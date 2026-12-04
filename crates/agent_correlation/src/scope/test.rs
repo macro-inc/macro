@@ -182,8 +182,6 @@ fn a_run_that_sends_nothing_reaches_nobody() {
         ("POST", "/dss/search"),
         ("PATCH", "/email/threads/01a1/archived"),
         ("PATCH", "/email/links/01a1/imap/settings"),
-        // Route authentication still requires an internal service credential.
-        ("POST", "/internal/imap/notifications"),
         // Presenting a review asks the person; removing a queued prompt
         // starts nothing.
         ("POST", "/agent-harness/agent-sessions/01a1/reviews"),

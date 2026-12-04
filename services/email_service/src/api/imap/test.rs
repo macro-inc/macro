@@ -1,5 +1,5 @@
 use super::*;
-use imap_service_client::Error;
+use imap_engine::domain::models::Error;
 use macro_authorization::CODE_EXECUTION_HEADER;
 use utoipa::OpenApi;
 
@@ -26,16 +26,6 @@ fn linking_requires_a_person_in_a_session() {
     ] {
         assert!(authorize_connection_principal(&origin, Person, &headers).is_err());
     }
-}
-
-#[test]
-fn public_spec_omits_internal_imap_notifications() {
-    assert!(
-        !crate::ApiDoc::openapi()
-            .paths
-            .paths
-            .contains_key("/internal/imap/notifications")
-    );
 }
 
 #[test]

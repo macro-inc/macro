@@ -1,5 +1,5 @@
 use super::*;
-use imap_service_client::{Endpoint, Login, Secret, TlsMode};
+use imap_engine::domain::models::{Endpoint, Login, Secret, TlsMode};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 async fn owner(db: &PgPool) -> MacroUserIdStr<'static> {
@@ -370,8 +370,10 @@ mod recovery;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reconnect_during_unknown_submission_settles_without_a_second_transmission(db: PgPool) {
-    use crate::outbound::email_api::imap::ImapMailboxGateway;
-    use axum::{Json, Router, extract::State, http::HeaderMap, routing::post};
+    use crate::outbound::email_api::imap::{
+        ImapMailboxGateway,
+        fake::{Call, FakeImapEngine},
+    };
     use email::{
         domain::{
             mailbox::{
@@ -391,7 +393,7 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
         outbound::{EmailPgRepo, mailbox_pg::PgMailboxSync},
     };
     use email_api_client::domain::models::ProviderId;
-    use imap_service_client::{Draft, ImapServiceClient, Operation, SubmissionOutcome};
+    use imap_engine::domain::models::{Binding, Draft, OperationClass, SubmissionOutcome};
     use std::{
         sync::{
             Arc,
@@ -417,40 +419,36 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
     }
 
     struct Transport {
-        old_binding: String,
+        old_binding: Binding,
         started: Notify,
         release: Notify,
         submits: AtomicUsize,
         replays: AtomicUsize,
     }
-    async fn provider(
-        State(transport): State<Arc<Transport>>,
-        headers: HeaderMap,
-        Json(operation): Json<Operation>,
-    ) -> Json<serde_json::Value> {
-        let old = headers["x-mailbox-binding"] == transport.old_binding.as_str();
-        match operation {
-            Operation::GetDraft { id } => Json(serde_json::json!(Draft {
-                id,
+    async fn provider(transport: Arc<Transport>, call: Call) -> serde_json::Value {
+        let old = call.binding == Some(transport.old_binding);
+        match call.method {
+            "draft" => serde_json::json!(Draft {
+                id: call.args["id"].as_str().unwrap().to_owned(),
                 conversation_id: "conversation".into(),
                 version: "v1".into(),
                 is_draft: old,
                 app_revision: 1,
                 content_fingerprint: "frozen-content".into(),
-            })),
+            }),
             // The engine returns the outcome it already committed; a replay
             // on the new binding never transmits again.
-            Operation::Submit { .. } if !old => {
+            "submit" if !old => {
                 transport.replays.fetch_add(1, Ordering::AcqRel);
-                Json(serde_json::json!(SubmissionOutcome::Unknown))
+                serde_json::json!(SubmissionOutcome::Unknown)
             }
-            Operation::Submit { .. } => {
+            "submit" => {
                 transport.submits.fetch_add(1, Ordering::AcqRel);
                 transport.started.notify_one();
                 transport.release.notified().await;
-                Json(serde_json::json!(SubmissionOutcome::Unknown))
+                serde_json::json!(SubmissionOutcome::Unknown)
             }
-            operation => panic!("unexpected mock operation: {operation:?}"),
+            method => panic!("unexpected engine call: {method}"),
         }
     }
 
@@ -542,33 +540,21 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
     sync.release_draft(&lease, 0).await.unwrap();
 
     let transport = Arc::new(Transport {
-        old_binding: format!(
-            "{}.{}",
-            initial.binding.sync_generation, initial.binding.grant_generation
-        ),
+        old_binding: initial.binding,
         started: Notify::new(),
         release: Notify::new(),
         submits: AtomicUsize::new(0),
         replays: AtomicUsize::new(0),
     });
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-        .await
-        .unwrap();
-    let addr = listener.local_addr().unwrap();
-    let transport_clone = transport.clone();
-    let http = tokio::spawn(async move {
-        axum::serve(
-            listener,
-            Router::new()
-                .route("/internal/v1/accounts/{id}/operations", post(provider))
-                .with_state(transport_clone),
-        )
-        .await
-        .unwrap();
-    });
-
+    let engine = FakeImapEngine::new();
+    let handled = transport.clone();
+    engine.handle(Arc::new(move |call| {
+        let transport = handled.clone();
+        Box::pin(async move { Some(Ok(provider(transport, call).await)) })
+    }));
     let gateway = ImapMailboxGateway {
-        client: ImapServiceClient::new(format!("http://{addr}"), "synthetic-key".into()).unwrap(),
+        engine,
+        class: OperationClass::Interactive,
         health: sync.clone(),
     };
     let old_worker = MailboxDraftService::new(sync.clone(), gateway.clone(), FrozenDraft);
@@ -615,5 +601,4 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
     transport.release.notify_one();
     let _ = running.await.unwrap();
     assert_eq!(transport.submits.load(Ordering::Acquire), 1);
-    http.abort();
 }

@@ -103,7 +103,7 @@ pub(crate) async fn context(
         }
     };
     let inbox_lifecycle = Arc::new(crate::composition::inbox_lifecycle(
-        imap_gateway.client.clone(),
+        imap_gateway.engine.clone(),
         outlook,
         db.clone(),
         auth_service_client.clone(),
