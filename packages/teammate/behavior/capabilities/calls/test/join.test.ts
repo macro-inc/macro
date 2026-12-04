@@ -160,6 +160,7 @@ const harness = (
   const heard: string[] = [];
   const appraised: Appraisal[] = [];
   const reads: [string, string][] = [];
+  const kept: Appraisal[] = [];
   const cards: unknown[] = [];
   const humans: string[] = [];
   const counts = {
@@ -239,6 +240,7 @@ const harness = (
       },
     },
     appraise: (call) => appraised.push(call),
+    record: (call) => kept.push(call),
     clock,
     monotonic: options.monotonic ?? (() => 0),
     paths,
@@ -336,6 +338,7 @@ const harness = (
     heard,
     appraised,
     reads,
+    kept,
     cards,
     humans,
     counts,
@@ -667,6 +670,7 @@ test("invited: every voice is recorded, and the people area gets what was said o
   expect(h.cards).toEqual([
     [['macro|ann@example.com'], 'call', { alone: true }],
   ]);
+  h.captured.handlers?.joined('a', 'Ann');
   session?.emit('turn.heard', {
     who: 'a',
     text: 'hello Agent',
@@ -687,11 +691,14 @@ test("invited: every voice is recorded, and the people area gets what was said o
           who: 'a',
           text: 'hello Agent',
           forAgent: true,
+          name: 'Ann',
         },
         { t: 0, type: 'brain.text', turn: 1, text: 'Hey.' },
       ],
     },
   ]);
+  // The same call, by name, is kept for the agent's other runs.
+  expect(h.kept).toEqual(h.appraised);
 });
 
 test('SIGUSR2: it says why to the people there, uninterruptibly, removes the line once heard, and goes', async () => {
