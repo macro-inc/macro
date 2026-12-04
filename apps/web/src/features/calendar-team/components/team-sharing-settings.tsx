@@ -95,7 +95,7 @@ export function TeamSharingSettings(props: {
             >
               <SettingsSelect
                 label={t('calendar.shareWithTeammates')}
-                class="w-56 min-w-0"
+                class="w-full @[460px]:w-auto @[460px]:min-w-56 @[460px]:max-w-[22rem]"
                 options={choices()}
                 value={props.sharing}
                 placeholder={t('common.loading')}
