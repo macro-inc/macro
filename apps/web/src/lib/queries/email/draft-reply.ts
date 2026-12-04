@@ -10,7 +10,10 @@ import type {
   DraftReplySettings,
 } from '@service-email/generated/schemas';
 import {
+  type QueryClient,
+  type QueryKey,
   queryOptions,
+  type SolidMutationOptions,
   useMutation,
   useMutationState,
   useQuery,
@@ -37,10 +40,8 @@ export function useDraftReplySettingsQuery(enabled: Accessor<boolean>) {
 
 const SAVE_SETTINGS_KEY = ['email', 'draftReplySettings', 'save'] as const;
 
-/** Whether another settings save than the one at hand is pending. */
-function otherSettingsSavePending() {
-  return queryClient.isMutating({ mutationKey: [...SAVE_SETTINGS_KEY] }) > 1;
-}
+/** What the server last confirmed, kept across one view's queued saves. */
+type SettingsSaves = { confirmed: DraftReplySettings | undefined };
 
 /**
  * Replaces the settings optimistically. Saves run one at a time in the order
@@ -50,35 +51,55 @@ function otherSettingsSavePending() {
  * save goes back to what the server last confirmed, never to an earlier
  * save's choice it may not have stored.
  */
-export function useSaveDraftReplySettingsMutation() {
-  const userId = useUserId();
-  let confirmed: DraftReplySettings | undefined;
-  return useMutation(() => ({
+export function saveDraftReplySettingsOptions(
+  client: QueryClient,
+  userId: string | undefined,
+  saves: SettingsSaves
+): SolidMutationOptions<
+  DraftReplySettings,
+  Error,
+  DraftReplySettings,
+  { key: QueryKey }
+> {
+  const key = emailKeys.draftReplySettings(userId).queryKey;
+  // Whether another settings save than the one at hand is pending.
+  const otherSavePending = () =>
+    client.isMutating({ mutationKey: [...SAVE_SETTINGS_KEY] }) > 1;
+
+  return {
     mutationKey: [...SAVE_SETTINGS_KEY],
     scope: { id: 'email-draft-reply-settings' },
-    mutationFn: async (settings: DraftReplySettings) =>
+    mutationFn: async (settings) =>
       throwOnErr(async () => await emailClient.putDraftReplySettings(settings)),
-    onMutate: async (settings: DraftReplySettings) => {
-      const key = emailKeys.draftReplySettings(userId()).queryKey;
-      await queryClient.cancelQueries({ queryKey: key });
-      if (!otherSettingsSavePending())
-        confirmed = queryClient.getQueryData<DraftReplySettings>(key);
-      queryClient.setQueryData<DraftReplySettings>(key, settings);
+    onMutate: async (settings) => {
+      await client.cancelQueries({ queryKey: key });
+      if (!otherSavePending())
+        saves.confirmed = client.getQueryData<DraftReplySettings>(key);
+      client.setQueryData<DraftReplySettings>(key, settings);
       return { key };
     },
-    onSuccess: (_data, settings: DraftReplySettings) => {
-      confirmed = settings;
+    onSuccess: (_data, settings) => {
+      saves.confirmed = settings;
     },
     onError: (_error, _settings, context) => {
-      if (!context || confirmed === undefined || otherSettingsSavePending())
+      if (!context || saves.confirmed === undefined || otherSavePending())
         return;
-      queryClient.setQueryData(context.key, confirmed);
+      client.setQueryData(context.key, saves.confirmed);
     },
     onSettled: (_data, _error, _settings, context) => {
-      if (!context || otherSettingsSavePending()) return;
-      queryClient.invalidateQueries({ queryKey: context.key });
+      if (!context || otherSavePending()) return;
+      client.invalidateQueries({ queryKey: context.key });
     },
-  }));
+  };
+}
+
+/** Save the person's Draft reply settings; see `saveDraftReplySettingsOptions`. */
+export function useSaveDraftReplySettingsMutation() {
+  const userId = useUserId();
+  const saves: SettingsSaves = { confirmed: undefined };
+  return useMutation(() =>
+    saveDraftReplySettingsOptions(queryClient, userId(), saves)
+  );
 }
 
 const draftReplyOriginsOptions = (threadId: string, enabled: boolean) =>
