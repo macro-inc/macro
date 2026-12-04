@@ -2470,7 +2470,7 @@ export function PptxEditor() {
     >
       <Show when={!painted()}>
         <PresentationSkeleton
-          class="absolute inset-0 z-10"
+          class="absolute inset-0 z-30"
           aspect={session.outline() ? slideH() / slideW() : undefined}
         />
       </Show>
