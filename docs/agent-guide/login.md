@@ -334,7 +334,7 @@ step, Continue with Google creates the Macro account and links the primary
 inbox; Continue with Microsoft below it (behind the `enable-microsoft-signup`
 flag, on only in Vite development-mode builds) creates the account through the
 FusionAuth `microsoft` identity provider (work, school, and personal accounts;
-it requires a matching email in the verified ID token and UserInfo. Work and
+it requires an email in the verified ID token matching UserInfo when supplied. Work and
 school accounts need a positive `xms_edov` claim. A missing claim is accepted
 only for the exact consumer tenant and issuer; explicit negatives still fail),
 then the signed-in work step continues straight into Outlook consent (mail and

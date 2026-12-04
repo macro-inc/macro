@@ -358,7 +358,7 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   discovers its endpoints from its issuer, so its own authorize URL can't
   carry the prompt. That IdP's reconcile lambda
   (`infra/stacks/fusionauth-instance/templates/reconcile_microsoft_signin.js`)
-  requires a signature-verified id_token with an email matching UserInfo.
+  requires a signature-verified id_token with an email matching UserInfo when supplied.
   Organizational accounts require a positive `xms_edov` value (the email's
   domain verified by Microsoft). An absent claim is accepted only for the
   exact Microsoft consumer tenant ID and issuer in the signed token; explicit

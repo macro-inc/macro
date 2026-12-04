@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13937
 title: "fix(auth): accept verified Microsoft consumer identities"
 date: 2026-12-04
 area: "auth"
@@ -14,6 +14,8 @@ source: written
 ---
 
 # fix(auth): accept verified Microsoft consumer identities
+
+[#13937](https://github.com/macro-inc/macro/pull/13937).
 
 ## Symptom
 

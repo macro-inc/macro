@@ -67,7 +67,7 @@ Use Biome from `nix develop` to match infrastructure CI.
 ## Microsoft email verification
 
 The Microsoft reconcile lambda requires a signature-verified ID token with an
-email matching the UserInfo email used for account linking. Work and school
+email matching UserInfo when supplied, the email used for account linking. Work and school
 accounts must carry a positive `xms_edov` claim. Consumer accounts may omit it,
 so absence is accepted only when the signed token has Microsoft's exact
 consumer tenant ID and issuer. Explicit false, null, or malformed claim values
