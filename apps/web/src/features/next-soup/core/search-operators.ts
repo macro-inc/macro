@@ -863,11 +863,11 @@ export function readSearchOperators(
     typeKinds.length > 0 || scoped !== undefined
       ? typeKinds.reduce((all, kinds) => all & kinds, scoped ?? ALL_KINDS)
       : undefined;
-  // With no `type:` and no email left for Mail's operators, a `from:` or an
-  // `in:` the others leave none of its kinds for still reads, and the search
-  // matches nothing: as a word it would only search for its own text.
+  // With no email left for Mail's operators, a `from:` or an `in:` the
+  // others or a `type:` leave none of its kinds for still reads, and the
+  // search matches nothing: as a word it would only search for its own text.
   const besideOtherKinds = (reached: number) =>
-    types === undefined && reachesSenders && (reached & KINDS.email) === 0;
+    reachesSenders && (reached & KINDS.email) === 0;
   const readable = (group: SearchOperatorGroup, reached: number) => {
     if (!inScope(group)) return false;
     if (group.name === 'from')
@@ -944,9 +944,11 @@ export function searchOperatorIndexes(read: SearchOperators): SearchIndexId[] {
 }
 
 /**
- * Two operators of `read`, as typed, that apply to no kind of item in common
- * (`from:me` and `assignee:me`) when they leave the search nothing to find,
- * or undefined while it finds some kind.
+ * Operators of `read`, as typed, that apply to no kind of item in common
+ * when they leave the search nothing to find, or undefined while it finds
+ * some kind: two of them (`from:me` and `assignee:me`), or, when every two
+ * share a kind, the first that leaves none beside those before it
+ * (`status:open OR status:missed from:me` and `author:me`).
  */
 export function searchOperatorsApart(
   read: SearchOperators
@@ -956,14 +958,19 @@ export function searchOperatorsApart(
   const kinds = read.groups.map((group) =>
     group.name === 'type' ? applies(group) : narrowedBy(group, implied)
   );
+  const typed = read.groups.map((group) => group.terms.join(' '));
   for (const [first, firstKinds] of kinds.entries()) {
     for (const [second, secondKinds] of kinds.entries()) {
-      const left = read.groups[first];
-      const right = read.groups[second];
-      if (second <= first || !left || !right) continue;
+      if (second <= first) continue;
       if ((firstKinds & secondKinds) === 0)
-        return [left.terms.join(' '), right.terms.join(' ')];
+        return [typed[first] ?? '', typed[second] ?? ''];
     }
+  }
+  let left = ALL_KINDS;
+  for (const [index, groupKinds] of kinds.entries()) {
+    if (index > 0 && (left & groupKinds) === 0)
+      return [typed.slice(0, index).join(' '), typed[index] ?? ''];
+    left &= groupKinds;
   }
   return undefined;
 }

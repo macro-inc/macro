@@ -171,7 +171,7 @@ describe('readSearchOperators', () => {
       searchOperatorIndexes(read('author:me launch')),
       'with no type, author: still means a task’s creator'
     ).toEqual(['task']);
-    expect(read('type:calendar in:launch').terms).toEqual(['in:launch']);
+    expect(read('type:calendar in:launch', false).terms).toEqual(['in:launch']);
     expect(read('type:calendar from:me', false).terms).toEqual(['from:me']);
   });
 
@@ -268,7 +268,23 @@ describe('searchOperatorsApart', () => {
     ],
     ['assignee:me in:#launch', ['assignee:me', 'in:#launch']],
     ['type:task status:missed', ['type:task', 'status:missed']],
+    ['type:task from:me', ['type:task', 'from:me']],
+    ['type:calendar in:launch', ['type:calendar', 'in:launch']],
+    ['type:doc -from:me launch', ['type:doc', '-from:me']],
   ])('names the two operators of %s that share no kind', (query, apart) => {
+    expect(searchOperatorsApart(read(query))).toEqual(apart);
+  });
+
+  it.each([
+    [
+      'status:open OR status:missed from:me author:me',
+      ['status:open OR status:missed from:me', 'author:me'],
+    ],
+    [
+      'type:task OR type:call from:me author:me',
+      ['type:task OR type:call from:me', 'author:me'],
+    ],
+  ])('names the operator of %s that leaves the others no kind', (query, apart) => {
     expect(searchOperatorsApart(read(query))).toEqual(apart);
   });
 
@@ -277,6 +293,7 @@ describe('searchOperatorsApart', () => {
     '-from:me -author:me',
     'author:me',
     'from:me tag:finance',
+    'type:email from:me',
   ])('names none while %s finds some kind', (query) => {
     expect(searchOperatorsApart(read(query))).toBeUndefined();
   });
