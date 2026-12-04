@@ -772,11 +772,9 @@ impl PasswordService {
                 }
                 GranteeKind::User => {
                     let recipient = Actor {
-                        user_id: macro_user_id::user_id::MacroUserIdStr::parse_from_str(
-                            &grant.id,
-                        )
-                        .map(macro_user_id::cowlike::CowLike::into_owned)
-                        .map_err(|_| Error::Invalid)?,
+                        user_id: macro_user_id::user_id::MacroUserIdStr::parse_from_str(&grant.id)
+                            .map(macro_user_id::cowlike::CowLike::into_owned)
+                            .map_err(|_| Error::Invalid)?,
                     };
                     if !self.repository.is_human(&recipient.user_id).await?
                         || !self.repository.teams(&recipient).await?.contains(&team)
@@ -892,12 +890,11 @@ impl PasswordService {
         let name = Self::folder_name(name)?;
         match id {
             Some(id) if id.get_version_num() != 7 => Err(Error::Invalid),
-            Some(id) => {
-                self.repository
-                    .ensure_folder(team, id, &name, parent_id)
-                    .await
-                    .inspect(|folder| self.changes.publish(VaultChange::folder(team, folder.id)))
-            }
+            Some(id) => self
+                .repository
+                .ensure_folder(team, id, &name, parent_id)
+                .await
+                .inspect(|folder| self.changes.publish(VaultChange::folder(team, folder.id))),
             None => {
                 let folder = Folder {
                     id: Uuid::now_v7(),
