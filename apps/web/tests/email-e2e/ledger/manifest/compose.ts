@@ -160,7 +160,7 @@ export const compose = {
       surface: 'SC-06',
       fn: ['F-098'],
       action: 'remove a recipient chip',
-      trigger: 'click chip X',
+      trigger: 'click chip X, or Tab to it + Enter/Space',
       source: ['src/lib/core/component/RecipientSelector.tsx'],
     },
     {

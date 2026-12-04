@@ -62,44 +62,20 @@ import {
 } from './recipient-options';
 import { listRecipients, suggestRecipients } from './recipient-search';
 
-function ChipWithUserTooltip(props: {
-  chip: JSX.Element;
-  renderTooltip: (close: () => void) => JSX.Element;
-}) {
-  const [open, setOpen] = createSignal(false);
-  return (
-    <HoverCard
-      placement="bottom"
-      open={open()}
-      onOpenChange={setOpen}
-      triggerAs="div"
-      triggerClass="max-w-full"
-      trigger={props.chip}
-      content={props.renderTooltip(() => setOpen(false))}
-      // Chips mount under the cursor when a recipient is picked via keyboard;
-      // don't treat that as a hover.
-      requirePointerMovement
-    />
-  );
-}
-
 function RecipientChip(props: {
   icon?: JSX.Element;
   label: string;
   address?: string;
   showAddress?: boolean;
-  onRemove: () => void;
+  onRemove: (focused: boolean) => void;
   draggable?: boolean;
   onDragStart?: (e: DragEvent) => void;
   onDragEnd?: (e: DragEvent) => void;
+  tooltip?: (close: () => void) => JSX.Element;
 }) {
-  return (
-    <div
-      class="flex flex-row shrink-0 max-w-full py-1 pl-2 gap-1 pr-1 overflow-hidden items-center bg-active rounded-full"
-      draggable={props.draggable}
-      onDragStart={props.onDragStart}
-      onDragEnd={props.onDragEnd}
-    >
+  const [tooltipOpen, setTooltipOpen] = createSignal(false);
+  const content = () => (
+    <>
       <Show when={props.icon}>{props.icon}</Show>
       <p class="min-w-0 truncate text-sm">{truncateString(props.label, 20)}</p>
       <Show when={props.address}>
@@ -115,10 +91,45 @@ function RecipientChip(props: {
           </span>
         )}
       </Show>
-      <XIcon
-        class="size-5 shrink-0 hover:bg-hover hover:text-failure p-1 rounded-full"
-        onClick={props.onRemove}
-      />
+    </>
+  );
+  return (
+    <div
+      class="flex flex-row shrink-0 max-w-full py-1 pl-2 gap-1 pr-1 overflow-hidden items-center bg-active rounded-full"
+      draggable={props.draggable}
+      onDragStart={props.onDragStart}
+      onDragEnd={props.onDragEnd}
+    >
+      {/* The remove button stays outside the card's trigger: a touch device
+          disables the trigger, and a button inside it would read as disabled. */}
+      <Show when={props.tooltip} fallback={content()}>
+        {(tooltip) => (
+          <HoverCard
+            placement="bottom"
+            open={tooltipOpen()}
+            onOpenChange={setTooltipOpen}
+            triggerAs="div"
+            triggerClass="flex min-w-0 items-center gap-1"
+            trigger={content()}
+            content={tooltip()(() => setTooltipOpen(false))}
+            // Chips mount under the cursor when a recipient is picked via keyboard;
+            // don't treat that as a hover.
+            requirePointerMovement
+          />
+        )}
+      </Show>
+      <button
+        type="button"
+        aria-label={`Remove ${props.label}`}
+        class="size-5 shrink-0 rounded-full p-1 not-touch:hover:bg-hover not-touch:hover:text-failure"
+        // Keep focus in the field so the next recipient can be typed straight away.
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={(event) =>
+          props.onRemove(event.currentTarget === document.activeElement)
+        }
+      >
+        <XIcon class="size-3" />
+      </button>
     </div>
   );
 }
@@ -825,6 +836,15 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
             const context = useComboboxContext();
             const [chipsScrollRef, setChipsScrollRef] =
               createSignal<HTMLElement>();
+            // A focused remove button unmounts with its chip, so focus goes
+            // back to the field instead of the page.
+            const removeOption = (
+              option: CombinedRecipientItem,
+              focused: boolean
+            ) => {
+              state.remove(option);
+              if (focused) inputRef()?.focus({ preventScroll: true });
+            };
             return (
               <div class="relative">
                 <div
@@ -854,37 +874,33 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                               const displayText = () => name || email;
 
                               return (
-                                <ChipWithUserTooltip
-                                  chip={
-                                    <RecipientChip
-                                      icon={
-                                        <UserIcon
-                                          id={opt.id}
-                                          name={displayText() ?? ''}
-                                          size="sm"
-                                          isDeleted={false}
-                                          showTooltip={false}
-                                        />
-                                      }
-                                      label={displayText() ?? ''}
-                                      address={
-                                        displayText() === email
-                                          ? undefined
-                                          : email
-                                      }
-                                      showAddress={props.showChipAddresses}
-                                      onRemove={() => state.remove(option)}
-                                      draggable={!!props.onChipDragStart}
-                                      onDragStart={(e) =>
-                                        props.onChipDragStart?.(
-                                          option as WithCustomUserInput<K>,
-                                          e
-                                        )
-                                      }
-                                      onDragEnd={props.onChipDragEnd}
+                                <RecipientChip
+                                  icon={
+                                    <UserIcon
+                                      id={opt.id}
+                                      name={displayText() ?? ''}
+                                      size="sm"
+                                      isDeleted={false}
+                                      showTooltip={false}
                                     />
                                   }
-                                  renderTooltip={(close) => (
+                                  label={displayText() ?? ''}
+                                  address={
+                                    displayText() === email ? undefined : email
+                                  }
+                                  showAddress={props.showChipAddresses}
+                                  onRemove={(focused) =>
+                                    removeOption(option, focused)
+                                  }
+                                  draggable={!!props.onChipDragStart}
+                                  onDragStart={(e) =>
+                                    props.onChipDragStart?.(
+                                      option as WithCustomUserInput<K>,
+                                      e
+                                    )
+                                  }
+                                  onDragEnd={props.onChipDragEnd}
+                                  tooltip={(close) => (
                                     <UserTooltip
                                       displayName={name || ''}
                                       email={email}
@@ -908,7 +924,9 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                                     channelOption().data.name ??
                                     channelOption().id
                                   }
-                                  onRemove={() => state.remove(option)}
+                                  onRemove={(focused) =>
+                                    removeOption(option, focused)
+                                  }
                                 />
                               );
                             }}
@@ -922,7 +940,9 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                                   <AgentAvatar agent={agentOption().data} />
                                 }
                                 label={agentOption().data.name}
-                                onRemove={() => state.remove(option)}
+                                onRemove={(focused) =>
+                                  removeOption(option, focused)
+                                }
                               />
                             )}
                           </Match>
@@ -933,38 +953,36 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                               const email = customOption().data.email;
 
                               return (
-                                <ChipWithUserTooltip
-                                  chip={
-                                    <RecipientChip
-                                      icon={
-                                        props.inviteExternalEmails ? (
-                                          <PaperPlaneTiltIcon
-                                            aria-hidden="true"
-                                            class="size-4"
-                                          />
-                                        ) : (
-                                          <UserIcon
-                                            id={email}
-                                            name={email}
-                                            size="sm"
-                                            isDeleted={false}
-                                            showTooltip={false}
-                                          />
-                                        )
-                                      }
-                                      label={email}
-                                      onRemove={() => state.remove(option)}
-                                      draggable={!!props.onChipDragStart}
-                                      onDragStart={(e) =>
-                                        props.onChipDragStart?.(
-                                          option as WithCustomUserInput<K>,
-                                          e
-                                        )
-                                      }
-                                      onDragEnd={props.onChipDragEnd}
-                                    />
+                                <RecipientChip
+                                  icon={
+                                    props.inviteExternalEmails ? (
+                                      <PaperPlaneTiltIcon
+                                        aria-hidden="true"
+                                        class="size-4"
+                                      />
+                                    ) : (
+                                      <UserIcon
+                                        id={email}
+                                        name={email}
+                                        size="sm"
+                                        isDeleted={false}
+                                        showTooltip={false}
+                                      />
+                                    )
                                   }
-                                  renderTooltip={(close) => (
+                                  label={email}
+                                  onRemove={(focused) =>
+                                    removeOption(option, focused)
+                                  }
+                                  draggable={!!props.onChipDragStart}
+                                  onDragStart={(e) =>
+                                    props.onChipDragStart?.(
+                                      option as WithCustomUserInput<K>,
+                                      e
+                                    )
+                                  }
+                                  onDragEnd={props.onChipDragEnd}
+                                  tooltip={(close) => (
                                     <UserTooltip
                                       displayName={email}
                                       email={email}
