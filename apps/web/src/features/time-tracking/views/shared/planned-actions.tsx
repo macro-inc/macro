@@ -27,7 +27,7 @@ export function PlannedActions(props: {
       >
         <DotsThreeIcon class="size-4" />
       </Dropdown.Trigger>
-      <Dropdown.Content class="min-w-40">
+      <Dropdown.Content class="min-w-40" portalScope="local">
         <Show when={props.canEdit && hasStarted(props.session, new Date())}>
           <Dropdown.Item
             onSelect={() =>
