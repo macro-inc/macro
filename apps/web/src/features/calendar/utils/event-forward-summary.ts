@@ -2,7 +2,10 @@ import { rangeTimeZoneLabel } from '../availability/zone-label';
 import type { CalendarEvent, CalendarTimeFormat } from '../types';
 import { calendarDescriptionText } from './calendar-description';
 import { type CalendarPerson, findOrganizer } from './event-attribution';
-import { formatEventSchedule, parseCalendarDate } from './event-schedule';
+import {
+  formatEventScheduleInEnglish,
+  parseCalendarDate,
+} from './event-schedule';
 import {
   calendarMacroCallUrl,
   removeCalendarMacroCall,
@@ -31,7 +34,7 @@ export function eventForwardSummary(
   timeFormat: CalendarTimeFormat
 ): string {
   const content = removeCalendarMacroCall(event, calendarMacroCallUrl(event));
-  const schedule = formatEventSchedule(event, timeFormat);
+  const schedule = formatEventScheduleInEnglish(event, timeFormat);
   const zone = event.allDay
     ? undefined
     : rangeTimeZoneLabel([

@@ -39,12 +39,33 @@ vi.mock('../../client', () => ({
 import { soupKeys } from '../keys';
 import {
   bumpSoupEntityTouchedAt,
+  dropSearchEntities,
   invalidateAllSoup,
   refetchSoupEntity,
   removeSearchEntities,
+  searchEntityRestorePoint,
 } from './operations';
 
 // -- Fixtures --
+
+function emailSearchResult(threadId: string): UnifiedSearchResponseItem {
+  return {
+    type: 'email',
+    id: threadId,
+    thread_id: threadId,
+    link_id: 'link-1',
+    owner_id: 'macro|owner@example.com',
+    user_id: 'macro|owner@example.com',
+    participants: [],
+    email_message_search_results: [],
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+    inbox_visible: true,
+    is_draft: false,
+    is_important: false,
+    is_read: true,
+  };
+}
 
 function mockSearchResult(type: string, id: string): UnifiedSearchResponseItem {
   switch (type) {
@@ -68,6 +89,8 @@ function mockSearchResult(type: string, id: string): UnifiedSearchResponseItem {
     }
     case 'project':
       return { type: 'project', id } as unknown as UnifiedSearchResponseItem;
+    case 'email':
+      return emailSearchResult(id);
     default:
       throw new Error(`Unknown search type: ${type}`);
   }
@@ -315,6 +338,71 @@ describe('removeSearchEntities', () => {
     tx.rollback();
     const restored = getSearchQuery()!;
     expect(restored.pages[0].results).toHaveLength(2);
+  });
+});
+
+describe('searchEntityRestorePoint', () => {
+  it('puts results a deletion dropped back where they were', () => {
+    const listed = [
+      [
+        mockSearchResult('document', 'doc-1'),
+        mockSearchResult('email', 'thread-1'),
+        mockSearchResult('email', 'thread-2'),
+      ],
+      [
+        mockSearchResult('email', 'thread-3'),
+        mockSearchResult('chat', 'chat-1'),
+      ],
+    ];
+    seedSearchQuery(mockSearchCache(listed));
+    const threads = new Set(['thread-1', 'thread-2', 'thread-3']);
+    const point = searchEntityRestorePoint(threads, 'email');
+
+    dropSearchEntities(threads);
+    expect(getSearchQuery()!.pages.map((page) => page.results)).toEqual([
+      [mockSearchResult('document', 'doc-1')],
+      [mockSearchResult('chat', 'chat-1')],
+    ]);
+
+    point.restore();
+    expect(getSearchQuery()!.pages.map((page) => page.results)).toEqual(listed);
+  });
+
+  it('leaves a search that still lists the results, or never did, as it is', () => {
+    seedSearchQuery(
+      mockSearchCache([
+        [
+          mockSearchResult('email', 'thread-1'),
+          mockSearchResult('document', 'thread-2'),
+        ],
+      ])
+    );
+    const point = searchEntityRestorePoint(
+      new Set(['thread-1', 'thread-2']),
+      'email'
+    );
+    const before = getSearchQuery();
+
+    point.restore();
+
+    expect(getSearchQuery()).toBe(before);
+  });
+
+  it('reads again only the searches that held the results', () => {
+    const otherKey = [...soupKeys.search._def, 'other'];
+    seedSearchQuery(mockSearchCache([[mockSearchResult('email', 'thread-1')]]));
+    testQueryClient.setQueryData(
+      otherKey,
+      mockSearchCache([[mockSearchResult('email', 'thread-9')]])
+    );
+    const point = searchEntityRestorePoint(new Set(['thread-1']), 'email');
+
+    point.refresh();
+
+    expect(testQueryClient.getQueryState(searchSeedKey)?.isInvalidated).toBe(
+      true
+    );
+    expect(testQueryClient.getQueryState(otherKey)?.isInvalidated).toBe(false);
   });
 });
 

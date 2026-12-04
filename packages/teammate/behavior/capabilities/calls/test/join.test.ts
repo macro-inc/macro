@@ -835,6 +835,37 @@ test('its voice changed with only agents on the call: it stays, and the new voic
   expect(await over).toMatchObject({ code: 0, why: 'SIGINT' });
 });
 
+test('a voice switch keeps the whole call: what was said before the rejoin is in the record the call ends with', async () => {
+  const h = harness();
+  const first = h.run({ callId: 'call-1' });
+  await h.settle();
+  h.humans.push('macro|ann@example.com');
+  h.captured.handlers?.joined('a', 'Ann');
+  h.captured.session?.emit('turn.heard', {
+    who: 'a',
+    text: 'can you sound calmer',
+    forAgent: true,
+  });
+  h.captured.session?.emit('brain.text', { turn: 1, text: 'Switching now.' });
+  expect(h.captured.brain?.onVoiceChanged?.()).toBe(true);
+  expect(await first).toMatchObject({ code: rejoinExit });
+  expect(h.kept).toEqual([]);
+
+  const second = h.run({ callId: 'call-1', rejoined: true });
+  await h.settle();
+  h.captured.session?.emit('brain.text', { turn: 1, text: 'Better?' });
+  h.signals.get('SIGINT')?.();
+  await second;
+  expect(h.kept.map(({ events }) => events.map(({ text }) => text))).toEqual([
+    ['can you sound calmer', 'Switching now.', 'Better?'],
+  ]);
+  expect(h.appraised.length).toBe(1);
+  // Read once: a later join of the call starts from nothing.
+  expect(
+    [...h.files.keys()].filter((path) => path.endsWith('carried.json'))
+  ).toEqual([]);
+});
+
 test('back on the call with its new voice: it says so instead of hello, and the brain knows it is the same call', async () => {
   const h = harness();
   const over = h.run({ callId: 'call-1', rejoined: true });

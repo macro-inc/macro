@@ -5,7 +5,9 @@ export {
   inEnglish,
   interfaceLanguage,
   interfaceLanguageReady,
+  ownInterfaceLanguage,
   setInterfaceLanguage,
+  showInEnglish,
   t,
 } from './i18n';
 export {
