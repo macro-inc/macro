@@ -10,7 +10,7 @@
  */
 
 import { match } from 'ts-pattern';
-import type { PptxRequest, PptxResponse } from './protocol';
+import type { PptxRequest, PptxResponse, WorkerTiming } from './protocol';
 import type {
   DeckOutline,
   EditResult,
@@ -446,14 +446,25 @@ async function serve(
     });
 }
 
+/** Unix time in milliseconds, comparable with the page's clock. */
+const now = () => performance.timeOrigin + performance.now();
+
 scope.addEventListener('message', (event: MessageEvent<PptxRequest>) => {
   const request = event.data;
+  const receivedAt = now();
   queue = queue.then(async () => {
+    const startedAt = now();
+    const timing = (): WorkerTiming => ({
+      receivedAt,
+      startedAt,
+      finishedAt: now(),
+    });
     try {
       const [response, transfer] = await serve(request);
-      scope.postMessage(response, transfer);
+      scope.postMessage({ ...response, timing: timing() }, transfer);
     } catch (error) {
       let message = error instanceof Error ? error.message : String(error);
+      const failed = timing();
       if (isWasmTrap(error)) {
         await recover().catch(() => {});
         message =
@@ -463,6 +474,7 @@ scope.addEventListener('message', (event: MessageEvent<PptxRequest>) => {
         id: request.id,
         ok: false,
         error: message,
+        timing: failed,
       };
       scope.postMessage(response);
     }

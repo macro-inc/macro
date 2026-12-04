@@ -6,7 +6,21 @@
  * is addressed by a caller-chosen `docKey`.
  */
 
-import type { HistoryState, PptxRequest, PptxResponse } from './protocol';
+import type { Span } from '@macro-inc/observability';
+import type {
+  HistoryState,
+  PptxRequest,
+  PptxResponse,
+  WorkerTiming,
+} from './protocol';
+import {
+  applyAttributes,
+  endRequestSpan,
+  type RenderTrace,
+  type RequestTrace,
+  renderAttributes,
+  startRequestSpan,
+} from './telemetry';
 import type {
   CellRef,
   ClipboardPayload,
@@ -28,12 +42,13 @@ import type {
 } from './types';
 
 export type { HistoryState } from './protocol';
+export type { RenderTrace } from './telemetry';
 
 type Ok = Extract<PptxResponse, { ok: true }>;
 
 interface Pending {
   resolve: (response: Ok) => void;
-  reject: (error: Error) => void;
+  reject: (error: Error, timing?: WorkerTiming) => void;
 }
 
 let worker: Worker | undefined;
@@ -55,7 +70,7 @@ function ensureWorker(): Worker {
     if (!waiting) return;
     pending.delete(response.id);
     if (response.ok) waiting.resolve(response);
-    else waiting.reject(new Error(response.error));
+    else waiting.reject(new Error(response.error), response.timing);
   });
   started.addEventListener('error', (event) => {
     // The worker died: nothing in flight will be answered, and every open
@@ -75,24 +90,39 @@ type RequestBody = PptxRequest extends infer R
     : never
   : never;
 
+/**
+ * Posts a request. With `trace`, the request is spanned from now until its
+ * answer, with the worker's part as a child (see `./telemetry`).
+ */
 function request<K extends Ok['kind']>(
   body: RequestBody,
   expect: K,
-  transfer: Transferable[] = []
+  transfer: Transferable[] = [],
+  trace?: RequestTrace
 ): Promise<Extract<Ok, { kind: K }>> {
   const id = nextId++;
+  const span = trace && startRequestSpan(trace);
+  const settle = (timing?: WorkerTiming, error?: unknown) => {
+    if (span && trace) endRequestSpan(span, trace, timing, error);
+  };
   return new Promise((resolve, reject) => {
     pending.set(id, {
       resolve: (response) => {
         if (response.kind === expect) {
+          settle(response.timing);
           resolve(response as Extract<Ok, { kind: K }>);
         } else {
-          reject(
-            new Error(`unexpected ${response.kind} response to ${body.kind}`)
+          const error = new Error(
+            `unexpected ${response.kind} response to ${body.kind}`
           );
+          settle(response.timing, error);
+          reject(error);
         }
       },
-      reject,
+      reject: (error, timing) => {
+        settle(timing, error);
+        reject(error);
+      },
     });
     ensureWorker().postMessage({ ...body, id } as PptxRequest, transfer);
   });
@@ -101,9 +131,19 @@ function request<K extends Ok['kind']>(
 /** Opens a presentation (the bytes are transferred to the worker). */
 export async function openPresentation(
   docKey: string,
-  bytes: ArrayBuffer
+  bytes: ArrayBuffer,
+  parent?: Span
 ): Promise<{ slideCount: number; size: [number, number] }> {
-  const r = await request({ kind: 'open', docKey, bytes }, 'open', [bytes]);
+  const r = await request({ kind: 'open', docKey, bytes }, 'open', [bytes], {
+    name: 'pptx.engine.open',
+    sampling: 'perf',
+    parent,
+    attributes: {
+      'pptx.doc_key': docKey,
+      'pptx.open.source': 'bytes',
+      'pptx.bytes': bytes.byteLength,
+    },
+  });
   return { slideCount: r.slideCount, size: r.size };
 }
 
@@ -114,11 +154,24 @@ export async function openPresentation(
 export async function openPresentationEntries(
   docKey: string,
   entries: CollabEntries,
-  seed: number
+  seed: number,
+  parent?: Span
 ): Promise<{ slideCount: number; size: [number, number] }> {
+  const json = JSON.stringify(entries);
   const r = await request(
-    { kind: 'openEntries', docKey, entries: JSON.stringify(entries), seed },
-    'open'
+    { kind: 'openEntries', docKey, entries: json, seed },
+    'open',
+    [],
+    {
+      name: 'pptx.engine.open',
+      sampling: 'perf',
+      parent,
+      attributes: {
+        'pptx.doc_key': docKey,
+        'pptx.open.source': 'entries',
+        'pptx.bytes': json.length,
+      },
+    }
   );
   return { slideCount: r.slideCount, size: r.size };
 }
@@ -131,8 +184,13 @@ export async function enableCollab(
   docKey: string,
   seed: number
 ): Promise<EntryChange[]> {
-  return (await request({ kind: 'enableCollab', docKey, seed }, 'collab'))
-    .changes;
+  return (
+    await request({ kind: 'enableCollab', docKey, seed }, 'collab', [], {
+      name: 'pptx.collab.enable',
+      sampling: 'perf',
+      attributes: { 'pptx.doc_key': docKey },
+    })
+  ).changes;
 }
 
 /** Applies shared-map changes made elsewhere (other peers, undo, redo). */
@@ -142,7 +200,16 @@ export async function applyCollabChanges(
 ): Promise<EditResult | null> {
   const r = await request(
     { kind: 'applyCollab', docKey, changes: JSON.stringify(changes) },
-    'edit'
+    'edit',
+    [],
+    {
+      name: 'pptx.collab.apply',
+      sampling: 'perf',
+      attributes: {
+        'pptx.doc_key': docKey,
+        'pptx.collab.change_count': changes.length,
+      },
+    }
   );
   return r.result;
 }
@@ -156,7 +223,13 @@ export function closePresentation(docKey: string): void {
 
 /** Slides, shapes, text, and layouts of the whole deck. */
 export async function getOutline(docKey: string): Promise<DeckOutline> {
-  return (await request({ kind: 'outline', docKey }, 'outline')).outline;
+  return (
+    await request({ kind: 'outline', docKey }, 'outline', [], {
+      name: 'pptx.outline',
+      sampling: 'perf',
+      attributes: { 'pptx.doc_key': docKey },
+    })
+  ).outline;
 }
 
 /** One slide's outline. */
@@ -173,11 +246,23 @@ export async function getSlideOutline(
 export async function renderSlide(
   docKey: string,
   index: number,
-  width: number
+  width: number,
+  render?: RenderTrace
 ): Promise<ImageBitmap> {
+  const rounded = Math.round(width);
   const r = await request(
-    { kind: 'render', docKey, index, width: Math.round(width) },
-    'render'
+    { kind: 'render', docKey, index, width: rounded },
+    'render',
+    [],
+    {
+      name: 'pptx.render',
+      sampling: 'perf',
+      attributes: {
+        'pptx.doc_key': docKey,
+        'pptx.render.kind': 'slide',
+        ...renderAttributes(index, rounded, render),
+      },
+    }
   );
   return r.bitmap;
 }
@@ -191,18 +276,24 @@ export async function renderSlideLayer(
   index: number,
   width: number,
   mode: 'without' | 'only',
-  shape: number
+  shape: number,
+  render?: RenderTrace
 ): Promise<ImageBitmap> {
+  const rounded = Math.round(width);
   const r = await request(
+    { kind: 'renderLayer', docKey, index, width: rounded, mode, shape },
+    'render',
+    [],
     {
-      kind: 'renderLayer',
-      docKey,
-      index,
-      width: Math.round(width),
-      mode,
-      shape,
-    },
-    'render'
+      name: 'pptx.render',
+      sampling: 'perf',
+      attributes: {
+        'pptx.doc_key': docKey,
+        'pptx.render.kind': `layer_${mode}`,
+        'pptx.shape_id': shape,
+        ...renderAttributes(index, rounded, render),
+      },
+    }
   );
   return r.bitmap;
 }
@@ -217,19 +308,24 @@ export async function renderSlideSpan(
   width: number,
   start: number,
   end: number,
-  backdrop: boolean
+  backdrop: boolean,
+  render?: RenderTrace
 ): Promise<ImageBitmap> {
+  const rounded = Math.round(width);
   const r = await request(
+    { kind: 'renderSpan', docKey, index, width: rounded, start, end, backdrop },
+    'render',
+    [],
     {
-      kind: 'renderSpan',
-      docKey,
-      index,
-      width: Math.round(width),
-      start,
-      end,
-      backdrop,
-    },
-    'render'
+      name: 'pptx.render',
+      sampling: 'perf',
+      attributes: {
+        'pptx.doc_key': docKey,
+        'pptx.render.kind': 'span',
+        'pptx.render.span_shapes': end - start,
+        ...renderAttributes(index, rounded, render),
+      },
+    }
   );
   return r.bitmap;
 }
@@ -304,7 +400,13 @@ export async function applyEdits(
 ): Promise<EditOutcome> {
   const r = await request(
     { kind: 'apply', docKey, ops: JSON.stringify(ops), group },
-    'edit'
+    'edit',
+    [],
+    {
+      name: 'pptx.apply',
+      sampling: 'perf',
+      attributes: { 'pptx.doc_key': docKey, ...applyAttributes(ops, group) },
+    }
   );
   return { result: r.result, history: r.history, changes: r.changes };
 }
@@ -317,19 +419,30 @@ export async function breakEditGroup(docKey: string): Promise<EditOutcome> {
 
 /** Undoes one step. */
 export async function undoEdit(docKey: string): Promise<EditOutcome> {
-  const r = await request({ kind: 'undo', docKey }, 'edit');
+  const r = await request({ kind: 'undo', docKey }, 'edit', [], {
+    name: 'pptx.undo',
+    sampling: 'perf',
+    attributes: { 'pptx.doc_key': docKey },
+  });
   return { result: r.result, history: r.history };
 }
 
 /** Redoes one step. */
 export async function redoEdit(docKey: string): Promise<EditOutcome> {
-  const r = await request({ kind: 'redo', docKey }, 'edit');
+  const r = await request({ kind: 'redo', docKey }, 'edit', [], {
+    name: 'pptx.redo',
+    sampling: 'perf',
+    attributes: { 'pptx.doc_key': docKey },
+  });
   return { result: r.result, history: r.history };
 }
 
 /** Serializes the current state to `.pptx` bytes. */
 export async function savePresentation(docKey: string): Promise<Uint8Array> {
-  const r = await request({ kind: 'save', docKey }, 'save');
+  const r = await request({ kind: 'save', docKey }, 'save', [], {
+    name: 'pptx.engine.save',
+    attributes: { 'pptx.doc_key': docKey },
+  });
   return new Uint8Array(r.bytes);
 }
 
