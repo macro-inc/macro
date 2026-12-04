@@ -2983,6 +2983,16 @@ async fn run_server() -> anyhow::Result<()> {
             event_broker_tracker.clone(),
         ),
     ));
+    // The SDK method catalog is empty until crates/sdk_catalog is wired here:
+    // kinds can be set, entities and methods are unknown (and denied).
+    let agent_permissions_service = Arc::new(
+        agent_permissions::domain::service::AgentPermissionsService::new(
+            agent_permissions::outbound::pg::PgPolicyStore::new(db.clone()),
+            agent_permissions::outbound::memory_catalog::MemoryCatalog::new(Vec::new())?,
+            outbound::agent_permissions_directory::BotsPermissionDirectory(bots_service.clone()),
+        ),
+    );
+
     let api_context = ApiContext {
         search_term_matching,
         search_lanes: Arc::new(search_service::SearchLanes::new(
@@ -3324,6 +3334,11 @@ async fn run_server() -> anyhow::Result<()> {
             harnesses_service,
             authorization_state.clone(),
         ),
+        agent_permissions_state:
+            agent_permissions::inbound::axum_router::AgentPermissionsRouterState::new(
+                agent_permissions_service,
+                authorization_state.clone(),
+            ),
         channel_bot_webhook_state,
         call_state,
         call_webhook_state,

@@ -7258,6 +7258,7 @@ dependencies = [
  "agent_correlation",
  "agent_credentials",
  "agent_mail_realtime",
+ "agent_permissions",
  "agent_session",
  "agent_session_realtime",
  "ai_billing",

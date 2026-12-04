@@ -6452,6 +6452,7 @@
       "crates/agent_mail_events",
       "crates/agent_mail_realtime",
       "crates/agent_mailbox",
+      "crates/agent_permissions",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
       "crates/agent_session_realtime",

@@ -48,6 +48,7 @@ passwords = { path = "../../crates/passwords" }
 password_events = { path = "../../crates/password_events" }
 password_realtime = { path = "../../crates/password_realtime" }
 agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
+agent_permissions = { path = "../../crates/agent_permissions", features = ["inbound", "postgres"] }
 access_requests = { path = "../../crates/access_requests" }
 async-trait = { workspace = true }
 ai_billing = { path = "../../crates/ai_billing" }

@@ -474,6 +474,12 @@ use email_policy::EmailPolicySchemas;
         harnesses::inbound::axum_router::delete_self_harness_handler,
         harnesses::inbound::axum_router::list_harness_sessions_handler,
 
+        // agent permissions
+        agent_permissions::inbound::axum_router::get_catalog_handler,
+        agent_permissions::inbound::axum_router::get_agent_policy_handler,
+        agent_permissions::inbound::axum_router::choose_policy_handler,
+        agent_permissions::inbound::axum_router::edit_entries_handler,
+
         // bots
         bots::inbound::axum_router::create_agent_handler,
         bots::inbound::axum_router::list_agents_handler,
@@ -1265,6 +1271,20 @@ use email_policy::EmailPolicySchemas;
             PostActivityRequest,
 
             // Harnesses
+            agent_permissions::domain::model::CatalogView,
+            agent_permissions::domain::model::CatalogEntity,
+            agent_permissions::domain::model::CatalogMethod,
+            agent_permissions::domain::model::Kind,
+            agent_permissions::domain::model::PermissionState,
+            agent_permissions::domain::model::Target,
+            agent_permissions::domain::model::SetBy,
+            agent_permissions::domain::model::PolicyEntry,
+            agent_permissions::domain::model::PolicyView,
+            agent_permissions::domain::model::AgentPolicyView,
+            agent_permissions::domain::model::EntrySet,
+            agent_permissions::domain::model::EntryChanges,
+            agent_permissions::inbound::axum_router::ChoosePolicyRequest,
+            agent_permissions::inbound::axum_router::AgentPermissionErrorBody,
             harnesses::domain::models::Harness,
             harnesses::domain::models::HarnessOwner,
             harnesses::domain::models::HarnessAccess,

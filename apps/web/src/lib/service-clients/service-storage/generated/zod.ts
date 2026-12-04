@@ -331,6 +331,396 @@ export const claimAccountManagerTokenResponse = zod
   .describe('The credential, returned only by the claim that issued it.');
 
 /**
+ * @summary The caller's policy for an agent, with the other agents sharing it. Makes
+an empty one the first time.
+ */
+export const getAgentPermissionPolicyParams = zod.object({
+  agent_id: zod.uuid().describe('The agent (bot) id'),
+});
+
+export const getAgentPermissionPolicyResponse = zod
+  .object({
+    agentId: zod.uuid().describe('The agent.'),
+    entries: zod
+      .array(
+        zod
+          .object({
+            setBy: zod.enum(['person', 'agent']).describe('Who set an entry.'),
+            state: zod
+              .enum(['allow', 'ask', 'deny'])
+              .describe(
+                'Whether an agent may call a method. Ordered from loosest to strictest, so\n`max` is the stricter of two states and an agent may only move up.'
+              ),
+            target: zod
+              .union([
+                zod
+                  .object({
+                    entity: zod
+                      .string()
+                      .describe(
+                        'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+                      ),
+                    kind: zod
+                      .enum(['read', 'write', 'send', 'delete'])
+                      .describe(
+                        'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+                      ),
+                  })
+                  .describe('Every method of `entity` whose kind is `kind`.'),
+                zod
+                  .object({
+                    kind: zod
+                      .enum(['read', 'write', 'send', 'delete'])
+                      .describe(
+                        'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+                      ),
+                  })
+                  .describe('Every method of `kind`.'),
+                zod
+                  .object({
+                    method: zod
+                      .string()
+                      .describe(
+                        'A method as the program calls it, on its receiver: `tasks.create`,\n`Task.rename`, `Document.access.grant`.'
+                      ),
+                  })
+                  .describe('One method.'),
+              ])
+              .describe(
+                'What a policy entry covers: every method of a kind, every method of one\nentity and kind, or one method. On the wire `{ kind }`, `{ entity, kind }`\nor `{ method }`.'
+              ),
+            updatedAt: zod.iso.datetime({}).describe('When it was last set.'),
+          })
+          .describe('A stored entry of a policy.')
+      )
+      .describe("The policy's entries, ordered by target."),
+    followsAgentId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        "The agent this one follows: of the agents sharing the policy, the one\non it longest, when that isn't this agent."
+      ),
+    policyId: zod.uuid().describe("A policy's id."),
+    sharedWith: zod
+      .array(zod.string())
+      .describe("The person's other agents on the same policy."),
+  })
+  .describe("An agent's policy, for the person it belongs to.");
+
+/**
+ * @summary Share another agent's policy, or switch to a policy of the agent's own (a
+copy of the one it uses now). Only a person in their own session.
+ */
+export const chooseAgentPermissionPolicyParams = zod.object({
+  agent_id: zod.uuid().describe('The agent (bot) id'),
+});
+
+export const chooseAgentPermissionPolicyBody = zod
+  .object({
+    followAgentId: zod
+      .uuid()
+      .nullish()
+      .describe('The agent whose policy to share.'),
+    own: zod
+      .boolean()
+      .nullish()
+      .describe("`true` for a policy of the agent's own."),
+  })
+  .describe(
+    "Which policy an agent should use: `{ followAgentId }` to share another\nagent's policy, or `{ own: true }` for its own (a copy of the one it uses\nnow)."
+  );
+
+export const chooseAgentPermissionPolicyResponse = zod
+  .object({
+    agentId: zod.uuid().describe('The agent.'),
+    entries: zod
+      .array(
+        zod
+          .object({
+            setBy: zod.enum(['person', 'agent']).describe('Who set an entry.'),
+            state: zod
+              .enum(['allow', 'ask', 'deny'])
+              .describe(
+                'Whether an agent may call a method. Ordered from loosest to strictest, so\n`max` is the stricter of two states and an agent may only move up.'
+              ),
+            target: zod
+              .union([
+                zod
+                  .object({
+                    entity: zod
+                      .string()
+                      .describe(
+                        'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+                      ),
+                    kind: zod
+                      .enum(['read', 'write', 'send', 'delete'])
+                      .describe(
+                        'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+                      ),
+                  })
+                  .describe('Every method of `entity` whose kind is `kind`.'),
+                zod
+                  .object({
+                    kind: zod
+                      .enum(['read', 'write', 'send', 'delete'])
+                      .describe(
+                        'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+                      ),
+                  })
+                  .describe('Every method of `kind`.'),
+                zod
+                  .object({
+                    method: zod
+                      .string()
+                      .describe(
+                        'A method as the program calls it, on its receiver: `tasks.create`,\n`Task.rename`, `Document.access.grant`.'
+                      ),
+                  })
+                  .describe('One method.'),
+              ])
+              .describe(
+                'What a policy entry covers: every method of a kind, every method of one\nentity and kind, or one method. On the wire `{ kind }`, `{ entity, kind }`\nor `{ method }`.'
+              ),
+            updatedAt: zod.iso.datetime({}).describe('When it was last set.'),
+          })
+          .describe('A stored entry of a policy.')
+      )
+      .describe("The policy's entries, ordered by target."),
+    followsAgentId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        "The agent this one follows: of the agents sharing the policy, the one\non it longest, when that isn't this agent."
+      ),
+    policyId: zod.uuid().describe("A policy's id."),
+    sharedWith: zod
+      .array(zod.string())
+      .describe("The person's other agents on the same policy."),
+  })
+  .describe("An agent's policy, for the person it belongs to.");
+
+/**
+ * @summary The SDK vocabulary policies are written in: kinds, and each entity with its
+methods.
+ */
+export const getAgentPermissionCatalogResponse = zod
+  .object({
+    entities: zod
+      .array(
+        zod
+          .object({
+            entity: zod
+              .string()
+              .describe(
+                'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+              ),
+            label: zod.string().describe('Its name for people.'),
+            methods: zod
+              .array(
+                zod
+                  .object({
+                    kind: zod
+                      .enum(['read', 'write', 'send', 'delete'])
+                      .describe(
+                        'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+                      ),
+                    method: zod
+                      .string()
+                      .describe(
+                        'A method as the program calls it, on its receiver: `tasks.create`,\n`Task.rename`, `Document.access.grant`.'
+                      ),
+                    summary: zod
+                      .string()
+                      .describe("Its doc comment's first sentence."),
+                  })
+                  .describe('A method as the catalog lists it.')
+              )
+              .describe('Its methods.'),
+          })
+          .describe('An entity and its methods, as the catalog lists them.')
+      )
+      .describe('Every entity.'),
+    kinds: zod
+      .array(
+        zod
+          .enum(['read', 'write', 'send', 'delete'])
+          .describe(
+            'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+          )
+      )
+      .describe('Every kind, in order.'),
+  })
+  .describe('The vocabulary policies are written in.');
+
+/**
+ * @summary Set and clear entries of one of the caller's policies, together. A person
+may set anything; any other credential may only tighten (move a target
+toward deny) and may not clear.
+ */
+export const editAgentPermissionEntriesParams = zod.object({
+  policy_id: zod.uuid().describe('The policy id'),
+});
+
+export const editAgentPermissionEntriesBody = zod
+  .object({
+    clear: zod
+      .array(
+        zod
+          .union([
+            zod
+              .object({
+                entity: zod
+                  .string()
+                  .describe(
+                    'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+                  ),
+                kind: zod
+                  .enum(['read', 'write', 'send', 'delete'])
+                  .describe(
+                    'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+                  ),
+              })
+              .describe('Every method of `entity` whose kind is `kind`.'),
+            zod
+              .object({
+                kind: zod
+                  .enum(['read', 'write', 'send', 'delete'])
+                  .describe(
+                    'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+                  ),
+              })
+              .describe('Every method of `kind`.'),
+            zod
+              .object({
+                method: zod
+                  .string()
+                  .describe(
+                    'A method as the program calls it, on its receiver: `tasks.create`,\n`Task.rename`, `Document.access.grant`.'
+                  ),
+              })
+              .describe('One method.'),
+          ])
+          .describe(
+            'What a policy entry covers: every method of a kind, every method of one\nentity and kind, or one method. On the wire `{ kind }`, `{ entity, kind }`\nor `{ method }`.'
+          )
+      )
+      .optional()
+      .describe('Targets whose entries to remove.'),
+    set: zod
+      .array(
+        zod
+          .object({
+            state: zod
+              .enum(['allow', 'ask', 'deny'])
+              .describe(
+                'Whether an agent may call a method. Ordered from loosest to strictest, so\n`max` is the stricter of two states and an agent may only move up.'
+              ),
+            target: zod
+              .union([
+                zod
+                  .object({
+                    entity: zod
+                      .string()
+                      .describe(
+                        'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+                      ),
+                    kind: zod
+                      .enum(['read', 'write', 'send', 'delete'])
+                      .describe(
+                        'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+                      ),
+                  })
+                  .describe('Every method of `entity` whose kind is `kind`.'),
+                zod
+                  .object({
+                    kind: zod
+                      .enum(['read', 'write', 'send', 'delete'])
+                      .describe(
+                        'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+                      ),
+                  })
+                  .describe('Every method of `kind`.'),
+                zod
+                  .object({
+                    method: zod
+                      .string()
+                      .describe(
+                        'A method as the program calls it, on its receiver: `tasks.create`,\n`Task.rename`, `Document.access.grant`.'
+                      ),
+                  })
+                  .describe('One method.'),
+              ])
+              .describe(
+                'What a policy entry covers: every method of a kind, every method of one\nentity and kind, or one method. On the wire `{ kind }`, `{ entity, kind }`\nor `{ method }`.'
+              ),
+          })
+          .describe('One entry to set.')
+      )
+      .optional()
+      .describe('Entries to set.'),
+  })
+  .describe('Entries to set and to clear, applied together.');
+
+export const editAgentPermissionEntriesResponse = zod
+  .object({
+    entries: zod
+      .array(
+        zod
+          .object({
+            setBy: zod.enum(['person', 'agent']).describe('Who set an entry.'),
+            state: zod
+              .enum(['allow', 'ask', 'deny'])
+              .describe(
+                'Whether an agent may call a method. Ordered from loosest to strictest, so\n`max` is the stricter of two states and an agent may only move up.'
+              ),
+            target: zod
+              .union([
+                zod
+                  .object({
+                    entity: zod
+                      .string()
+                      .describe(
+                        'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+                      ),
+                    kind: zod
+                      .enum(['read', 'write', 'send', 'delete'])
+                      .describe(
+                        'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+                      ),
+                  })
+                  .describe('Every method of `entity` whose kind is `kind`.'),
+                zod
+                  .object({
+                    kind: zod
+                      .enum(['read', 'write', 'send', 'delete'])
+                      .describe(
+                        'What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).'
+                      ),
+                  })
+                  .describe('Every method of `kind`.'),
+                zod
+                  .object({
+                    method: zod
+                      .string()
+                      .describe(
+                        'A method as the program calls it, on its receiver: `tasks.create`,\n`Task.rename`, `Document.access.grant`.'
+                      ),
+                  })
+                  .describe('One method.'),
+              ])
+              .describe(
+                'What a policy entry covers: every method of a kind, every method of one\nentity and kind, or one method. On the wire `{ kind }`, `{ entity, kind }`\nor `{ method }`.'
+              ),
+            updatedAt: zod.iso.datetime({}).describe('When it was last set.'),
+          })
+          .describe('A stored entry of a policy.')
+      )
+      .describe('Its entries, ordered by target.'),
+    policyId: zod.uuid().describe("A policy's id."),
+  })
+  .describe('A policy and its entries.');
+
+/**
  * @summary Handler for `GET /agents`.
  */
 export const listAgentsResponseItem = zod
