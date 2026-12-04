@@ -4,6 +4,7 @@ import {
   MobileDrawer,
   scrollToFocusedInput,
 } from '@components/app/mobile/MobileDrawer';
+import { useSplitBackInterceptor } from '@components/app/split-layout/back-interceptor';
 import {
   type CommentId,
   isDraftThreadId,
@@ -19,7 +20,13 @@ import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import { usePostTypingUpdateMutation } from '@queries/messages/typing';
 import { Button } from '@ui';
 import { $setSelection } from 'lexical';
-import { createMemo, createSignal, Show, useContext } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Show,
+  useContext,
+} from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
 
 /**
@@ -195,6 +202,15 @@ export function CommentThreadDrawer() {
     setCommentState('activeCommentThread', null);
     setCommentState('highlightedCommentThreads', []);
   };
+
+  // Back closes the open thread before it leaves the document.
+  createEffect(() => {
+    if (activeRoot() == null) return;
+    useSplitBackInterceptor(() => {
+      handleOpenChange(false);
+      return true;
+    });
+  });
 
   return (
     <MobileDrawer

@@ -1,4 +1,5 @@
 import { isListViewID } from '@app/constants/list-views';
+import { markdownCommentRoute } from '@app/features/block-md/markdown-route';
 import { getPreferredCalendarPeriodView } from '@app/features/calendar/calendar-preferences';
 import { openCalendarView } from '@app/features/calendar-view/calendar-navigation';
 import {
@@ -368,6 +369,12 @@ interface OpenEntityOptions {
   channelReadScope?: 'top-level' | 'inbox-row';
   /** Names a channel until its directory record loads. */
   channelFallbackName?: string;
+  /**
+   * Open a document or project at the comment the row's notification names on
+   * touch too. Other lists open just the item there (see `commentParams` in
+   * `openEntity`); the notification list opens the comment, its point.
+   */
+  commentOnTouch?: boolean;
 }
 
 /**
@@ -788,7 +795,8 @@ const openEntity = async (
     return;
   }
 
-  const content = getEntitySplitContent(entity);
+  const commentOnTouch = isTouchDevice() && options.commentOnTouch === true;
+  const content = getEntitySplitContent(entity, { commentOnTouch });
 
   // A row opens at its first hit. A hosted detail opened at a location may
   // open a second copy (it goes to the router with `allowDuplicate`), so when
@@ -827,11 +835,17 @@ const openEntity = async (
   // done, so on touch — where the thread is a drawer over the whole page, not a
   // margin card beside the text — the row would cover the document with the
   // same comment on every open. A tap on a document row asks for the document;
-  // the notification list still opens the comment itself.
-  const commentParams =
-    !target && entity.type === 'document' && !isTouchDevice()
+  // the notification list still opens the comment itself (`commentOnTouch`),
+  // through the route, which a touch page reads (markdown documents only).
+  const documentComment =
+    !target && entity.type === 'document'
       ? getDocumentCommentTarget(entity)?.params
       : undefined;
+  const touchCommentRoute = commentOnTouch
+    ? markdownCommentRoute({ ...content, params: documentComment })
+    : undefined;
+  const commentParams =
+    !isTouchDevice() || touchCommentRoute ? documentComment : undefined;
   const crmOpen = target ? undefined : crmMessageOpen(entity, content);
 
   const sourceContent =
@@ -934,6 +948,7 @@ const openEntity = async (
   const result = splitManager.openWithSplit(splitContent, {
     search:
       crmOpen?.search ??
+      touchCommentRoute ??
       (target
         ? searchLocationUpdates(content.id, target)
         : yieldsToShown
@@ -966,7 +981,7 @@ const openEntity = async (
   // The split is already open; a failed in-block navigation leaves it at its
   // default position, so report it rather than rejecting every caller.
   try {
-    if (commentParams && entity.type === 'document') {
+    if (commentParams && entity.type === 'document' && !touchCommentRoute) {
       // An already-open document ignores new split params.
       await navigateDocumentEntityToComment(entity, blockOrchestrator);
     } else if (crmOpen?.revisit && result.status === 'reused') {
@@ -1085,18 +1100,24 @@ export function calendarViewTargetForEntity(
 }
 
 // TODO(dev-rb/github): Map GitHub PRs to { type: 'pr', id }.
-function getEntitySplitContent(entity: Exclude<EntityData, { type: 'team' }>) {
+function getEntitySplitContent(
+  entity: Exclude<EntityData, { type: 'team' }>,
+  options: { commentOnTouch?: boolean } = {}
+) {
   return (
     match(entity)
       // The Tasks-hosted route carries the project's own identity, so an open
       // project split is reused; the legacy component would mount a redirect
       // shim beside it. Like a document row's comment (`commentParams` in
-      // `openEntity`), the discussion message is a desktop target only.
+      // `openEntity`), the discussion message is a desktop target, and a touch
+      // one only for the notification list.
       .with({ type: 'initiative' }, (entity) =>
         projectHostedContent(
           entity.id,
           'overview',
-          isTouchDevice() ? undefined : getProjectDiscussionId(entity)
+          isTouchDevice() && !options.commentOnTouch
+            ? undefined
+            : getProjectDiscussionId(entity)
         )
       )
       .with({ type: 'document' }, (entity) => {
