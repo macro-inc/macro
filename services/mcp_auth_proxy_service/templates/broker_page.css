@@ -1,76 +1,140 @@
+{% include "broker_font.css" %}
+/* The broker's pages wear Macro's own sign-in: the onboarding palette, the
+   mark on its tile, a slab heading and pill buttons
+   (apps/web/src/features/auth, apps/web/src/features/onboarding). */
+:root {
+  color-scheme: light;
+  --surface: #f5f1e8;
+  --ink: #1d1c1a;
+  --ink-muted: #54524f;
+  --ink-extra-muted: #72706c;
+  --ink-placeholder: #8f8c86;
+  --edge: #d9d4ca;
+  --input: #faf8f3;
+  --hover: rgb(29 28 26 / 5%);
+  --tile: linear-gradient(145deg, #fdfcfb, #faf8f3);
+  --tile-shadow: 0 8px 30px -12px #1d1c1a20;
+  --warning-ink: #7a4b0c;
+  --warning-surface: #f8ecd2;
+  --warning-edge: #e8d3a6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface: #000;
+    --ink: #fff;
+    --ink-muted: #a8a8a8;
+    --ink-extra-muted: #737373;
+    --ink-placeholder: #737373;
+    --edge: #292929;
+    --input: #171717;
+    --hover: rgb(255 255 255 / 6%);
+    --tile: linear-gradient(145deg, #171717, #090909 65%);
+    --tile-shadow: inset 0.5px 0.5px 1px #ffffff1c, inset -0.5px -0.5px 1px #0008,
+      0 1px 1px #131313, 0 4px 10px #0005;
+    --warning-ink: #f3d49b;
+    --warning-surface: #241a08;
+    --warning-edge: #4a3812;
+  }
+}
+* {
+  box-sizing: border-box;
+}
 body {
   margin: 0;
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5f5f4;
-  color: #1c1917;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 main {
-  box-sizing: border-box;
   width: 100%;
-  max-width: 440px;
-  margin: 24px 16px;
-  padding: 32px 28px;
-  background: #ffffff;
-  border: 1px solid #e7e5e4;
-  border-radius: 8px;
+  max-width: 416px;
+  padding: 48px 16px;
+}
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 36px;
+}
+.mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+  color: var(--ink);
+}
+.mark svg {
+  width: 32px;
+  height: 22px;
 }
 h1 {
-  margin: 0 0 16px;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.3;
+  margin: 32px 0 0;
+  font-family: "Macro Slab", "Roboto Slab", ui-serif, Georgia, serif;
+  font-size: 30px;
+  font-weight: 315;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
   overflow-wrap: anywhere;
+}
+.lede {
+  margin: 16px 0 0;
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 24px;
+}
+@media (min-width: 640px) {
+  h1 {
+    font-size: 36px;
+  }
+  .lede {
+    font-size: 15px;
+  }
 }
 p {
   margin: 0 0 16px;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.6;
+}
+p:last-child {
+  margin-bottom: 0;
+}
+strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 .destination {
   margin: 0 0 16px;
-  padding: 12px 14px;
-  background: #fafaf9;
-  border: 1px solid #e7e5e4;
-  border-radius: 6px;
+  padding: 14px 16px;
+  background: var(--input);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 15px;
   font-weight: 600;
+  text-align: center;
   overflow-wrap: anywhere;
 }
 .warning {
-  padding: 12px 14px;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  border-radius: 6px;
-  color: #78350f;
-}
-.actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 24px;
-}
-button {
-  flex: 1;
-  padding: 10px 16px;
-  border-radius: 6px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.deny {
-  background: #ffffff;
-  border: 1px solid #d6d3d1;
-  color: #1c1917;
-}
-.approve {
-  background: #1c1917;
-  border: 1px solid #1c1917;
-  color: #ffffff;
+  padding: 14px 16px;
+  background: var(--warning-surface);
+  border: 1px solid var(--warning-edge);
+  border-radius: 16px;
+  color: var(--warning-ink);
+  font-size: 13px;
+  line-height: 1.55;
 }
 .stack {
   display: flex;
@@ -78,35 +142,113 @@ button {
   gap: 12px;
   margin-top: 24px;
 }
+.actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 28px;
+}
+.actions button {
+  flex: 1;
+}
+button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 14px 24px;
+  border-radius: 9999px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 120ms, background-color 120ms;
+}
+button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+button svg {
+  flex-shrink: 0;
+}
+.approve {
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  color: var(--surface);
+}
+.approve:hover {
+  opacity: 0.9;
+}
+.deny {
+  background: transparent;
+  border: 1px solid var(--edge);
+  color: var(--ink);
+}
+.deny:hover {
+  background: var(--hover);
+}
+.quiet {
+  min-height: 0;
+  margin-top: 4px;
+  padding: 8px;
+  background: none;
+  border: none;
+  color: var(--ink-muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.quiet:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 label {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .option {
   display: flex;
-  gap: 8px;
-  margin: 20px 0 0;
+  gap: 10px;
+  margin: 24px 0 0;
+  color: var(--ink-muted);
+  font-size: 13px;
   font-weight: 400;
-  line-height: 1.5;
+  line-height: 1.55;
+}
+.option input {
+  margin-top: 3px;
+  accent-color: var(--ink);
 }
 input[type="email"],
 input[type="text"] {
-  box-sizing: border-box;
   width: 100%;
-  padding: 10px 12px;
-  border: 1px solid #d6d3d1;
-  border-radius: 6px;
+  padding: 12px 16px;
+  background: var(--input);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  color: var(--ink);
   font: inherit;
   font-size: 15px;
+  transition: border-color 120ms;
+}
+input[type="email"]::placeholder,
+input[type="text"]::placeholder {
+  color: var(--ink-placeholder);
+}
+input[type="email"]:focus,
+input[type="text"]:focus {
+  border-color: color-mix(in srgb, var(--ink) 40%, transparent);
+  outline: none;
 }
 .copy {
   margin: 0 0 16px;
-  padding: 12px 14px;
-  background: #fafaf9;
-  border: 1px solid #e7e5e4;
-  border-radius: 6px;
+  padding: 14px 16px;
+  background: var(--input);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 13px;
   white-space: pre-wrap;
@@ -116,4 +258,20 @@ input[type="text"] {
 code {
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 13px;
+}
+.legal {
+  margin: 32px 0 0;
+  color: var(--ink-extra-muted);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  text-wrap: balance;
+}
+.legal a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.legal a:hover {
+  color: var(--ink-muted);
 }
