@@ -9,8 +9,8 @@ crates:
 paths:
   - "apps/docs/product/search.mdx"
   - "apps/web/src/features/command/CommandMenu.tsx"
-  - "apps/web/src/features/command/core/destination-takes-keyboard.test.ts"
-  - "apps/web/src/features/command/core/destination-takes-keyboard.ts"
+  - "apps/web/src/features/command/destination-takes-keyboard.test.ts"
+  - "apps/web/src/features/command/destination-takes-keyboard.ts"
   - "apps/web/src/features/command/open-command-result.test.ts"
   - "apps/web/src/features/command/state.test.ts"
   - "apps/web/src/features/command/state.ts"

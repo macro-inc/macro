@@ -64,8 +64,8 @@ import { useUniversalInputEnabled } from '../universal-input/use-universal-input
 import { actOnCurrentSelection } from './act-on-current-selection';
 import { commandSearchResultKey } from './contact-items';
 import { defaultCommandResultIndex } from './core/default-result-index';
-import { destinationTakesKeyboard } from './core/destination-takes-keyboard';
 import { shouldUseUniversalInputForSearch } from './core/universal-input-mode';
+import { destinationTakesKeyboard } from './destination-takes-keyboard';
 import { createCommandResultOpener } from './open-command-result';
 import { useCommandServiceSearch } from './queries/service-search';
 import { trackCommandUsage } from './recency';
