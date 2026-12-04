@@ -110,6 +110,9 @@ stored, logged or put on a span.
   A computer whose image or runtime has no reader answers outdated.
 - **Trusts nothing in the directory**: the agent can write anything there, and the reader runs
   outside its sandbox. Each entry is opened without following a link, only a regular file under
-  256 KiB is read, a directory reached through a link isn't read, and a record that is skipped or
-  doesn't parse is counted (`unreadable`), never echoed. The reader imports nothing of the
+  256 KiB is read, a directory reached through a link isn't read, a file the kernel says it opened
+  somewhere else (the directory swapped for a link mid-read) is skipped, a list read while the
+  directory itself was swapped is empty, and a record that is skipped or doesn't parse is counted
+  (`unreadable`), never echoed. Every instant goes out as RFC 3339 in UTC and a count only as a
+  whole number, so no record's spelling can break the answer for everyone else. The reader imports nothing of the
   agent's context: no Macro client, no credentials.

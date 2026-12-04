@@ -14,14 +14,19 @@
  *
  * It runs outside the sandbox, so it trusts nothing in the directory: each
  * entry is opened without following a link, and only a regular file under
- * the size cap is read. A record that is skipped or doesn't parse is
+ * the size cap is read. The agent could swap the directory, or a directory
+ * on its path, for a link while it is read, so each opened file must be
+ * where the kernel says it opened it (`/proc/self/fd`, on the computers'
+ * Linux), and the directory must be the same one (device and inode) before
+ * and after the read; a list read across a swap is empty, every entry
+ * counted unreadable. A record that is skipped or doesn't parse is
  * counted, never echoed. It builds no Macro client and reads no
  * credentials: it imports nothing of the agent's context.
  */
 // Bun before 1.4.2 has no Temporal: drop the polyfill once the repo's Bun has it.
 import 'temporal-polyfill/global';
-import { constants } from 'node:fs';
-import { lstat, open, readdir, realpath } from 'node:fs/promises';
+import { constants, type Stats } from 'node:fs';
+import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { Person } from './behavior/capabilities/people/store.ts';
@@ -85,14 +90,36 @@ export type Answer =
       readonly timings: Timings;
     };
 
-/** One entry's record, or undefined when it is skipped or doesn't parse. */
-const readRecord = async (path: string): Promise<Person | undefined> => {
+/**
+ * Whether the system says where an open file is (Linux's `/proc/self/fd`,
+ * as on every computer). Elsewhere (a developer's Mac) only the directory's
+ * before-and-after check guards the read.
+ */
+const opensAreVisible = async (): Promise<boolean> => {
+  try {
+    return (await lstat('/proc/self/fd')).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * One entry's record, or undefined when it is skipped or doesn't parse,
+ * including a file that is not at `path` once opened: one reached through a
+ * directory swapped for a link.
+ */
+export const readRecord = async (path: string): Promise<Person | undefined> => {
   try {
     const file = await open(
       path,
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
     );
     try {
+      if (
+        (await opensAreVisible()) &&
+        (await readlink(`/proc/self/fd/${file.fd}`)) !== path
+      )
+        return undefined;
       const info = await file.stat();
       if (!info.isFile() || info.size > maxRecordBytes) return undefined;
       const buffer = Buffer.alloc(maxRecordBytes + 1);
@@ -121,12 +148,11 @@ export const readPeople = async (
   readonly unreadable: number;
 }> => {
   let names: readonly string[];
+  let before: Stats;
   try {
     // The directory itself must be where it says: no link anywhere on its path.
-    if (
-      !(await lstat(directory)).isDirectory() ||
-      (await realpath(directory)) !== directory
-    )
+    before = await lstat(directory);
+    if (!before.isDirectory() || (await realpath(directory)) !== directory)
       return { people: [], unreadable: 1 };
     names = (await readdir(directory))
       .filter((name) => name.endsWith(extension))
@@ -142,8 +168,25 @@ export const readPeople = async (
     if (person === undefined) unreadable += 1;
     else people.push(person);
   }
+  // Read across a swap of the directory: none of it counts.
+  if (!sameDirectory(before, await statOf(directory)))
+    return { people: [], unreadable: Math.max(names.length, 1) };
   return { people, unreadable };
 };
+
+const statOf = async (path: string): Promise<Stats | undefined> => {
+  try {
+    return await lstat(path);
+  } catch {
+    return undefined;
+  }
+};
+
+const sameDirectory = (before: Stats, after: Stats | undefined): boolean =>
+  after !== undefined &&
+  after.isDirectory() &&
+  after.dev === before.dev &&
+  after.ino === before.ino;
 
 /** The answer to a request, from the records in the directory. */
 export const answer = async (

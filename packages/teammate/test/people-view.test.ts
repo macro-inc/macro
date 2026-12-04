@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { personKey } from '../behavior/capabilities/people/view.ts';
-import { maxRecordBytes } from '../people-view.ts';
+import { maxRecordBytes, readRecord } from '../people-view.ts';
 
 const script = join(import.meta.dir, '..', 'people-view.ts');
 const now = '2026-11-05T12:00:00Z';
@@ -202,4 +202,13 @@ test('a request it cannot read exits 2 with no answer', async () => {
     expect(code).toBe(2);
     expect(out).toBe('');
   }
+});
+
+test('a record opened through a directory that is a link is skipped', async () => {
+  const people = await seeded();
+  const linked = join(await scratch(), 'linked');
+  await symlink(people, linked);
+  const name = `${encodeURIComponent(ada)}.json`;
+  expect(await readRecord(join(people, name))).toBeDefined();
+  expect(await readRecord(join(linked, name))).toBeUndefined();
 });
