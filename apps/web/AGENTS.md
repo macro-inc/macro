@@ -683,7 +683,8 @@ A task's phone Time sheet (the real `TaskTimeSheet` over entries held in
 memory) has a backend-free light/dark regression: every entry, one's own
 swipeable rows and a teammate's, sits on the sheet's glass at rest with no
 swipe action showing, and a row fills only while it is swiped and still opens
-to edit:
+to edit; Start timer and Stop and log close the sheet, so one tap on Edit in the
+Logged toast opens the entry:
 `bunx playwright test --config src/features/time-tracking/browser-test/playwright.config.ts`.
 
 Phone sheets stacked on each other (Connect email over Settings, Add guests,
@@ -930,6 +931,9 @@ without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the
 private-link line. A German browser books in German, dates and times
 included, and reads a day whose times failed in German, and a browser in a language Macro doesn't offer books in English.
+The booking link editor's Duration hours and minutes boxes, new and edited,
+show their value and three typed digits in Inter, Playfair Display, Roboto Mono
+and the system sans-serif on desktop and phone (`booking-link-editor.browser.e2e.ts`).
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
@@ -1910,6 +1914,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Keep mobile Search history lightweight: save query/category/mode, account-scoped item anchors, and at most 200 ordering IDs per mode; never save row objects or virtualizer caches. Restore from current sources with at most three additional pages, fall back when an anchor disappears, and stop restoration on user interaction or scope changes. Dock navigation starts a fresh search session; cached rows belong to the source, not history.
 - Release per-history-entry state when its router entry is replaced, pruned, or closed; retain only the latest per-view session snapshot and the latest split event outside reachable Back/Forward history.
 - Cmd+K, mobile name search, and the desktop Search page find routines by name from the Quick Access `routine` bucket (the scheduled-action list, which holds top-level routines only: sub-routines, which another routine's run created, are reached from their creator); keep them out of `entityPool`, which Home, Drive, and Tasks searches share, and use `routinePool` for workspace Search only.
+- A routine's sub-routine definitions (`task.sub_routines`) render under the first code step that names them (`core/sub-routines.ts`: `subRoutines.<id>` or `macro.routines.spawn('<id>')` outside strings and comments) through `RoutineSteps`' `after` slot; edit them only by id onto the current definition (`withSubRoutine`), send `sub_routines: []` when the last goes, and send a spawned routine's `inputs` back as stored. Inline `macro.routines.create({...})` calls are read best-effort and shown read-only (`InlineSubRoutineCard`); never write them back.
 - Keep Quick Access cache availability reactive to `getGraphqlSoupCacheHost()`; the host can appear, change or be disabled after the provider mounts, and email has no legacy source fallback.
 - Browser storage schema 12 enables covering-index search through a fresh versioned cache; native caches run registered storage upgrade steps in place, keeping queued writes; a native file still resets without a complete chain, when a step or the final schema check fails, or when another scope or an unmigratable format wrote it, and a browser build resets an older version it finds under its own name. Preserve the historical unversioned tuple and existing old-queue cleanup safeguards; see `../../crates/client/README.md#streaming-text-search`.
 - Browser storage schema 13 (`s4.v4.t13`) stores the cache's GraphQL schema: an open under another schema keeps every type it can still read and drops the rest ([schema changes](../../crates/client/README.md#schema-changes)), and `graphql_cache.schema_init` and the open span record the tier, counts and duration (`cache.schema.*`). A schema change no longer needs a fresh cache.

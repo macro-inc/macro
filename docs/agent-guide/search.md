@@ -4,7 +4,8 @@
 
 Sidebar `Search` button → `/app/search` with a focused query box. The sidebar and
 `/` open it empty every time, as the phone dock does, unless a split already
-shows Search: that split comes forward as it is. Back still returns to
+shows Search: that split comes forward as it is, with the keyboard, also from
+Command K's Go to Search (`destinationTakesKeyboard`). Back still returns to
 an earlier search, and Shift opens another empty one beside. Until you type,
 desktop Search lists nothing and shows its empty state, which points to `⌘K`
 (Ctrl+K elsewhere) for the command menu. Results (led by a `Best Matches` group)
@@ -42,9 +43,12 @@ The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
 `in:<name>`, `from:me`, an address or a name) and Mail's (`subject:`, `is:unread`,
-`in:inbox`); `OR`, in any case, between two of the same operator joins them,
+`in:inbox`); `OR`, in any case, between two of the same service operator joins them (Mail's never join),
 and a repeated `type:`, `status:` or `priority:` joins as alternatives
-(`type:task type:doc`). `type:` also takes plurals, the Search view's names
+(`type:task type:doc`). Anywhere else `OR` is no search word (the service
+drops it unless no other word is left, as in `OR -draft`), so `tea OR coffee`
+matches both words and no result marks "or"; find in a channel and chat names
+keep it inside the phrase they match (`more or less`). `type:` also takes plurals, the Search view's names
 (`tasks`, `documents`, `mail`), `event(s)` and `meeting(s)` for calendar
 events (offered by the name being typed: `type:mee` offers `type:meeting`)
 and Drive's file types (`type:pdf`, `type:md`, `type:video`,

@@ -366,6 +366,38 @@ const isOneOf = <T extends string>(
 const hasWord = (text: string) => /[\p{Alphabetic}\p{N}]/u.test(text);
 
 /**
+ * `terms`, the words read from `typed` in its order, with each `OR` that
+ * stood between two of them put back, past any term without a letter or
+ * digit, which the reader drops: the words as a phrase holds them (`more or
+ * less`). `terms` alone when they can't be found in `typed` in that
+ * order, as the service's `with_ors_between` does.
+ */
+export function withOrsBetween(
+  typed: readonly string[],
+  terms: readonly string[]
+): string[] {
+  const words: string[] = [];
+  let ors: string[] = [];
+  let next = 0;
+  let afterWord = false;
+  for (const token of typed) {
+    if (next < terms.length && terms[next] === token) {
+      if (afterWord) words.push(...ors);
+      words.push(token);
+      ors = [];
+      next += 1;
+      afterWord = true;
+    } else if (afterWord && isOr(token)) {
+      ors.push(token);
+    } else if (hasWord(token)) {
+      afterWord = false;
+      ors = [];
+    }
+  }
+  return next < terms.length ? [...terms] : words;
+}
+
+/**
  * The query's terms as the service splits them: by whitespace outside
  * quotes, the quotes dropped.
  */
@@ -598,14 +630,10 @@ const newGroup = (
 type ReadEntry = { word: string } | { group: SearchOperatorGroup };
 type Entry = ReadEntry | { folded: SearchOperatorGroup };
 
-const isOperatorEntry = (entry: Entry | undefined) =>
-  entry !== undefined && !('word' in entry);
-
 /**
  * `terms` as words and operators, joining an operator to the one before it
  * when `OR` (in any case) stands between two of the same name, and to any
- * before it of a name in `ONE_VALUE`, and dropping an `OR` beside an operator
- * that joins nothing.
+ * before it of a name in `ONE_VALUE`.
  */
 function entries(
   terms: readonly string[],
@@ -672,15 +700,7 @@ function entries(
     }
     joined.push({ group: newGroup(read, readTerms) });
   }
-  const kept: Entry[] = [];
-  joined.forEach((entry, index) => {
-    const strayOr =
-      'word' in entry &&
-      isOr(entry.word) &&
-      (isOperatorEntry(kept.at(-1)) || isOperatorEntry(joined[index + 1]));
-    if (!strayOr) kept.push(entry);
-  });
-  return kept.filter((entry): entry is ReadEntry => !('folded' in entry));
+  return joined.filter((entry): entry is ReadEntry => !('folded' in entry));
 }
 
 /** The kinds a group's name applies to, apart from what its values say. */
@@ -819,6 +839,8 @@ export type SearchOperators = {
  * operators can't join. A `scope` narrows the search as a `type:`
  * naming its kinds would, and an operator it can't apply (`status:` in a
  * channel) stays a word, as Mail's operators do where email isn't searched.
+ * No `OR` is left among the terms while an operator, Mail's among them, or
+ * another word to find (not one a minus leaves out) is.
  */
 export function readSearchOperators(
   terms: readonly string[],
@@ -889,6 +911,11 @@ export function readSearchOperators(
     } else {
       result.terms.push(...entry.group.terms);
     }
+  }
+  const findsAWord = (term: string) =>
+    !isOr(term) && (!leavesOut(term) || readsAsEmailSearchOperator(term));
+  if (result.operators > 0 || result.terms.some(findsAWord)) {
+    result.terms = result.terms.filter((term) => !isOr(term));
   }
   return result;
 }
@@ -1013,6 +1040,12 @@ export type SearchQueryParts = {
    * check. Bound tokens are left out; they go with the request by id.
    */
   serviceText: string;
+  /**
+   * `serviceText` without an `OR` the search drops (`tea OR coffee` gives
+   * `tea coffee`), quotes kept: the words as typed that names are matched
+   * with.
+   */
+  nameServiceText: string;
   /**
    * The names `in:` gives without a `#` when they alone search mail: a
    * channel the view finds by one of them lists through its feed instead,
@@ -1274,6 +1307,20 @@ const leavesOut = (term: string) =>
   term.startsWith('-') && !term.startsWith('--') && hasWord(term.slice(1));
 
 /**
+ * The words and phrases `text`, a query as the search service is sent it,
+ * looks for, to mark in a result: not its operators, Mail's among them, nor
+ * the `OR` the service drops, nor the words a minus leaves out, nor what the
+ * service drops for having no letter or digit.
+ */
+export function searchedWords(text: string): string[] {
+  const split = splitSearchTerms(text);
+  const terms = split.some(hasWord) ? split.filter(hasWord) : split;
+  return readSearchOperators(terms).terms.filter(
+    (term) => !leavesOut(term) && !readsAsEmailSearchOperator(term)
+  );
+}
+
+/**
  * Whether a local row is left out by `leftOutWords`: its name holds one, or,
  * for a channel, one holding `@` is in another member's address, as the
  * service leaves them out.
@@ -1381,15 +1428,28 @@ export function searchQueryParts(
     (searchesEmail && words.length < read.terms.length) ||
     (indexes.length === 1 && indexes[0] === 'email');
   const typesConflict = searchOperatorTypesConflict(read);
+  const sent =
+    (read.terms.length > 0 || mailAlone || senderAlone) && !typesConflict
+      ? tokens.filter((token) => !boundTokens.has(token))
+      : [];
+  const dropsOr = !read.terms.some(isOr);
+  // Bound tokens are sent by id, so the service can read an `OR` the reader
+  // drops beside them as the only word to find (`OR -draft`).
+  const sentKeepsOr =
+    dropsOr &&
+    readSearchOperators(readTokens(sent).map(({ term }) => term)).terms.some(
+      isOr
+    );
   return {
     typesConflict,
-    serviceText:
-      (read.terms.length > 0 || mailAlone || senderAlone) && !typesConflict
-        ? tokens
-            .filter((token) => !boundTokens.has(token))
-            .map(({ token }) => token)
-            .join(' ')
-        : '',
+    serviceText: sent
+      .filter((token) => !(sentKeepsOr && isOr(token.term)))
+      .map(({ token }) => token)
+      .join(' '),
+    nameServiceText: sent
+      .filter((token) => !(dropsOr && isOr(token.term)))
+      .map(({ token }) => token)
+      .join(' '),
     channelNamesAlone:
       mailAlone && !namesSender
         ? read.groups.flatMap((group) =>

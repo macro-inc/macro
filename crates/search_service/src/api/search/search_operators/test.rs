@@ -122,10 +122,19 @@ fn typed_queries_read_exactly_the_operators_listed() {
 }
 
 #[test]
-fn a_plain_or_between_words_stays_a_word() {
-    let read = read_search_operators(terms("tea OR coffee"), Kinds::ALL);
+fn an_or_is_no_word_unless_it_is_all_there_is() {
+    let read = read_search_operators(terms("tea OR coffee or"), Kinds::ALL);
+    assert_eq!(read.terms, ["tea", "coffee"]);
 
-    assert_eq!(read.terms, ["tea", "OR", "coffee"]);
+    let read = read_search_operators(terms("type:task from:me OR from:ana"), Kinds::ALL);
+    assert_eq!(
+        read.terms,
+        ["from:me", "from:ana"],
+        "senders a task can't have stay words, without their OR"
+    );
+
+    let read = read_search_operators(terms("OR"), Kinds::ALL);
+    assert_eq!(read.terms, ["OR"]);
 }
 
 #[test]
@@ -633,11 +642,7 @@ fn a_minus_from_me_beside_me_or_an_address_keeps_the_mail() {
 fn a_minus_from_joined_by_or_beside_a_search_of_email_leaves_out_each_sender() {
     let (filters, read, conditions) = apply("type:email -from:ana@example.com OR -from:me launch");
     assert_eq!(kinds(&filters), ["emails"]);
-    assert_eq!(
-        read.terms,
-        ["launch"],
-        "Mail's operators would keep OR as a word"
-    );
+    assert_eq!(read.terms, ["launch"], "no OR is a word to find");
     assert_eq!(
         filters.email_filters.text_matches,
         [email_from("ana@example.com", true)]
@@ -669,7 +674,7 @@ fn a_name_among_senders_joined_by_or_still_leaves_email_out() {
     assert_eq!(kinds(&filters), ["emails"]);
     assert_eq!(
         read.terms,
-        ["from:ana", "OR", "from:me", "launch"],
+        ["from:ana", "from:me", "launch"],
         "Mail's operators read them, one sender each"
     );
     assert!(conditions.mail_from.is_empty());
