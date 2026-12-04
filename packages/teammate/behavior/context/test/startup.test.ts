@@ -239,6 +239,7 @@ describe('addresses', () => {
     OVERRIDE_CONNECTION_GATEWAY_WEBSOCKET_URL: 'wss://connection.internal/cg',
     OVERRIDE_MCP_SERVICE_URL: 'https://mcp.internal',
     OVERRIDE_AGENT_HARNESS_EGRESS_URL: 'https://egress.internal',
+    OVERRIDE_STATIC_FILE_SERVICE_URL: 'https://static-files.internal/',
   };
 
   test("maps enrollment's service URLs onto the SDK's hosts, and the rest onto the gateway's routes", () => {
@@ -262,15 +263,21 @@ describe('addresses', () => {
           notification: 'https://dev-gateway.macro.com/notification',
           contacts: 'https://dev-gateway.macro.com/contacts',
           unfurl: 'https://dev-gateway.macro.com/unfurl',
+          'static-files': 'https://static-files.internal',
         },
       },
     });
   });
 
-  test('with only the gateway, every service is on its route there', () => {
+  test('with only the gateway, every service is on its route there, and static files, not behind it, nowhere', () => {
+    const configured = addresses({
+      MACRO_GATEWAY: 'https://gateway.macro.com/',
+    });
     expect(
-      addresses({ MACRO_GATEWAY: 'https://gateway.macro.com/' })
-    ).toMatchObject({
+      configured.kind === 'configured' &&
+        'static-files' in configured.value.hosts
+    ).toBe(false);
+    expect(configured).toMatchObject({
       kind: 'configured',
       value: {
         presence: 'wss://gateway.macro.com/connection-gateway',
