@@ -371,6 +371,25 @@ describe('a form whose clock is in another zone than the device’s', () => {
     expect(controller.canSave()).toBe(false);
   });
 
+  it('keeps the event’s length in its zone when the start moves', () => {
+    // London skips 01:00–02:00 on March 31, 2030: 2.5 hours in New York are
+    // 90 minutes on the device's clock.
+    onDeviceIn('Europe/London');
+    const controller = controllerFor(
+      {
+        title: 'Offsite',
+        start: '2030-03-31T00:30',
+        end: '2030-03-31T03:00',
+      },
+      inNewYork
+    );
+    controller.setStart('2030-04-01T00:30');
+    expect(controller.state()).toMatchObject({
+      start: '2030-04-01T00:30',
+      end: '2030-04-01T03:00',
+    });
+  });
+
   it('warns about guests once the event ended in its own zone', () => {
     // An hour ago in Kiritimati is tomorrow on a New York device's clock.
     onDeviceIn('America/New_York');
