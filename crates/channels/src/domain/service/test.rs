@@ -1107,7 +1107,7 @@ async fn ensure_dms_does_not_dispatch_for_existing_channel() {
 
 /// What an agent reads when it tries to DM its own user, usually a routine
 /// told to "remind me with a direct message": it names the call that works.
-const SELF_DM_MESSAGE: &str = "You can't open a direct message with yourself. To remind or ping yourself, send yourself a notification instead (in the SDK, `macro.notifications.send`).";
+const SELF_DM_MESSAGE: &str = "You can't open a direct message with yourself. To remind or ping yourself, send yourself a notification about the item it concerns instead (in the SDK, `macro.notifications.send` with that item as `link`).";
 
 #[tokio::test]
 async fn get_or_create_dm_rejects_self_pair() {

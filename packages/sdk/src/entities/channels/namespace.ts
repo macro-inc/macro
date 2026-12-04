@@ -68,8 +68,9 @@ export class ChannelNamespace {
 
   /**
    * Open (creating if needed) the user's 1:1 direct message with one person.
-   * For several people, use {@link private}. Not with the user themself (400):
-   * to remind or ping the user, use `macro.notifications.send`.
+   * For several people, use {@link private}. Not with the user (400): to
+   * remind or ping them about an item, use `macro.notifications.send` with it
+   * as `link`.
    *
    * @write
    * @idempotent
