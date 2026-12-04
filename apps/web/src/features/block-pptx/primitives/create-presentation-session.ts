@@ -81,6 +81,11 @@ export interface PresentationSession {
   /** Reloads the outline from the engine. */
   refresh: () => Promise<void>;
   /**
+   * Draws every slide (and shown master page) again and re-reads the
+   * outlines, after the engine gained fonts.
+   */
+  redraw: () => Promise<void>;
+  /**
    * Loads the latest stored version in place of the open one. Returns
    * whether it did: unsaved edits are never discarded.
    */
@@ -158,6 +163,14 @@ export function createPresentationSession(
         setPages(freshPages);
         setPageIndex((i) => clampIndex(i, freshPages));
       }
+    });
+  }
+
+  async function redraw() {
+    await refresh();
+    batch(() => {
+      bump(outline()?.slides.map((s) => s.id) ?? []);
+      bump(pages()?.slides.map((s) => s.id) ?? []);
     });
   }
 
@@ -421,6 +434,7 @@ export function createPresentationSession(
     },
     save,
     refresh,
+    redraw,
     reload,
     onReplaced: (listener) => {
       replacedListeners.add(listener);
