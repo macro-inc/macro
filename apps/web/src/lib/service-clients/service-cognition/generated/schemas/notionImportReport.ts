@@ -8,6 +8,7 @@ import type { NotionImporter } from './notionImporter';
 import type { NotionImportReportAttio } from './notionImportReportAttio';
 import type { NotionImportReportConfirmed } from './notionImportReportConfirmed';
 import type { NotionImportReportDetails } from './notionImportReportDetails';
+import type { NotionImportReportDrive } from './notionImportReportDrive';
 import type { NotionImportReportError } from './notionImportReportError';
 import type { NotionImportReportErrorKind } from './notionImportReportErrorKind';
 import type { NotionImportReportHubspot } from './notionImportReportHubspot';
@@ -62,6 +63,7 @@ planning is still `running`.
    * @minimum 0
    */
   documents: number;
+  drive?: NotionImportReportDrive;
   /** Why the run failed or what it could not finish, in text Macro wrote
 (a canned reason, a reviewed object's title, or the sentence for its
 kind; never a provider's text): the report keeps it only when the run

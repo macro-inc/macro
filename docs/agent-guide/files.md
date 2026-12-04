@@ -455,7 +455,8 @@ A file whose content is `failed` (`content.failure` names why:
 this file** in the same places, with one line for the reason and, for a Word
 document, **Download** only: no retry would show it, so the location wait stops
 at the first failed answer. A `failed` answer without a `failure` is treated as
-`pending`. On touch both panels sit under the phone header, with the file's
+`pending`. The Word editor shows the same panel instead of opening such a
+document. On touch both panels sit under the phone header, with the file's
 name and its menu (Share, Rename, Move, Delete).
 
 The unzip step (`docx_unzip_handler`) reads a `.docx` upload by its first
@@ -545,7 +546,9 @@ existing workspace intact when the flag is off.
   offers a one-click **All files** flat view. **Shared with me** surfaces
   shared folders alongside shared files, and the sidebar splits **My folders**
   from **Shared folders** with drag-and-drop spring-loaded auto-expand and
-  hover `+` subfolder creation.
+  hover `+` subfolder creation. While a new subfolder's name saves, its field
+  gives way to the folder's pending row, which stays listed under a folder
+  search; a name that fails to save brings the field back with the draft.
 - **View modes & navigation**: Desktop switches between **List** (with inline
   folder disclosure up to 3 levels deep and **Recent** time buckets) and
   two-band **Grid** (**Folders** + **Files** cards). Drop-target breadcrumbs collapse deep
@@ -564,9 +567,11 @@ existing workspace intact when the flag is off.
   whose × removes it. On **Shared with me** it adds an **All** /
   **Shared directly** / **Team & Channels** switcher. Soup filters the listed
   documents, databases and forms on the server; folders and text-search
-  results are sorted into a source once their provenance arrives. The list
-  groups rows under **Shared directly** and **Team & Channels** with a badge
-  naming how each item reached the viewer.
+  results are sorted into a source once their provenance arrives. **All**
+  lists **Shared directly** and **Team & Channels** as two sections, each
+  read from its own server-filtered page with its own **Load more** (desktop
+  List and Grid, and touch); a search in **All** lists one feed sorted into
+  the same sections. Each row has a badge naming how it reached the viewer.
 - **Inline editing, Trash, & Undo**: There is no Quick Look or inspector
   pane; open an item to preview it. `Cmd/Ctrl+Shift+N` creates folders
   inline, `F2` renames inline (selecting only the filename stem before the

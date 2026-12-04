@@ -1,5 +1,9 @@
-import { enableAttioImport } from '@core/constant/featureFlags';
+import {
+  enableAttioImport,
+  enableGoogleDriveImport,
+} from '@core/constant/featureFlags';
 import { describe, expect, it } from 'vitest';
+import { agentImportHandoff } from './agent-handoff';
 import {
   type FlagOn,
   IMPORT_CATEGORIES,
@@ -20,8 +24,14 @@ const flagged = {
   ),
 };
 const off: FlagOn = () => false;
+const on: FlagOn = () => true;
 const slugs = (config: typeof crm, flagOn: FlagOn) =>
   offeredCategory(config, flagOn).providers.map((provider) => provider.appSlug);
+const files = IMPORT_CATEGORIES.files;
+const drive = (flagOn: FlagOn) =>
+  offeredCategory(files, flagOn).providers.find(
+    (provider) => provider.appSlug === 'google_drive'
+  )!;
 
 describe('offered import providers', () => {
   it('offers every row that waits on no flag', () => {
@@ -36,7 +46,7 @@ describe('offered import providers', () => {
 
   it('hides a flagged row while its flag is off and offers it once on', () => {
     expect(slugs(flagged, off)).not.toContain('hubspot');
-    expect(slugs(flagged, () => true)).toContain('hubspot');
+    expect(slugs(flagged, on)).toContain('hubspot');
     expect(slugs(flagged, off)).toContain('salesforce_rest_api');
   });
 
@@ -58,7 +68,31 @@ describe('offered import providers', () => {
     expect(clickup?.ledger).toBe('clickup');
     expect(clickup?.flag?.key).toBe('enable-clickup-import');
     expect(slugs(IMPORT_CATEGORIES.tasks, off)).not.toContain('clickup');
-    expect(slugs(IMPORT_CATEGORIES.tasks, () => true)).toContain('clickup');
+    expect(slugs(IMPORT_CATEGORIES.tasks, on)).toContain('clickup');
+  });
+
+  it('offers Google Drive as the agent-led import while its flag is off', () => {
+    const agentLed = drive(off);
+    expect(agentLed.ledger).toBeUndefined();
+    const handoff = agentImportHandoff(files, agentLed);
+    expect(handoff.input).toBe(
+      'Import my most recent documents and files from Google Drive into my Macro Drive.'
+    );
+    expect(handoff.instructions).not.toContain('ImportFromGoogleDrive');
+    expect(handoff.instructions).not.toContain('CreateImportEntity');
+  });
+
+  it("runs Macro's Drive importer once its flag is on", () => {
+    const reviewed = drive((flag) => flag.key === 'enable-google-drive-import');
+    expect(reviewed.ledger).toBe('google_drive');
+    const handoff = agentImportHandoff(files, reviewed);
+    expect(handoff.input).toBe('Import my Google Drive into Macro.');
+    expect(handoff.instructions).toContain('ImportFromGoogleDrive');
+  });
+
+  it('keeps the Drive importer off by default', () => {
+    // No env override: the flag reads off until PostHog turns it on.
+    expect(enableGoogleDriveImport.override).toBeUndefined();
   });
 
   it('hides Attio while its rollout flag is off', () => {
