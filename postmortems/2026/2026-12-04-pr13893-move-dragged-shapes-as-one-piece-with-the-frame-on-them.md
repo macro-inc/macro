@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13893
 title: "fix(pptx): move dragged shapes as one piece with the frame on them"
 date: 2026-12-04
 area: "pptx"
@@ -30,7 +30,7 @@ source: written
 
 # fix(pptx): move dragged shapes as one piece with the frame on them
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13893](https://github.com/macro-inc/macro/pull/13893), merged 2026-12-04.
 
 ## Symptom
 
