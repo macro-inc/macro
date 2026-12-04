@@ -29,8 +29,8 @@ JSON Schema comes from schemars and the web's TypeScript from specta.
   behind a list, or Gemini rejects every `DisplayResults` request; the inlined
   view schema sits at Gemini's 30-level nesting limit. `ai_tools` tests fail
   on either.
-- Chart bounds (300 labels, five series) match the saved-query chart. A
-  timeline's `channel_message`/`channel_thread` ref must name its `channelId`.
+- Chart bounds (300 labels, five series) match the saved-query chart. Timeline
+  and items-list `channel_message`/`channel_thread` refs must name `channelId`.
 - specta writes `f64` as `number | null`, so the web treats a chart value as a
   possible gap though decoding refuses null.
 - A problem inside an internally tagged widget names the widget, not the

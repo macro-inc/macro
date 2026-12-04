@@ -41,3 +41,5 @@ pool routes run in agent_harness_service. Computer lifecycle is
   own identity file ignores later job-description edits until it rewrites it.
 - Admin mail oversight reads `outbound/email_service_mail.rs` and never creates
   a mailbox; the web Mail pane uses `graphql_team_agent_mail`, not REST.
+- `GET /team_agents/me/costs` (`own_costs`) shares `PATCH /team_agents/me` auth
+  (agent's own key, creator's rollout) over `AgentModelCosts`.

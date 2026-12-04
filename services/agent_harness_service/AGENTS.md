@@ -17,7 +17,9 @@ tables here.
   and tool name/outcome only, never the Macro user id (an email) or arguments.
 - Before raising `NEWEST_PROTOCOL_VERSION`, teach
   `every_handshake_describes_the_listed_tools` the new handshake. A new SDK
-  host must say how it holds a scoped session's credential.
+  host must say how it holds a scoped session's credential. `user_programs.rs`
+  caches public `ExecuteCode` modules in Redis (1 day, user-checked) for
+  `revise`; `review_origins.rs` wires `StoredReviewOrigins` for owner wakes.
 - Advisory locks and harness lease renewals use dedicated connections; keep
   them off the shared pool, or a starved pool lapses live harnesses.
 - Routine code-step tokens carry the routine id, so their events never start
