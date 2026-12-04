@@ -340,6 +340,14 @@ impl<E: SoupEntityEdges> StartTimerPayload<E> {
         self.stopped_replaced_session.map(GraphqlReplacedSession)
     }
 
+    /// The planned session the stopped timer's entry replaced, which no longer
+    /// exists; null when that timer was not started from one.
+    #[graphql(deprecation = "Use stoppedReplacedSession. Remove after 2027-01-04.")]
+    async fn stopped_replaced_session_id(&self) -> Option<ID> {
+        self.stopped_replaced_session
+            .map(|session| ID(session.id.to_string()))
+    }
+
     /// The stopped timer's task with its new Time logged.
     async fn stopped_task(
         &self,

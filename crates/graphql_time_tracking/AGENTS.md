@@ -64,6 +64,8 @@ routes in `crates/time_tracking` instead.
   gives that session as it stood (`ReplacedPlannedSession`, with
   `sessionId` and no `id`, so the normalized cache never takes it for a live
   session), and Undo on the switch sends it back as `input.restoreSession`.
+  `startTimer.stoppedReplacedSessionId`, its id alone, is deprecated and goes
+  after 2027-01-04.
 - Sessions are private, so they hang off the viewer, never off a task
   document: `SoupDocumentEdges` is not generic over the edges a session's
   `task` needs, and an edge there would read as anyone's sessions.
