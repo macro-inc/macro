@@ -87,6 +87,7 @@ test('call cues default on, preview independently, and persist their own switch'
 
 test('sounds stay off until turned on, then reveal per-type choices', async ({
   page,
+  isMobile,
 }) => {
   const master = page.getByRole('switch', { name: 'Notification sounds' });
   await expect(master).not.toBeChecked();
@@ -97,6 +98,23 @@ test('sounds stay off until turned on, then reveal per-type choices', async ({
 
   await toggle(page, 'Notification sounds');
   await expect(page.getByRole('slider', { name: 'Volume' })).toBeVisible();
+  // Stacked under its label on a phone, the volume control spans the row.
+  if (isMobile) {
+    const spans = await page
+      .getByRole('slider', { name: 'Volume' })
+      .evaluate((thumb) => {
+        const row = thumb.closest<HTMLElement>('div[data-settings-target]');
+        const control = row?.children[1];
+        if (!row || !control) return false;
+        const style = getComputedStyle(row);
+        const inner =
+          row.clientWidth -
+          Number.parseFloat(style.paddingLeft) -
+          Number.parseFloat(style.paddingRight);
+        return control.getBoundingClientRect().width >= inner - 1;
+      });
+    expect(spans).toBe(true);
+  }
   for (const label of ['Messages', 'Mentions', 'Email', 'Meetings & reminders'])
     await expect(
       page.getByRole('switch', { name: label, exact: true })

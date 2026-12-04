@@ -1581,7 +1581,7 @@ async function toggleCrmSettingsSwitch(
   else await control.click();
 }
 
-async function showPage(page: Page, name: 'members' | 'crm') {
+async function showPage(page: Page, name: 'members' | 'general' | 'crm') {
   await page.evaluate(
     (shown) => window.teamAgentsFixture.showPage(shown),
     name
@@ -1771,3 +1771,111 @@ test("an owner copies the agent's brain from its DM's ⋯", async ({
   expect(backend.cloneTokens).toEqual([ADA]);
   await screenshot(page, testInfo, 'dm-clone-brain-copied');
 });
+
+/**
+ * Where each settings row's label and control sit, and what spills past the
+ * row: rows whose control overlaps the label, a title broken over lines or a
+ * description squeezed narrower than it can be read, and anything drawn past
+ * the row's padding.
+ */
+async function settingsRowLayout(page: Page) {
+  await page.evaluate(() => document.fonts.ready);
+  return page.evaluate(() => {
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>(
+        'div[data-settings-target][tabindex="-1"]'
+      ),
+    ];
+    return {
+      pageScrolls:
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+      rows: rows.map((row) => {
+        const [label, control] = [...row.children];
+        const box = row.getBoundingClientRect();
+        const style = getComputedStyle(row);
+        const left = box.left + Number.parseFloat(style.paddingLeft);
+        const right = box.right - Number.parseFloat(style.paddingRight);
+        const labelBox = label!.getBoundingClientRect();
+        const controlBox = control?.getBoundingClientRect();
+        const overlaps =
+          controlBox !== undefined &&
+          controlBox.left < labelBox.right - 0.5 &&
+          controlBox.top < labelBox.bottom - 0.5 &&
+          labelBox.top < controlBox.bottom - 0.5;
+        // A switch's thumb may stand a pixel proud of its track.
+        const spills = [...row.querySelectorAll('*')].some((element) => {
+          const rect = element.getBoundingClientRect();
+          if (rect.width === 0) return false;
+          return rect.left < left - 2 || rect.right > right + 2;
+        });
+        const title = label!.firstElementChild!;
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        const titleLines = new Set(
+          [...range.getClientRects()].map((rect) => Math.round(rect.top))
+        ).size;
+        return {
+          label: title.textContent ?? '',
+          titleLines,
+          hasDescription:
+            (label!.children[1]?.getClientRects().length ?? 0) > 0,
+          labelWidth: Math.round(labelBox.width),
+          stacked:
+            controlBox !== undefined && controlBox.top >= labelBox.bottom,
+          overlaps,
+          spills,
+        };
+      }),
+    };
+  });
+}
+
+for (const shown of ['general', 'members'] as const)
+  test(`Team › ${shown} lays out cleanly from a narrow split to a full page`, async ({
+    page,
+  }, testInfo) => {
+    // Four page loads, the first one cold.
+    test.setTimeout(120_000);
+    await scriptAuthService(page, 2);
+    // A pane at the split minimum, a half-screen split, just past where the
+    // link-sharing options fit side by side, and a full page. On a phone the
+    // Settings sheet takes the screen.
+    const widths = onTouch(testInfo) ? [undefined] : [400, 560, 760, 1000];
+    for (const width of widths) {
+      await page.goto(width ? `/?${shown}&width=${width}` : `/?${shown}`);
+      // Attached, not visible: a squeezed label can be drawn zero wide.
+      await page
+        .getByText(
+          shown === 'general' ? 'Default link sharing' : 'Members can invite',
+          { exact: true }
+        )
+        .waitFor({ state: 'attached' });
+      const layout = await settingsRowLayout(page);
+      const where = `${shown} at ${width ?? 'phone'} px`;
+      expect(layout.pageScrolls, where).toBe(false);
+      expect(layout.rows.length, where).toBeGreaterThan(0);
+      for (const row of layout.rows) {
+        const at = `${row.label} on ${where}`;
+        expect(row.overlaps, at).toBe(false);
+        expect(row.spills, at).toBe(false);
+        expect(row.titleLines, at).toBe(1);
+        // A description beside its control keeps a readable width.
+        if (row.hasDescription && !row.stacked)
+          expect(row.labelWidth, at).toBeGreaterThanOrEqual(150);
+      }
+
+      // The link-sharing options show side by side where they fit, and as a
+      // dropdown where they don't.
+      if (shown === 'general') {
+        const sideBySide = width !== undefined && width >= 760;
+        await expect(
+          page.getByRole('radiogroup', { name: 'Default link sharing scope' })
+        ).toBeVisible({ visible: sideBySide });
+        await expect(
+          page.getByRole('button', { name: /Default link sharing scope/ })
+        ).toBeVisible({ visible: !sideBySide });
+      }
+      await screenshot(page, testInfo, `team-${shown}-${width ?? 'sheet'}`);
+    }
+  });
