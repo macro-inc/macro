@@ -7,7 +7,7 @@ Shared grids, composer, occurrences and preferences. Route: `../calendar-view/`;
 - `context/calendar-navigation-context.tsx` + `core/page-range.ts`: ranges and
   navigation; `hooks/use-calendar-occurrence-data.ts`: occurrence reads.
 - `primitives/create-calendar-composer.ts` + `components/composer/parts/`: one
-  composer model for desktop, agent and phone; see `docs/agent-guide/calendar.md` for preview, call defaults, and shared call-row behavior.
+  shared composer; see `docs/agent-guide/calendar.md`.
 
 ## Gotchas
 
