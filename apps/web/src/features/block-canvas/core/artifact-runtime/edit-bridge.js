@@ -223,7 +223,13 @@
     window.getSelection()?.removeAllRanges();
     send({ editingText: false });
     if (target.element.innerHTML !== editingBefore)
-      send({ content: { path: target.path, html: target.element.innerHTML } });
+      send({
+        content: {
+          path: target.path,
+          tag: target.element.localName,
+          html: target.element.innerHTML,
+        },
+      });
     place(selectBox, target.element);
   }
 

@@ -1,0 +1,107 @@
+import {
+  type ArtifactItem,
+  sortKeysBetween,
+  translation,
+} from '@macro-inc/graphics';
+import { createRoot, createSignal } from 'solid-js';
+import { describe, expect, it } from 'vitest';
+import type { SourceEditError } from '../core/artifact-source-edit';
+import { createArtifactEditing } from './create-artifact-editing';
+
+const ORDER = sortKeysBetween(null, null, 1)[0]!;
+
+const page = (body: string): ArtifactItem => ({
+  id: 'page',
+  type: 'artifact',
+  placement: { parentId: 'scene-root', sortKey: ORDER },
+  transform: translation(0, 0),
+  appearance: { fill: 'transparent', stroke: 'transparent' },
+  geometry: {
+    title: '',
+    html: `<!doctype html>\n<html><head></head><body>${body}</body></html>`,
+    width: 800,
+    height: 600,
+    designWidth: 800,
+    designHeight: 600,
+    presentOrder: ORDER,
+  },
+});
+
+/** Editing over one page whose changes land in a signal, as a canvas's do. */
+function editPage(body: string) {
+  const [item, setItem] = createSignal(page(body));
+  const refused: SourceEditError[] = [];
+  const editing = createArtifactEditing({
+    item,
+    change: (_id, content) =>
+      setItem((current) => ({
+        ...current,
+        geometry: { ...current.geometry, ...content },
+      })),
+    undo: () => {},
+    redo: () => {},
+    onRefused: (error) => refused.push(error),
+  });
+  const pick = (path: number[], tag: string) =>
+    editing.onEdit({ select: { path, tag, rect: {}, styles: {} } });
+  return { editing, html: () => item().geometry.html, refused, pick };
+}
+
+describe('artifact element editing', () => {
+  it('writes retyped text to the element the frame retyped', () =>
+    createRoot((dispose) => {
+      const { editing, html } = editPage('<h1>Title</h1><p>Body</p>');
+      editing.onEdit({
+        content: { path: [0], tag: 'h1', html: 'New title' },
+      });
+      expect(html()).toContain('<h1>New title</h1><p>Body</p>');
+      dispose();
+    }));
+
+  it("refuses retyped text when a page's scripts put another element in its place", () =>
+    createRoot((dispose) => {
+      // The frame's second element is the heading: a script added one first.
+      const { editing, html, refused } = editPage('<h1>Title</h1><p>Body</p>');
+      const before = html();
+      editing.onEdit({
+        content: { path: [1], tag: 'h1', html: 'New title' },
+      });
+      expect(html()).toBe(before);
+      expect(refused).toEqual([{ kind: 'not-found' }]);
+      dispose();
+    }));
+
+  it('keeps a held image through a restyle, and puts the upload in it', () =>
+    createRoot((dispose) => {
+      const { editing, html, pick } = editPage(
+        '<img src="first.png" alt="First"><img src="second.png" alt="Second">'
+      );
+      pick([0], 'img');
+      const target = editing.target();
+      expect(target).toBeDefined();
+
+      editing.setStyle('width', '120px');
+      expect(editing.setAttributeAt(target!, 'src', 'new.png')).toBe(true);
+      expect(html()).toContain('src="new.png" alt="First"');
+      expect(html()).toContain('src="second.png" alt="Second"');
+      dispose();
+    }));
+
+  it('does not put an upload in the image that took a deleted one’s place', () =>
+    createRoot((dispose) => {
+      const { editing, html, pick } = editPage(
+        '<img src="first.png" alt="First"><img src="second.png" alt="Second">'
+      );
+      pick([0], 'img');
+      const target = editing.target();
+      expect(target).toBeDefined();
+
+      // Deleted while its replacement uploads: the next image moves up.
+      editing.remove();
+      expect(html()).not.toContain('first.png');
+      expect(editing.setAttributeAt(target!, 'src', 'new.png')).toBe(false);
+      expect(html()).toContain('src="second.png" alt="Second"');
+      expect(html()).not.toContain('new.png');
+      dispose();
+    }));
+});

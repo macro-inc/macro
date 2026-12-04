@@ -230,6 +230,109 @@ test.describe('Slides', () => {
     );
   });
 
+  test('copies a slide of another size with the rules that name its id', async ({
+    page,
+  }) => {
+    const { files } = syntheticDeck(1, 'Square deck');
+    files['project/deck.json'] = JSON.stringify({
+      ...JSON.parse(files['project/deck.json']!),
+      size: '4:3',
+    });
+    files['project/slides/slide-1.html'] = `<section id="cover">
+<style>#cover h1 { color: rgb(0, 160, 0); }</style>
+<h1>Cover</h1>
+</section>`;
+    await importProject(page, 'square', files);
+    await expect(page.locator('[data-slide-thumbnail]')).toHaveCount(
+      SLIDE_COUNT + 1
+    );
+    await page
+      .getByRole('option', { name: new RegExp(`^Slide ${SLIDE_COUNT + 1}\\b`) })
+      .click();
+
+    await page.getByRole('button', { name: 'Duplicate slide' }).click();
+    await expect(page.getByTestId('slides-pager')).toHaveText(
+      `${SLIDE_COUNT + 2} / ${SLIDE_COUNT + 2}`
+    );
+    const heading = stage(page).getByRole('heading', { name: 'Cover' });
+    await expect(heading).toHaveCSS('color', 'rgb(0, 160, 0)');
+    expect(
+      await heading.evaluate(() => document.documentElement.clientWidth)
+    ).toBe(1440);
+    // Both the slide and its copy keep the 4:3 size, among 16:9 slides.
+    expect(
+      await page.evaluate(() =>
+        Object.values(window.slidesFixture.editor!.document.items).flatMap(
+          (item) =>
+            item.type === 'artifact' && item.geometry.html.includes('Cover')
+              ? [[item.geometry.designWidth, item.geometry.designHeight]]
+              : []
+        )
+      )
+    ).toEqual([
+      [1440, 1080],
+      [1440, 1080],
+    ]);
+  });
+
+  test("resets opacity, radius and border that the deck's stylesheet sets", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await importProject(
+      page,
+      'framed',
+      syntheticDeck(
+        1,
+        'Framed deck',
+        'h1 { font-size: 112px; opacity: 0.5; border-radius: 12px; border: 4px solid rgb(255, 0, 0); }'
+      ).files
+    );
+    await expect(page.locator('[data-slide-thumbnail]')).toHaveCount(
+      SLIDE_COUNT + 1
+    );
+    const last = page.getByRole('option', {
+      name: new RegExp(`^Slide ${SLIDE_COUNT + 1}\\b`),
+    });
+    await last.click();
+    const heading = stage(page).getByRole('heading', {
+      name: 'Planning together',
+    });
+    await expect(heading).toHaveCSS('opacity', '0.5');
+
+    const field = (name: string) =>
+      page.getByRole('textbox', { name, exact: true });
+    await expect(async () => {
+      await clickOnSlide(page, heading);
+      await expect(field('Opacity')).toHaveValue('50', { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(field('Corner radius')).toHaveValue('12');
+    await expect(field('Border width')).toHaveValue('4');
+
+    for (const [name, value] of [
+      ['Opacity', '100'],
+      ['Corner radius', '0'],
+      ['Border width', '0'],
+    ] as const) {
+      await field(name).fill(value);
+      await field(name).press('Enter');
+      await expect(field(name)).toHaveValue(value);
+    }
+    await expect
+      .poll(async () => (await artifactHtml(page)).join('\n'))
+      .toContain('border-radius: 0px');
+
+    // Loaded again from its source, the slide keeps them.
+    await page.getByRole('option', { name: /^Slide 1\b/ }).click();
+    await last.click();
+    await expect(heading).toHaveCSS('opacity', '1');
+    await expect(heading).toHaveCSS('border-top-left-radius', '0px');
+    await expect(heading).toHaveCSS('border-top-style', 'none');
+    // The panel of a picked element goes with its slide without an error.
+    expect(errors).toEqual([]);
+  });
+
   test('presents from the current slide and steps through fragments', async ({
     page,
   }) => {

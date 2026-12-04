@@ -1,3 +1,4 @@
+import { deepEqual } from '@core/util/compareUtils';
 import {
   ARTIFACT_HTML_MAX_LENGTH,
   type ArtifactContent,
@@ -39,7 +40,15 @@ export interface ElementTarget {
   id: string;
   path: ElementPath;
   tag: string;
+  /** Its attributes but style, as its source writes them when it is held. */
+  attributes: Readonly<Record<string, string>>;
 }
+
+/** What tells an element from its neighbours, apart from how it is styled. */
+const identity = (attributes: Readonly<Record<string, string>>) => {
+  const { style: _style, ...rest } = attributes;
+  return rest;
+};
 
 /**
  * Picking and changing the elements of one artifact at a time. The frame shows
@@ -139,14 +148,27 @@ export function createArtifactEditing(options: {
   }
 
   /**
-   * Whether the source still holds the picked element where the frame found
-   * it. A page's scripts can add or move elements in the frame that its source
-   * does not have, so the place can point at another element there; an edit
-   * then stops instead of changing that one. Only the tag can be compared.
+   * Whether the source still holds the element where the frame found it. A
+   * page's scripts can add or move elements in the frame that its source does
+   * not have, so the place can point at another element there; an edit then
+   * stops instead of changing that one. Only the tag can be compared, so one
+   * of the same tag in that place is not told apart. `adopt` when the frame
+   * already shows the edit, which it then loads again.
    */
-  function stillThere(element: PickedElement) {
-    if (kind() !== 'page' || source()?.tag === element.tag) return true;
-    refuse({ kind: 'not-found' }, false);
+  function stillThere(
+    element: Pick<PickedElement, 'path' | 'tag'>,
+    adopt = false
+  ) {
+    const item = options.item();
+    const artifact = kind();
+    if (artifact !== 'page') return true;
+    if (
+      item &&
+      sourceElement(item.geometry.html, artifact, element.path)?.tag ===
+        element.tag
+    )
+      return true;
+    refuse({ kind: 'not-found' }, adopt);
     return false;
   }
 
@@ -234,7 +256,7 @@ export function createArtifactEditing(options: {
         styles: {},
       });
       const html = message.content.html;
-      if (element && typeof html === 'string')
+      if (element && typeof html === 'string' && stillThere(element, true))
         commit({ kind: 'content', html }, element.path, true);
     }
 
@@ -274,21 +296,29 @@ export function createArtifactEditing(options: {
     target(): ElementTarget | undefined {
       const id = options.item()?.id;
       const element = picked();
-      return id && element && !element.imported
-        ? { id, path: element.path, tag: element.tag }
+      const held = source();
+      return id && element && held && !element.imported
+        ? {
+            id,
+            path: element.path,
+            tag: element.tag,
+            attributes: identity(held.attributes),
+          }
         : undefined;
     },
     /**
      * An attribute on a held element. False when it is no longer there: its
-     * artifact is not the one open, or another element took its place.
+     * artifact is not the one open, or another element took its place, such
+     * as the next one after it was deleted. A restyle meanwhile keeps it.
      */
     setAttributeAt(target: ElementTarget, name: string, value: string | null) {
       const item = options.item();
       const artifact = kind();
       if (!item || !artifact || item.id !== target.id) return false;
+      const now = sourceElement(item.geometry.html, artifact, target.path);
       if (
-        sourceElement(item.geometry.html, artifact, target.path)?.tag !==
-        target.tag
+        now?.tag !== target.tag ||
+        !deepEqual(identity(now.attributes), target.attributes)
       )
         return false;
       return commit({ kind: 'attribute', name, value }, target.path, false);

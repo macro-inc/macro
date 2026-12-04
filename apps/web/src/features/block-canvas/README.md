@@ -127,8 +127,8 @@ already holds, or that its slides name, gets the next free name (`deck-2`, …),
 written on each of its slides. The artifacts and the style commit as one history step, so one undo
 removes the import. Uploaded images (`/_blob/<id>`) are stored
 with the static file service and rewritten to `macro-static:<id>`, which composing
-turns into this environment's address. Archives are capped at 25 MB an entry and
-200 MB in all; an artifact over the canvas's 256,000-character source limit is
+turns into this environment's address. Files and archive entries are capped at
+25 MB each and 200 MB in all, one that does not fit what is left being skipped; an artifact over the canvas's 256,000-character source limit is
 left out and named in an alert. `core/artifact-import.ts` is pure and unit-tested.
 
 **Slides** (`views/slides-view.tsx`, desktop only; touch keeps the canvas) is a
@@ -161,7 +161,12 @@ source, an undo of its own edit included, or a refused edit loads the frame agai
 still, with every fragment shown and nothing animating, so what is picked is what
 the slide ends on. Messages without the token are ignored, text a
 component's logic writes cannot be retyped, event-handler attributes are refused,
-and a page built from library components is not editable. `components/element-properties.tsx` and
+and a page built from library components is not editable. A page's scripts can add
+or move elements, so on a page an edit, retyped text included, stops when the
+source no longer holds an element of the picked tag at the picked place; one of
+the same tag is not told apart. An image replacement that ends after an upload
+(`target` and `setAttributeAt`) goes only into the image held when it was asked
+for, matched by tag and every attribute but `style`. `components/element-properties.tsx` and
 `components/text-format-toolbar.tsx` are the properties panel and the floating
 text toolbar. An artboard's Edit dialog (`views/artifact-editor.tsx`) has its own
 detached hotkey scope, so undo, Delete and duplicate act on its element, never on
@@ -171,9 +176,10 @@ shown and keeps its options' identity while their contents hold (FE-58).
 `browser-test/slides.browser.e2e.ts` imports a generated 24-slide deck and a
 120-board design (`browser-test/claude-projects.ts`) into `slides.html` and drives
 navigation, element restyling and undo, the hidden edit token, a second deck in
-its own style undone in one step, notes, slide add/copy/delete, presenting
-with fragments, component logic and imports on the canvas, and Delete inside the
-Edit dialog.
+its own style undone in one step, notes, slide add/copy/delete, a copied 4:3
+slide keeping its size and the rules that name its id, Opacity, Radius and Border
+resets over the deck stylesheet's values, presenting with fragments, component
+logic and imports on the canvas, and Delete inside the Edit dialog.
 
 **Present** on a node opens `views/artifact-presentation.tsx`, full screen where the
 browser allows and otherwise covering the window. It steps through artifacts only,

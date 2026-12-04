@@ -96,17 +96,6 @@ const isArchive = (file: File) => /\.zip$/i.test(file.name);
 const isProjectFile = (name: string) =>
   TEXT_FILE.test(name) || IMAGE_FILE.test(name);
 
-/** Keeps what one import may read, in the order given. */
-function withinBudget<T>(entries: readonly T[], size: (entry: T) => number) {
-  let total = 0;
-  return entries.filter((entry) => {
-    const fits =
-      size(entry) <= ENTRY_LIMIT && total + size(entry) <= TOTAL_LIMIT;
-    if (fits) total += size(entry);
-    return fits;
-  });
-}
-
 /**
  * The files of a zip archive the person downloaded a project as, up to
  * `budget` bytes expanded: what the import before it read counts too.
@@ -142,14 +131,21 @@ async function importEntries(
   files: readonly File[]
 ): Promise<Result<ImportEntry[], ArtifactImportFailure>> {
   const entries: ImportEntry[] = [];
-  // One budget for the whole import, archives expanded included.
+  // One budget for the whole import, archives expanded included: a file that
+  // does not fit what is left is skipped, and what comes after it may still.
+  // A picked folder can hold anything, so only a project's files count.
   let used = 0;
   for (const file of files) {
     if (!isArchive(file)) {
       const entry = { path: path(file), file };
-      if (isProjectFile(entry.path) && file.size <= ENTRY_LIMIT)
+      const fits =
+        isProjectFile(entry.path) &&
+        file.size <= ENTRY_LIMIT &&
+        used + file.size <= TOTAL_LIMIT;
+      if (fits) {
         used += file.size;
-      entries.push(entry);
+        entries.push(entry);
+      }
       continue;
     }
     if (file.size > TOTAL_LIMIT)
@@ -163,13 +159,7 @@ async function importEntries(
     for (const entry of unzipped.value) used += entry.file.size;
     entries.push(...unzipped.value);
   }
-  // A picked folder can hold anything: only a project's files, and only so much.
-  return ok(
-    withinBudget(
-      entries.filter((entry) => isProjectFile(entry.path)),
-      (entry) => entry.file.size
-    )
-  );
+  return ok(entries);
 }
 
 async function readTextFiles(entries: readonly ImportEntry[]) {
