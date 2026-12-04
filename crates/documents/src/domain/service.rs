@@ -459,6 +459,33 @@ impl<
             .map_err(DocumentError::Internal)
     }
 
+    /// A Word document's live paragraphs with their block ids, or `None` when
+    /// its upload is the document (not a Word document, the flag is off for
+    /// its owner, or nobody has opened it). Search indexes these.
+    #[tracing::instrument(name = "docx.live_blocks", skip(self), fields(blocks), err)]
+    pub async fn live_word_blocks(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<crate::domain::word_blocks::LiveWordBlocks>, DocumentError> {
+        let _read = LIVE_WORD_READS
+            .acquire()
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))?;
+        let Some(snapshot) = self.live_word_state(document_id).await? else {
+            return Ok(None);
+        };
+        let blocks = tokio::task::spawn_blocking(move || {
+            crate::domain::docx_live::room_blocks(&snapshot)
+        })
+        .await
+        .map_err(|e| DocumentError::Internal(e.into()))?
+        .map_err(DocumentError::Internal)?;
+        if let Some(blocks) = &blocks {
+            tracing::Span::current().record("blocks", blocks.blocks.len());
+        }
+        Ok(blocks)
+    }
+
     /// Whether Word documents `owner` owns are read from their rooms.
     async fn reads_live_word(&self, owner: &Owner) -> bool {
         match &self.docx_live {

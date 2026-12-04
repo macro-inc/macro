@@ -244,3 +244,22 @@ fn formatting_never_grows_over_text_typed_after_it() {
         }
     ));
 }
+
+#[test]
+fn paragraphs_carry_the_ids_peers_gave_them() {
+    let read = read_state(&import(WEB_NDA));
+    let paragraphs = read.paragraphs();
+
+    let added = paragraphs
+        .iter()
+        .find(|paragraph| paragraph.id.as_str() == "fixture-added")
+        .expect("the second peer's paragraph is read");
+    assert_eq!(added.text, "A paragraph added in Macro.");
+    assert_eq!(
+        paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.clone())
+            .collect::<Vec<_>>(),
+        read.paragraph_texts()
+    );
+}
