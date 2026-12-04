@@ -2,6 +2,7 @@ import type { ApiLabel } from '../../../generated/email/types.gen';
 import { MacroError, MacroNotFoundError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { MacroEntity } from '../entity';
+import type { Link } from './link';
 
 /**
  * An email label. A free-to-construct handle: there is no single-label GET,
@@ -27,10 +28,17 @@ export class Label extends MacroEntity<ApiLabel> {
     return labels.map((l) => new Label(client, l.id, l));
   }
 
-  /** Create a user label. */
-  static async create(client: MacroClient, name: string): Promise<Label> {
+  /** Create a user label. `inbox` defaults to the caller's primary inbox. */
+  static async create(
+    client: MacroClient,
+    name: string,
+    inbox?: Link,
+  ): Promise<Label> {
     const { label } = unwrap(
-      await client.email.createLabel({ body: { label_name: name } }),
+      await client.email.createLabel({
+        body: { label_name: name },
+        headers: inbox ? { 'X-Email-Link-Id': inbox.id } : undefined,
+      }),
     );
     if (!label.id) throw new MacroError('created label has no id');
     return new Label(client, label.id);
@@ -44,7 +52,13 @@ export class Label extends MacroEntity<ApiLabel> {
    * @idempotent
    */
   async delete(): Promise<void> {
-    unwrap(await this.client.email.deleteLabel({ path: { id: this.id } }));
+    const inbox = await this.linkId();
+    unwrap(
+      await this.client.email.deleteLabel({
+        path: { id: this.id },
+        headers: { 'X-Email-Link-Id': inbox },
+      }),
+    );
   }
 
   /** The label's display name. */

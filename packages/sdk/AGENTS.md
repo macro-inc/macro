@@ -387,7 +387,9 @@ the existing gateway prefixes.
 - Lazy detail invalidation fences in-flight reads so a pre-write response cannot restore stale cached fields.
 - Listings seed handles with `withListed` (`Channel.fromListing`, `EmailThread.fromPreview`, `Document.recent`), so `field()` reads skip the detail request. Seed only fields whose listing value means the same as the detail's; empty values still load, and any write or load drops the seed. Seeds never serialize.
 - Draft writes must select the draft's inbox with `X-Email-Link-Id`; callers
-  supply plain HTML and the SDK encodes it for the draft wire contract.
+  supply plain HTML and the SDK encodes it for the draft wire contract. Label
+  writes select it the same way: `createLabel` sends the inbox the caller
+  passes (none means the primary), and a label's delete sends its own `linkId`.
 - Read many task or initiative names with `tasks.summaries` (`/documents/preview`)
   or `initiatives.summaries` (the list response); `name()` per handle loads each
   entity. `initiatives.list(filters)` pages `/initiatives/page` and maps
