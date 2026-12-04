@@ -5,20 +5,9 @@ use github_pull_requests_core::models::{
     CodeReviewReference, CodeReviewStack, CodeReviewStackItem, CodeReviewStackSource,
     CodeReviewStackStatus, RepositorySlug,
 };
-use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 use std::{collections::BTreeSet, time::Duration};
 use upstream_error::{UpstreamError, UpstreamFailure};
-use {
-    github_pull_requests_core::models::CodeReviewReference,
-    github_pull_requests_core::models::CodeReviewStack,
-    github_pull_requests_core::models::CodeReviewStackError,
-    github_pull_requests_core::models::CodeReviewStackItem,
-    github_pull_requests_core::models::CodeReviewStackSource,
-    github_pull_requests_core::models::CodeReviewStackStatus,
-    github_pull_requests_core::models::RepositorySlug,
-    github_pull_requests_core::ports::CodeReviewStackProvider,
-};
 
 const QUERY: &str = "query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){stackEntry{position} stack{id size entries(first:100,after:$after){nodes{position pullRequest{id number title state isDraft url}}pageInfo{hasNextPage endCursor}}}}}}";
 

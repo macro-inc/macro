@@ -251,7 +251,7 @@ fn recorded_turns_reads_the_events_a_system_turn_carried() {
             }
         }
     });
-    let entries = agent_fold::testing::parse_log_as(session, &prompt.to_string())
+    let entries = agent_fold_core::testing::parse_log_as(session, &prompt.to_string())
         .into_iter()
         .map(|mut entry| {
             entry.user_id = None;

@@ -15,7 +15,7 @@ use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_authorization_inbound::MacroAuthorizationState;
 use model_error_response::ErrorResponse;
 
-use team_agents_core::models::TeamAgentError;
+use crate::axum_router::TeamAgentApiError;
 use team_agents_core::own_costs::{TeamAgentOwnCostReads, TeamAgentOwnCosts};
 
 /// Router state.
@@ -92,7 +92,7 @@ where
 pub async fn get_own_team_agent_costs_handler<Reads, Eas, Auth>(
     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
     State(state): State<TeamAgentOwnCostsRouterState<Reads, Eas, Auth>>,
-) -> Result<Json<TeamAgentOwnCosts>, TeamAgentError>
+) -> Result<Json<TeamAgentOwnCosts>, TeamAgentApiError>
 where
     Reads: TeamAgentOwnCostReads,
     Eas: EntityAccessService,

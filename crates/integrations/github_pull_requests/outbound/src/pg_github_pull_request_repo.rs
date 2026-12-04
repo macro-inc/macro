@@ -518,7 +518,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                 .collect::<Vec<_>>();
             let json = serde_json::Value::Array(json);
             let rows = sqlx::query_file!(
-                "src/outbound/pg_github_pull_request_repo/update_stacks.sql",
+                "src/pg_github_pull_request_repo/update_stacks.sql",
                 json,
                 repository_id
             )

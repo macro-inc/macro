@@ -384,7 +384,7 @@ async fn teammate_feed_shows_teammates_rows_on_entities_shared_with_the_viewer(p
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn teammate_feed_shows_teammates_crm_records_the_viewer_can_open(pool: PgPool) {
-    use model_entity::EntityType as E;
+    use entity_kind::EntityType as E;
 
     const ADMIN: &str = "macro|admin@example.com";
     const NO_CRM: &str = "macro|no-crm@example.com";

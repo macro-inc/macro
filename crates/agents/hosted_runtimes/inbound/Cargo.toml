@@ -10,6 +10,7 @@ default = ["hosted_runtimes_core/default"]
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true }
+chrono = { workspace = true }
 hosted_runtimes_core = { workspace = true, default-features = false, features = ["schema"] }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }
