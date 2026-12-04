@@ -35,6 +35,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Keep Agenda on the navigation contract, never a FullCalendar view.
 - Keep Agenda route and in-window loading on shared ListSkeleton parts with the loaded heading and event-row geometry; keep empty days separate.
 - Compose phone settings inline with existing sheet parts and composer phone-menu choices; keep the shared clock controls for every availability time field.
+- Start every phone settings row's label on one edge: a row that is one button is a `CalendarSettingsButtonRow`, never a button nested in a `CalendarSettingsRow`, whose padding would add to the button's.
 - Use semantic colors, shared type scales, and standard control props; group related content with container gap/padding.
 - Keep the desktop header in one row; use createLabelCollapse on its controls, not ancestor widths or fixed pane breakpoints (its tighter spacing is a collapse step too), size the title to the year's widest month so paging never changes what collapses, shorten loaded and loading titles together, and keep Today labelled until the last fallback; preserve phone islands and place Tasks, then Booking links, below the sidebar mini calendar.
 - Share date/time arithmetic and parsing through `../../components/date-time-range/`; pass clock preferences from hosts.

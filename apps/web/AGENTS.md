@@ -1074,7 +1074,9 @@ availability wheels and its Busy calendars (`settings-language.browser.e2e.ts`, 
 `CalendarSettings` and `MobileCalendarSettingsPage` over the calendar, inbox,
 availability, time zone and team sharing routes in `settings.html`;
 `SETTINGS_SCREENSHOT_DIR` saves its screenshots); `colors.browser.e2e.ts`
-checks the picker Settings → Calendar opens in German. The banners above the
+checks the picker Settings → Calendar opens in German, and
+`settings-rows.browser.e2e.ts` that every row of the phone page and its Busy
+calendars starts on one left edge. The banners above the
 grid and in Agenda speak it too (`setup.browser.e2e.ts`, the grid's real
 `CalendarGridColumn` over the inbox and calendar queries): each setup state
 (connect, grant access, turned off, reconnect, a calendar that stopped
