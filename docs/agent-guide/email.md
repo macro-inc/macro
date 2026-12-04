@@ -333,8 +333,10 @@ keeps its app-wide meaning inside Email too ([navigation](navigation.md)):
 `g e` opens Email on Signal and `g s` on Sent from any view, as long as no
 editor or input (Email search included) has focus; other mailboxes are in the
 sidebar. `Escape` in a
-list clears a selection, and with none returns to Signal unless a search is
-on: no `Escape` clears a search, which only the field's X ends; in the reading pane it first hands the keyboard back
+list clears a selection, then closes a search field left open with nothing
+typed (`closeSearchField`), and with neither returns to Signal unless a
+search is on: no `Escape` clears a typed search, which only the field's X
+ends; in the reading pane it first hands the keyboard back
 to the list. From the search field, `ArrowDown` or `Enter` moves to the first
 result and `Escape` leaves the field with the search kept (see
 [list search keys](navigation.md)). `?` lists every shortcut for the focused

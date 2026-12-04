@@ -272,7 +272,7 @@ it('leaves the page on Escape after Search has dropped focus from the field', ()
 });
 
 it('leaves Escape to an open menu, another field and a composition', () => {
-  const { field, onLeave } = renderPage('budget');
+  const { field, onCancel, onLeave } = renderPage('budget');
   const menu = document.createElement('div');
   menu.tabIndex = -1;
   const other = document.createElement('textarea');
@@ -284,6 +284,7 @@ it('leaves Escape to an open menu, another field and a composition', () => {
   fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
 
   expect(onLeave).not.toHaveBeenCalled();
+  expect(onCancel).not.toHaveBeenCalled();
   menu.remove();
   other.remove();
 });

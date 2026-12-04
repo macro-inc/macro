@@ -57,6 +57,20 @@ it('keeps the search it is left with by Back, for the next opening only', () => 
   dispose();
 });
 
+it('keeps what Back kept through a tab change that ends the search', () => {
+  const { page, search, setSearch, dispose } = setup();
+  page.open();
+  setSearch('budget');
+  page.leave();
+
+  // A tab change ends the view's search through the page's close.
+  page.close();
+  page.open();
+  expect(search()).toBe('budget');
+  expect(page.restored()).toBe(true);
+  dispose();
+});
+
 it('keeps nothing from a page left empty', () => {
   const { page, search, setSearch, dispose } = setup();
   page.open();

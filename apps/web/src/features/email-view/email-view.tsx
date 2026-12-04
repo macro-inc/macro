@@ -470,6 +470,8 @@ function EmailViewRoot() {
     state,
     setTab,
     searchOpen,
+    searchHasText,
+    closeSearchField,
     selectedThread,
     composing,
     list: listController,
@@ -514,6 +516,8 @@ function EmailViewRoot() {
     },
     hasSelection: () => listController.selection.count() > 0,
     hasSearch: searchOpen,
+    searchFieldEmpty: () => searchOpen() && !searchHasText(),
+    closeSearchField,
   });
 
   const savedViewKind = () => savedViews?.view().kind;

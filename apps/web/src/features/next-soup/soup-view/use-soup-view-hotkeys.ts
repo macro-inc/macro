@@ -132,7 +132,7 @@ function registerSplitEscapeHotkey(
       if (clearMultiCondition()) {
         const length = selection.count();
         selection.clear();
-        if (length > 1) return true;
+        return length > 1;
       }
       if (closeSpotlightCondition()) {
         splitHandle.toggleSpotlight();

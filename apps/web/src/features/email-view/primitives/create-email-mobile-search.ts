@@ -19,9 +19,13 @@ export function createEmailMobileSearch(options: {
   let kept = '';
   const [restored, setRestored] = createSignal(false);
 
+  // The view also calls this on a tab change. With the page already left,
+  // what Back kept waits for the next opening.
   const close = () => {
-    kept = '';
-    setRestored(false);
+    if (open()) {
+      kept = '';
+      setRestored(false);
+    }
     options.setSearch('');
     setOpen(false);
   };
