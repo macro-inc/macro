@@ -87,6 +87,8 @@ export type SettingValue = BehaviorSettings[BehaviorSettingKey] | string;
 /** The settings in force, and why the file wasn't wholly used when it wasn't. */
 export type BehaviorRead = {
   readonly settings: BehaviorSettings;
+  /** The settings whose value in the file isn't valid: each is its default. */
+  readonly invalid?: readonly BehaviorSettingKey[];
   /** Set when `config/behavior.json` couldn't be read or a value in it isn't valid: that value is its default. */
   readonly problem?: string;
 };
@@ -145,15 +147,23 @@ export const readBehavior = async ({
       : { settings: parsed.data, problem: problems.join('; ') };
 
   // Only the values that aren't valid fall back to their defaults.
-  const invalid = new Set(parsed.error.issues.map(({ path }) => path[0]));
-  const kept = BehaviorSettings.safeParse(
-    Object.fromEntries(Object.entries(given).filter(([key]) => !invalid.has(key)))
+  const invalid = BehaviorSettingKey.options.filter(
+    (key) => !BehaviorSettings.shape[key].safeParse(given[key]).success
+  );
+  // Never throws: every value that wasn't valid is left out, so it is its default.
+  const settings = BehaviorSettings.parse(
+    Object.fromEntries(
+      Object.entries(given).filter(
+        ([key]) => !invalid.some((invalidKey) => invalidKey === key)
+      )
+    )
   );
   return {
-    settings: kept.success ? kept.data : defaultSettings,
+    settings,
+    invalid,
     problem: [
       ...problems,
-      `${behaviorFile}: ${[...invalid].map(String).join(', ')} not valid, used the default`,
+      `${behaviorFile}: ${invalid.join(', ')} not valid, used the default`,
     ].join('; '),
   };
 };
