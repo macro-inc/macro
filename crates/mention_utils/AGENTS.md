@@ -28,9 +28,9 @@ AI editors, lexical, and notification text.
 ## Boundaries
 
 - Depends on: `bot_id`, `channel_sender`, `macro_user_id`, `nom`.
-- Used by: `authentication_service`, `invite_email`, `model_notifications`,
-  `notification_service`, `scheduled_action`, `search_processing_service`, `slack_import_worker`,
-  `slack_integration`.
+- Used by: `agent_session`, `authentication_service`, `invite_email`, `messages`,
+  `model_notifications`, `scheduled_action`, `search_processing_service`, `slack_integration`,
+  `suggestions`.
 
 ## Recipes
 

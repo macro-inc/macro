@@ -16,6 +16,8 @@ paths:
   - "apps/web/src/features/suggestions/suggestion-actions.test.ts"
   - "apps/web/src/features/suggestions/suggestion-actions.ts"
   - "apps/web/src/features/suggestions/suggestion-items.tsx"
+  - "Cargo.lock"
+  - "crates/mention_utils/AGENTS.md"
   - "crates/mention_utils/src/serialize.rs"
   - "crates/mention_utils/src/serialize/test.rs"
   - "crates/suggestions/AGENTS.md"
@@ -37,7 +39,7 @@ source: written
 
 ## Symptom
 
-Edit in chat or Open chat on a For you suggestion typed a prompt such as "Read the attached message and support channel" into the agent composer with nothing attached, so the agent could not find those items. This happened in Auto and Chat mode. A background Run sent the same bare prompt to its hidden session.
+Edit in chat or Open chat on a For you suggestion typed a prompt such as "Read the attached thread and list its open questions" into the agent composer with nothing attached, so the agent could not find those items. This happened in Auto and Chat mode. A background Run sent the same bare prompt to its hidden session.
 
 ## Root cause
 
