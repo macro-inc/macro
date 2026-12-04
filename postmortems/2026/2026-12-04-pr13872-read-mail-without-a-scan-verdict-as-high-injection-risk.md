@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13872
 title: "fix(agent_mailbox): read mail without a scan verdict as high injection risk"
 date: 2026-12-04
 area: "agent_mailbox"
@@ -9,14 +9,14 @@ paths:
   - "crates/agent_mailbox/src/outbound/deadsimple.rs"
   - "crates/agent_mailbox/src/outbound/deadsimple/test.rs"
   - "docs/design/agent-mailboxes.md"
-  - "postmortems/2026/2026-12-04-pr0-read-mail-without-a-scan-verdict-as-high-injection-risk.md"
+  - "postmortems/2026/2026-12-04-pr13872-read-mail-without-a-scan-verdict-as-high-injection-risk.md"
 severity: user-facing
 source: written
 ---
 
 # fix(agent_mailbox): read mail without a scan verdict as high injection risk
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13872](https://github.com/macro-inc/macro/pull/13872), merged 2026-12-04.
 
 ## Symptom
 
