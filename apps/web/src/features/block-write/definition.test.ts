@@ -1,5 +1,7 @@
+import { queryClient } from '@queries/client';
+import { documentMetadataQueryOptions } from '@queries/storage/document-metadata';
 import { err, ok } from 'neverthrow';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   file: vi.fn(),
@@ -36,6 +38,7 @@ describe('write block loading', () => {
       ok({ type: 'presignedUrl', content: { state: 'ready' } })
     );
   });
+  afterEach(() => queryClient.clear());
 
   // An uploaded DOCX is a stored file, never sync-service content, so the
   // Markdown open context rejects it with INVALID ("Unable to load").
@@ -75,6 +78,9 @@ describe('write block loading', () => {
       'navigate'
     );
     expect(loaded).toBe('failed');
+    expect(
+      queryClient.getQueryData(documentMetadataQueryOptions('doc').queryKey)
+    ).toEqual(context.documentMetadata);
   });
 
   it('still opens a file whose preview is pending or whose location is unavailable', async () => {

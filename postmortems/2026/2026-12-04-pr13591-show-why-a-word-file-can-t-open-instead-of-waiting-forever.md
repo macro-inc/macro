@@ -11,6 +11,7 @@ paths:
   - "apps/web/src/features/block-write/definition.ts"
   - "apps/web/src/lib/queries/storage/document-location.test.ts"
   - "apps/web/src/lib/queries/storage/document-location.ts"
+  - "apps/web/src/lib/queries/storage/document-metadata.ts"
   - "docs/agent-guide/documents.md"
   - "docs/agent-guide/files.md"
   - "postmortems/2026/2026-12-04-pr13591-show-why-a-word-file-can-t-open-instead-of-waiting-forever.md"
@@ -49,7 +50,9 @@ The load reads the location in parallel with its open context through a new
 `fetchCurrentDocumentLocation`. That is one request past both caches, with
 no retry, and it seeds the location the failed panel reads. It returns
 `FAILED` when the content is failed with a reason, so `DocumentBlockContainer`
-shows `PreviewFailedPanel`, as the PDF block does. Access errors still win.
+shows `PreviewFailedPanel`, as the PDF block does. It also seeds the
+document's metadata query from the open context, so the panel shows
+**Download** with it instead of after another metadata request. Access errors still win.
 The context and location reads get `file.context` and `file.location` spans
 with the state and failure reason.
 
@@ -65,7 +68,8 @@ with the Word editor flag on, never left the processing message.
 - failed with a reason returns `FAILED`;
 - pending, failed without a reason, and a location error still open the
   editor;
-- an access error wins.
+- an access error wins;
+- a failed load leaves the metadata the panel's Download reads.
 
 `document-location.test.ts` checks that the fresh read returns a failure
 past a cached `pending` answer and seeds it for the panel. Nothing checks

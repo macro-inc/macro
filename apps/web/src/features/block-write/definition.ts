@@ -3,6 +3,7 @@ import { lazy } from '@core/util/lazy';
 import { failedContentReason } from '@core/util/preview-pending';
 import { NOOP_SPAN } from '@macro-inc/observability';
 import { fetchCurrentDocumentLocation } from '@queries/storage/document-location';
+import { seedDocumentMetadata } from '@queries/storage/document-metadata';
 import { fetchFileDocumentOpenContext } from '@queries/storage/documentLoad/sync-document-context';
 import { err, ok } from 'neverthrow';
 
@@ -49,8 +50,12 @@ export const definition = defineBlock({
     if (context.isErr()) return err(context.error);
     // A file nothing can read, such as a password-protected one, shows why,
     // as its preview does, instead of an editor waiting for Word content that
-    // will never exist.
-    if (failure) return LoadErrors.FAILED;
+    // will never exist. Its panel offers Download from the metadata this load
+    // already has.
+    if (failure) {
+      seedDocumentMetadata(context.value.documentMetadata);
+      return LoadErrors.FAILED;
+    }
     return ok(context.value);
   },
 });
