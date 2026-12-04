@@ -8,6 +8,7 @@
 
 import type { DeckOutline, TextLayoutInfo } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry } from '@macro-inc/observability';
 import {
   createEffect,
   createMemo,
@@ -180,8 +181,16 @@ export function ShowCanvas(props: {
     let hit = morphs.get(key);
     if (hit) morphs.delete(key);
     else {
+      // A Morph that can't be drawn plays as a fade, but says why.
       hit = prepareMorph(props.engine, props.deck, from, to, width).catch(
-        () => null
+        (error: unknown) => {
+          Telemetry.error(error, {
+            surface: 'pptx-slideshow',
+            'pptx.morph.from': from,
+            'pptx.morph.to': to,
+          });
+          return null;
+        }
       );
       while (morphs.size >= 3) {
         const [oldest, scene] = morphs.entries().next().value!;
