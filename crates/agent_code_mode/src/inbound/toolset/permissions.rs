@@ -1,16 +1,21 @@
 //! The code-mode tools of a [`CodeModeKind::Permissions`] turn: an
 //! `ExecuteCode` that takes `{sdk, module?}`, gated by the agent's
-//! permissions, beside the same discovery tools. The language's own docs
-//! come from the language part; these texts change main's as little as the
-//! new input needs.
+//! permissions, a `DescribeCodeTools` that teaches Macro's SDK language
+//! (`permissions/guides/`) and the shared `ReadCodeDocs`. Every text here
+//! is for flag-on turns only; a [`CodeModeKind::TypeScript`] turn keeps
+//! main's texts byte for byte (`test/flag_off.rs` and the hosts' snapshots).
+//!
+//! Whole programs in the guides are fenced `typescript` and must be accepted
+//! by the analyzer; module code is fenced `ts`.
 
 use super::{
-    CodeModeToolContext, DescribeCodeTools, NEVER_GUESS, PROGRAM, RUNTIME, ReadCodeDocs,
-    SESSION_CHECK_BACK, SESSION_PRESENT, default_timeout, tool_error,
+    CodeModeToolContext, CodeToolDescription, DescribeCodeTools, NEVER_GUESS, ReadCodeDocs,
+    SESSION_CHECK_BACK, SESSION_PRESENT, default_timeout, entities, tool_error,
 };
 use crate::domain::{
-    CodeModeKind, ExecutionId, ExecutionReceipt, PERMISSIONS_ONLY_PROGRAM, Program, ProgramRequest,
-    SdkProgram, TYPESCRIPT_ONLY_PROGRAM,
+    CodeModeError, CodeModeKind, ExecutionId, ExecutionReceipt, PERMISSIONS_ONLY_PROGRAM, Program,
+    ProgramRequest, SdkProgram, TYPESCRIPT_ONLY_PROGRAM, TaskDocumentation, search_guide,
+    with_attached_skill,
 };
 use ai_toolset::{
     AsyncTool, AsyncToolCollection, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations,
@@ -18,20 +23,35 @@ use ai_toolset::{
 };
 use async_trait::async_trait;
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 
-/// What a permissions program is and how the gate treats it.
+/// What a permissions program is, the language's rules, and how the gate
+/// treats a program.
 const EXECUTE_CODE: &str = include_str!("permissions/execute_code.md");
+/// Main's `shared/program.md`, with the language's loops in place of
+/// "ordinary TypeScript".
+const PROGRAM: &str = include_str!("permissions/program.md");
+/// Main's `shared/runtime.md`, with the module's imports and network.
+const RUNTIME: &str = include_str!("permissions/runtime.md");
+/// The SDK overview `DescribeCodeTools` returns.
+const OVERVIEW: &str = include_str!("permissions/overview.md");
+/// How to discover the SDK and the language's guides.
+const DISCOVERY: &str = include_str!("permissions/discovery.md");
+/// The search guide's program, in the language, for the one the SDK's
+/// `search` guidance carries (it tests a field with `in`).
+const SEARCH_EXAMPLE: &str = include_str!("permissions/guides/search_example.md");
 
 /// What a [`CodeModeKind::Permissions`] turn's system prompt adds to the
-/// code-mode prompt. The language part replaces it with the language docs.
+/// code-mode prompt: the language in brief, where its guides are, and how
+/// permissions treat a program. Hosts append it to main's prompt.
 pub const PERMISSIONS_PROMPT: &str = include_str!("permissions/prompt.md");
 
 /// A permissions turn's code-mode tools.
 pub fn toolset() -> AsyncToolCollection<CodeModeToolContext> {
     AsyncToolCollection::new()
         .add_tool::<PermissionsExecuteCode, CodeModeToolContext>()
-        .add_tool::<DescribeCodeTools, CodeModeToolContext>()
+        .add_tool::<LanguageDescribeCodeTools, CodeModeToolContext>()
         .add_tool::<ReadCodeDocs, CodeModeToolContext>()
 }
 
@@ -60,7 +80,7 @@ pub struct PermissionsExecuteCode {
     pub turn_id: macro_uuid::Uuid,
     /// The program in Macro's SDK language.
     #[schemars(
-        description = "The program in Macro's SDK language, at most 64 KiB: a module whose one export is async function main({macro, session, execution, module}: CodeContext), returning {data: ...}. Code mode reads the SDK methods it may call and checks them against this agent's permissions before it runs."
+        description = "The program in Macro's SDK language (TypeScript with the rules in this description), at most 64 KiB: a module whose one export is async function main({macro, session, execution, module}: CodeContext), returning {data: ...}. Code mode analyzes the SDK methods it may call, checks them against this agent's permissions and type-checks it before it runs."
     )]
     pub sdk: String,
     /// Plain TypeScript the program calls.
@@ -109,6 +129,210 @@ impl AsyncTool<CodeModeToolContext> for PermissionsExecuteCode {
             )
             .await
             .map_err(tool_error)
+    }
+}
+
+/// A guide `DescribeCodeTools` serves on a permissions turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LanguageTopic {
+    /// Macro's SDK language: what is allowed and the rules that differ from
+    /// ordinary TypeScript, with check-then-act in one program.
+    Language,
+    /// Reading a refused program's errors and fixing them.
+    Errors,
+    /// The optional module: libraries and templates, and what crosses.
+    Module,
+    /// Worked programs in the language.
+    Examples,
+    /// Scoped searches and evidence collection.
+    Search,
+    /// AI generation and Jev classification.
+    Ai,
+}
+
+impl LanguageTopic {
+    /// Every topic, in reading order.
+    pub const ALL: [LanguageTopic; 6] = [
+        Self::Language,
+        Self::Errors,
+        Self::Module,
+        Self::Examples,
+        Self::Search,
+        Self::Ai,
+    ];
+
+    /// The guide's text.
+    pub fn markdown(self) -> &'static str {
+        match self {
+            Self::Language => include_str!("permissions/guides/language.md"),
+            Self::Errors => include_str!("permissions/guides/errors.md"),
+            Self::Module => include_str!("permissions/guides/module.md"),
+            Self::Examples => include_str!("permissions/guides/examples.md"),
+            Self::Search => language_search_guide(),
+            // Main's ai guide; its program is in the language already.
+            Self::Ai => include_str!("guides/ai.md"),
+        }
+    }
+}
+
+/// The SDK's `search` guidance with its program swapped for
+/// [`SEARCH_EXAMPLE`], which the language accepts. Should the SDK's guidance
+/// lose its program, the example is appended instead.
+fn language_search_guide() -> &'static str {
+    static GUIDE: LazyLock<String> = LazyLock::new(|| in_language(search_guide()));
+    &GUIDE
+}
+
+/// `guide` with its first whole `typescript` program replaced by
+/// [`SEARCH_EXAMPLE`].
+fn in_language(guide: &str) -> String {
+    const FENCE: &str = "```typescript\n";
+    let Some(start) = guide.find(FENCE) else {
+        return format!("{guide}\n\n{SEARCH_EXAMPLE}");
+    };
+    let Some(length) = guide[start + FENCE.len()..].find("```") else {
+        return format!("{guide}\n\n{SEARCH_EXAMPLE}");
+    };
+    let end = start + FENCE.len() + length + "```".len();
+    let end = guide[end..].strip_prefix('\n').map_or(end, |_| end + 1);
+    format!("{}{SEARCH_EXAMPLE}{}", &guide[..start], &guide[end..])
+}
+
+/// An entity as a permissions turn's discovery hands it out: with its guide
+/// and attached skill, and the `search` guidance's program in the language.
+fn language_entity(doc: &CodeToolDescription) -> CodeToolDescription {
+    let mut doc = with_attached_skill(doc);
+    // The entity whose guidance is `search_guide()`.
+    if doc.name == "search" {
+        doc.guide = doc.guide.as_deref().map(in_language);
+    }
+    doc
+}
+
+/// One requested guide.
+#[derive(Serialize, JsonSchema)]
+pub struct LanguageGuide {
+    /// The requested topic.
+    pub topic: LanguageTopic,
+    /// The guide.
+    pub markdown: String,
+}
+
+/// What a permissions turn's `DescribeCodeTools` returns.
+#[derive(Serialize, JsonSchema)]
+pub struct LanguageToolsDescription {
+    /// References selected for the requested task.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task_documentation: Option<TaskDocumentation>,
+    /// SDK and language overview, and how to request the guides.
+    pub sdk_guide: String,
+    /// Requested guides; empty unless topics were supplied.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub guides: Vec<LanguageGuide>,
+    /// How to discover the SDK and write a program.
+    pub instructions: String,
+    /// SDK entities; indexes are omitted in the compact catalog.
+    pub tools: Vec<CodeToolDescription>,
+}
+
+/// Discover the SDK and Macro's SDK language on a permissions turn.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(
+    title = "DescribeCodeTools",
+    description = "Find Macro SDK methods for ExecuteCode and learn Macro's SDK language, the TypeScript subset ExecuteCode's sdk is written in. Before writing a program, pass task, a short description of what the program must do, to receive the index of every relevant SDK entity in one call; skip it only when the indexes you need are already in context. An index lists each class, method and type by symbol with its signature; read the symbols you need with ReadCodeDocs. Never guess a method, its arguments or its result's fields. Request up to five entity names together for their indexes. Request topics for guides: language (the rules), errors (fixing a refused program), module, examples, search and ai. With no arguments, returns the compact entity catalog."
+)]
+pub struct LanguageDescribeCodeTools {
+    /// What the next program must do; selects relevant references.
+    #[serde(default)]
+    #[schemars(
+        description = "What the program you are about to write must do, in the user's terms, e.g. 'find unread emails from Acme this week and summarize them'. Returns the index of every relevant SDK entity."
+    )]
+    pub task: Option<String>,
+    /// Entity names whose indexes to return; empty means list the catalog.
+    #[serde(default)]
+    #[schemars(
+        description = "Up to five SDK entity names such as documents, email, ai, or core, for their indexes. Empty names, topics and task list the compact entity catalog."
+    )]
+    pub names: Vec<String>,
+    /// Guides to read directly, without starting a code execution.
+    #[serde(default)]
+    #[schemars(
+        description = "Guides to return, e.g. [\"language\", \"examples\"]: language, errors, module, examples, search, ai."
+    )]
+    pub topics: Vec<LanguageTopic>,
+}
+
+impl LanguageDescribeCodeTools {
+    async fn describe(
+        &self,
+        user: &macro_user_id::user_id::MacroUserIdStr<'static>,
+        cognition: Option<&std::sync::Arc<dyn cognition::domain::Cognition>>,
+        cancel: &tokio_util::sync::CancellationToken,
+    ) -> Result<LanguageToolsDescription, CodeModeError> {
+        if self.names.len() > 5 {
+            return Err(CodeModeError::Invalid(
+                "Request at most five SDK entities.".into(),
+            ));
+        }
+        if self.topics.len() > LanguageTopic::ALL.len() {
+            return Err(CodeModeError::Invalid(format!(
+                "Request at most {} guide topics.",
+                LanguageTopic::ALL.len()
+            )));
+        }
+        let (task_documentation, tools) = entities(
+            self.task.as_deref(),
+            &self.names,
+            !self.topics.is_empty(),
+            language_entity,
+            user,
+            cognition,
+            cancel,
+        )
+        .await?;
+        let task_documentation = task_documentation.map(|mut task| {
+            task.entities = task.entities.iter().map(language_entity).collect();
+            task
+        });
+        Ok(LanguageToolsDescription {
+            task_documentation,
+            sdk_guide: OVERVIEW.into(),
+            guides: self
+                .topics
+                .iter()
+                .map(|topic| LanguageGuide {
+                    topic: *topic,
+                    markdown: topic.markdown().into(),
+                })
+                .collect(),
+            instructions: DISCOVERY.into(),
+            tools,
+        })
+    }
+}
+
+impl ToolAnnotated for LanguageDescribeCodeTools {
+    const ANNOTATIONS: ToolAnnotations = DescribeCodeTools::ANNOTATIONS;
+}
+
+#[async_trait]
+impl AsyncTool<CodeModeToolContext> for LanguageDescribeCodeTools {
+    type Output = LanguageToolsDescription;
+
+    async fn call(
+        &self,
+        context: ServiceContext<CodeModeToolContext>,
+        request: RequestContext,
+    ) -> ToolResult<Self::Output> {
+        self.describe(
+            &request.user_id,
+            context.cognition.as_ref(),
+            &request.cancel,
+        )
+        .await
+        .map_err(tool_error)
     }
 }
 
