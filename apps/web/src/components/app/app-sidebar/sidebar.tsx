@@ -225,7 +225,8 @@ export function sidebarContent(
 
 /**
  * Navigate through the layout, resuming only views that opted into retention.
- * Holding shift opens a fresh view in a new split.
+ * Search, as on the mobile dock, starts empty unless a split already shows it,
+ * which it brings up as it is. Holding shift opens a fresh view in a new split.
  */
 export function navigateToSidebarView(args: {
   viewId: SidebarItem['id'];
@@ -234,28 +235,20 @@ export function navigateToSidebarView(args: {
   shiftKey: boolean;
   openWithSplit: OpenWithSplitFn;
   referredFrom?: ReferredFrom;
-  onApplied?: () => void;
 }): SplitHandle | undefined {
-  const {
-    viewId,
-    params,
-    search,
-    shiftKey,
-    openWithSplit,
-    referredFrom,
-    onApplied,
-  } = args;
+  const { viewId, params, search, shiftKey, openWithSplit, referredFrom } =
+    args;
+  const isSearch = viewId === 'search';
 
   return openWithSplit(sidebarContent(viewId, params), {
     preferNewSplit: shiftKey,
     // A link that names its place (Email's Signal or Sent) lands there, not
     // wherever the view was left.
-    resume: !shiftKey && !search,
+    resume: !shiftKey && !search && !isSearch,
     search,
     mergeHistory: false,
-    allowDuplicate: viewId !== 'calendar',
+    allowDuplicate: isSearch ? shiftKey : viewId !== 'calendar',
     referredFrom,
-    onApplied,
   }).split;
 }
 
@@ -332,14 +325,6 @@ export const GoToHotkeys = () => {
           search: link.search,
           shiftKey: !!e?.shiftKey,
           openWithSplit,
-          onApplied:
-            link.id === 'search'
-              ? () => {
-                  const split = globalSplitManager()?.activeSplit();
-                  if (split?.content().id === 'search')
-                    requestSearchFocus(split.id);
-                }
-              : undefined,
         });
         if (link.id === 'search' && handle) {
           requestSearchFocus(handle.id);

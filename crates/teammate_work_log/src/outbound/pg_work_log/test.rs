@@ -4,8 +4,8 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use super::*;
 use crate::domain::{
     models::{
-        ChangedFile, Driver, MAX_DETAIL_BYTES, MAX_LINKS, MAX_PAGE, NoteFacts, RevertRequest,
-        SelfChange, TestsOutcome, TestsRun, WorkLogError,
+        ChangedFile, Driver, MAX_DETAIL_BYTES, MAX_LINKS, MAX_PAGE, NoteFacts, RefusedLink,
+        RevertRequest, SelfChange, TestsOutcome, TestsRun, WorkLogError,
     },
     ports::{EntityVisibility, TeamMembership},
     service::WorkLogService,
@@ -149,8 +149,26 @@ async fn the_runtime_cannot_link_what_it_cannot_see_or_claim_a_take_over(pool: P
         service
             .write_from_runtime(note(1, vec![doc("secret")]))
             .await,
-        Err(WorkLogError::NotFound(_))
+        Err(WorkLogError::NotVisible(RefusedLink::Entity(
+            EntityType::Document
+        )))
     ));
+    // A task id the teammate cannot open, such as one of its own jobs' ids,
+    // is named as the task, so the runtime and the trace say which.
+    let refused = service
+        .write_from_runtime(NewWorkLog {
+            task_id: Some("secret".to_string()),
+            ..note(6, vec![doc("brief")])
+        })
+        .await;
+    assert!(matches!(
+        refused,
+        Err(WorkLogError::NotVisible(RefusedLink::Task))
+    ));
+    assert_eq!(
+        refused.unwrap_err().to_string(),
+        "the teammate cannot see the task (taskId) it named"
+    );
     assert!(matches!(
         service
             .write_from_runtime(NewWorkLog {

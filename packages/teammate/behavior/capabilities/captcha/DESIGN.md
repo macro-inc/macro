@@ -112,7 +112,11 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   and never changes the answer.
 - **One driver.** The solver holds the browser lease for the run, so the agent's own browser steps
   refuse while it does. The owner's take-over (`$HOME/state/screen-driver`, written by the harness)
-  beats both, and each attempt checks it again before it touches the page.
+  beats both, and each attempt checks it again before it touches the page. While the run waits on
+  the solver, it looks for a take-over every `ownerPollMs` (1 s, `watchOwner`): one ends the run
+  at once as `ownerDriving`, stops the harness calls, and tries nothing more, even after the
+  hand-back, since what an attempt would find then is the owner's work, not a check gone by
+  itself (`captcha.owner_took_over` on the span).
 - **Never silent.** The run blocks for a minute or more, so once the harness has started it, `solveCaptcha`
   tells whoever waits on the task under way a line, and one with how it went after, except when the
   check goes to a person: then the agent's one hand-off message says it, so the owner reads the start
