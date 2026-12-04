@@ -5,7 +5,7 @@
  */
 
 import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -69,11 +69,10 @@ export async function startSyncServer() {
   });
   const url = (await server.ready).toString();
   const db = await server.getD1Database('USER_PEER_MAPPING');
-  for (const file of ['0001_add_users.sql', '0002_add_blame.sql']) {
-    const sql = readFileSync(
-      `${syncPath}/database/user-peer-mapping/migrations/${file}`,
-      'utf8'
-    );
+  const migrations = `${syncPath}/database/user-peer-mapping/migrations`;
+  // Every migration, in order: the Worker writes columns later ones add.
+  for (const file of readdirSync(migrations).sort()) {
+    const sql = readFileSync(`${migrations}/${file}`, 'utf8');
     for (const statement of sql
       .split(';')
       .map((part) => part.trim())
