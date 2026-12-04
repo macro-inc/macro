@@ -8,16 +8,11 @@ type QueuedMutation = Pick<
 >;
 
 const DRAFT_WRITES = ['SaveEmailDraft', 'DeleteEmailDraft'];
-// A create carries its idempotency key to the provider, and the other writes
-// set state rather than add to it, so sending one again cannot repeat it.
-const CALENDAR_WRITES = [
-  'CreateCalendarEvent',
-  'UpdateCalendarEvent',
-  'DeleteCalendarEvent',
-  'RespondToCalendarEvent',
-  'InviteCalendarEventGuests',
-  'SetCalendarColor',
-];
+// A retried write reports itself queued, so only writes that hear their later
+// answer and say when it is a refusal retry. A create carries its idempotency
+// key to the provider and a delete removes what is already gone, so sending
+// either again cannot repeat it.
+const CALENDAR_WRITES = ['CreateCalendarEvent', 'DeleteCalendarEvent'];
 // The queue head blocks every write behind it while it retries, so a write
 // the server keeps faulting gives up after a few seconds of backoff.
 const MAX_SERVER_FAULT_RETRIES = 2;

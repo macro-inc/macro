@@ -221,14 +221,7 @@ describe('GraphQL mutation retries', () => {
       operationName,
     });
 
-    it.each([
-      'CreateCalendarEvent',
-      'UpdateCalendarEvent',
-      'DeleteCalendarEvent',
-      'RespondToCalendarEvent',
-      'InviteCalendarEventGuests',
-      'SetCalendarColor',
-    ])(
+    it.each(['CreateCalendarEvent', 'DeleteCalendarEvent'])(
       'retries a failure the calendar marks retryable on %s twice, then gives up',
       (operationName) => {
         const mutation = write(operationName);
@@ -245,11 +238,20 @@ describe('GraphQL mutation retries', () => {
       );
     });
 
-    it('does not retry a retryable failure on another kind of write', () => {
-      expect(
-        shouldRetryGraphqlMutation(answer(true), write('SendTeamAgentMail'))
-      ).toBe(false);
-    });
+    it.each([
+      'UpdateCalendarEvent',
+      'RespondToCalendarEvent',
+      'InviteCalendarEventGuests',
+      'SetCalendarColor',
+      'SendTeamAgentMail',
+    ])(
+      'fails a retryable failure on %s at once, so its caller reports it',
+      (operationName) => {
+        expect(
+          shouldRetryGraphqlMutation(answer(true), write(operationName))
+        ).toBe(false);
+      }
+    );
   });
 
   it('does not retry a response that also contains a permanent rejection', () => {
