@@ -20,7 +20,7 @@ composer alone.
 - `suggestion-actions.ts`: sole bridge to splits, composer, and routine
   suggestions.
 - `draft-origin.tsx`: email-thread footer linking a drafted reply back to its
-  suggestion.
+  suggestion (Rewrite calls `onRewrite` so the reply re-reads its draft after the agent turn).
 
 ## Scope & boundaries
 
