@@ -34,10 +34,14 @@ export function createReplyComposerFocus(options: {
   let bounceEditorFocusGrabs = false;
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const frames = new Set<number>();
-  onCleanup(() => {
+  function cancel() {
     for (const timer of timers) clearTimeout(timer);
+    timers.clear();
     for (const frame of frames) cancelAnimationFrame(frame);
-  });
+    frames.clear();
+    bounceEditorFocusGrabs = false;
+  }
+  onCleanup(cancel);
 
   function afterQuoteLayout(callback: () => void) {
     const timer = setTimeout(() => {
@@ -107,5 +111,7 @@ export function createReplyComposerFocus(options: {
       });
       frames.add(frame);
     },
+    /** Drops focus still queued for the composer once the user has left it. */
+    cancel,
   };
 }

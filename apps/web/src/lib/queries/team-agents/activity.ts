@@ -74,3 +74,46 @@ export function applyTeamAgentActivityMessage(message: {
 export function useTeamAgentActivityUpdates() {
   createConnectionWebsocketEffect(applyTeamAgentActivityMessage);
 }
+
+/**
+ * The connection gateway's `team_agent_tasks_changed` message, sent to the
+ * people tracking a 1:1 DM with an agent teammate when a task assigned to
+ * it is created or changes. It carries no task: the reader reads its own
+ * list again. Hand-written until the gateway's schema publishes it.
+ */
+const tasksChangedPushSchema = z.object({
+  /** The agent's Macro user id, as `TeamAgent.userId`. */
+  team_agent_id: z.string(),
+  channel_id: z.string(),
+});
+
+/**
+ * Whether a gateway message says `agentUserId`'s tasks changed; anything
+ * else, or a malformed one, is not.
+ */
+export function isTeamAgentTasksChanged(
+  message: { type: string; data: unknown },
+  agentUserId: string
+): boolean {
+  if (message.type !== 'team_agent_tasks_changed') return false;
+  const parsed = tasksChangedPushSchema.safeParse(
+    parseWebsocketPayload<unknown>(message.type, message.data)
+  );
+  if (!parsed.success) {
+    Telemetry.warn('team_agent.tasks_changed_push_invalid', {
+      'error.message': parsed.error.issues[0]?.message ?? 'invalid',
+    });
+    return false;
+  }
+  return parsed.data.team_agent_id === agentUserId;
+}
+
+/** Calls `onChanged` whenever the agent's tasks change, while mounted. */
+export function useTeamAgentTasksChanged(
+  agentUserId: () => string,
+  onChanged: () => void
+) {
+  createConnectionWebsocketEffect((message) => {
+    if (isTeamAgentTasksChanged(message, agentUserId())) onChanged();
+  });
+}

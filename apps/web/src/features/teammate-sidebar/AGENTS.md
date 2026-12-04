@@ -56,8 +56,12 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 - A teammate DM's header, split title and composer placeholder read the
   teammate's name through `useConversationName` (the team's agents cache,
   which a rename updates), not the channel directory's DM name.
-- Nothing pushes the teammate's new tasks: the Tasks pane re-reads its list
-  when the teammate's activity changes and every minute while shown.
+- The Tasks pane reads its list again on the gateway's
+  `team_agent_tasks_changed` for its teammate (`useTeamAgentTasksChanged`,
+  `lib/queries/team-agents/activity.ts`), which agent_harness_service sends
+  to the DM's viewers when a task assigned to the teammate changes. It has
+  no poll: a push missed while the socket was down shows on the next change
+  or the next time the pane opens.
 - The portrait editor opens on `TeamAgent.portrait` (the look the picture was
   drawn from); saving a drawn face sends it with `avatarUrl`, an upload sends
   `portrait: null`.

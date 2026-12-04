@@ -61,8 +61,11 @@ Team admins and owners can read the repo with their Macro credential.
 3. **The service hands macrod the agent's environment** (`ApplyAgent`) once
    it connects; the guest installs it as `agent.env`, the agent service's
    systemd credential.
-4. **The launcher** clones the repo into the workspace, sets the agent's git
-   identity and credential helper, links the selected runtime packages (muppet, the
+4. **The launcher** clones the repo into the workspace, rewrites its
+   `.git/config` from what git needs (the agent's git identity, the
+   exact-repo credential helper, `origin`), since a sandboxed script could
+   write it, passes the runtime the remote URL and helper its git pins on
+   the command line, links the selected runtime packages (muppet, the
    SDK and the template's locked dependencies), checks that the code needs no
    higher muppet API than the runtime has (`muppetApi` against `apiLevel`; a new
    agent on too old an image stops with exit 79), and starts `bun cli.ts run`.

@@ -10,9 +10,12 @@
 //! stopping delete the exact timer the domain read (by id), so a timer another
 //! device changed in between is never stopped twice or replaced unseen.
 //!
+//! Planned sessions live beside them in `time_planned_session` (`planned`).
+//!
 //! Write transactions wait at most five seconds for a lock, so a queue of
 //! writers on one task gives connections back instead of holding them.
 
+mod planned;
 #[cfg(test)]
 mod test;
 
