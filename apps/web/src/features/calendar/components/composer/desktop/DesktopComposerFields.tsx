@@ -20,6 +20,7 @@ import {
   withComposerTimeZone,
 } from '../../../primitives/composer-time-zone';
 import { DEFAULT_CALENDAR_SOURCE } from '../../../types';
+import { focusFirstControl } from '../../../utils/composer-focus';
 import { formatReminderOffsetInEnglish } from '../../../utils/event-reminders';
 import { CalendarSwatch } from '../../CalendarSwatch';
 import { ComposerCalendar } from '../parts/ComposerCalendar';
@@ -83,7 +84,14 @@ export function DesktopComposerFields(props: {
   const [openGroups, setOpenGroups] = createStore<
     Record<ComposerGroup, boolean>
   >({ date: false, guests: false, calendar: false });
-  const openGroup = (group: ComposerGroup) => setOpenGroups(group, true);
+  const groupRegions: Partial<Record<ComposerGroup, HTMLElement>> = {};
+  const openGroup = (group: ComposerGroup) => {
+    setOpenGroups(group, true);
+    // The summary that opened the group is gone, so the keyboard moves on to
+    // what it revealed instead of falling to the page.
+    const region = groupRegions[group];
+    if (region) focusFirstControl(region);
+  };
   const dateTitle = () =>
     whenSummary(
       model.state().start,
@@ -143,7 +151,9 @@ export function DesktopComposerFields(props: {
     );
   const date = () =>
     openGroups.date ? (
-      <DesktopDateGroup pinned={props.pinned} />
+      <div class="contents" ref={(element) => (groupRegions.date = element)}>
+        <DesktopDateGroup pinned={props.pinned} />
+      </div>
     ) : (
       <Summary
         group="date"
@@ -218,7 +228,10 @@ export function DesktopComposerFields(props: {
                   />
                 }
               >
-                <div class="flex flex-col gap-2">
+                <div
+                  class="flex flex-col gap-2"
+                  ref={(element) => (groupRegions.guests = element)}
+                >
                   <ComposerGuestSelect />
                   <Show when={model.showsGuestPolicy()}>
                     <ComposerGuestPermissions {...model.guestPolicy} />
@@ -295,23 +308,31 @@ export function DesktopComposerFields(props: {
             </ComposerFieldRow>
           }
         >
-          <Show when={model.showsCalendarChoice()}>
+          <div
+            class="contents"
+            ref={(element) => (groupRegions.calendar = element)}
+          >
+            <Show when={model.showsCalendarChoice()}>
+              <ComposerFieldRow
+                size="md"
+                icon={<CalendarIcon class="size-4.5" />}
+              >
+                <ComposerCalendar size="md" />
+              </ComposerFieldRow>
+            </Show>
+            <ComposerFieldRow size="md" icon={<BellIcon class="size-4.5" />}>
+              <ComposerReminderSelect />
+            </ComposerFieldRow>
+            <ComposerFieldRow size="md" icon={<EyeIcon class="size-4.5" />}>
+              <ComposerVisibility size="md" />
+            </ComposerFieldRow>
             <ComposerFieldRow
               size="md"
-              icon={<CalendarIcon class="size-4.5" />}
+              icon={<BriefcaseIcon class="size-4.5" />}
             >
-              <ComposerCalendar size="md" />
+              <ComposerBusy />
             </ComposerFieldRow>
-          </Show>
-          <ComposerFieldRow size="md" icon={<BellIcon class="size-4.5" />}>
-            <ComposerReminderSelect />
-          </ComposerFieldRow>
-          <ComposerFieldRow size="md" icon={<EyeIcon class="size-4.5" />}>
-            <ComposerVisibility size="md" />
-          </ComposerFieldRow>
-          <ComposerFieldRow size="md" icon={<BriefcaseIcon class="size-4.5" />}>
-            <ComposerBusy />
-          </ComposerFieldRow>
+          </div>
         </Show>
         <ComposerNotices />
         {props.children}
