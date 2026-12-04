@@ -201,7 +201,12 @@ async fn a_remix_by_link_alone_copies_nothing_from_the_database() {
     );
     service.publish(&edit(), 1, second, now()).await.unwrap();
     let kept = service.records.database(DOCUMENT).await.unwrap().unwrap();
-    service.databases.queries.lock().unwrap().insert(quotas, kept);
+    service
+        .databases
+        .queries
+        .lock()
+        .unwrap()
+        .insert(quotas, kept);
 
     let remix = service
         .remix(
