@@ -145,6 +145,16 @@ vi.mock(
             <button type="button" onClick={composer.submit}>
               Save
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                controller.setRange('2030-03-31T00:30', '2030-03-31T03:00');
+                composer.when.chooseWheelTime('start', '04:00');
+              }}
+            >
+              Wheel the start to 4:00
+            </button>
+            <output aria-label="End">{controller.state().end}</output>
             <button type="button" onClick={() => composer.when.open('when')}>
               Open the date picker
             </button>
@@ -432,6 +442,26 @@ describe("a new event's zone, known only after it opened", () => {
     expect((values as EventEditorInitialValues).recurrenceLines?.[0]).toContain(
       'UNTIL=20300121T045959Z'
     );
+  });
+
+  // Class web-cal-range-zone: when this fails, turning the start wheel of
+  // an event in the person's zone keeps its length on the device's clock.
+  it("keeps the length in the person's zone when a wheel moves the start", async () => {
+    render(() => <EventComposerSplit initialValues={OPENED} />);
+    zoneArrives('America/New_York');
+    await waitFor(() =>
+      expect(screen.getByLabelText('Time zone').textContent).toBe(
+        'America/New_York'
+      )
+    );
+
+    // 00:30–03:00 is 2.5 hours in New York, 90 minutes on London's clock.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Wheel the start to 4:00' })
+    );
+
+    expect(screen.getByLabelText('Start').textContent).toBe('2030-03-31T04:00');
+    expect(screen.getByLabelText('End').textContent).toBe('2030-03-31T06:30');
   });
 
   it("stays in the device's zone when the person's zone could not be read", async () => {

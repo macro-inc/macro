@@ -271,6 +271,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     setRange: controller.setRange,
     setAllDay: controller.setAllDay,
     detailsRevision: controller.detailsRevision,
+    timeZone: () => metadata.state.timeZone,
   });
   onCleanup(() => when.close());
   return {

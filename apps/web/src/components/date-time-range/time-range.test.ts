@@ -130,6 +130,38 @@ describe('moving the start', () => {
       end: '2026-03-08T04:00',
     });
   });
+
+  // Class web-cal-range-zone: when this fails, moving the start of an event
+  // written in another zone than the device's keeps its length on the
+  // device's clock, so a daylight-saving change only one zone has stretches
+  // or shrinks the event.
+  it('keeps the duration in the zone the range is written in', () => {
+    // London skips 01:00–02:00 on March 31, 2030; New York does not.
+    process.env.TZ = 'Europe/London';
+    expect(
+      moveTimedRange(
+        { allDay: false, start: '2030-03-31T00:30', end: '2030-03-31T03:00' },
+        '2030-04-01T00:30',
+        'America/New_York'
+      )
+    ).toEqual({
+      allDay: false,
+      start: '2030-04-01T00:30',
+      end: '2030-04-01T03:00',
+    });
+    // New York skips 02:00–03:00 on March 10, 2030; London does not.
+    expect(
+      moveTimedRange(
+        { allDay: false, start: '2030-03-09T09:00', end: '2030-03-09T10:30' },
+        '2030-03-10T01:30',
+        'America/New_York'
+      )
+    ).toEqual({
+      allDay: false,
+      start: '2030-03-10T01:30',
+      end: '2030-03-10T04:00',
+    });
+  });
 });
 
 describe('All day', () => {

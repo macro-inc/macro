@@ -37,6 +37,8 @@ export function createComposerWhen(options: {
   setRange: (start: string, end: string) => void;
   setAllDay: (value: boolean) => void;
   detailsRevision?: () => number;
+  /** The zone the range's clock times are in, the device's when omitted. */
+  timeZone?: () => string | undefined;
 }) {
   const [state, setState] = createStore<{
     active?: WhenPicker;
@@ -164,7 +166,8 @@ export function createComposerWhen(options: {
         // The shared range arithmetic carries the end date across midnight.
         const next = moveTimedRange(
           { start: range.start, end: range.end },
-          value
+          value,
+          options.timeZone?.()
         );
         options.setRange(next.start, next.end);
         return;
