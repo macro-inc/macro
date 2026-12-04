@@ -848,3 +848,7 @@ document thread, on the user's quoted approval:
   (`PUT /email/drafts/scheduled/{id}`), which admits a program only with a
   non-blank `user_confirmation`. `send` schedules a few seconds ahead, so the
   scheduled sender delivers the saved draft within about a minute.
+  A draft written as Markdown (`createDraft({ bodyMarkdown })`, the routes'
+  `body_markdown`) is rendered when it is saved, through the same lexical
+  service call as `SendConfirmedEmail`, so it goes out as the confirmed send
+  of that Markdown would; `bodyText` is stored and sent verbatim.

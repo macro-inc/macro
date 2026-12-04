@@ -155,6 +155,9 @@ async fn service_authorizes_actor_and_validates_future_time(
         sender_provider: std::sync::Arc::new(
             crate::domain::senders::UnavailableEmailSenderProvider,
         ),
+        markdown_renderer: std::sync::Arc::new(
+            crate::domain::markdown_body::UnavailableMarkdownBodyRenderer,
+        ),
         shared_thread_replies: std::sync::Arc::new(
             crate::domain::shared_thread_replies::NoSharedThreadReplies,
         ),
@@ -214,6 +217,9 @@ async fn scheduled_source_rejects_delete_and_migration_into_existing_reply(
         sender_provider: std::sync::Arc::new(
             crate::domain::senders::UnavailableEmailSenderProvider,
         ),
+        markdown_renderer: std::sync::Arc::new(
+            crate::domain::markdown_body::UnavailableMarkdownBodyRenderer,
+        ),
         shared_thread_replies: std::sync::Arc::new(
             crate::domain::shared_thread_replies::NoSharedThreadReplies,
         ),
@@ -251,6 +257,7 @@ async fn scheduled_source_rejects_delete_and_migration_into_existing_reply(
         body_text: Some("stale autosave".to_string()),
         body_html: None,
         body_macro: None,
+        body_markdown: None,
         headers_json: None,
         send_time: None,
         include_signature: None,
@@ -521,6 +528,9 @@ async fn initial_schedule_prepares_signature_but_time_updates_preserve_content(
     let service = EmailServiceImpl {
         sender_provider: std::sync::Arc::new(
             crate::domain::senders::UnavailableEmailSenderProvider,
+        ),
+        markdown_renderer: std::sync::Arc::new(
+            crate::domain::markdown_body::UnavailableMarkdownBodyRenderer,
         ),
         shared_thread_replies: std::sync::Arc::new(
             crate::domain::shared_thread_replies::NoSharedThreadReplies,

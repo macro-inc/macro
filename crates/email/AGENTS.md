@@ -660,6 +660,12 @@ tools — hexagonal, heavily feature-gated.
   `SharedThreadReplyAccess` (edit access to its thread; wired in
   `document_storage_service` with `with_shared_thread_replies`). The reply
   starts a thread in the caller's inbox; other hosts keep `NoSharedThreadReplies`.
+- A Markdown body (`body_markdown` on the draft and send routes) becomes
+  `body_html` and `body_text` in `prepare_and_insert_db_message`, before
+  anything is stored, through `MarkdownBodyRenderer`: the lexical service, the
+  call the `SendEmail` tool's `render_body` makes, wired in `email_service`
+  with `with_markdown_renderer`. Other hosts keep
+  `UnavailableMarkdownBodyRenderer`, which refuses it.
 - Let first saves adopt unbound reply drafts by reply target. Keep separately
   bound working copies distinct when Undo restores a draft for that target.
 - Sender discovery authorizes the inbox first. Gmail aliases use the sender

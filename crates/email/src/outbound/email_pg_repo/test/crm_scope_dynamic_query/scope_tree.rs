@@ -58,6 +58,9 @@ async fn previews_in(
         macro_event_broker: NoopMacroEventBroker,
         sent_undo_delay_secs: 0,
         sender_provider: Arc::new(crate::domain::senders::UnavailableEmailSenderProvider),
+        markdown_renderer: std::sync::Arc::new(
+            crate::domain::markdown_body::UnavailableMarkdownBodyRenderer,
+        ),
         shared_thread_replies: Arc::new(
             crate::domain::shared_thread_replies::NoSharedThreadReplies,
         ),

@@ -185,6 +185,7 @@ where
             body_text: body.text,
             body_html: Some(body.html),
             body_macro: None,
+            body_markdown: None,
             headers_json: None,
             send_time: None,
             // Composer override when present; otherwise None lets the backend

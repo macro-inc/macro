@@ -1606,6 +1606,7 @@ async fn draft_save_and_delete_spans_record_no_personal_data(
         body_text: Some("See you Tuesday".to_owned()),
         body_html: None,
         body_macro: None,
+        body_markdown: None,
         headers_json: None,
         send_time: None,
         include_signature: Some(false),

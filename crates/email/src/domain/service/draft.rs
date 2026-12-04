@@ -1,4 +1,5 @@
 use crate::domain::{
+    markdown_body::MarkdownBodyRenderer,
     models::{
         CreateDraftInput, CreatedDraft, DeletedUserDraft, EmailErr, Link, ParsedAddresses,
         ResolvedDraftInput, SavedUserDraft, SimpleMessageInfo, ThreadRow,
@@ -374,18 +375,19 @@ where
 
     /// Shared pipeline for creating a draft or a sent message.
     ///
-    /// Validates existing message / reply-to, decodes and sanitizes the HTML
-    /// body, upserts contacts, builds thread if needed, and inserts the message
-    /// row via the repo layer.
+    /// Renders a Markdown body, validates existing message / reply-to, decodes
+    /// and sanitizes the HTML body, upserts contacts, builds thread if needed,
+    /// and inserts the message row via the repo layer.
     /// `is_draft` controls the `is_draft` flag persisted on the message row.
     #[tracing::instrument(err, skip(self, link, accessible_inboxes, input))]
     pub(crate) async fn prepare_and_insert_db_message(
         &self,
         link: &Link,
         accessible_inboxes: &[Link],
-        input: CreateDraftInput,
+        mut input: CreateDraftInput,
         is_draft: bool,
     ) -> Result<CreatedDraft, EmailErr> {
+        render_markdown_body(self.markdown_renderer.as_ref(), &mut input).await?;
         let (resolved, contacts, new_thread, _) = self
             .prepare_message(link, accessible_inboxes, input, is_draft, false)
             .await?;
@@ -996,6 +998,30 @@ pub(super) fn resolve_target_link<'a>(
             .find(|link| link.is_primary && &link.macro_id == caller),
     }
     .ok_or(EmailErr::InboxNotFound)
+}
+
+/// Replaces a Markdown body with its HTML and plain-text parts, rendered the
+/// way a confirmed send renders its body, so both send the same email.
+async fn render_markdown_body(
+    renderer: &dyn MarkdownBodyRenderer,
+    input: &mut CreateDraftInput,
+) -> Result<(), EmailErr> {
+    let Some(markdown) = input.body_markdown.take() else {
+        return Ok(());
+    };
+
+    let has_other_body =
+        input.body_text.is_some() || input.body_html.is_some() || input.body_macro.is_some();
+    if has_other_body {
+        return Err(EmailErr::InvalidDraft(
+            "A Markdown body cannot be combined with a text, HTML or Macro body".into(),
+        ));
+    }
+
+    let rendered = renderer.render(&markdown).await?;
+    input.body_html = Some(URL_SAFE_NO_PAD.encode(rendered.html));
+    input.body_text = Some(rendered.text);
+    Ok(())
 }
 
 /// Decodes the base64 `body_html` and sanitizes it against the shared email

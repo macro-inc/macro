@@ -86,6 +86,12 @@ pub enum EmailErr {
     /// Explicit scheduled delivery requires a time in the future.
     #[error("Scheduled send time must be in the future")]
     InvalidScheduleTime,
+    /// The rendering service refused or failed to render a Markdown body.
+    #[error("Failed to render the email body: {0}")]
+    BodyRenderFailed(anyhow::Error),
+    /// This host has no Markdown renderer configured.
+    #[error("Markdown email bodies are not available here")]
+    MarkdownBodyUnavailable,
     /// Cannot reply to a draft message.
     #[error("Cannot reply to a draft")]
     CannotReplyToDraft,

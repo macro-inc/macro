@@ -66,6 +66,9 @@ fn service(provider: Provider) -> EmailServiceImpl<(), (), (), (), (), ()> {
         macro_event_broker: (),
         sent_undo_delay_secs: 10,
         sender_provider: Arc::new(provider),
+        markdown_renderer: std::sync::Arc::new(
+            crate::domain::markdown_body::UnavailableMarkdownBodyRenderer,
+        ),
         shared_thread_replies: Arc::new(
             crate::domain::shared_thread_replies::NoSharedThreadReplies,
         ),

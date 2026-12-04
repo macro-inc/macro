@@ -47,6 +47,11 @@ pub struct CreateDraftInput {
     pub body_html: Option<String>,
     /// Macro-specific body format.
     pub body_macro: Option<String>,
+    /// A body written as Markdown, rendered into `body_html` and `body_text`
+    /// before storage the way a confirmed send renders its body. It excludes
+    /// the other body fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_markdown: Option<String>,
     /// Headers JSON (e.g. Macro-In-Reply-To).
     pub headers_json: Option<JsonValue>,
     /// Scheduled send time.

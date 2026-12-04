@@ -51,6 +51,7 @@ fn draft() -> CreateDraftInput {
         body_text: Some("Hello".to_owned()),
         body_html: None,
         body_macro: None,
+        body_markdown: None,
         headers_json: None,
         send_time: None,
         include_signature: Some(false),

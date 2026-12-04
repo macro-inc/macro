@@ -130,6 +130,11 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
                 Arc::new(auth_service_client.clone()),
             ),
         ))
+        // Renders drafts saved with a Markdown body, as confirmed sends do.
+        .with_markdown_renderer(lexical_client::LexicalClient::new(
+            config.internal_api_key.to_string(),
+            macro_service_urls::LexicalServiceUrl::new()?.to_string(),
+        ))
         .with_macro_event_broker(macro_event_broker.clone()),
     );
     let entity_access_service = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
