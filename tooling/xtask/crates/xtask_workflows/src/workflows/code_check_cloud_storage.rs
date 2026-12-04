@@ -400,11 +400,12 @@ pub(crate) fn test() -> Job {
         .add_step(prepare_tests())
         .add_step(run_tests().id(NEXTEST.id()))
         .add_step(keep_junit_report("nextest"))
-        .add_step(setup_execution_runtime())
+        .add_step(setup_execution_runtime().id(DENO_SETUP.id()))
         .add_step(test_execution_runtime().id("deno"))
         .add_step(keep_junit_report("deno"))
         .add_step(
             steps::create_search_indices()
+                .id(OPENSEARCH_SETUP.id())
                 .if_condition(after_the_workspace_run(runs_opensearch_tests())),
         )
         .add_step(test_content_search().id("opensearch"))
@@ -423,13 +424,25 @@ pub(crate) fn test() -> Job {
 /// The workspace nextest run.
 const NEXTEST: StepHandle<()> = StepHandle::new("nextest", ());
 
-/// The Deno and content search runs go on when the workspace run fails, so its
-/// failures don't hide theirs from the alert; not when it never started, since
-/// the setup they share failed.
+/// The Deno runtime's install, before the Deno run.
+const DENO_SETUP: StepHandle<()> = StepHandle::new("deno_setup", ());
+
+/// The search indices' creation, before the content search run.
+const OPENSEARCH_SETUP: StepHandle<()> = StepHandle::new("opensearch_setup", ());
+
+/// The Deno and content search runs start with their own setup step, which
+/// goes on when the workspace run fails, so its failures don't hide theirs;
+/// not when it never started, since the setup they share failed.
 fn after_the_workspace_run(selected: Expr<Bool>) -> Expr<Bool> {
     (!cancelled())
         .and(NEXTEST.outcome().ne("skipped"))
         .and(selected)
+}
+
+/// A run whose setup step (`setup`) succeeded; one that failed or was skipped
+/// leaves nothing to test.
+fn after_its_setup(setup: StepHandle<()>) -> Expr<Bool> {
+    (!cancelled()).and(setup.outcome().eq("success"))
 }
 
 /// Where nextest writes the `ci` profile's JUnit report, on the persistent
@@ -479,7 +492,7 @@ fn test_content_search() -> Step<Run> {
         .run(include_str!("scripts/run_tests.sh"))
         .add_env(("NEXTEST_RUN_OPENSEARCH_TESTS", "true"))
         .add_env(("SEARCH_TEST_OPENSEARCH_URL", steps::SEARCH_OPENSEARCH_URL))
-        .if_condition(after_the_workspace_run(runs_opensearch_tests()))
+        .if_condition(after_its_setup(OPENSEARCH_SETUP))
 }
 
 /// The env the jobs that compile for `test` share, so their sccache keys stay
@@ -517,7 +530,7 @@ fn test_execution_runtime() -> Step<Run> {
     Step::new("Test Deno sandbox and authenticated SDK execution")
         .run(include_str!("scripts/run_tests.sh"))
         .add_env(("NEXTEST_RUN_DENO_TESTS", "true"))
-        .if_condition(after_the_workspace_run(tests_execution_runtime()))
+        .if_condition(after_its_setup(DENO_SETUP))
 }
 
 // --- workflow-specific steps -------------------------------------------------
