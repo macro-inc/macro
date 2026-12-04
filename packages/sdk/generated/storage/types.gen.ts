@@ -28202,6 +28202,10 @@ export type ListArtifactRefreshesData = {
 
 export type ListArtifactRefreshesErrors = {
     401: ErrorResponse;
+    /**
+     * Only the artifact's link lets the caller in
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
 };
 
@@ -28465,6 +28469,10 @@ export type ListArtifactSharedReadsData = {
 
 export type ListArtifactSharedReadsErrors = {
     401: ErrorResponse;
+    /**
+     * Only the artifact's link lets the caller in
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
 };
 
