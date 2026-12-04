@@ -141,9 +141,9 @@ export function jumpToLinkedElement(element: HTMLElement, coveredBelow = 0) {
 /**
  * `anchor` on `element`, raised just enough to keep the element in view when
  * it grows past the bottom of its view and still fits there, such as a comment
- * landed last in a phone's Discussion sheet whose link then fills in its
- * title and wraps. It rises by at most what the element grew. Growth within
- * the view, or beyond its height, leaves the anchor as captured.
+ * landed last in a phone's Discussion sheet whose task link then fills in
+ * its details on a new line. It rises by at most what the element grew.
+ * Growth within the view, or beyond its height, leaves the anchor as captured.
  */
 function liftedWhenGrown(
   element: HTMLElement,

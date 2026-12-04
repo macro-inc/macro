@@ -24,7 +24,7 @@ On a phone, a comment notification for a project's newest comment opened the Dis
 
 ## Root cause
 
-The comment was the thread's last message, so the landing put its bottom exactly at the sheet's edge. A frame later, a task link inside it filled in its title and wrapped to a third line (90 to 114 px). `holdLinkedElement` keeps the landed element's top where it landed for a second, so the added line ended below the scroll area.
+The comment was the thread's last message, so the landing put its bottom exactly at the sheet's edge. A frame later, a task link inside it filled in its details (a comment marker and its assignee) on a third line (90 to 114 px). `holdLinkedElement` keeps the landed element's top where it landed for a second, so the added line ended below the scroll area.
 
 ## Fix
 

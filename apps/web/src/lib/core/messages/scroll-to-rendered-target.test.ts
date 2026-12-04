@@ -229,7 +229,7 @@ describe('scrollToRenderedTarget', () => {
     scrollToRenderedTarget(discussion, 'm1');
     expect(top()).toBe(150);
 
-    // A link in the comment fills in its title after the jump and wraps.
+    // A task link in the comment fills in its details after the jump.
     layout.height = 300;
     notifyResize();
     expect(top()).toBe(100);
