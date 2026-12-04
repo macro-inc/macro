@@ -26,6 +26,9 @@ import {
   isValidCacheSearchQuery,
   isValidCalendarCommitArgs,
   isValidCalendarRangeArgs,
+  isValidChannelCommitArgs,
+  isValidChannelTimelineArgs,
+  isValidChannelTimelineEvictArgs,
   isValidNormalizedRecordKey,
   isValidSyncStartArgs,
   isWorkerMessage,
@@ -630,6 +633,7 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
           'variables',
           'data',
           'identity',
+          'channelCommit',
         ]) &&
         isOptionalString(value.originOpId) &&
         isWriteRegistration(value.registration) &&
@@ -637,7 +641,9 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
         isOptionalString(value.operationName) &&
         isOptionalRecord(value.variables) &&
         hasOwn(value, 'data') &&
-        isOptionalString(value.identity)
+        isOptionalString(value.identity) &&
+        (value.channelCommit === undefined ||
+          isValidChannelCommitArgs(value.channelCommit))
       );
     case 'hydrate':
       return (
@@ -661,12 +667,15 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
           'variables',
           'data',
           'identity',
+          'channelCommit',
         ]) &&
         isString(value.query) &&
         isOptionalString(value.operationName) &&
         isOptionalRecord(value.variables) &&
         hasOwn(value, 'data') &&
-        isOptionalString(value.identity)
+        isOptionalString(value.identity) &&
+        (value.channelCommit === undefined ||
+          isValidChannelCommitArgs(value.channelCommit))
       );
     case 'enqueue-optimistic-mutation':
       return (
@@ -968,6 +977,23 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
         hasOnlyKeys(value, ['id', 'kind', 'commit']) &&
         isValidCalendarCommitArgs(value.commit)
       );
+    case 'channel-timeline':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'request']) &&
+        isValidChannelTimelineArgs(value.request)
+      );
+    case 'channel-timeline-commit':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'commit']) &&
+        isValidChannelCommitArgs(value.commit)
+      );
+    case 'channel-timeline-evict':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'eviction']) &&
+        isValidChannelTimelineEvictArgs(value.eviction)
+      );
+    case 'channel-timeline-stats':
+      return hasOnlyKeys(value, ['id', 'kind']);
     case 'inspect-query':
       return (
         hasOnlyKeys(value, [
@@ -1690,7 +1716,7 @@ export function tabIdFromLivenessLockName(
 export const CACHE_STORAGE_VERSION = {
   schemaCompatibilityEpoch: 4,
   formatVersion: 4,
-  storageSchemaVersion: 14,
+  storageSchemaVersion: 15,
 } as const;
 
 /**

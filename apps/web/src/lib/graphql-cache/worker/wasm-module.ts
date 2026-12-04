@@ -33,6 +33,12 @@ import type {
   CalendarCommitArgs,
   CalendarRangeCacheArgs,
   CalendarRangeCacheResult,
+  ChannelChange,
+  ChannelCommitArgs,
+  ChannelCommitOutcome,
+  ChannelTimelineCacheArgs,
+  ChannelTimelineCacheResult,
+  ChannelTimelineEvictArgs,
   ClaimedMutation,
   CommitOptimisticWriteResult,
   DeferOptimisticWriteResult,
@@ -239,6 +245,20 @@ export interface CacheEngine extends SyncEngine {
   ): Promise<CalendarRangeCacheResult>;
   /** Resolves like `writeQuery`: deleted records are reported as `changed`. */
   calendarCommit(commit: CalendarCommitArgs): Promise<WriteResult>;
+  onChannelsChanged(
+    callback: (changes: ChannelChange[]) => void
+  ): Promise<void>;
+  channelTimeline(
+    request: ChannelTimelineCacheArgs
+  ): Promise<ChannelTimelineCacheResult>;
+  /** Resolves like `writeQuery`, plus the channel's sequence after the commit. */
+  channelTimelineCommit(
+    commit: ChannelCommitArgs
+  ): Promise<WriteResult & { channel: ChannelCommitOutcome }>;
+  channelTimelineEvict(
+    eviction: ChannelTimelineEvictArgs
+  ): Promise<WriteResult & { channelIds: string[]; hasMore: boolean }>;
+  channelTimelineStats(): Promise<{ channels: number; entries: number }>;
   writeQuery(
     context: {
       originOpId?: string;
@@ -246,6 +266,7 @@ export interface CacheEngine extends SyncEngine {
         opId: string;
         entityResolvers?: readonly EntityResolverWire[];
       };
+      channelCommit?: ChannelCommitArgs;
     },
     query: string,
     operationName: string | undefined,
@@ -259,7 +280,8 @@ export interface CacheEngine extends SyncEngine {
     variables: Record<string, unknown> | undefined,
     data: unknown,
     identity: string | undefined,
-    hydrationScope?: HydrationScope
+    hydrationScope?: HydrationScope,
+    channelCommit?: ChannelCommitArgs
   ): Promise<CacheEngineHydrationResult>;
   /**
    * `hydrateQuery` in two halves: `prepareHydrate` reads what the response
@@ -272,7 +294,8 @@ export interface CacheEngine extends SyncEngine {
     variables: Record<string, unknown> | undefined,
     data: unknown,
     identity: string | undefined,
-    hydrationScope?: HydrationScope
+    hydrationScope?: HydrationScope,
+    channelCommit?: ChannelCommitArgs
   ): Promise<void>;
   /**
    * Optional, after `prepareHydrate`: runs the kept hydrate's next projection

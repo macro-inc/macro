@@ -1,5 +1,9 @@
 import type { OperationResult } from '@urql/core';
-import { type CacheRevision, isCacheRevision } from '../protocol';
+import {
+  type CacheRevision,
+  type ChannelCommitOutcome,
+  isCacheRevision,
+} from '../protocol';
 
 /**
  * Where a result the normalized-cache exchange delivered came from. It lives
@@ -23,6 +27,11 @@ export type NormalizedCacheResultMetadata =
        * so the server read its answer after then.
        */
       requestedAt?: number;
+      /**
+       * What the context's channel commit did; undefined when nothing of it was
+       * stored. Never rejects. Present whenever the context made a commit.
+       */
+      channelCommit?: Promise<ChannelCommitOutcome | undefined>;
     }
   | { source: 'normalized-cache-hit' }
   | { source: 'normalized-cache-patch' }
@@ -43,13 +52,19 @@ export function normalizedCacheResultMetadata(
     return { source };
   }
   if (source !== 'live-network') return;
-  const { revision, persistence, cacheEffectsApplied, requestedAt } =
-    metadata as {
-      cacheEffectsApplied?: unknown;
-      revision?: unknown;
-      persistence?: unknown;
-      requestedAt?: unknown;
-    };
+  const {
+    revision,
+    persistence,
+    cacheEffectsApplied,
+    requestedAt,
+    channelCommit,
+  } = metadata as {
+    channelCommit?: unknown;
+    cacheEffectsApplied?: unknown;
+    revision?: unknown;
+    persistence?: unknown;
+    requestedAt?: unknown;
+  };
   return {
     source,
     ...(typeof cacheEffectsApplied === 'boolean'
@@ -60,6 +75,13 @@ export function normalizedCacheResultMetadata(
       ? { persistence: persistence as Promise<CacheRevision | undefined> }
       : {}),
     ...(typeof requestedAt === 'number' ? { requestedAt } : {}),
+    ...(isThenable(channelCommit)
+      ? {
+          channelCommit: channelCommit as Promise<
+            ChannelCommitOutcome | undefined
+          >,
+        }
+      : {}),
   };
 }
 

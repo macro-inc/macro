@@ -128,6 +128,14 @@ impl EngineHandle {
         Ok(state)
     }
 
+    /// [`Self::snapshot_write`] for work that only removes: it carries no
+    /// fetched content, so the session it was asked under does not matter.
+    pub(super) async fn unfenced_write(&self) -> Result<AccessGuard<'_, EngineState>, String> {
+        let mut state = self.inner.write().await;
+        self.resume_retirement(&mut state).await?;
+        Ok(state)
+    }
+
     /// [`Self::snapshot_write`] for a background command, which waits for
     /// waiting commands (see `access`).
     pub(super) async fn snapshot_background_write(

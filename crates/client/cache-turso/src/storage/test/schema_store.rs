@@ -2039,6 +2039,87 @@ fn a_store_derived_from_a_dropped_type_empties_with_its_coverage() {
     storage.try_close().unwrap();
 }
 
+/// [`OLD`] with channel messages, which the channel timeline derives from.
+const CHANNELS: &str = "type Query { thing: Thing note: Note message: GraphqlChannelMessage } type Mutation { rename(id: ID!): Thing edit(id: ID!): Note } type Thing { id: ID! value: String } type Note { id: ID! value: String } type GraphqlChannelMessage { id: ID! content: String }";
+
+fn hold_channel(storage: &TursoStorage) {
+    for sql in [
+        "INSERT INTO channel_timeline (record_key, channel_id, scope, sort_key, hidden, seq) VALUES ('GraphqlChannelMessage:1', 'c1', 'c:c1', '10', 0, 4)",
+        "INSERT INTO channel_removed (record_key, channel_id, seq) VALUES ('GraphqlChannelMessage:2', 'c1', 4)",
+        "INSERT INTO channel_coverage (channel_id, scope, start, end) VALUES ('c1', 'c:c1', '', '20')",
+        "INSERT INTO channel_sync (channel_id, seq, touched_at_ms) VALUES ('c1', 4, 1)",
+    ] {
+        raw_execute(storage, sql, Vec::new());
+    }
+}
+
+fn channel_rows(storage: &TursoStorage) -> i64 {
+    crate::storage::channel_timeline::TABLES
+        .iter()
+        .map(|table| count(storage, &format!("SELECT count(*) FROM {table}")))
+        .sum()
+}
+
+#[test]
+fn a_changed_channel_entry_type_takes_the_other_with_it() {
+    const ACTIVITIES: &str = "type Query { thing: Thing activity: GraphqlChannelTimelineActivity message: GraphqlChannelMessage } type Thing { id: ID! value: String } type GraphqlChannelMessage { id: ID! content: String } type GraphqlChannelTimelineActivity { id: ID! kind: String }";
+    let mut storage = TursoStorage::open_in_memory("scope").unwrap();
+    adopt(&storage, ACTIVITIES, &ProjectionInputs::none());
+    let held = ["Thing:1", "GraphqlChannelMessage:1"].map(|held| (key(held), record("held")));
+    block_on(storage.put_batch(held.into())).unwrap();
+    hold_channel(&storage);
+    let retyped = ACTIVITIES.replace("kind: String", "kind: Int");
+    let adoption = adopt(&storage, &retyped, &ProjectionInputs::none());
+    let Some(Tier::Types { changed, .. }) = &adoption.change else {
+        panic!("{:?}", adoption.change);
+    };
+    assert!(!changed.contains("GraphqlChannelMessage"), "{changed:?}");
+    let left = driver::query(
+        &storage.connection(),
+        "SELECT __typename FROM records WHERE __typename <> '__meta'",
+        vec![],
+    )
+    .unwrap();
+    let left = left.iter().map(|row| required_text(row, 0).unwrap());
+    assert_eq!(left.collect::<Vec<_>>(), ["Thing"]);
+    storage.try_close().unwrap();
+}
+
+#[test]
+fn dropped_channel_messages_take_their_rows_coverage_removals_and_watermark() {
+    let storage = TursoStorage::open_in_memory("scope").unwrap();
+    assert_eq!(
+        adopt(&storage, CHANNELS, &ProjectionInputs::none()).change,
+        None
+    );
+    hold_channel(&storage);
+    let unrelated = CHANNELS.replace(
+        "type Thing { id: ID! value: String }",
+        "type Thing { id: ID! value: Int }",
+    );
+    let adoption = adopt(&storage, &unrelated, &ProjectionInputs::none());
+    assert_eq!(adoption.change, types(&["Thing"], false));
+    assert_eq!(channel_rows(&storage), 4);
+
+    let retyped = unrelated.replace("content: String", "content: Int");
+    let adoption = adopt(&storage, &retyped, &ProjectionInputs::none());
+    let Some(Tier::Types { changed, .. }) = &adoption.change else {
+        panic!("{:?}", adoption.change);
+    };
+    assert!(changed.contains("GraphqlChannelMessage"), "{changed:?}");
+    assert_eq!(channel_rows(&storage), 0);
+
+    hold_channel(&storage);
+    let roots = retyped.replace(
+        "type Query {",
+        "schema { query: Root mutation: Mutation } type Root {",
+    );
+    let adoption = adopt(&storage, &roots, &ProjectionInputs::none());
+    assert_eq!(adoption.change, Some(Tier::Reset(ResetReason::Roots)));
+    assert_eq!(channel_rows(&storage), 0);
+    storage.try_close().unwrap();
+}
+
 /// Stores a completed streamed-sync lane and one member it delivered.
 fn sync_lane(storage: &TursoStorage) {
     for sql in [

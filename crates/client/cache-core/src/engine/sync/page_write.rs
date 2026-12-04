@@ -2,6 +2,7 @@
 
 use super::{PageContent, SyncApplied, SyncHooks, SyncPageWrite, SyncStateError, SyncWriteError};
 use crate::calendar::CalendarRangeStorage;
+use crate::channel_timeline::is_channel_entry;
 use crate::engine::{
     Engine, EngineError, HydrationWriteResult, NetworkWrite, WriteResult, live_query,
 };
@@ -125,13 +126,18 @@ where
             row: stored.encode()?,
             members,
         };
-        let result = if self.sync_page_needs_general_write().await? {
+        // Channel entries take the general write, whose admission compares
+        // their sequences with what is held; the fast path would merge an
+        // older read over a newer one.
+        let carries_channel = updates.keys().any(is_channel_entry);
+        let result = if carries_channel || self.sync_page_needs_general_write().await? {
             let input = NetworkWrite {
                 query: &query,
                 operation_name: Some(&declaration.operation_name),
                 variables: &page.variables,
                 data: &page.data,
                 identity: Some(&page.identity),
+                channel: None,
             };
             self.sync_write_page_general(input, &fenced, write).await?
         } else {
@@ -181,13 +187,16 @@ where
 
     /// Writes one page and its lane state in one storage transaction, doing
     /// only what a background page needs. Records still merge with what is
-    /// cached (screen loads write the same keys), and projections and live
-    /// queries see the write like any authoritative one. Left out, because
+    /// cached (screen loads write the same keys), the viewer keeps neither
+    /// its page wrappers nor its channel reads, as in the general write, and
+    /// projections and live queries see the write like any authoritative
+    /// one. Left out, because
     /// hosts publish a sync page only as "hydrated" with its revision and
     /// search buckets: the response projection, field changes, viewer
     /// fields, dependency fan-out, and new hot-tier entries (a background
     /// fill would evict the records open screens use; entries already hot are
-    /// refreshed). `sync_page_needs_general_write` said no layers compose.
+    /// refreshed). `sync_page_needs_general_write` said no layers compose and
+    /// the page carries no channel entry.
     async fn sync_write_page(
         &mut self,
         identity: &str,
@@ -203,6 +212,7 @@ where
         if self.current_identity().await?.is_none() {
             self.bind_identity(identity).await?;
         }
+        crate::page_retention::omit_channel_reads(&mut updates);
         crate::page_retention::omit_hydration_pages(&mut updates);
 
         let mut existing: HashMap<EntityKey<'static>, crate::value::Record> = HashMap::new();
@@ -297,6 +307,7 @@ where
                 field_changes: None,
                 identity_errors: Vec::new(),
                 unwritable_response: None,
+                channel: None,
                 revision,
                 revision_advanced,
                 search_changed_buckets: Some(search_changed_buckets),

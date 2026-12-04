@@ -35,7 +35,7 @@ import {
   NativeCacheUpgradeRequiredError,
 } from './tauri-host';
 
-type EventCallback = (event: { payload: Record<string, unknown> }) => void;
+type EventCallback = (event: { payload: unknown }) => void;
 
 const filterArgs: EntityFilterCacheArgs = {
   filters: {},
@@ -1429,6 +1429,10 @@ describe('createTauriCacheHost', () => {
       event: 'mutation-settled',
       payload: { transactionId: '1', status: 'committed' },
     },
+    {
+      event: 'channels-changed',
+      payload: [{ channelId: 'c1', kind: 'changed' }],
+    },
   ])(
     'flushes invalidations before $event observers run',
     ({ event, payload }) => {
@@ -1441,6 +1445,7 @@ describe('createTauriCacheHost', () => {
       });
       host.onCacheGenerationChanged(() => seen.push('generation'));
       host.onMutationSettled(() => seen.push('settled'));
+      host.onChannelChanged(() => seen.push('channel'));
       eventCallbacks.get('graphql-cache://ops-affected')!({
         payload: { opIds: [`${host.clientId}:5`] },
       });
@@ -1461,6 +1466,25 @@ describe('createTauriCacheHost', () => {
       payload: { revision: INITIAL_CACHE_REVISION },
     });
     expect(calls).toBe(1);
+  });
+
+  it('delivers each channel a native transaction changed', async () => {
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    const seen = vi.fn();
+    host.onChannelChanged(seen);
+    await Promise.resolve();
+
+    const changes = [
+      { channelId: 'c1', kind: 'changed' },
+      { channelId: 'c2', kind: 'reset' },
+    ];
+    const notify = eventCallbacks.get('graphql-cache://channels-changed')!;
+    notify({ payload: changes });
+    expect(seen.mock.calls).toEqual(changes.map((change) => [change]));
+
+    host.dispose();
+    notify({ payload: changes });
+    expect(seen).toHaveBeenCalledTimes(2);
   });
 
   it.each([undefined, 'DRAFT_ALREADY_SENT'])(
@@ -1853,6 +1877,219 @@ describe('createTauriCacheHost', () => {
     } finally {
       process.off('unhandledRejection', record);
     }
+  });
+
+  describe('channel timelines', () => {
+    const pageArgs = { channelId: 'c1', limit: 50 };
+    const page = {
+      kind: 'page',
+      revision: '4',
+      covered: true,
+      keys: ['GraphqlChannelMessage:m1'],
+      olderCursor: null,
+      newerCursor: null,
+      seq: '7',
+      optimistic: false,
+    };
+    const write = {
+      revision: '5',
+      revisionAdvanced: true,
+      changed: ['GraphqlChannelMessage:m1'],
+      affectedOps: [],
+      reset: false,
+    };
+
+    const outcome = { channelId: 'c1', seq: '8', outcome: 'applied' as const };
+
+    it('sends a commit with the response it describes and returns what it did', async () => {
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command === 'graphql_cache_write')
+          return { ...write, channel: outcome };
+        if (command === 'graphql_cache_hydrate')
+          return { kind: 'void', revision: '5', channel: outcome };
+        return null;
+      });
+      const host = createTauriCacheHost({ scope: 'channel-native-write' });
+      const args = {
+        generation: TEST_AUTHORITY_GENERATION,
+        query: '{ user { id } }',
+        data: {},
+      };
+      const channelCommit = { channelId: 'c1', seq: '8' };
+      const sent = (command: string) =>
+        JSON.stringify(
+          invokeMock.mock.calls.findLast(([name]) => name === command)?.[1]
+        );
+      try {
+        await expect(
+          host.writeQuery({ ...args, channelCommit })
+        ).resolves.toMatchObject({ channel: outcome });
+        expect(sent('graphql_cache_write')).toContain(
+          JSON.stringify({ channelCommit }).slice(1, -1)
+        );
+        await expect(
+          host.hydrateQuery({ ...args, channelCommit })
+        ).resolves.toMatchObject({ channel: outcome });
+        expect(sent('graphql_cache_hydrate')).toContain(
+          JSON.stringify({ channelCommit }).slice(1, -1)
+        );
+        await host.hydrateQuery(args);
+        expect(sent('graphql_cache_hydrate')).not.toContain('channelCommit');
+      } finally {
+        host.dispose();
+      }
+    });
+
+    it('reads pages, commits, evicts and counts through native commands', async () => {
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command === 'graphql_cache_channel_timeline') return page;
+        if (command === 'graphql_cache_channel_timeline_commit')
+          return { ...write, channel: outcome };
+        if (command === 'graphql_cache_channel_timeline_evict')
+          return { ...write, channelIds: ['c1'], hasMore: false };
+        if (command === 'graphql_cache_channel_timeline_stats')
+          return { channels: 2, entries: 90 };
+        return null;
+      });
+      const host = createTauriCacheHost({ scope: 'channel-native' });
+      try {
+        await expect(host.channelTimeline(pageArgs)).resolves.toEqual(page);
+        expect(invokeMock).toHaveBeenLastCalledWith(
+          'graphql_cache_channel_timeline',
+          { request: pageArgs }
+        );
+        const commit = {
+          channelId: 'c1',
+          seq: '8',
+          watermark: { kind: 'advance' as const, from: '7' },
+        };
+        await expect(
+          host.channelTimelineCommit(commit, TEST_AUTHORITY_GENERATION)
+        ).resolves.toEqual({
+          kind: 'committed',
+          revision: '5',
+          changed: ['GraphqlChannelMessage:m1'],
+          channel: outcome,
+        });
+        expect(invokeMock).toHaveBeenLastCalledWith(
+          'graphql_cache_channel_timeline_commit',
+          { commit, generation: TEST_AUTHORITY_GENERATION }
+        );
+        const eviction = { touchedBeforeMs: 10, maxChannels: 5 };
+        await expect(host.channelTimelineEvict(eviction)).resolves.toEqual({
+          kind: 'evicted',
+          revision: '5',
+          changed: ['GraphqlChannelMessage:m1'],
+          channelIds: ['c1'],
+          hasMore: false,
+        });
+        expect(invokeMock).toHaveBeenLastCalledWith(
+          'graphql_cache_channel_timeline_evict',
+          { eviction }
+        );
+        await expect(host.channelTimelineStats()).resolves.toEqual({
+          kind: 'stats',
+          channels: 2,
+          entries: 90,
+        });
+      } finally {
+        host.dispose();
+      }
+    });
+
+    it('opens its requests in the context it was called in', async () => {
+      const host = createTauriCacheHost({ scope: 'channel-trace' });
+      // The caller's context lasts only until its first await, as in a
+      // browser; `active` is the context a span would open in.
+      let callerContext: string | undefined;
+      let active: string | undefined;
+      const openedIn: (string | undefined)[] = [];
+      const span = Telemetry.span.bind(Telemetry);
+      try {
+        await host.readQuery({ query: '{ x }' });
+        vi.spyOn(Telemetry, 'span').mockImplementation(((
+          ...args: Parameters<typeof span>
+        ) => {
+          openedIn.push(active);
+          return span(...args);
+        }) as typeof Telemetry.span);
+        vi.spyOn(Telemetry, 'captureContext').mockImplementation(() => {
+          const captured = callerContext;
+          return {
+            run: (work) => {
+              active = captured;
+              try {
+                return work();
+              } finally {
+                active = undefined;
+              }
+            },
+          };
+        });
+        invokeMock.mockResolvedValue(page);
+
+        callerContext = 'caller';
+        const answer = host.channelTimeline(pageArgs);
+        callerContext = undefined;
+        await answer;
+
+        expect(openedIn).toEqual(['caller']);
+      } finally {
+        host.dispose();
+      }
+    });
+
+    it('reports old native binaries as unsupported and stops probing them', async () => {
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command === 'graphql_cache_channel_timeline')
+          throw 'Command graphql_cache_channel_timeline not found';
+        return null;
+      });
+      const host = createTauriCacheHost({ scope: 'old-native-channel' });
+      try {
+        const unsupported = { kind: 'unsupported' };
+        await expect(host.channelTimeline(pageArgs)).resolves.toEqual(
+          unsupported
+        );
+        await expect(
+          host.channelTimelineCommit(
+            { channelId: 'c1', reset: true },
+            TEST_AUTHORITY_GENERATION
+          )
+        ).resolves.toEqual(unsupported);
+        await expect(
+          host.channelTimelineEvict({ touchedBeforeMs: 1, maxChannels: 1 })
+        ).resolves.toEqual(unsupported);
+        await expect(host.channelTimelineStats()).resolves.toEqual(unsupported);
+        expect(
+          invokeMock.mock.calls.filter(([command]) =>
+            String(command).startsWith('graphql_cache_channel_')
+          )
+        ).toHaveLength(1);
+      } finally {
+        host.dispose();
+      }
+    });
+
+    it('does not mistake other channel failures for a missing command', async () => {
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command === 'graphql_cache_channel_timeline')
+          throw 'channel timeline window is malformed';
+        return null;
+      });
+      const host = createTauriCacheHost({ scope: 'channel-error' });
+      try {
+        await expect(host.channelTimeline(pageArgs)).rejects.toThrow(
+          'channel timeline window is malformed'
+        );
+        invokeMock.mockImplementation(async (command: string) =>
+          command === 'graphql_cache_channel_timeline' ? page : null
+        );
+        await expect(host.channelTimeline(pageArgs)).resolves.toEqual(page);
+      } finally {
+        host.dispose();
+      }
+    });
   });
 
   describe('calendar ranges', () => {

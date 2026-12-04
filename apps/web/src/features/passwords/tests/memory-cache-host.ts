@@ -430,6 +430,18 @@ export function createMemoryCacheHost(schema: GraphQLSchema): MemoryCacheHost {
     async calendarCommit() {
       return { kind: 'unsupported' };
     },
+    async channelTimeline() {
+      return { kind: 'unsupported' };
+    },
+    async channelTimelineCommit() {
+      return { kind: 'unsupported' };
+    },
+    async channelTimelineEvict() {
+      return { kind: 'unsupported' };
+    },
+    async channelTimelineStats() {
+      return { kind: 'unsupported' };
+    },
     async writeQuery(args) {
       if (args.opKey !== undefined) watched.add(args.opKey);
       write(
@@ -582,6 +594,9 @@ export function createMemoryCacheHost(schema: GraphQLSchema): MemoryCacheHost {
       return () => undefined;
     },
     onCacheGenerationChanged() {
+      return () => undefined;
+    },
+    onChannelChanged() {
       return () => undefined;
     },
     onMutationSettled(listener) {

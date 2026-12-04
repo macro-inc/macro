@@ -141,6 +141,7 @@ async fn write(
                 variables,
                 data,
                 identity: Some(VIEWER),
+                channel: None,
             },
             projections,
         )

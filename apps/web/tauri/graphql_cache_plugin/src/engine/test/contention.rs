@@ -210,6 +210,7 @@ impl Lane {
                                 data,
                                 Some(identity),
                                 Some(scope),
+                                None,
                             )
                             .await
                             .map(drop)
@@ -287,6 +288,7 @@ impl Lane {
                                     variables: op.variables,
                                     data,
                                     identity: Some(identity),
+                                    channel_commit: None,
                                 })
                                 .await
                                 .map(drop)
@@ -298,6 +300,7 @@ impl Lane {
                                     op.variables,
                                     data,
                                     Some(identity),
+                                    None,
                                     None,
                                 )
                                 .await

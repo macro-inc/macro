@@ -23,6 +23,7 @@ fn threads(limit: u32, id: &str, read: bool) -> WriteRequest {
             {"__typename": "GraphqlSoupEmailThread", "id": id, "isRead": read}
         ]}}}),
         identity: None,
+        channel_commit: None,
     }
 }
 
@@ -332,6 +333,7 @@ fn a_hydrate_gives_way_to_a_command_that_queued_while_it_ran() {
             page.data,
             None,
             None,
+            None,
         ));
         assert!(
             poll_once(hydrate.as_mut(), noop).is_pending(),
@@ -366,6 +368,7 @@ fn a_hydrate_that_gave_way_to_a_schema_install_still_lands() {
             page.variables,
             page.data,
             Some("user-1".into()),
+            None,
             None,
         ));
         assert!(

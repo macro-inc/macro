@@ -55,6 +55,10 @@ const STEPS: &[StorageUpgradeStep] = &[
         from: 13,
         apply: &upgrade_13_to_14,
     },
+    StorageUpgradeStep {
+        from: 14,
+        apply: &upgrade_14_to_15,
+    },
 ];
 
 const _: () = assert!(
@@ -202,12 +206,32 @@ fn upgrade_13_to_14(connection: &Db) -> Result<(), TursoStorageError> {
     Ok(())
 }
 
+/// Storage 15 adds the channel timeline's rows, fetched stretches and sync
+/// state, all empty: no build before it stored any.
+pub(super) const UPGRADE_14_TO_15: [&str; 7] = [
+    "CREATE TABLE channel_timeline (record_key TEXT PRIMARY KEY, channel_id TEXT NOT NULL, scope TEXT NOT NULL, sort_key TEXT NOT NULL, hidden INTEGER NOT NULL, seq INTEGER NOT NULL)",
+    "CREATE INDEX channel_timeline_scan_idx ON channel_timeline(scope, hidden, sort_key, record_key)",
+    "CREATE INDEX channel_timeline_channel_idx ON channel_timeline(channel_id, record_key)",
+    "CREATE TABLE channel_removed (record_key TEXT PRIMARY KEY, channel_id TEXT NOT NULL, seq INTEGER NOT NULL)",
+    "CREATE INDEX channel_removed_channel_idx ON channel_removed(channel_id, seq, record_key)",
+    "CREATE TABLE channel_coverage (channel_id TEXT NOT NULL, scope TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, PRIMARY KEY (channel_id, scope, start))",
+    "CREATE TABLE channel_sync (channel_id TEXT PRIMARY KEY, seq INTEGER, touched_at_ms INTEGER NOT NULL)",
+];
+
+fn upgrade_14_to_15(connection: &Db) -> Result<(), TursoStorageError> {
+    for sql in UPGRADE_14_TO_15 {
+        driver::execute(connection, sql, Vec::new())?;
+    }
+    Ok(())
+}
+
 /// Hooks that stop an upgrade between steps, for tests and the differential
 /// fuzzer. Not part of the production build.
 #[cfg(any(test, feature = "migration-test-hooks"))]
 pub mod test_hooks {
     use super::super::{
-        QUICK_ACCESS_PROJECTION_VERSION_KEY, TursoStorage, page_retention, people_sql, text,
+        QUICK_ACCESS_PROJECTION_VERSION_KEY, TursoStorage, channel_timeline, page_retention,
+        people_sql, text,
     };
     use super::Db;
     use crate::{TursoStorageError, driver};
@@ -235,8 +259,45 @@ pub mod test_hooks {
         ];
     }
 
+    /// Drops everything the 14 to 15 step and the open after it add.
+    fn drop_storage_15(connection: &Db) -> Result<(), TursoStorageError> {
+        for table in channel_timeline::TABLES {
+            driver::execute(
+                connection,
+                &crate::sql!("DROP TABLE {table}", table),
+                Vec::new(),
+            )?;
+        }
+        driver::execute(
+            connection,
+            "DELETE FROM meta WHERE key = ?1",
+            vec![text(channel_timeline::PROJECTION_VERSION_KEY)],
+        )
+        .map(drop)
+    }
+
+    /// Rewrites a database of this build as the last storage 14 build left
+    /// it: the inverse of the 14 to 15 step.
+    pub fn rewrite_as_storage_14(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
+        storage.require_healthy()?;
+        let connection = storage.connection();
+        storage.latch_result(driver::write_transaction(
+            &connection,
+            driver::Durability::Cache,
+            || {
+                drop_storage_15(&connection)?;
+                driver::execute(
+                    &connection,
+                    "UPDATE meta SET value = '14' WHERE key = 'storage_schema_version'",
+                    Vec::new(),
+                )
+                .map(drop)
+            },
+        ))
+    }
+
     /// Rewrites a database of this build as the last storage 12 build left
-    /// it: the inverse of the 12 to 14 steps.
+    /// it: the inverse of the 12 to 15 steps.
     pub fn rewrite_as_storage_12(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
         storage.require_healthy()?;
         let connection = storage.connection();
@@ -244,6 +305,7 @@ pub mod test_hooks {
             &connection,
             driver::Durability::Cache,
             || {
+                drop_storage_15(&connection)?;
                 for sql in [
                     "DROP TABLE sync_members",
                     "DROP TABLE sync_lanes",
@@ -259,7 +321,7 @@ pub mod test_hooks {
 
     /// Rewrites a database of this build as the last storage 11 build left
     /// it, so a test can open it as a file an older build left behind: the
-    /// inverse of the 11 to 13 steps, plus every part of
+    /// inverse of the 11 to 15 steps, plus every part of
     /// [`Storage11DerivedState`], so opening the rewrite rebuilds all three, as
     /// opening a real storage 11 file does. Page compaction then finds pages
     /// already in the newer shape, so the rewrite costs a lower bound of a real
@@ -268,6 +330,7 @@ pub mod test_hooks {
         storage.require_healthy()?;
         let connection = storage.connection();
         storage.latch_result(driver::write_transaction(&connection, driver::Durability::Cache, || {
+            drop_storage_15(&connection)?;
             for sql in [
                 "DROP TABLE sync_members",
                 "DROP TABLE sync_lanes",
@@ -287,7 +350,7 @@ pub mod test_hooks {
     }
 
     /// Rewrites a database of this build as the last storage 13 build left
-    /// it: the inverse of the 13 to 14 step.
+    /// it: the inverse of the 13 to 15 steps.
     pub fn rewrite_as_storage_13(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
         storage.require_healthy()?;
         let connection = storage.connection();
@@ -295,6 +358,7 @@ pub mod test_hooks {
             &connection,
             driver::Durability::Cache,
             || {
+                drop_storage_15(&connection)?;
                 for sql in [
                     "DROP TABLE sync_members",
                     "DROP TABLE sync_lanes",

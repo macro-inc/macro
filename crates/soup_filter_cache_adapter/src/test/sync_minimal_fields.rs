@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::mail::ProjectionError;
-use cache_core::engine::Engine;
+use cache_core::engine::{Engine, NetworkWrite};
 use cache_core::predicate::{PredicateQueryResult, ProjectionMutation};
 use cache_core::store::Storage;
 use cache_core::sync::{SyncApplied, SyncHooks, SyncPageWrite, SyncStartArgs};
@@ -547,11 +547,14 @@ fn a_synced_page_writes_what_hydrating_it_writes() {
         .unwrap();
         let result = hydrated
             .hydrate_query_with_projections(
-                &query,
-                operation,
-                &variables(),
-                &data,
-                Some(VIEWER),
+                NetworkWrite {
+                    query: &query,
+                    operation_name: operation,
+                    variables: &variables(),
+                    data: &data,
+                    identity: Some(VIEWER),
+                    channel: None,
+                },
                 projections,
             )
             .await

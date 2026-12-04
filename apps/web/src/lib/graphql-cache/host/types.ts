@@ -21,6 +21,14 @@ import type {
   CalendarCommitCacheResult,
   CalendarRangeCacheArgs,
   CalendarRangeCacheResult,
+  ChannelChange,
+  ChannelCommitArgs,
+  ChannelTimelineCacheArgs,
+  ChannelTimelineCacheResult,
+  ChannelTimelineCommitCacheResult,
+  ChannelTimelineEvictArgs,
+  ChannelTimelineEvictCacheResult,
+  ChannelTimelineStatsCacheResult,
   ClaimedMutation,
   CommitOptimisticWriteResult,
   DeferOptimisticWriteResult,
@@ -92,6 +100,8 @@ export interface CacheWriteArgs extends Omit<CacheReadArgs, 'priority'> {
   registerDependencies?: boolean;
   /** Opaque session tag; see protocol.ts `identity`. */
   identity?: string;
+  /** What the response proves about a channel; stored in its transaction. */
+  channelCommit?: ChannelCommitArgs;
   /**
    * A query result nobody waits for. The native host refuses it with
    * `CacheWriteSupersededError` when a mutation that committed after it was
@@ -107,7 +117,7 @@ export interface CacheHydrateArgs
 }
 
 export interface EnqueueOptimisticMutationArgs
-  extends Omit<CacheWriteArgs, 'background'> {
+  extends Omit<CacheWriteArgs, 'channelCommit' | 'background'> {
   /** Caller-supplied RFC UUID used for explicit safe coalescing. */
   uuid: string;
   /** Opaque durable client correlation; never included in GraphQL variables. */
@@ -223,6 +233,21 @@ export interface CacheHost {
     args: CalendarCommitArgs,
     generation: string
   ): Promise<CalendarCommitCacheResult>;
+  /** Answers one channel or thread page from the local timeline index. */
+  channelTimeline(
+    args: ChannelTimelineCacheArgs
+  ): Promise<ChannelTimelineCacheResult>;
+  /** Applies a channel commit that comes with no response. */
+  channelTimelineCommit(
+    args: ChannelCommitArgs,
+    generation: string
+  ): Promise<ChannelTimelineCommitCacheResult>;
+  /** Removes the channels opened longest ago with their cached messages. */
+  channelTimelineEvict(
+    args: ChannelTimelineEvictArgs
+  ): Promise<ChannelTimelineEvictCacheResult>;
+  /** Counts the channels and entries the timeline index holds. */
+  channelTimelineStats(): Promise<ChannelTimelineStatsCacheResult>;
   writeQuery(args: CacheWriteArgs): Promise<WriteResult>;
   /**
    * Stores a background query response and returns only fields not marked
@@ -262,7 +287,7 @@ export interface CacheHost {
   commitOptimisticWrite(
     transactionId: string,
     claim: MutationClaim,
-    args: CacheWriteArgs
+    args: Omit<CacheWriteArgs, 'channelCommit'>
   ): Promise<CommitOptimisticWriteResult>;
   /** Permanently fails a claimed mutation and drops its optimistic layer. */
   rollbackOptimisticWrite(
@@ -302,6 +327,12 @@ export interface CacheHost {
   onCacheGenerationChanged(
     cb: (change: CacheGenerationChange) => void
   ): () => void;
+
+  /** Reports, in every tab, each channel whose timeline a stored transaction
+   * changed: a commit, a stamped write, an eviction, a reset, or an optimistic
+   * write queued, settled or rolled back. Clearing the cache is reported by
+   * onCacheGenerationChanged instead. */
+  onChannelChanged(cb: (change: ChannelChange) => void): () => void;
 
   /**
    * The cache's owner answers again: after the host starts, after an owner
