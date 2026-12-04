@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-04-pr13717-keep-the-redesigned-drive-header-s-new-and-search-on-screen.md
+  s_1b70015cfa73f5::t_25f71ec7d870dc 1-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ced761e2e2665242fdeeac8d242583565951304d",
+  "prompts": {},
+  "sessions": {
+    "s_1b70015cfa73f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "432808e1-59be-4478-a4d5-76d3f7c20176",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
