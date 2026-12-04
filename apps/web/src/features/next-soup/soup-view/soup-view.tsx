@@ -141,7 +141,10 @@ import { searchViewTips } from './search-tips';
 import { SoupEntitySelectionToolbar } from './soup-entity-selection-toolbar';
 import { SoupGroupContinuation } from './soup-group-continuation';
 import { useSoupNavigationHotkeys } from './use-soup-navigation-hotkeys';
-import { useSoupViewHotkeys } from './use-soup-view-hotkeys';
+import {
+  createKeyboardReturn,
+  useSoupViewHotkeys,
+} from './use-soup-view-hotkeys';
 
 export const DefaultGroupHeader = (
   props: GroupHeaderProps & { highlighted?: boolean; icon?: JSX.Element }
@@ -668,7 +671,9 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     searchText,
     featuredIds,
     moreChatCount,
+    shownChatIds,
     showMoreChats,
+    hideMoreChats,
     isSearchServiceLoading,
     isLocalSearchSettling,
     isKeptSearchRow,
@@ -704,6 +709,19 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   });
   // Where Search says the next results are loading: above the rows it keeps.
   const searchingAtTop = () => currentView() === 'search' && !isTouchDevice();
+  // Keyboard focus moves to the best match the chats fold under, where the
+  // row that lists them again sits.
+  const foldChats = () => {
+    const shown = shownChatIds();
+    const under = featuredIds()
+      .filter((id) => !shown.includes(id))
+      .at(-1);
+    hideMoreChats();
+    const target = under ? soup.navigate.toId(under) : undefined;
+    if (target)
+      virtualizerHandle()?.scrollToIndex(target.index, { align: 'nearest' });
+    panel.panelRef()?.focus({ preventScroll: true });
+  };
 
   const narrowLayout = createMemo<NarrowLayoutVariant>(() => {
     const view = currentView();
@@ -827,6 +845,9 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   // scope). Most handlers are disposed with SoupViewList, but j/k intentionally
   // remain on the split scope so an entity opened from the list can continue to
   // drive list navigation and update the split content.
+  const bringKeyboardIn = createKeyboardReturn(soupViewRef, () =>
+    localEntityListRef()
+  );
   useSoupNavigationHotkeys({
     scopeId: scopeId(),
     soup,
@@ -841,6 +862,12 @@ const SoupViewListContent = (props: SoupViewListProps) => {
       load: fetchNextGroupPage,
       isLoading: isFetchingGroupPage,
       failed: (groupKey) => Boolean(groupPageError(groupKey)),
+    },
+    bringKeyboardIn,
+    search: {
+      active: () => currentView() === 'search',
+      shownChatIds,
+      foldChats,
     },
   });
 
@@ -886,6 +913,8 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     onOpenProject: props.onOpenProject,
     onOpenEntity: props.onOpenEntity,
     isKeptRow: isKeptSearchRow,
+    rows: () => localEntityListRef(),
+    bringKeyboardIn,
   });
 
   // Create markDone action for swipe/click handlers
@@ -1668,13 +1697,19 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                                 <Show
                                   when={
                                     i() === featuredCount() - 1 &&
-                                    moreChatCount() > 0
+                                    (moreChatCount() > 0 ||
+                                      shownChatIds().length > 0)
                                   }
                                 >
                                   <SearchMoreChats
                                     count={moreChatCount()}
+                                    expanded={shownChatIds().length > 0}
                                     rowFamily={rowEntry().family}
-                                    onShow={() => {
+                                    onToggle={() => {
+                                      if (shownChatIds().length > 0) {
+                                        foldChats();
+                                        return;
+                                      }
                                       // Keyboard focus moves to the first chat
                                       // shown, where this row was.
                                       const index = i() + 1;
@@ -1748,6 +1783,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
             selected={soup.selection.selected()}
             onClose={soup.selection.clear}
             onClear={soup.selection.clear}
+            list={soupViewRef}
           />
         </Show>
       </div>

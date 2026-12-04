@@ -5,7 +5,7 @@ export class BookingRejectedError extends Error {}
 export class RescheduleRefusedError extends Error {}
 
 /**
- * Why a booking receipt could not be shown: its link names no booking a
+ * Why a booking page or receipt could not be shown: its link names nothing a
  * guest can open, or the read never got an answer it could use.
  */
-export type ReceiptFailure = 'invalid-link' | 'unreachable';
+export type LinkFailure = 'invalid-link' | 'unreachable';

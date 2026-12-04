@@ -21,7 +21,13 @@ word docs, Illustrator/Photoshop files).
   the version its upload was signed for, by the upload finalizer's rule
   (`upload_alone_makes_ready`). Markdown and Word stay with the finalizer.
 - `src/domain/content.rs`: document content storage model (markdown vs legacy
-  Office formats, S3 locations).
+  Office formats, S3 locations) and lifecycle: `unknown`, `pending`, `ready`,
+  or `failed` with a `failure` reason (`"contentFailure"`, set exactly when
+  `"contentState"` is `failed`, which a DB check enforces). Every statement
+  that writes `"contentState"` writes `"contentFailure"` too (NULL unless
+  failed), or the check rejects it on a failed row: `set_document_content`,
+  `mark_document_uploaded`, `ready_imported_document`, the markdown backfill,
+  `macro_db_client::docx_unzip::update_uploaded_status` and seed_cli.
 - `src/domain/docx_export.rs`: DOCX export readiness policy; empty parts mean
   extraction is pending. Its entry point requires a checked document receipt.
 - Native Canvas creation follows markdown: metadata → canonical shared snapshot →
@@ -129,6 +135,7 @@ word docs, Illustrator/Photoshop files).
   outbound capability.
 - Create tasks with explicit title pins by passing property definition IDs through `MarkdownSubtype::Task`; `MarkdownInitializationOptions` carries optional pins across the domain ports, leaving omitted pins implicit and preserving explicit empty lists.
 - Persist explicitly pinned empty fields as task-owned null assignments so every authorized task viewer can resolve them.
+- Replay-safe task creation uses `DocumentCreator::create_task_replay_safe` with a caller-supplied ID and serialized attempts. It validates existing task ownership and subtype, awaits durable snapshot persistence even with a detached initializer, strictly applies values and blank pins, then marks content ready; ready retries never rewrite task edits.
 - Create a document from a Notion page: `DocumentCreator::create_notion_markdown`
   (`src/domain/create.rs`) with a `NotionMarkdown` (`src/domain/notion_markdown.rs`);
   lexical-service converts it through `MarkdownInitializationPort::initialize_existing_notion`

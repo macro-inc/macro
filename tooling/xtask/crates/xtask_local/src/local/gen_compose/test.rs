@@ -228,7 +228,7 @@ fn every_instance_runs_the_content_tagged_images() {
 fn sync_service_inputs_cover_its_closure_only() {
     let inputs = sync_service_inputs().unwrap();
     assert!(inputs.iter().any(|path| path == "Cargo.lock"));
-    assert!(inputs.iter().any(|path| path == "services/sync-service"));
+    assert!(inputs.iter().any(|path| path == "services/sync_service"));
     assert!(
         !inputs
             .iter()

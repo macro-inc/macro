@@ -27,6 +27,7 @@ use axum::{
 };
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use bot_id::BotId;
+use brain_gateway::domain::rejection::{REFUSAL_HEADER, RefusalCode};
 use computer_id::ComputerId;
 use futures::StreamExt;
 use tracing::{Instrument, Span, field::Empty};
@@ -161,6 +162,9 @@ pub(super) struct AnthropicBrains {
     pub(super) wakes: Arc<dyn crate::teammates::WakeStamper>,
     /// Where the answer's end stamp runs; shutdown waits for it.
     pub(super) tasks: tokio_util::task::TaskTracker,
+    /// Where a brain message refused because the payer is out of AI credits
+    /// pauses its teammate.
+    pub(super) credit_pauses: Arc<dyn crate::teammates::CreditPauseRecorder>,
 }
 
 impl<Sessions, Computers> GatewayState<Sessions, Computers> {
@@ -320,6 +324,7 @@ async fn unsupported() -> Response {
         kind: "not_found_error",
         outcome: "unsupported_endpoint",
         retry_after_seconds: None,
+        refusal: None,
         message: "Macro's Anthropic gateway serves only /v1/messages and /v1/messages/count_tokens"
             .into(),
     }
@@ -388,7 +393,8 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
                 team_id: brain.team_id,
             });
         }
-        (brain.user_id, None)
+        // An agent's model calls are its creator's AI usage, kept per agent.
+        (brain.payer, None)
     } else {
         let session = authenticate(state.sessions.as_ref(), &parts.headers).await?;
         span.record("agent.session.id", tracing::field::display(session.id));
@@ -423,14 +429,26 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
 
     let api_key = state.api_key.as_ref().ok_or(Rejection::NOT_CONFIGURED)?;
     if endpoint == Endpoint::Messages {
-        state
-            .admission
-            .admit(&owner, AiFeature::AgentSession)
-            .await
-            .map_err(|error| {
-                span.record("anthropic_gateway.admission", "denied");
-                Rejection::from_admission(error)
-            })?;
+        if let Err(error) = state.admission.admit(&owner, AiFeature::AgentSession).await {
+            span.record("anthropic_gateway.admission", "denied");
+            // A teammate refused for credits is paused, and told so by code.
+            return Err(match (&state.brains, &brain_agent) {
+                (Some(brains), Some(agent)) => {
+                    match crate::teammates::refused_for_credits(
+                        brains.credit_pauses.as_ref(),
+                        agent,
+                        &owner,
+                        error,
+                    )
+                    .await
+                    {
+                        Some(reason) => Rejection::out_of_credits(reason),
+                        None => Rejection::from_admission(error),
+                    }
+                }
+                _ => Rejection::from_admission(error),
+            });
+        }
         span.record("anthropic_gateway.admission", "accepted");
     }
     // The call's start; its answer's end is stamped when its meter drops.
@@ -506,7 +524,12 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
 
     let meter = (endpoint == Endpoint::Messages).then(|| UsageMeter {
         recorder: state.recorder.clone(),
-        context: UsageContext::new(AiFeature::AgentSession, owner).with_entity(entity),
+        context: match &brain_agent {
+            Some(agent) => UsageContext::new(AiFeature::AgentSession, owner)
+                .with_entity(entity)
+                .with_agent_user(agent.clone()),
+            None => UsageContext::new(AiFeature::AgentSession, owner).with_entity(entity),
+        },
         model: model.pricing_id(),
         usage: TokenUsage::default(),
         span: span.clone(),
@@ -845,6 +868,8 @@ struct Rejection {
     message: std::borrow::Cow<'static, str>,
     /// Sent as `Retry-After`, so the client backs off and retries.
     retry_after_seconds: Option<u64>,
+    /// Sent as `x-macro-refusal`, for a refusal a runtime acts on.
+    refusal: Option<RefusalCode>,
 }
 
 impl Rejection {
@@ -853,6 +878,7 @@ impl Rejection {
         kind: "authentication_error",
         outcome: "unauthenticated",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed(
             "send the agent teammate's Macro API key as `Authorization: Bearer`",
         ),
@@ -863,6 +889,7 @@ impl Rejection {
         kind: "authentication_error",
         outcome: "unauthenticated",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed(
             "send the agent session's Macro token as `Authorization: Bearer`",
         ),
@@ -875,6 +902,7 @@ impl Rejection {
         kind: "permission_error",
         outcome: "agent_teammates_off",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed("agent teammates are not enabled for this agent"),
     };
 
@@ -885,6 +913,7 @@ impl Rejection {
         kind: "permission_error",
         outcome: "not_on_a_computer",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed(
             "Macro's Anthropic gateway serves only sessions on a Macro computer",
         ),
@@ -895,6 +924,7 @@ impl Rejection {
         kind: "api_error",
         outcome: "not_configured",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed("Macro's Anthropic gateway has no API key configured"),
     };
 
@@ -903,6 +933,7 @@ impl Rejection {
         kind: "api_error",
         outcome: "upstream_unreachable",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed("Anthropic could not be reached"),
     };
 
@@ -916,6 +947,7 @@ impl Rejection {
                 "a person is driving this agent's computer; retry after they hand it back",
             ),
             retry_after_seconds: Some(retry_after.as_secs()),
+            refusal: None,
         }
     }
 
@@ -925,6 +957,7 @@ impl Rejection {
             kind: "invalid_request_error",
             outcome: "invalid_request",
             retry_after_seconds: None,
+            refusal: None,
             message: message.into(),
         }
     }
@@ -939,6 +972,7 @@ impl Rejection {
             kind: "invalid_request_error",
             outcome: "model_not_allowed",
             retry_after_seconds: None,
+            refusal: None,
             message: format!(
                 "model `{model}` is not available on Macro credits; use one of: {}",
                 allowed.join(", ")
@@ -953,7 +987,22 @@ impl Rejection {
             kind: "permission_error",
             outcome: "forbidden",
             retry_after_seconds: None,
+            refusal: None,
             message: message.into(),
+        }
+    }
+
+    /// A teammate whose payer is out of AI credits: the code leads the
+    /// message, where Claude Code and Pi surface it, and names the
+    /// `x-macro-refusal` header.
+    fn out_of_credits(reason: ai_billing::DenyReason) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            kind: "permission_error",
+            outcome: RefusalCode::OutOfAiCredits.as_str(),
+            retry_after_seconds: None,
+            refusal: Some(RefusalCode::OutOfAiCredits),
+            message: brain::BrainRefusal::out_of_credits_message(reason).into(),
         }
     }
 
@@ -964,6 +1013,7 @@ impl Rejection {
                 kind: "permission_error",
                 outcome: "admission_denied",
                 retry_after_seconds: None,
+                refusal: None,
                 message: error.to_string().into(),
             },
             AiAdmissionError::Unavailable => Self {
@@ -971,6 +1021,7 @@ impl Rejection {
                 kind: "api_error",
                 outcome: "admission_unavailable",
                 retry_after_seconds: None,
+                refusal: None,
                 message: error.to_string().into(),
             },
         }
@@ -991,6 +1042,12 @@ impl IntoResponse for Rejection {
             response
                 .headers_mut()
                 .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        }
+        if let Some(code) = self.refusal {
+            response.headers_mut().insert(
+                HeaderName::from_static(REFUSAL_HEADER),
+                HeaderValue::from_static(code.as_str()),
+            );
         }
         response
     }

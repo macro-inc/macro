@@ -1,16 +1,14 @@
 import { t } from '@app/lib/i18n';
-import { createFileDownload } from '@core/util/createFileDownload';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { failedContentReason } from '@core/util/preview-pending';
 import { sleep } from '@core/util/sleep';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import { queryReadyGate } from '@queries/gate';
-import { exportedDocxDownloadSource } from '@queries/storage/document-download';
 import { waitForDocumentPresignedUrlReady } from '@queries/storage/document-location';
-import { useDocumentMetadataQuery } from '@queries/storage/document-metadata';
 import { EmptyStatePanel } from '@ui';
 import { ResultAsync } from 'neverthrow';
 import { onCleanup, Show, untrack } from 'solid-js';
 import { FileDownloadButton } from './FileDownload';
+import { createWordDocumentDownload } from './word-document-download';
 
 /** How long an open panel keeps checking whether the preview became ready. */
 const READY_WAIT_MS = 2 * 60 * 1000;
@@ -22,7 +20,7 @@ const RETRY_LOAD_MS = 15_000;
 /**
  * Checks in rounds, while the panel is open, whether the preview became ready,
  * such as a Word document whose conversion finishes after the viewer gave up
- * waiting, and then loads it. A round never reloads over a download the
+ * waiting, or failed for good, and then loads it. A round never reloads over a download the
  * person started. Returns what to call when they retry. A load, theirs or the
  * rounds' own, checks for a while; the rounds resume after it with a fresh
  * window, since the panel stays open when that load finds the file still
@@ -66,13 +64,17 @@ function watchUntilReady(options: {
         location.isOk() &&
         location.value.content.state === 'ready' &&
         location.value.type === 'presignedUrl';
+      const failure = location.isOk()
+        ? failedContentReason(location.value.content)
+        : undefined;
       if (
-        ready &&
+        (ready || failure) &&
         mounted &&
         Date.now() >= resumeAt &&
         !options.downloading()
       ) {
-        span.setAttr('file.preview_ready', true);
+        if (failure) span.setAttr('file.content.failure', failure);
+        else span.setAttr('file.preview_ready', true);
         pauseForLoad();
         options.reload();
       }
@@ -110,17 +112,9 @@ export function PreviewPendingPanel(props: {
   documentId: string;
   onRetry: () => void;
 }) {
-  const metadata = useDocumentMetadataQuery(() => props.documentId);
-  const wordDocument = () =>
-    queryReadyGate(metadata) && metadata.data.fileType === 'docx'
-      ? metadata.data
-      : undefined;
-  const download = createFileDownload(() => {
-    const document = wordDocument();
-    return document
-      ? exportedDocxDownloadSource(props.documentId, document.documentName)
-      : undefined;
-  });
+  const { wordDocument, download } = createWordDocumentDownload(
+    () => props.documentId
+  );
   const retried = watchUntilReady({
     documentId: untrack(() => props.documentId),
     downloading: () =>

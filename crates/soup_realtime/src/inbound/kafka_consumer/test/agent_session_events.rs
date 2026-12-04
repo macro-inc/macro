@@ -126,11 +126,11 @@ impl UserAccessExpander for Accessors {
         }])
     }
 
-    async fn current_channel_members(
+    async fn current_accessors(
         &self,
-        _channel_id: &str,
+        _entity: &Entity<'static>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
-        Ok(Vec::new())
+        Ok(self.0.clone())
     }
 }
 

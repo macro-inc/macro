@@ -11,6 +11,7 @@ use super::*;
 use crate::domain::models::{ImportKind, ImportStatus, NotionJob, TEAMMATE_STOPPED};
 use crate::domain::ports::{ImportRepo, NotionRunRepo};
 
+mod held_claims;
 mod inline_order;
 mod reimport_after_delete;
 
@@ -102,6 +103,7 @@ async fn writing(repo: &PgImportRepo, user: &MacroUserIdStr<'static>, lease: Dur
         repo.take_run(user, Uuid::now_v7(), lease, &job)
             .await
             .unwrap()
+            .is_some()
     );
 }
 

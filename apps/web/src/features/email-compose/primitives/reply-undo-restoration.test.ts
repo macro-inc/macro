@@ -1,5 +1,7 @@
 import 'fake-indexeddb/auto';
 import { createLocalDraftStore } from '@queries/email/local-draft-store';
+import { $getRoot } from 'lexical';
+import { createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 import { message } from '../../email-message/tests/messages';
 import type { EmailDraftRestoration } from '../context/compose-capabilities';
@@ -106,5 +108,54 @@ it('adopts the new local generation when the Undo callback overtakes a restorati
   } finally {
     root.dispose();
     await store.close();
+  }
+});
+
+it('reopens an undone reply in the box open on its card after the card shows the server copy', async () => {
+  const context = createComposeContext();
+  context.delivery.sendMessage = vi.fn(async () => ({
+    draftId: 'draft',
+    threadId: 'thread',
+    inboxId: 'inbox',
+  }));
+  context.delivery.undoSend = vi.fn(async (input) => {
+    await input.onUndone();
+  });
+  // The card shows the sent reply under its client handle, then under the
+  // server's id once its copy lands.
+  const [target, setTarget] = createSignal<string | undefined>('local');
+  const sender = mountReplyComposer(
+    context,
+    undefined,
+    { draft: message('draft', { is_draft: true }) },
+    { replyTargetId: target }
+  );
+  sender.edit('Undone reply');
+  await sender.sendEmail();
+  // Sending closes the box; a new one opens on the same card.
+  sender.dispose();
+  const open = mountReplyComposer(
+    context,
+    undefined,
+    {},
+    {
+      replyTargetId: target,
+    }
+  );
+  try {
+    setTarget('resolved');
+    const toast = vi
+      .mocked(context.notices.feedback.success)
+      .mock.calls.find((call) =>
+        call[1]?.actions?.some((action) => action.label === 'Undo')
+      );
+    toast![1]!.actions!.find((action) => action.label === 'Undo')!.onClick();
+    await vi.waitFor(() =>
+      expect(
+        open.editor.getEditorState().read(() => $getRoot().getTextContent())
+      ).toContain('Undone reply')
+    );
+  } finally {
+    open.dispose();
   }
 });

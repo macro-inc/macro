@@ -177,10 +177,12 @@ export type Seen = {
   readonly attach?: { readonly endpoint: string; readonly targetId: string };
   /** For `observe` and `act`: the fast loop's view of the page, its title and text wrapped as untrusted. */
   readonly observed?: Observed;
+  /** Which tab the step ended on, and how many were open: for its span, never returned. */
+  readonly tab?: { readonly index: number; readonly count: number };
 };
 
 /** What a step returns to the agent: `Seen`, with what pages say wrapped as untrusted data. */
-export type Stepped = Omit<Seen, 'events' | 'snapshotMasked'> & {
+export type Stepped = Omit<Seen, 'events' | 'snapshotMasked' | 'tab'> & {
   /** What happened since the last step, one per line, as untrusted data; absent when nothing did. */
   readonly events?: string;
 };
@@ -227,10 +229,35 @@ export const within = (path: string, roots: readonly string[]): boolean =>
     return path === base || path.startsWith(`${base}/`);
   });
 
+/**
+ * A search engine's own search page: Google's (`google.<tld>`, `/`,
+ * `/search` or `/webhp`), Bing's and DuckDuckGo's. They show a browser on a
+ * shared or datacenter address a human check, so searches go through
+ * `searchWeb` instead. Google's other hosts (mail, accounts, docs) open.
+ */
+export const searchEnginePage = (url: string): boolean => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  const path = parsed.pathname;
+  if (/^google(\.com?)?\.[a-z]{2,3}$/.test(host))
+    return ['/', '/search', '/webhp'].includes(path);
+  if (host === 'bing.com') return path === '/' || path === '/search';
+  if (host === 'duckduckgo.com' || host === 'html.duckduckgo.com')
+    return path === '/' || path === '/html' || path === '/html/';
+  return false;
+};
+
 /** Why a step is malformed before it reaches the browser, or undefined. */
 export const invalid = (action: Step, places?: Places): string | undefined => {
   if (action.kind === 'open' && !web.test(action.url))
     return `only http and https pages open, not ${action.url}`;
+  if (action.kind === 'open' && searchEnginePage(action.url))
+    return "search with searchWeb, not a search engine's page: it shows your browser a human check";
   if (
     places !== undefined &&
     action.kind === 'screenshot' &&
@@ -345,6 +372,7 @@ export const maskedAttribute = 'browser.secrets_masked';
 export const wrapped = ({
   events,
   snapshotMasked: _counted,
+  tab: _onTheSpan,
   ...seen
 }: Seen): Stepped => ({
   ...seen,
@@ -380,6 +408,33 @@ export const wrapped = ({
         },
       }),
 });
+
+/** The span attribute each kind of browser event is counted under. */
+const eventAttribute = (event: BrowserEvent): string =>
+  match(event)
+    .with({ name: 'computer.browser.dialog' }, () => 'browser.dialogs')
+    .with(
+      { name: 'computer.browser.tab', change: 'opened' },
+      () => 'browser.tabs_opened'
+    )
+    .with(
+      { name: 'computer.browser.tab', change: 'closed' },
+      () => 'browser.tabs_closed'
+    )
+    .with({ name: 'computer.browser.download' }, () => 'browser.downloads')
+    .exhaustive();
+
+/** How many of each kind of event a step saw, by span attribute: a tab bug shows as tabs opened or closed. */
+export const eventCounts = (
+  events: readonly BrowserEvent[]
+): ReadonlyMap<string, number> => {
+  const counts = new Map<string, number>();
+  for (const event of events) {
+    const attribute = eventAttribute(event);
+    counts.set(attribute, (counts.get(attribute) ?? 0) + 1);
+  }
+  return counts;
+};
 
 /**
  * Runs one step in a `browser.step` span, unless the owner or the CAPTCHA
@@ -429,6 +484,14 @@ export const step = async (
         span.set('browser.dialog_open', seen.dialog !== undefined);
         if (seen.events.length > 0)
           span.set('browser.events', seen.events.length);
+        for (const [attribute, count] of eventCounts(seen.events))
+          span.set(attribute, count);
+        if (seen.tab !== undefined) {
+          span.set('browser.tab_index', seen.tab.index);
+          span.set('browser.tab_count', seen.tab.count);
+        }
+        if (seen.attach !== undefined)
+          span.set('browser.target_id', seen.attach.targetId);
         if (seen.fullSnapshot !== undefined)
           span.set('browser.snapshot_cut', true);
         outcome('ok');
@@ -474,6 +537,8 @@ export type PagePorts<PageLike> = {
     readonly cancel: () => void;
   };
   readonly trace: Trace;
+  /** Marks the browser busy for the whole run (`busy.ts`). */
+  readonly hold: <Value>(use: () => Promise<Value>) => Promise<Value>;
 };
 
 /** The longest `withPage` runs before its connection is closed under it. */
@@ -490,60 +555,72 @@ export const driverCheckEveryMs = 1_000;
  * JSON, wrapped as untrusted data.
  */
 export const onPage = async <PageLike>(
-  { step: ask, attach, driver, sleep, deadline, trace }: PagePorts<PageLike>,
+  {
+    step: ask,
+    attach,
+    driver,
+    sleep,
+    deadline,
+    trace,
+    hold,
+  }: PagePorts<PageLike>,
   run: (page: PageLike) => Promise<unknown>
-): Promise<string> => {
-  const { attach: at } = await ask({ kind: 'page' });
-  if (at === undefined) throw new Error("your browser didn't name its tab");
-  return trace('browser.with_page', async (span) => {
-    const attached = await attach(at);
-    let finished = false;
-    let stop: (reason: string) => void = () => undefined;
-    // Fails `run` the moment a reason is known; the connection closes after.
-    const stopped = new Promise<never>((_, reject) => {
-      stop = (reason) => {
-        if (finished) return;
-        reject(new Error(reason));
-        attached.close().catch(() => undefined);
+): Promise<string> =>
+  // The run uses the browser from this process, outside the session's steps.
+  hold(async () => {
+    const { attach: at } = await ask({ kind: 'page' });
+    if (at === undefined) throw new Error("your browser didn't name its tab");
+    return trace('browser.with_page', async (span) => {
+      // The same tab's `browser.step` (the `page` step) has the same id.
+      span.set('browser.target_id', at.targetId);
+      const attached = await attach(at);
+      let finished = false;
+      let stop: (reason: string) => void = () => undefined;
+      // Fails `run` the moment a reason is known; the connection closes after.
+      const stopped = new Promise<never>((_, reject) => {
+        stop = (reason) => {
+          if (finished) return;
+          reject(new Error(reason));
+          attached.close().catch(() => undefined);
+        };
+      });
+      const timer = deadline(withPageWithinMs);
+      timer.elapsed.then(() =>
+        stop(
+          `withPage ran past ${withPageWithinMs / 1_000} s: do less in one run`
+        )
+      );
+      const watch = async () => {
+        while (!finished) {
+          const refused = refusal(await driver());
+          if (refused !== undefined) return stop(refused);
+          await sleep(driverCheckEveryMs);
+        }
       };
-    });
-    const timer = deadline(withPageWithinMs);
-    timer.elapsed.then(() =>
-      stop(
-        `withPage ran past ${withPageWithinMs / 1_000} s: do less in one run`
-      )
-    );
-    const watch = async () => {
-      while (!finished) {
-        const refused = refusal(await driver());
-        if (refused !== undefined) return stop(refused);
-        await sleep(driverCheckEveryMs);
+      // Not knowing who drives is no reason to carry on.
+      watch().catch((error: unknown) =>
+        stop(
+          `couldn't tell who drives your screen: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+      try {
+        const value = await Promise.race([run(attached.page), stopped]);
+        span.set('browser.with_page_outcome', 'ok');
+        const masked = maskedJson(value ?? null);
+        if (masked.count > 0) span.set(maskedAttribute, masked.count);
+        return untrusted(masked.value);
+      } catch (error) {
+        span.set('browser.with_page_outcome', 'error');
+        span.fail?.('browser_with_page_failed');
+        if (attached.dialogOpened())
+          throw new Error(
+            'a dialog opened on the page, which ended withPage: see it with snapshot and answer it with answerDialog, then carry on'
+          );
+        throw error;
+      } finally {
+        finished = true;
+        timer.cancel();
+        await attached.close().catch(() => undefined);
       }
-    };
-    // Not knowing who drives is no reason to carry on.
-    watch().catch((error: unknown) =>
-      stop(
-        `couldn't tell who drives your screen: ${error instanceof Error ? error.message : String(error)}`
-      )
-    );
-    try {
-      const value = await Promise.race([run(attached.page), stopped]);
-      span.set('browser.with_page_outcome', 'ok');
-      const masked = maskedJson(value ?? null);
-      if (masked.count > 0) span.set(maskedAttribute, masked.count);
-      return untrusted(masked.value);
-    } catch (error) {
-      span.set('browser.with_page_outcome', 'error');
-      span.fail?.('browser_with_page_failed');
-      if (attached.dialogOpened())
-        throw new Error(
-          'a dialog opened on the page, which ended withPage: see it with snapshot and answer it with answerDialog, then carry on'
-        );
-      throw error;
-    } finally {
-      finished = true;
-      timer.cancel();
-      await attached.close().catch(() => undefined);
-    }
+    });
   });
-};

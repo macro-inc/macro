@@ -42,10 +42,13 @@ export function spansMultipleInboxes(
   return new Set(calendars.map((calendar) => calendar.emailAddress)).size > 1;
 }
 
+/** How much of the month and year a heading has room for. */
+export type CalendarMonthLabelFormat = 'full' | 'short' | 'month';
+
 /** Localized month/year heading shared by calendar navigation controls. */
 export function calendarMonthLabel(
   date: Date,
-  format: 'full' | 'short' | 'month' = 'full'
+  format: CalendarMonthLabelFormat = 'full'
 ): string {
   return new Intl.DateTimeFormat(formatLocale(), {
     month: format === 'full' ? 'long' : 'short',

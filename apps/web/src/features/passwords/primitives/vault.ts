@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createAutomaticReloadHold } from '@core/util/reloadForNewerBuild';
 import { catchToResult } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
@@ -162,6 +163,7 @@ export function createVault(options: { entry?: PasswordListViewEntry } = {}) {
       : state.drafts[editKey(current.id)];
   };
   const dirty = () => Object.keys(state.drafts).length > 0;
+  createAutomaticReloadHold(dirty);
 
   /** Hide revealed values; drafts and the selection are untouched. */
   const conceal = () => {

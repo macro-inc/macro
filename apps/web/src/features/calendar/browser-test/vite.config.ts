@@ -63,9 +63,6 @@ const EMPTY_COMPONENTS: Record<string, string[]> = {
   [source('features/routine-suggestions/routine-suggestions.tsx')]: [
     'SidebarRoutineSuggestions',
   ],
-  [source('features/scheduling/calendar-actions.tsx')]: [
-    'CalendarSchedulingActions',
-  ],
   [source('features/video-tutorials/index.ts')]: ['TutorialSidebarItem'],
   [source('features/calendar-view/calendar-call-sidebar.tsx')]: [
     'CalendarCallSidebar',
@@ -114,6 +111,7 @@ export default defineConfig({
       'tool-preview.html',
       'colors.html',
       'menus.html',
+      'booking-links.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

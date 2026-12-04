@@ -11,7 +11,9 @@ AI editors, lexical, and notification text.
 
 - `src/parse.rs`: `nom` parsers for each mention chip XML tag, and the
   formatters (`PlainTextFormatter`) that turn tagged text into plain text for
-  notification bodies, digests, and search.
+  notification bodies, digests, and search. `without_leading_reply_targets`
+  drops the `<m-reply-target>` quotes a reply opens with and keeps the rest as
+  written, for text stored as markup (a channel invite's message).
 - `src/serialize.rs`: writes mentions as chip XML.
 - `src/tests.rs`: round-trip parse/serialize cases.
 
@@ -26,8 +28,8 @@ AI editors, lexical, and notification text.
 ## Boundaries
 
 - Depends on: `bot_id`, `channel_sender`, `macro_user_id`, `nom`.
-- Used by: `authentication_service`, `model_notifications`, `notification_service`,
-  `scheduled_action`, `search_processing_service`, `slack_import_worker`,
+- Used by: `authentication_service`, `invite_email`, `model_notifications`,
+  `notification_service`, `scheduled_action`, `search_processing_service`, `slack_import_worker`,
   `slack_integration`.
 
 ## Recipes

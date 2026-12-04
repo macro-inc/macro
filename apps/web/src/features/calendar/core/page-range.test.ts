@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { formatLocalDate } from '@core/util/local-date';
+import { afterEach, describe, expect, it } from 'vitest';
+import { agendaWindow } from '../primitives/agenda-window';
 import type { CalendarPeriodView, CalendarWeekStart } from '../types';
-import { calendarMonthTarget, calendarTitleDate } from './page-range';
+import {
+  calendarMonthTarget,
+  calendarPageRange,
+  calendarTitleDate,
+  phoneMonthRange,
+} from './page-range';
 
 function titleDay(
   date: Date,
@@ -96,4 +103,60 @@ describe('calendar month target', () => {
     );
     expect(calendarMonthTarget(saturday, 'agenda', hidden(0))).toBe(saturday);
   });
+});
+
+describe('local week boundaries', () => {
+  const originalTimeZone = process.env.TZ;
+  afterEach(() => {
+    if (originalTimeZone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimeZone;
+  });
+
+  it.each([0, 1] as const)(
+    'keeps week start %s at local midnight through DST',
+    (weekStartsOn) => {
+      process.env.TZ = 'America/Los_Angeles';
+      for (const [date, start, end, hours] of [
+        [
+          new Date(2026, 11, 3),
+          ['2026-11-29', '2026-11-30'],
+          ['2026-12-06', '2026-12-07'],
+          168,
+        ],
+        [
+          new Date(2026, 2, 8),
+          ['2026-03-08', '2026-03-02'],
+          ['2026-03-15', '2026-03-09'],
+          167,
+        ],
+        [
+          new Date(2026, 10, 1),
+          ['2026-11-01', '2026-10-26'],
+          ['2026-11-08', '2026-11-02'],
+          169,
+        ],
+      ] as const) {
+        const range = calendarPageRange(date, 'timeGridWeek', {
+          weekStartsOn,
+          showWeekends: true,
+          phone: false,
+        });
+        expect(formatLocalDate(range.start)).toBe(start[weekStartsOn]);
+        expect(formatLocalDate(range.end)).toBe(end[weekStartsOn]);
+        expect(range.start.getHours()).toBe(0);
+        expect(range.end.getHours()).toBe(0);
+        expect((range.end.getTime() - range.start.getTime()) / 3_600_000).toBe(
+          hours
+        );
+        expect(agendaWindow(date, 0, weekStartsOn).start).toEqual(range.start);
+        const month = calendarPageRange(date, 'dayGridMonth', {
+          weekStartsOn,
+          showWeekends: true,
+          phone: false,
+        });
+        expect(phoneMonthRange(date, weekStartsOn).start).toEqual(month.start);
+        expect(month.start.getDay()).toBe(weekStartsOn);
+      }
+    }
+  );
 });

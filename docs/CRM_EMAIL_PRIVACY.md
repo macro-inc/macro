@@ -220,8 +220,8 @@ messages, documents, or agent transcripts is not retroactively redacted.
   contributed copies. Their own copy remains visible there, matching personal
   blocked-domain behavior; thread exceptions do not change that mailbox access.
 - Owners add an exception from their thread's **Exclude thread from CRM**
-  action beside sharing in its menu, or the desktop icon before the reminder
-  bell. Both explain when ownership or mailbox consent prevents exclusion.
+  action beside sharing in its menu. It explains when ownership or mailbox
+  consent prevents exclusion.
   A failed background check preserves the last known exclusion state while
   disabling the action until a successful read.
   **Email settings → Excluded threads** lists only their own exclusions, fifty
@@ -233,8 +233,8 @@ messages, documents, or agent transcripts is not retroactively redacted.
   still allow it.
   The same controls are available in the phone menu and settings drawer.
   `GET /crm/email-privacy/threads?thread_id=<uuid>` returns zero or one own
-  exclusion for the header, with no continuation; `after` and `thread_id` are
-  mutually exclusive. Header and settings readers share cache invalidation;
+  exclusion for the thread menu, with no continuation; `after` and `thread_id` are
+  mutually exclusive. Thread menu and settings readers share cache invalidation;
   successful thread changes cancel pending owner reads before refreshing them,
   so a response from before the write cannot restore a removed exclusion.
 - Thread exceptions do not immediately recompute first/last interaction dates,
@@ -625,7 +625,8 @@ contact's scan and its guards, so a page is not expected to repeat for the same
 contact.
 
 Thread-exclusion controls and API writes are gated by the remote
-`enable-crm-thread-exclusions` flag, off by default in every environment. The
+`enable-crm-thread-exclusions` flag, on for everyone in PostHog since
+2026-12-03 and off without a PostHog answer. The
 web registry has no dev default or local override; the CRM domain independently
 requires a successful enabled snapshot for the authenticated caller before
 setting or clearing an exception. Missing flags, failed evaluations and service

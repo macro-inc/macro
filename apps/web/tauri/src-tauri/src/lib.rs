@@ -286,7 +286,19 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
                 tracing::debug!("single instance callback with argv: {argv:?}");
                 desktop::main_window::reveal(app);
             }))
-            .plugin(window_state::plugin());
+            .plugin(window_state::plugin())
+            // Paths of files dropped on a window, for uploads from disk.
+            .manage(desktop::upload_files::DesktopUploadFiles::default())
+            .on_window_event(|window, event| {
+                if let tauri::WindowEvent::DragDrop(event) = event {
+                    desktop::upload_files::record_drag_drop(window.app_handle(), event);
+                }
+            })
+            .on_webview_event(|webview, event| {
+                if let tauri::WebviewEvent::DragDrop(event) = event {
+                    desktop::upload_files::record_drag_drop(webview.app_handle(), event);
+                }
+            });
     }
 
     #[cfg(target_os = "linux")]
@@ -305,6 +317,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
     #[cfg(target_os = "ios")]
     {
         builder = builder
+            .plugin(tauri_plugin_app_review::init())
             .plugin(tauri_plugin_auth::init())
             .plugin(tauri_plugin_virtual_keyboard::init())
             .plugin(tauri_plugin_edit_menu::init())
@@ -422,6 +435,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
         .manage(DeepLinkDelivery::default())
         .manage(graphql_cache_plugin::CacheState::default())
         .manage(IsIpad(is_ipad_device))
+        .manage(staged_upload::ActiveUploads::default())
         .invoke_handler(tauri::generate_handler![
             whatsapp_passkey::whatsapp_passkey_authenticate,
             desktop_update::get_native_update_status,
@@ -511,6 +525,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             read_shared_file_text,
             flush_launch_deep_link,
             staged_upload::upload_staged_file_to_presigned_url,
+            staged_upload::cancel_staged_upload,
             #[cfg(desktop)]
             desktop::macrod::macrod_support,
             #[cfg(desktop)]
@@ -525,6 +540,14 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             desktop::macrod::macrod_status,
             #[cfg(desktop)]
             desktop::pasteboard::stage_desktop_pasteboard_files,
+            #[cfg(desktop)]
+            desktop::upload_files::desktop_upload_support,
+            #[cfg(desktop)]
+            desktop::upload_files::stage_desktop_upload_file,
+            #[cfg(desktop)]
+            desktop::upload_files::hash_desktop_upload_file,
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            desktop::upload_files::pick_desktop_upload_files,
         ])
         .setup(move |app| {
             #[cfg(desktop)]
@@ -647,6 +670,13 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
                 state.stop_sync();
             }
         }
+        // A window coming to the front checks for a native update the
+        // six-hourly timer may have missed while the computer slept.
+        #[cfg(desktop)]
+        RunEvent::WindowEvent {
+            event: tauri::WindowEvent::Focused(true),
+            ..
+        } => desktop_update::on_focus(app_handle),
         #[cfg(desktop)]
         RunEvent::ExitRequested { api, .. } => {
             window_state::save(app_handle);

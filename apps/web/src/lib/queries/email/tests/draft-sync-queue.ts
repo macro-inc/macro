@@ -1,3 +1,4 @@
+import { CacheRequestTimeoutError } from '@graphql-cache/host/errors';
 import type {
   CacheHost,
   EnqueueOptimisticMutationArgs,
@@ -8,7 +9,9 @@ import {
   type MutationClaim,
   type MutationInspection,
   type MutationSettlement,
+  WRITE_NOT_ADMITTED_ERROR_CODE,
 } from '@graphql-cache/protocol';
+import { wait } from './draft-sync-server';
 import { never } from './draft-sync-shared';
 
 type QueueEntry = {
@@ -44,9 +47,19 @@ const WRITTEN = {
  * settlements the worker announces. Of the cache's records it keeps only
  * drafts, enough for a draft's writes to find the key they coalesce under.
  */
+/** The worker host's request timeout for reads. */
+const READ_TIMEOUT_MS = 10_000;
+
 export function createQueue(activity: () => void) {
   const entries: QueueEntry[] = [];
   const listeners = new Set<(settlement: MutationSettlement) => void>();
+  /**
+   * A busy engine answers record reads `readStallMs` later; a coordinator
+   * between engines drops the next `refusedEnqueues` writes unadmitted. A
+   * `stalled` engine answers nothing: the host gives up on a record read
+   * after its request timeout, and waits on everything else.
+   */
+  const state = { readStallMs: 0, refusedEnqueues: 0, stalled: false };
   let next = 0;
 
   const confirms = (entry: QueueEntry) =>
@@ -170,6 +183,12 @@ export function createQueue(activity: () => void) {
       args: EnqueueOptimisticMutationArgs,
       claim: { owner: string; nowMs: number; leaseExpiresAtMs: number }
     ) {
+      if (state.refusedEnqueues > 0) {
+        state.refusedEnqueues -= 1;
+        throw Object.assign(new Error('write not admitted'), {
+          errorCode: WRITE_NOT_ADMITTED_ERROR_CODE,
+        });
+      }
       const transactionId = String(++next);
       const existing = entries.find(
         (row) => row.args.uuid === args.uuid && !row.superseded
@@ -353,7 +372,7 @@ export function createQueue(activity: () => void) {
     const answer =
       <Args extends unknown[], Result>(work: (...args: Args) => Result) =>
       async (...args: Args): Promise<Result> => {
-        if (!page.alive) return await never();
+        if (!page.alive || state.stalled) return await never();
         activity();
         const result = work(...args);
         // The engine runs in a worker: every answer arrives a task later.
@@ -369,14 +388,22 @@ export function createQueue(activity: () => void) {
         () => '00000000-0000-4000-8000-000000000001'
       ),
       readQuery: answer(() => ({ kind: 'miss' as const })),
-      readRecordsByKeys: answer((args: { keys: string[] }) => ({
-        revision: INITIAL_CACHE_REVISION,
-        records: args.keys.flatMap((recordKey) => {
-          if (!recordKey.startsWith(DRAFT_KEY)) return [];
-          const draft = readDraft(recordKey.slice(DRAFT_KEY.length));
-          return draft ? [{ recordKey, ...draft }] : [];
-        }),
-      })),
+      readRecordsByKeys: async (args: { keys: string[] }) => {
+        if (state.stalled) {
+          await wait(READ_TIMEOUT_MS);
+          if (!page.alive) return await never();
+          throw new CacheRequestTimeoutError('read-records-by-keys');
+        }
+        if (state.readStallMs) await wait(state.readStallMs);
+        return await answer(() => ({
+          revision: INITIAL_CACHE_REVISION,
+          records: args.keys.flatMap((recordKey) => {
+            if (!recordKey.startsWith(DRAFT_KEY)) return [];
+            const draft = readDraft(recordKey.slice(DRAFT_KEY.length));
+            return draft ? [{ recordKey, ...draft }] : [];
+          }),
+        }))();
+      },
       search: answer(() => ({ documents: [], nextCursor: null })),
       entityFilter: answer(() => ({ kind: 'unsupported' as const })),
       calendarRange: answer(() => ({ kind: 'unsupported' as const })),
@@ -418,5 +445,5 @@ export function createQueue(activity: () => void) {
     return host as unknown as CacheHost;
   }
 
-  return { connect, entries };
+  return { connect, entries, state };
 }

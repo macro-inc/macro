@@ -31,11 +31,23 @@ pub enum ReviewQuery {
         /// Last agent of the previous page.
         after: Option<MacroUserIdStr<'static>>,
     },
+    /// One agent's pending requests and current access on every item the
+    /// reviewer may manage, by item id.
+    Agent {
+        /// The agent account.
+        agent: MacroUserIdStr<'static>,
+        /// Page size.
+        limit: u8,
+        /// Last item of the previous page.
+        after: Option<ItemId>,
+    },
 }
 impl ReviewQuery {
-    /// Validate raw query parameters.
+    /// Validate raw query parameters. An item and an agent together are
+    /// invalid.
     pub fn parse(
         item: Option<String>,
+        agent: Option<String>,
         limit: Option<String>,
         cursor: Option<String>,
     ) -> Result<Self, AgentError> {
@@ -46,6 +58,24 @@ impl ReviewQuery {
         if limit == 0 || limit > SEARCH_MAX_LIMIT {
             return Err(AgentError::Invalid);
         }
+        let item = match (item, agent) {
+            (Some(_), Some(_)) => return Err(AgentError::Invalid),
+            (None, Some(agent)) => {
+                let agent = MacroUserIdStr::parse_from_str(&agent)
+                    .map(macro_user_id::cowlike::CowLike::into_owned)
+                    .map_err(|_| AgentError::Invalid)?;
+                let after = cursor
+                    .map(|cursor| Uuid::parse_str(&cursor).map(ItemId))
+                    .transpose()
+                    .map_err(|_| AgentError::Invalid)?;
+                return Ok(Self::Agent {
+                    agent,
+                    limit,
+                    after,
+                });
+            }
+            (item, None) => item,
+        };
         let Some(item) = item else {
             let after = cursor
                 .map(|cursor| Uuid::parse_str(&cursor))
@@ -116,6 +146,15 @@ impl AgentVaultService {
             ReviewQuery::Item { item, limit, after } => {
                 return self.item_states(actor, team, item, limit, after).await;
             }
+            ReviewQuery::Agent {
+                agent,
+                limit,
+                after,
+            } => {
+                return self
+                    .agent_states(actor, team, admin, &agent, limit, after)
+                    .await;
+            }
         };
         let creator = (!admin).then_some(&actor.user_id);
         let mut pending = self
@@ -142,6 +181,43 @@ impl AgentVaultService {
                     Some(&request.row),
                     &policy,
                 )
+            })
+            .collect();
+        Ok(AgentAccessRequestPage {
+            requests,
+            next_cursor,
+        })
+    }
+
+    /// One agent's pending requests and current access (an Agent grant) on
+    /// the items this human may manage: an administrator's whole team, or
+    /// the items a member created.
+    async fn agent_states(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        admin: bool,
+        agent: &MacroUserIdStr<'static>,
+        limit: u8,
+        after: Option<ItemId>,
+    ) -> Result<AgentAccessRequestPage, AgentError> {
+        let creator = (!admin).then_some(&actor.user_id);
+        let mut rows = self
+            .agents
+            .agent_access(team, agent, creator, after, limit.saturating_add(1))
+            .await?;
+        let next_cursor = if rows.len() > usize::from(limit) {
+            rows.truncate(usize::from(limit));
+            rows.last()
+                .map(|(record, _)| record.metadata.id.0.to_string())
+        } else {
+            None
+        };
+        let requests = rows
+            .iter()
+            .map(|(record, row)| {
+                let policy = AgentPolicy::of(record, agent, row.as_ref());
+                request_state(record.metadata.id, agent, row.as_ref(), &policy)
             })
             .collect();
         Ok(AgentAccessRequestPage {

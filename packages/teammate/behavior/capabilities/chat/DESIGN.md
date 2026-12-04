@@ -47,10 +47,18 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    it is one more question. The agent tunes this file itself after a miss; it is re-imported when
    it changes, so no restart is needed. If the screen fails, it is asked again with less history,
    and failing that, a reply in a thread the agent has posted in is for it, so nothing is lost.
-3. **Queue.** A message for the agent waits in `state/run/chat/queue`, so a restart doesn't lose
+3. **Pass on to a running task.** A reply in the thread a running task reports back in (the
+   task's `channelId` and `root`, from `steer/running.ts`; never a DM or a new root) gets no
+   reply run of its own: the task's run is left a note (`passedOnNote`, span `agent.note.add`)
+   and is shown it after its next tool call. The message also waits in the queue, so a restart
+   answers it. After `fallbackAfter` (60 s, a one-shot schedule, span `agent.note.fallback`): read by the task, it
+   leaves the queue; still unread (the task is inside one long step), a reply run answers too,
+   the message marked `passed_to`; the task ended without it, a reply run answers it. Anything
+   else about a running task reaches it through the reply run's `steerJob`.
+4. **Queue.** A message for the agent waits in `state/run/chat/queue`, so a restart doesn't lose
    it, and is batched with the rest of its channel. One conversation at a time per channel;
    channels don't wait on each other.
-4. **Reply.** The agent is woken with `replyPrompt` and the channel's recent history, while it
+5. **Reply.** The agent is woken with `replyPrompt` and the channel's recent history, while it
    shows as typing. The run only talks: the `reply-run` guard (`agent/guards/reply-run.ts`)
    refuses the browser, CAPTCHA and desktop tools, subagents and long shell commands in it, so
    the next message in the conversation never waits behind computer work. Anything longer it
@@ -61,7 +69,7 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    never counts as this turn's answer. A run that sent nothing, and either failed or had a DM or
    an @mention to answer, is pushed to `unanswered`, and the later area hands a run of its own
    the task of answering it.
-5. **Tasks** (`capabilities/later`, `capabilities/jobs`). A task is a job digest in the agent's
+6. **Tasks** (`capabilities/later`, `capabilities/jobs`). A task is a job digest in the agent's
    repository (`.jobs/<id>.md`, committed and pushed in batches by the heartbeat's
    committer, indexed by agent_git for the dashboard): what was asked, the acknowledgement, the
    run's state and its reports. One job runs at a time, oldest first; the runner starts the

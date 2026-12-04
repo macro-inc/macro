@@ -421,6 +421,13 @@ impl InfraEnv {
             "CURSOR_API_KEY_KMS_KEY_ID".into(),
             resources::CURSOR_API_KEY_KMS_ALIAS.into(),
         );
+        // Required by the agent harness, which encrypts residential proxy
+        // credentials on import and decrypts them per browser request; and,
+        // until its unread setting is removed, by the authentication service.
+        env.insert(
+            "AGENT_BROWSER_PROXY_KMS_KEY_ID".into(),
+            resources::AGENT_BROWSER_PROXY_KMS_ALIAS.into(),
+        );
         env.insert(
             "CODEX_OAUTH_KMS_KEY_ID".into(),
             resources::CODEX_OAUTH_KMS_ALIAS.into(),
@@ -820,30 +827,6 @@ impl BootStubEnv {
         );
         env.insert("STRIPE_SECRET_KEY".into(), "local-stripe-secret".into());
         env.insert("STRIPE_PRICE_ID".into(), "price_local".into());
-        env.insert(
-            "STRIPE_COMPUTER_STANDARD_MONTHLY_PRICE_ID".into(),
-            "price_local_computer_standard_monthly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_LARGE_MONTHLY_PRICE_ID".into(),
-            "price_local_computer_large_monthly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_XL_MONTHLY_PRICE_ID".into(),
-            "price_local_computer_xl_monthly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_STANDARD_YEARLY_PRICE_ID".into(),
-            "price_local_computer_standard_yearly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_LARGE_YEARLY_PRICE_ID".into(),
-            "price_local_computer_large_yearly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_XL_YEARLY_PRICE_ID".into(),
-            "price_local_computer_xl_yearly".into(),
-        );
         env.insert(
             "STRIPE_WEBHOOK_SECRET_KEY".into(),
             "local-stripe-webhook-secret".into(),

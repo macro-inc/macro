@@ -143,6 +143,11 @@ export class MessageThread extends MacroEntity<ThreadState> {
 }
 
 /** A bounded mixed message/activity page with typed message handles. */
+/** One page of a resource's mixed message and activity timeline. */
+export type TimelinePage<TMessage extends TimelineMessage> = Awaited<
+  ReturnType<typeof timeline<TMessage>>
+>;
+
 export async function timeline<TMessage extends TimelineMessage>(
   client: MacroClient,
   parent: MessageParent,
