@@ -10,20 +10,20 @@ export function DesktopAvailabilityTimeSettings(
   return (
     <div class="flex flex-wrap items-end gap-3">
       <div class="flex min-w-32 flex-1 flex-col gap-2 text-sm font-medium text-ink-muted">
-        <span>{t('calendar.settingsStartTime')}</span>
+        <span>{t('calendar.copyAvailabilityStartTime')}</span>
         <AvailabilityDesktopTime
           edge="start"
-          label={t('calendar.settingsStartTime')}
+          label={t('calendar.copyAvailabilityStartTime')}
           value={props.startTime}
           format={props.format}
           onChange={props.onStartChange}
         />
       </div>
       <div class="flex min-w-32 flex-1 flex-col gap-2 text-sm font-medium text-ink-muted">
-        <span>{t('calendar.settingsEndTime')}</span>
+        <span>{t('calendar.copyAvailabilityEndTime')}</span>
         <AvailabilityDesktopTime
           edge="end"
-          label={t('calendar.settingsEndTime')}
+          label={t('calendar.copyAvailabilityEndTime')}
           value={props.endTime}
           format={props.format}
           onChange={props.onEndChange}

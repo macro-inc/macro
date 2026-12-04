@@ -2,10 +2,10 @@ import { useActivityContext } from '@app/features/activity/context/activity-cont
 import type { FeedEntry } from '@app/features/activity/core/collapse-runs';
 import type {
   ActivityAction,
-  ActivityEntityType,
   ActivityEvent,
 } from '@app/features/activity/core/event';
 import { openEntityInSplit } from '@app/features/activity/open-entity-in-split';
+import { decodeToolEntityType } from '@app/features/activity/queries/decode';
 import { ActivityTimelineRow } from '@app/features/activity/views/activity-timeline-row';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import ClockCounterClockwise from '@icon/system/regular/clock-counter-clockwise.svg';
@@ -20,20 +20,6 @@ type Activity = NamedTool<
   'ReadActivity',
   'response'
 >['data']['activities'][number];
-
-function decodeToolEntityType(raw: string): ActivityEntityType {
-  return match(raw)
-    .with('document', () => 'document' as const)
-    .with('initiative', () => 'initiative' as const)
-    .with('project', () => 'project' as const)
-    .with('chat', () => 'chat' as const)
-    .with('email_thread', () => 'email-thread' as const)
-    .with('channel', () => 'channel' as const)
-    .with('user', () => 'user' as const)
-    .with('database', () => 'database' as const)
-    .with('form', () => 'form' as const)
-    .otherwise((value) => ({ kind: 'unsupported' as const, raw: value }));
-}
 
 function activityAction(action: Activity['action']): ActivityAction {
   return match(action)

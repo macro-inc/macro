@@ -1,3 +1,4 @@
+import { searchedWords } from '@app/features/next-soup/core/search-operators';
 import { UNKNOWN_CHANNEL_NAME } from '@channel/group-chat-name';
 import { blockNameToDefaultFile } from '@core/constant/allBlocks';
 import { useChannelDirectory } from '@core/context/channels';
@@ -199,10 +200,9 @@ const getSearchData = (data: TypedInnerSearchResult): SearchData => {
       ),
     ];
     if (hasSenderMatch && data.searchQuery) {
-      const queryTerms = data.searchQuery
-        .toLowerCase()
-        .split(/\s+/)
-        .filter(Boolean);
+      const queryTerms = searchedWords(data.searchQuery).map((word) =>
+        word.toLowerCase()
+      );
       for (const t of queryTerms) {
         if (!terms.includes(t)) terms.push(t);
       }

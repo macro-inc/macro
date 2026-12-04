@@ -96,6 +96,8 @@ struct FakeFleet {
     runtime_progress: Vec<crate::domain::runtime_update::RuntimeUpdateProgress>,
     /// When set, a runtime update waits for it after its progress.
     runtime_release: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    /// How guest runtime updates end; applied when unset.
+    runtime_outcome: Option<crate::domain::runtime_update::RuntimeUpdateOutcome>,
 }
 
 impl crate::domain::runtime_update::GuestRuntimeUpdate for FakeFleet {
@@ -127,7 +129,9 @@ impl crate::domain::runtime_update::GuestRuntimeUpdate for FakeFleet {
             release.await.unwrap();
         }
         Ok(crate::domain::runtime_update::GuestRuntimeUpdateReport {
-            outcome: crate::domain::runtime_update::RuntimeUpdateOutcome::Applied,
+            outcome: self
+                .runtime_outcome
+                .unwrap_or(crate::domain::runtime_update::RuntimeUpdateOutcome::Applied),
             from_version,
         })
     }
@@ -373,6 +377,9 @@ struct FakeHarnesses {
     fail_default_agent: std::sync::atomic::AtomicBool,
     default_agents: Mutex<Vec<(ComputerId, HarnessId)>>,
     delivered_agents: Mutex<Vec<(HarnessId, ComputerId, EnrollmentGeneration)>>,
+    redelivered_agents: Mutex<Vec<(HarnessId, ComputerId, EnrollmentGeneration)>>,
+    /// What the next redeliveries come to; sent when unset.
+    redelivery_hand_off: Mutex<Option<crate::domain::agent_redelivery::RedeliveryHandOff>>,
 }
 
 impl Harnesses for FakeHarnesses {
@@ -423,6 +430,23 @@ impl Harnesses for FakeHarnesses {
             .unwrap()
             .push((harness_id, computer_id, generation));
         Ok(())
+    }
+
+    async fn redeliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> Result<crate::domain::agent_redelivery::RedeliveryHandOff, FakeError> {
+        self.redelivered_agents
+            .lock()
+            .unwrap()
+            .push((harness_id, computer_id, generation));
+        Ok(self
+            .redelivery_hand_off
+            .lock()
+            .unwrap()
+            .unwrap_or(crate::domain::agent_redelivery::RedeliveryHandOff::Sent))
     }
 
     async fn create_default_agent(

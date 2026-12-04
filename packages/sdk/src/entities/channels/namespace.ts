@@ -163,9 +163,10 @@ export class ChannelNamespace {
   /**
    * Search the user's channels by name (the default) or by content; `maxItems`
    * caps the total. A name search matches, case-insensitively, channels whose
-   * name or other members' names contain every word of `query`; the server runs
-   * it, one request per page of matches, newest first. A blank query lists
-   * every channel.
+   * name or other members' names contain every word of `query`, and a word
+   * holding `@` also matches another member's email address (`ana@example.com`,
+   * `ana@`, `@example.com`); the server runs it, one request per page of
+   * matches, newest first. A blank query lists every channel.
    *
    * @readonly
    */

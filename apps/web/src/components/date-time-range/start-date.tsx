@@ -10,6 +10,8 @@ export function StartDate() {
       id={range.id}
       subject={range.subject}
       label="Start"
+      ariaLabel={range.labels?.startDate}
+      locale={range.locale}
       date={splitLocalDateTime(range.start).date}
       onChange={(date) =>
         range.onStartChange(

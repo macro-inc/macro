@@ -4,6 +4,7 @@ use async_graphql::{EmptySubscription, Object, Schema, SimpleObject};
 use email::domain::models::{AttachmentDraft, AttachmentForwarded, MessageAttachment};
 
 use super::*;
+use crate::test_support::WriteGate;
 
 mod archive;
 mod senders;
@@ -81,40 +82,15 @@ struct CapturingEmailMutationService {
     reject_archive: bool,
 }
 
-/// Holds a thread write or draft delete open until the test releases it.
-#[derive(Default)]
-struct WriteGate {
-    started: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
-    release: tokio::sync::Notify,
-    finished: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
-}
-
-impl WriteGate {
-    /// Reports the write started and waits for the release. The returned
-    /// sender reports it finished, once it has recorded itself.
-    async fn hold(&self) -> Option<tokio::sync::oneshot::Sender<()>> {
-        let finished = self.finished.lock().unwrap().take();
-        if let Some(started) = self.started.lock().unwrap().take() {
-            let _ = started.send(());
-        }
-        self.release.notified().await;
-        finished
-    }
-}
-
 const TEST_THREAD_ID: Uuid = Uuid::from_u128(0x7ead);
 
 impl CapturingEmailMutationService {
     /// Records a thread write, once the test's gate releases it if one is set.
     async fn record(&self, call: CapturedMutation) {
-        let finished = match &self.write_gate {
-            Some(gate) => gate.hold().await,
-            None => None,
-        };
-        self.calls.lock().unwrap().push(call);
-        if let Some(finished) = finished {
-            let _ = finished.send(());
-        }
+        WriteGate::pass(self.write_gate.as_deref(), || {
+            self.calls.lock().unwrap().push(call)
+        })
+        .await;
     }
 }
 
@@ -337,20 +313,16 @@ impl EmailMutationService for CapturingEmailMutationService {
         {
             return Err(EmailErr::MessageAlreadySent(draft_id));
         }
-        let finished = match &self.write_gate {
-            Some(gate) => gate.hold().await,
-            None => None,
-        };
-        self.calls
-            .lock()
-            .unwrap()
-            .push(CapturedMutation::DeleteDraft {
-                user_id: user_id.to_string(),
-                draft_id,
-            });
-        if let Some(finished) = finished {
-            let _ = finished.send(());
-        }
+        WriteGate::pass(self.write_gate.as_deref(), || {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(CapturedMutation::DeleteDraft {
+                    user_id: user_id.to_string(),
+                    draft_id,
+                })
+        })
+        .await;
         if self
             .delete_reports_missing
             .load(std::sync::atomic::Ordering::SeqCst)
@@ -483,38 +455,21 @@ async fn folder_write_acknowledges_a_commit_when_the_mail_row_cannot_load() {
 /// Runs `query` until its write starts, drops the request the way a closed tab
 /// does, then releases the write and waits for it to finish.
 async fn drop_request_mid_write(query: String) -> Arc<CapturingEmailMutationService> {
-    let (started_tx, started_rx) = tokio::sync::oneshot::channel();
-    let (finished_tx, finished_rx) = tokio::sync::oneshot::channel();
-    let gate = Arc::new(WriteGate {
-        started: Mutex::new(Some(started_tx)),
-        finished: Mutex::new(Some(finished_tx)),
-        ..Default::default()
-    });
+    let (gate, started, finished) = WriteGate::armed();
     let service = Arc::new(CapturingEmailMutationService {
         write_gate: Some(Arc::clone(&gate)),
         ..Default::default()
     });
     let schema = schema(service.clone());
     let sent = query.clone();
-    let mut request = tokio::spawn(async move { schema.execute(sent).await });
-
-    tokio::select! {
-        started = started_rx => started.expect("the write should start"),
-        response = &mut request => panic!("{query} returned before its write started: {response:?}"),
-    }
-    request.abort();
-    assert!(
-        request
-            .await
-            .expect_err("the request should be cancelled")
-            .is_cancelled()
-    );
-    gate.release.notify_one();
-    assert_eq!(
-        finished_rx.await,
-        Ok(()),
-        "the write should finish: {query}"
-    );
+    crate::test_support::drop_request_mid_write(
+        &query,
+        async move { schema.execute(sent).await },
+        &gate,
+        started,
+        finished,
+    )
+    .await;
     service
 }
 

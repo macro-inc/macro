@@ -7,3 +7,7 @@ export function getGraphqlSoupClient(): never {
 export function getGraphqlSoupCacheHost(): undefined {
   return undefined;
 }
+
+export function getGraphqlSoupNetworkClient(): never {
+  throw new Error('The calendar create harness passes its own client');
+}

@@ -165,6 +165,7 @@ async fn a_changed_line_reaches_the_people_viewing_its_dm_and_never_the_agent(po
             ActivityReport {
                 line: Some(ActivityLine::try_new("Reading the inbox").unwrap()),
                 kind: ActivityKind::Working,
+                listening_until: None,
             },
         )
         .await
@@ -237,6 +238,7 @@ async fn a_dm_only_the_agent_tracks_is_unwatched_and_a_fresh_socket_watches_the_
             ActivityReport {
                 line: None,
                 kind: ActivityKind::Idle,
+                listening_until: None,
             },
         )
         .await

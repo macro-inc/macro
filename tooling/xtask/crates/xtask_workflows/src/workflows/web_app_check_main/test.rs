@@ -651,6 +651,11 @@ fn every_former_typecheck_step_still_runs() {
             "bun run type-check && bun run test",
         ),
         (
+            "Check Agent Portrait Package",
+            "packages/agent-portrait",
+            "bun run test",
+        ),
+        (
             "Check Lexical Service Types",
             "services/lexical_service",
             "bun run check",

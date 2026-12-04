@@ -11,6 +11,7 @@ pub(super) const WRITE: Uuid = Uuid::from_u128(200);
 pub(super) enum Call {
     Link,
     Turns(Vec<Uuid>, Vec<String>, Uuid),
+    Newer(Vec<Uuid>, Vec<String>, Uuid),
     Abandon(Vec<Uuid>, Uuid),
     Confirm(Vec<Uuid>, Uuid),
     Revert(Vec<Uuid>, LabelWriteRevert),
@@ -28,7 +29,9 @@ pub(super) struct State {
     pub missing_link: bool,
     pub fault: Option<&'static str>,
     pub turns: VecDeque<HashMap<Uuid, LabelWriteTurn>>,
+    pub newer: Vec<NewerLabelWrites>,
     pub replies: VecDeque<Result<(), EmailApiError>>,
+    pub retry_delays: Vec<std::time::Duration>,
     settled: HashSet<Uuid>,
 }
 
@@ -166,6 +169,19 @@ impl GmailLabelWrites for Fake {
         }))
     }
 
+    async fn newer_writes(
+        &self,
+        messages: &[Uuid],
+        labels: &[String],
+        write: Uuid,
+    ) -> Result<Vec<NewerLabelWrites>, Self::Err> {
+        self.record(
+            "newer",
+            Call::Newer(messages.to_vec(), labels.to_vec(), write),
+        )?;
+        Ok(self.0.lock().unwrap().newer.clone())
+    }
+
     async fn abandon(&self, link: Uuid, messages: &[Uuid], write: Uuid) -> Result<(), Self::Err> {
         assert_eq!(link, LINK);
         self.record("abandon", Call::Abandon(messages.to_vec(), write))?;
@@ -244,7 +260,12 @@ impl GmailMailboxOperations for Fake {
 
 impl GmailOpsRetryQueue for Fake {
     type Err = FakeError;
-    async fn enqueue(&self, message: GmailOpsPubsubMessage) -> Result<(), Self::Err> {
+    async fn enqueue(
+        &self,
+        message: GmailOpsPubsubMessage,
+        delay: std::time::Duration,
+    ) -> Result<(), Self::Err> {
+        self.0.lock().unwrap().retry_delays.push(delay);
         self.record(
             "enqueue",
             Call::Retry(serde_json::to_string(&message).unwrap()),

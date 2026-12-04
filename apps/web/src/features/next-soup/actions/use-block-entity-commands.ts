@@ -1,3 +1,4 @@
+import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useMaybeSoup } from '@app/features/next-soup/soup-context';
 import {
   openEntityInSplitFromUnifiedList,
@@ -5,6 +6,7 @@ import {
 } from '@app/features/next-soup/utils';
 import { useAllProperties } from '@app/features/property/editor/hooks/useAllProperties';
 import { openPropertyEditor } from '@app/features/property/editor/state/propertyEditor';
+import { openPlanTime } from '@app/features/time-tracking/plan-time';
 import { t } from '@app/lib/i18n';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
@@ -217,6 +219,14 @@ export const useBlockEntityCommands = (
 
     createReminderAction.execute([entity]);
     return true;
+  };
+
+  const planTimeEnabled = useCalendarSessionsFlag();
+  const plannableTask = () => {
+    const entity = getEntity();
+    return planTimeEnabled() && entity && isTaskEntity(entity)
+      ? entity
+      : undefined;
   };
 
   const runDelete = () => {
@@ -549,6 +559,23 @@ export const useBlockEntityCommands = (
         const entity = getEntity();
         return entity !== undefined && createReminderAction.canExecute(entity);
       },
+      registrationType: 'add',
+      displayPriority: 10,
+      tags: [HotkeyTags.SelectionModification],
+    }).withGroup(group);
+
+    registerHotkey({
+      hotkey: ['b'],
+      hotkeyToken: TOKENS.entity.action.planTime,
+      scopeId,
+      description: () => t('timeTracking.planTitle'),
+      keyDownHandler: () => {
+        const task = plannableTask();
+        if (!task) return false;
+        openPlanTime({ id: task.id, name: task.name });
+        return true;
+      },
+      condition: () => !!plannableTask(),
       registrationType: 'add',
       displayPriority: 10,
       tags: [HotkeyTags.SelectionModification],

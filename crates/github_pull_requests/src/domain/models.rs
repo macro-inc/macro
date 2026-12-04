@@ -21,8 +21,8 @@ pub use changes::{
     github_key_of,
 };
 pub use code_review_stack::{
-    CodeReviewReference, CodeReviewStack, CodeReviewStackError, CodeReviewStackItem,
-    CodeReviewStackSource, CodeReviewStackStatus,
+    CodeReviewReference, CodeReviewStack, CodeReviewStackItem, CodeReviewStackSource,
+    CodeReviewStackStatus, GithubPullRequestStackUpdate,
 };
 pub use diff::{
     ChangesetRange, GitRef, GithubPullRequestDiff, GithubPullRequestDiffError, PullRequestRef,
@@ -409,7 +409,7 @@ pub enum GithubPullRequestSortDirection {
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StoredGithubPullRequest {
-    /// Complete provider-authorized stack; absent when standalone or unavailable.
+    /// Stored canonical stack with source-authorized Macro IDs; absent when standalone or unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack: Option<CodeReviewStack>,
     /// The caller's record for the pull request.
