@@ -40,13 +40,21 @@ export function SelectionOverlay(props: {
   caret?: [Point, Point];
   textSelection?: Point[][];
   editing: boolean;
+  /**
+   * Touch input: larger handles, each with a 44px target around it, and the
+   * rotation handle further from the shape.
+   */
+  touch?: boolean;
   onHandleDown: (
     kind: 'resize' | 'rotate',
     handle: Handle | undefined,
     event: PointerEvent
   ) => void;
 }) {
-  const handleSize = () => 8 * props.unit;
+  const handleSize = () => (props.touch ? 14 : 8) * props.unit;
+  /** A finger's target around each handle (44px, Apple's minimum). */
+  const target = () => 44 * props.unit;
+  const rotateOffset = () => (props.touch ? 32 : 20) * props.unit;
   return (
     <svg
       class="pointer-events-none absolute inset-0 size-full overflow-visible"
@@ -117,15 +125,26 @@ export function SelectionOverlay(props: {
                 <line
                   x1={handlePosition(box(), 'n').x}
                   y1={handlePosition(box(), 'n').y}
-                  x2={rotationHandlePosition(box(), 20 * props.unit).x}
-                  y2={rotationHandlePosition(box(), 20 * props.unit).y}
+                  x2={rotationHandlePosition(box(), rotateOffset()).x}
+                  y2={rotationHandlePosition(box(), rotateOffset()).y}
                   class="stroke-accent"
                   stroke-width={props.unit}
                 />
+                <Show when={props.touch}>
+                  <circle
+                    cx={rotationHandlePosition(box(), rotateOffset()).x}
+                    cy={rotationHandlePosition(box(), rotateOffset()).y}
+                    r={target() / 2}
+                    class="pointer-events-auto fill-transparent"
+                    onPointerDown={(e) =>
+                      props.onHandleDown('rotate', undefined, e)
+                    }
+                  />
+                </Show>
                 <circle
                   data-testid="pptx-rotate-handle"
-                  cx={rotationHandlePosition(box(), 20 * props.unit).x}
-                  cy={rotationHandlePosition(box(), 20 * props.unit).y}
+                  cx={rotationHandlePosition(box(), rotateOffset()).x}
+                  cy={rotationHandlePosition(box(), rotateOffset()).y}
                   r={handleSize() / 2 + props.unit}
                   class="pointer-events-auto cursor-grab fill-surface stroke-accent"
                   stroke-width={props.unit * 1.5}
@@ -138,20 +157,35 @@ export function SelectionOverlay(props: {
                 {(handle) => {
                   const p = () => handlePosition(box(), handle);
                   return (
-                    <rect
-                      data-testid={`pptx-handle-${handle}`}
-                      x={p().x - handleSize() / 2}
-                      y={p().y - handleSize() / 2}
-                      width={handleSize()}
-                      height={handleSize()}
-                      rx={props.unit * 1.5}
-                      class="pointer-events-auto fill-surface stroke-accent"
-                      style={{ cursor: `${handle}-resize` }}
-                      stroke-width={props.unit * 1.5}
-                      onPointerDown={(e) =>
-                        props.onHandleDown('resize', handle, e)
-                      }
-                    />
+                    <>
+                      <Show when={props.touch}>
+                        <rect
+                          data-testid={`pptx-handle-target-${handle}`}
+                          x={p().x - target() / 2}
+                          y={p().y - target() / 2}
+                          width={target()}
+                          height={target()}
+                          class="pointer-events-auto fill-transparent"
+                          onPointerDown={(e) =>
+                            props.onHandleDown('resize', handle, e)
+                          }
+                        />
+                      </Show>
+                      <rect
+                        data-testid={`pptx-handle-${handle}`}
+                        x={p().x - handleSize() / 2}
+                        y={p().y - handleSize() / 2}
+                        width={handleSize()}
+                        height={handleSize()}
+                        rx={props.unit * 1.5}
+                        class="pointer-events-auto fill-surface stroke-accent"
+                        style={{ cursor: `${handle}-resize` }}
+                        stroke-width={props.unit * 1.5}
+                        onPointerDown={(e) =>
+                          props.onHandleDown('resize', handle, e)
+                        }
+                      />
+                    </>
                   );
                 }}
               </For>
