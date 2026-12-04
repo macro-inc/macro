@@ -70,6 +70,7 @@ export async function cacheDeliveredEmailSend(
   waitMs = CACHE_WAIT_MS
 ): Promise<Result<DeliveredSendCaching, unknown>> {
   if (!graphqlCacheEnabled()) return ok('no-cache');
+  if (stop.aborted) return ok('stopped');
   return await Telemetry.span('email.send.cache', async (span) => {
     span.setAttr('email_send.attempt_id', input.attemptId);
     span.setAttr('email_send.link_id', input.linkId);
