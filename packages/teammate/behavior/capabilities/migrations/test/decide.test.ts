@@ -398,9 +398,7 @@ test("what bin/agent applies in a process of its own reaches the owner from the 
   };
   const before = box.sent.length;
 
-  await context.migrations.tell.during(() =>
-    applied(command, { number: 1 })
-  );
+  await context.migrations.tell.during(() => applied(command, { number: 1 }));
 
   expect(box.sent.slice(before)).toEqual([
     'I answered a change Macro suggested for my own repository, without asking you first:\n\nMigration 01, "config/greeting.json: rename "hello" to "greeting"": I renamed "hello" to "greeting" in config/greeting.json, as the runtime now reads it. The text is the same.',
