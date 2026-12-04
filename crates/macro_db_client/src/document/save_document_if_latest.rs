@@ -24,12 +24,19 @@ pub enum ConditionalSave {
 /// Records a new version (`DocumentInstance`) of `document_id` if
 /// `expected_version` is still its latest version.
 ///
-/// The first statement row-locks the document, as [`super::save_document`]
-/// does, so saves of one document run one after another. The check and the
-/// insert are then one statement, which under read committed reads the
-/// versions committed before the lock was granted: no other save can come
-/// between them. (A single statement that also took the lock would read a
-/// snapshot from before it waited for the lock and could miss a version.)
+/// The first statement row-locks the document, so saves of one document run
+/// one after another (as [`super::save_document`]'s update of the row does).
+/// The check and the insert are then one statement, which under read
+/// committed reads the versions committed before the lock was granted: no
+/// other save can come between them. (A single statement that also took the
+/// lock would read a snapshot from before it waited for the lock and could
+/// miss a version.)
+///
+/// The new version's `createdAt` is taken after the lock, and after the
+/// latest version's, because readers order versions by it: the column's
+/// default is the transaction's start time, which is older than a version
+/// committed while this save waited. The document's `updatedAt` is touched
+/// only once a version was recorded, so a refused save writes nothing.
 #[tracing::instrument(skip(db), err)]
 pub async fn save_document_if_latest(
     db: &PgPool,
@@ -38,11 +45,7 @@ pub async fn save_document_if_latest(
 ) -> anyhow::Result<ConditionalSave> {
     let mut transaction = db.begin().await?;
     let owner = sqlx::query_scalar!(
-        r#"
-        UPDATE "Document" SET "updatedAt" = NOW()
-        WHERE id = $1
-        RETURNING owner
-        "#,
+        r#"SELECT owner FROM "Document" WHERE id = $1 FOR UPDATE"#,
         document_id
     )
     .fetch_one(&mut *transaction)
@@ -50,13 +53,18 @@ pub async fn save_document_if_latest(
     let saved = sqlx::query!(
         r#"
         WITH latest AS (
-            SELECT id FROM "DocumentInstance"
+            SELECT id, "createdAt" AS created_at FROM "DocumentInstance"
             WHERE "documentId" = $1
-            ORDER BY "createdAt" DESC
+            ORDER BY "createdAt" DESC, id DESC
             LIMIT 1
         ), inserted AS (
-            INSERT INTO "DocumentInstance" ("documentId", "sha")
-            SELECT $1, '' FROM latest WHERE latest.id = $2
+            INSERT INTO "DocumentInstance" ("documentId", "sha", "createdAt", "updatedAt")
+            SELECT
+                $1,
+                '',
+                GREATEST(clock_timestamp()::timestamp, latest.created_at + interval '1 millisecond'),
+                GREATEST(clock_timestamp()::timestamp, latest.created_at + interval '1 millisecond')
+            FROM latest WHERE latest.id = $2
             RETURNING id
         )
         SELECT
@@ -70,6 +78,12 @@ pub async fn save_document_if_latest(
     .await?;
     match (saved.inserted, saved.latest) {
         (Some(document_version_id), _) => {
+            sqlx::query!(
+                r#"UPDATE "Document" SET "updatedAt" = NOW() WHERE id = $1"#,
+                document_id
+            )
+            .execute(&mut *transaction)
+            .await?;
             transaction.commit().await?;
             Ok(ConditionalSave::Saved {
                 document_version_id,

@@ -59,3 +59,29 @@ async fn of_two_saves_based_on_one_version_only_one_is_stored(
     );
     Ok(())
 }
+
+/// A save that waited for the lock still becomes the latest version, as
+/// readers order versions by `createdAt`.
+#[sqlx::test(fixtures(path = "../../../fixtures", scripts("basic_versioned_document")))]
+async fn the_saved_version_is_the_one_readers_find_latest(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    // A head version stamped in the future, as a version committed while a
+    // save waited can be relative to that save's transaction start.
+    sqlx::query!(
+        r#"UPDATE "DocumentInstance" SET "createdAt" = NOW() + interval '1 hour' WHERE id = 2"#
+    )
+    .execute(&pool)
+    .await?;
+    let saved = save_document_if_latest(&pool, "document-one", 2).await?;
+    let ConditionalSave::Saved {
+        document_version_id,
+        ..
+    } = saved
+    else {
+        panic!("expected a save, got {saved:?}");
+    };
+    let (latest, _) = crate::document::get_latest_document_version_id(&pool, "document-one").await?;
+    assert_eq!(latest, document_version_id);
+    Ok(())
+}

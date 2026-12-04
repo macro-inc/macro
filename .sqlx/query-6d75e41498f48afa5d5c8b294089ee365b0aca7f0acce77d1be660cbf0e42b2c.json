@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        UPDATE \"Document\" SET \"updatedAt\" = NOW()\n        WHERE id = $1\n        RETURNING owner\n        ",
+  "query": "SELECT owner FROM \"Document\" WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -18,5 +18,5 @@
       false
     ]
   },
-  "hash": "eb1e74572d0d9897f130e5fb7fdd14c9f1e4f2087b7ea5444362d453522f366f"
+  "hash": "6d75e41498f48afa5d5c8b294089ee365b0aca7f0acce77d1be660cbf0e42b2c"
 }
