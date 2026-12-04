@@ -264,15 +264,24 @@ export function MobileSearchSuggestionRows(props: {
   );
   createEffect(() => {
     if (!props.front()) return;
-    const input = searchInput();
-    if (!input) return;
     const id = activeId();
-    input.setAttribute('aria-controls', controls());
-    if (id) input.setAttribute('aria-activedescendant', id);
-    else input.removeAttribute('aria-activedescendant');
+    const lists = controls();
+    let input: HTMLTextAreaElement | null = null;
+    let ended = false;
+    // A Search back from history comes to the front before the dock has
+    // mounted its field, which happens in the same update.
+    queueMicrotask(() => {
+      if (ended) return;
+      input = searchInput();
+      if (!input) return;
+      input.setAttribute('aria-controls', lists);
+      if (id) input.setAttribute('aria-activedescendant', id);
+      else input.removeAttribute('aria-activedescendant');
+    });
     onCleanup(() => {
-      input.removeAttribute('aria-controls');
-      input.removeAttribute('aria-activedescendant');
+      ended = true;
+      input?.removeAttribute('aria-controls');
+      input?.removeAttribute('aria-activedescendant');
     });
   });
   return (
