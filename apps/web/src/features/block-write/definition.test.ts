@@ -1,14 +1,21 @@
 import { err, ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ file: vi.fn(), markdown: vi.fn() }));
+const state = vi.hoisted(() => ({
+  file: vi.fn(),
+  markdown: vi.fn(),
+  location: vi.fn(),
+}));
 vi.mock('@core/block', () => ({
   defineBlock: (value: unknown) => value,
-  LoadErrors: { INVALID: 'invalid' },
+  LoadErrors: { INVALID: 'invalid', FAILED: 'failed' },
 }));
 vi.mock('@queries/storage/documentLoad/sync-document-context', () => ({
   fetchFileDocumentOpenContext: state.file,
   fetchSyncDocumentOpenContext: state.markdown,
+}));
+vi.mock('@queries/storage/document-location', () => ({
+  fetchDocumentLocation: state.location,
 }));
 vi.mock('./DocxBlock', () => ({ default: () => null }));
 
@@ -24,6 +31,10 @@ describe('write block loading', () => {
   beforeEach(() => {
     state.file.mockReset();
     state.markdown.mockReset();
+    state.location.mockReset();
+    state.location.mockResolvedValue(
+      ok({ type: 'presignedUrl', content: { state: 'ready' } })
+    );
   });
 
   // An uploaded DOCX is a stored file, never sync-service content, so the
@@ -42,6 +53,56 @@ describe('write block loading', () => {
 
   it('passes load errors through', async () => {
     state.file.mockResolvedValue(err([{ code: 'UNAUTHORIZED' }]));
+    const { definition } = await import('./definition');
+    const loaded = await definition.load(
+      { type: 'sync-service', id: 'doc' },
+      'navigate'
+    );
+    expect(loaded.isErr() && loaded.error).toEqual([{ code: 'UNAUTHORIZED' }]);
+  });
+
+  it('shows why a file nothing can read never opens, instead of the editor', async () => {
+    state.file.mockResolvedValue(ok(context));
+    state.location.mockResolvedValue(
+      ok({
+        type: 'presignedUrl',
+        content: { state: 'failed', failure: 'password_protected' },
+      })
+    );
+    const { definition } = await import('./definition');
+    const loaded = await definition.load(
+      { type: 'sync-service', id: 'doc' },
+      'navigate'
+    );
+    expect(loaded).toBe('failed');
+    expect(state.location).toHaveBeenCalledWith({ documentId: 'doc' });
+  });
+
+  it('still opens a file whose preview is pending or whose location is unavailable', async () => {
+    state.file.mockResolvedValue(ok(context));
+    const { definition } = await import('./definition');
+    for (const location of [
+      ok({ type: 'presignedUrl', content: { state: 'pending' } }),
+      ok({ type: 'presignedUrl', content: { state: 'failed' } }),
+      err([{ code: 'SERVER_ERROR' }]),
+    ]) {
+      state.location.mockResolvedValue(location);
+      const loaded = await definition.load(
+        { type: 'sync-service', id: 'doc' },
+        'navigate'
+      );
+      expect(loaded.isOk() && loaded.value).toEqual(context);
+    }
+  });
+
+  it('reports access errors before a failed file', async () => {
+    state.file.mockResolvedValue(err([{ code: 'UNAUTHORIZED' }]));
+    state.location.mockResolvedValue(
+      ok({
+        type: 'presignedUrl',
+        content: { state: 'failed', failure: 'damaged' },
+      })
+    );
     const { definition } = await import('./definition');
     const loaded = await definition.load(
       { type: 'sync-service', id: 'doc' },
