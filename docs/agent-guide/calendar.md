@@ -1596,7 +1596,8 @@ Each tab's heading appears in the main topbar, with its description available
 through an info tooltip rather than a separate large header. Desktop Booking links
 uses one header row: title and owner, a grouped **Create with agent** icon,
 outlined **New**, and expandable Search. Command-F expands and focuses the
-search field; Close or Escape clears it and returns to the icon. New opens the
+search field; Escape leaves it with the query kept (an empty field returns to
+the icon), and Close clears it and returns to the icon. New opens the
 manual editor. On touch devices, the header has separate
 sparkle and plus buttons for agent and manual creation. Create with agent opens an editable,
 unsent request in an agent conversation and carries the selected Personal/team

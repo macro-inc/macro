@@ -75,7 +75,8 @@ failures offer **Try again**; failed continuation pages retain existing rows.
 Loading uses list skeletons while search and header actions remain available.
 On desktop, each workspace activity view keeps its title, **New**, and expandable
 **Search** in one header row, including when empty or loading. Command-F expands
-and focuses Search; Escape clears and closes it. Phone activity views keep the
+and focuses Search; Escape leaves it with the query kept, and Close clears and
+closes it. Phone activity views keep the
 search field and creation action below the CRM navigation tabs. Record-detail
 tabs retain their own section toolbar.
 
@@ -271,8 +272,8 @@ address, pipeline entry, task reference and discussion message.
 
 Desktop `Search companies` and `Search people` start as outlined icon buttons
 and expand into the shared Email/Tasks search bar. Command-F expands and focuses
-the field. Escape leaves the field with the query kept; Close, or Escape again
-in the list, clears the query and returns to the icon.
+the field. Escape leaves the field with the query kept, and Escape in the list
+keeps it too; Close clears the query and returns to the icon.
 Both searches narrow the list on the server after a short typing pause and keep
 its sort and paging: Companies match a company's name (its own, else a domain's
 directory name) or any of its domains, People a contact's name or email. A
