@@ -107,7 +107,9 @@ function FixtureLayout(parts: InputLayoutParts) {
  * it, as a split header does, listing its suggestion rows above the results
  * as the Search view does.
  */
-function OperatorSearchbarFixture() {
+/** Search's field over its results; `short` holds them in a box that clips
+ * what overflows it without scrolling, as a short split does. */
+function OperatorSearchbarFixture(props: { short?: boolean }) {
   const [query, setQuery] = createSignal('');
   const [opened, setOpened] = createSignal<string[]>([]);
   const [host, setHost] = createSignal<HTMLElement>();
@@ -121,7 +123,10 @@ function OperatorSearchbarFixture() {
     </button>
   );
   return (
-    <div>
+    <div
+      data-testid="operator-split"
+      class={props.short ? 'h-60 overflow-hidden' : undefined}
+    >
       <div class="relative isolate h-12 overflow-clip border-b border-edge">
         <div class="flex h-full items-center px-2">
           <SearchbarInput
@@ -882,7 +887,7 @@ export function UniversalInputFixture(
                 <Show
                   when={!props.embedded && params.has('operator-searchbar')}
                 >
-                  <OperatorSearchbarFixture />
+                  <OperatorSearchbarFixture short={params.has('short')} />
                 </Show>
                 <Show when={!props.embedded && params.has('pagination')}>
                   <PaginationFixture short={params.has('short')} />

@@ -149,25 +149,49 @@ type ActiveRow = { edit: FieldEdit | undefined; index: number };
 const NO_ACTIVE_ROW: ActiveRow = { edit: undefined, index: -1 };
 
 /**
- * The room below `field` for its menu: down to the edge of the nearest box
- * around it that clips what overflows it, inside that box's padding, or to
- * the bottom of the window.
+ * How far down what sits inside `element` can be seen: to the edge of the
+ * nearest box around it that clips what overflows it, inside that box's
+ * padding, or to the bottom of the window.
  */
-function roomBelow(field: HTMLElement): number {
-  let bottom = window.innerHeight;
-  for (let box = field.parentElement; box; box = box.parentElement) {
+function visibleBottom(element: HTMLElement): number {
+  for (let box = element.parentElement; box; box = box.parentElement) {
     const style = getComputedStyle(box);
     if (style.overflowY === 'visible') continue;
-    bottom = Math.min(
-      bottom,
+    return Math.min(
+      window.innerHeight,
       box.getBoundingClientRect().bottom -
         (Number.parseFloat(style.paddingBottom) || 0)
     );
-    break;
   }
+  return window.innerHeight;
+}
+
+/** The room below `field` for its menu, down to where it can be seen. */
+function roomBelow(field: HTMLElement): number {
   return Math.max(
     MIN_MENU_ROOM,
-    Math.floor(bottom - field.getBoundingClientRect().bottom - MENU_GAP)
+    Math.floor(
+      visibleBottom(field) - field.getBoundingClientRect().bottom - MENU_GAP
+    )
+  );
+}
+
+/**
+ * The room for rows listed in the page's flow inside `frame`, from inside its
+ * top edge and padding down to where it can be seen, less its bottom ones. A
+ * split doesn't scroll, so they never take more, however little that is.
+ */
+function roomListed(frame: HTMLElement): number {
+  const style = getComputedStyle(frame);
+  const edges = [
+    style.paddingTop,
+    style.paddingBottom,
+    style.borderTopWidth,
+    style.borderBottomWidth,
+  ].reduce((sum, size) => sum + (Number.parseFloat(size) || 0), 0);
+  return Math.max(
+    0,
+    Math.floor(visibleBottom(frame) - frame.getBoundingClientRect().top - edges)
   );
 }
 
@@ -771,9 +795,10 @@ export function SearchbarInput(
     props.onChange('');
   };
   const inline = () => props.variant === 'inline';
-  // Inline rows stay inside whatever holds the field. When that clips what
-  // overflows it (Command K's scrolling body), rows past its edge would be
-  // hidden, so the menu takes the room left below the field and scrolls.
+  // Rows stay inside whatever holds them: the field (Command K's scrolling
+  // body) or, listed in the page, the split. When that clips what overflows
+  // it, rows past its edge would be hidden, so the rows take the room left
+  // below them and scroll.
   const [room, setRoom] = createSignal<number>();
   const suggestions = (listed = false) => (
     <SearchOperatorSuggestions
@@ -781,7 +806,7 @@ export function SearchbarInput(
       active={activeIndex()}
       listId={listId}
       inline={listed}
-      maxHeight={listed ? undefined : room()}
+      maxHeight={room()}
       onPick={(index) => {
         const row = operatorRows()[index];
         if (row) pickOperator(row);
@@ -789,11 +814,14 @@ export function SearchbarInput(
     />
   );
   let wrapper: HTMLDivElement | undefined;
+  let listedFrame: HTMLDivElement | undefined;
   createEffect(() => {
-    if (props.suggestionsHost?.()) return;
-    if (operatorRows().length === 0 || !wrapper) return;
+    if (operatorRows().length === 0) return;
+    const frame = props.suggestionsHost?.() ? listedFrame : undefined;
     const field = wrapper;
-    const measure = () => setRoom(roomBelow(field));
+    if (!frame && !field) return;
+    const measure = () =>
+      setRoom(frame ? roomListed(frame) : roomBelow(field as HTMLElement));
     measure();
     window.addEventListener('resize', measure);
     onCleanup(() => window.removeEventListener('resize', measure));
@@ -1061,7 +1089,10 @@ export function SearchbarInput(
         >
           {(host) => (
             <Portal mount={host()}>
-              <div class="border-b border-edge-muted py-1 pr-1 pl-7">
+              <div
+                ref={listedFrame}
+                class="border-b border-edge-muted py-1 pr-1 pl-7"
+              >
                 {suggestions(true)}
               </div>
             </Portal>

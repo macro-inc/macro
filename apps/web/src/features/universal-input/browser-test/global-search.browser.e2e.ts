@@ -447,6 +447,35 @@ test('a short Command K keeps every Search for suggestion it highlights in view'
     });
 });
 
+test('a very short Command K scrolls to a Search for suggestion its card cuts off', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 320 });
+  const dialog = await compose(page, 'search all my documents about Scope');
+  await expect(
+    dialog.getByRole('listbox', { name: 'Search results', exact: true })
+  ).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  // Three rows fit the list's least room, so the list itself never scrolls.
+  await page.keyboard.type(' type:m');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option')).toHaveCount(3);
+  const highlighted = rows.getByRole('option', { selected: true });
+  for (let press = 0; press < 3; press++) {
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => shownWhole(highlighted)).toBe(true);
+  }
+  await expect(query).toBeFocused();
+});
+
 test('Search for offers no sender the search already names', async ({
   page,
 }) => {
