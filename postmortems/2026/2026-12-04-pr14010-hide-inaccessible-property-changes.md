@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14010
 title: "fix(activity): hide inaccessible property changes"
 date: 2026-12-04
 area: "activity"
@@ -55,7 +55,7 @@ paths:
   - "crates/properties/src/inbound/axum_router/test/crm_contact_access.rs"
   - "docs/agent-guide/activity.md"
   - "docs/architecture/agent-activity-correlation.md"
-  - "postmortems/2026/2026-12-04-hide-inaccessible-property-changes.md"
+  - "postmortems/2026/2026-12-04-pr14010-hide-inaccessible-property-changes.md"
   - "services/agent_harness_service/src/lib.rs"
   - "services/document_storage_service/src/api/graphql_soup.rs"
   - "services/document_storage_service/src/server.rs"
