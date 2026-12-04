@@ -10,7 +10,6 @@ consumer = [
   "dep:kafka_util",
   "dep:models_properties",
   "dep:properties",
-  "dep:rdkafka",
   "dep:system_properties",
   "dep:tokio",
   "macro_event_broker/outbound",
@@ -54,7 +53,6 @@ model-entity = { path = "../model-entity", optional = true }
 model-error-response = { path = "../model-error-response", optional = true }
 models_properties = { path = "../models_properties", optional = true }
 properties = { path = "../properties", default-features = false, optional = true }
-rdkafka = { workspace = true, optional = true }
 rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
