@@ -124,6 +124,22 @@ fn a_pending_angle_reaches_into_brackets() {
         "n = a < b ? 1 : 0; n = [b > (c)][0] ? 1 : 0;",
         "n = Math.max(a < b ? 1 : 0) + Math.max((b > c) ? 1 : 0);",
         "n = (a < b) && [c > (a)][0] ? 1 : 0;",
+        // Right operands TypeScript reads as starting an expression.
+        "n = a < (b > /=x/.lastIndex) ? 1 : 0;",
+        "n = a < (b > +c) ? 1 : 0;",
+        "n = a < (b > !c) ? 1 : 0;",
+        "n = a < (b > typeof c) ? 1 : 0;",
+        "n = a < (b > 'x') ? 1 : 0;",
+        "n = a < (b > .5) ? 1 : 0;",
+        "n = a < (b > [c][0]) ? 1 : 0;",
+        "n = a < (b > { k: 1 }.k) ? 1 : 0;",
+        "n = a < (b > null) ? 1 : 0;",
+        "n = a < (b > true) ? 1 : 0;",
+        "n = a < (b > new Date().getTime()) ? 1 : 0;",
+        "n = a < (b > await Promise.resolve(1)) ? 1 : 0;",
+        "const of = 1; n = a < (b > of) ? 1 : 0;",
+        "const async = 1; n = a < (b > async) ? 1 : 0;",
+        "const asx = 1; n = a < (b > asx) ? 1 : 0;",
     ]);
     insta::assert_snapshot!(reject_bodies(&[
         "n = a < (b > (c)) ? 1 : 0;",
@@ -135,6 +151,13 @@ fn a_pending_angle_reaches_into_brackets() {
         "n = a < `${b > (c)}`.length ? 1 : 0;",
         "n = a < xs.map((x) => x > (b))[0] ? 1 : 0;",
         "n = a < { [b > (c) ? 's' : 't']: 1 }.s ? 1 : 0;",
+        // `/` (a regular expression), `as`, `satisfies` after the `>`.
+        "const v = a < (b > /x/);",
+        "const v = a < [b > /x/.test('')];",
+        "const v = a < (b > /=x/ > /y/);",
+        "const as = 1; n = a < (b > as) ? 1 : 0;",
+        "const satisfies = 1; n = a < (b > satisfies) ? 1 : 0;",
+        "n = a < (b > /* a\n comment */ c) ? 1 : 0;",
     ]));
 }
 
