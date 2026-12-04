@@ -81,7 +81,8 @@ events to the `macro.properties` Kafka topic.
   as written, whatever offset it was written with, and asks only when that
   changes the value. Its description, which every user sees, says to send
   midnight in the user's zone, which names the right day with the rollout
-  on or off. The import and the task date firings read the same port.
+  on or off. The import, the task date firings and project-template
+  application read the same port.
 
 ## Related
 

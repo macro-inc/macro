@@ -498,7 +498,8 @@ sends `tasks.create({ dueDate: '2026-12-05' })` as `2026-12-05T00:00:00Z`.
 With `enable-whole-day-dates` (on in dev and on a local stack), the server
 applies the rule for the acting user and the task's owner: SetEntityProperty
 stores a whole day at 00:00 UTC of the date as written, a Notion import stores
-a bare date that way, and **Task is due** fires at 9:00 on that date. Without
+a bare date that way, applying a project template writes the project's and its
+starter tasks' dates that way, and **Task is due** fires at 9:00 on that date. Without
 the flag, whole days are read and written as before. Verify across zones with
 `Emulation.setTimezoneOverride`.
 
