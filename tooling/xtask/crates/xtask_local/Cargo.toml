@@ -23,6 +23,8 @@ clap = { workspace = true }
 macro_aws_config = { path = "../../../../crates/macro_aws_config" }
 macro_queues = { path = "../../../../crates/macro_queues" }
 serde = { workspace = true }
+# Number the local teammate runtime releases (`local/teammate_runtime.rs`).
+semver = { workspace = true }
 # Content-address the init snapshots (`stack up` restore/save keys).
 sha2 = { workspace = true }
 uuid = { workspace = true }

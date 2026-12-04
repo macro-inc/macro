@@ -122,7 +122,7 @@ esac"#,
         &fixture.bin,
         "zstd",
         r#"case "$*" in
-  "-q -T1 -10 "*) { printf 'Z%s' "${STUB_ZSTD:-1}"; cat "$4"; } > "$6" ;;
+  "-q -T0 -10 "*) { printf 'Z%s' "${STUB_ZSTD:-1}"; cat "$4"; } > "$6" ;;
   "-q -d "*) tail -c +3 "$3" > "$5" ;;
   *) exit 2 ;;
 esac"#,
@@ -211,6 +211,7 @@ fn run_script(
     std::fs::write(
         &combined,
         [
+            std::fs::read_to_string(script_path("agent_runtime_pack.sh")).expect("pack script"),
             std::fs::read_to_string(script_path("agent_runtime_bundle.sh")).expect("bundle script"),
             std::fs::read_to_string(script_path(script)).expect("script"),
         ]

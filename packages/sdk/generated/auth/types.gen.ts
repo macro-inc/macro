@@ -2628,6 +2628,25 @@ export type TeamAgentActivity = {
 export type TeamAgentActivityKind = 'working' | 'idle';
 
 /**
+ * A changed line, pushed to the people viewing one of the agent's 1:1
+ * direct messages: realtime message `team_agent_activity`.
+ */
+export type TeamAgentActivityPush = {
+    /**
+     * The new line.
+     */
+    activity: TeamAgentActivity;
+    /**
+     * The direct message.
+     */
+    channel_id: string;
+    /**
+     * The agent (its user id, the team agent's id).
+     */
+    team_agent_id: string;
+};
+
+/**
  * One UTC day of an agent's costs.
  */
 export type TeamAgentCostDay = {
@@ -2897,6 +2916,21 @@ export type TeamAgentSpend = {
  * Where an agent teammate is, from its computer.
  */
 export type TeamAgentStatus = 'provisioning' | 'starting' | 'running' | 'paused' | 'unhealthy' | 'failed' | 'released';
+
+/**
+ * Pushed to the people viewing one of the agent's 1:1 direct messages:
+ * realtime message `team_agent_tasks_changed`.
+ */
+export type TeamAgentTasksChangedPush = {
+    /**
+     * The direct message.
+     */
+    channel_id: string;
+    /**
+     * The agent (its user id, the team agent's id).
+     */
+    team_agent_id: string;
+};
 
 /**
  * A team's agents.
