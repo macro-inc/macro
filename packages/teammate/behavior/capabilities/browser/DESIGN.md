@@ -160,8 +160,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   navigation's DOM and two frames (a combobox's suggestions up to 400 ms), not network quiet.
   Never call a locator's own `ariaSnapshot` here: it replaces the page's refs.
 - **Spans:** `browser.subgoal` (reason, steps, decisions, questions, text calls) and a
-  `browser.fast_step` per cycle (operation, target ref, probabilities and margins, decide/text/act
-  ms, outcome); the SDK's decision request carries the step's trace.
+  `browser.fast_step` per cycle (operation, target ref and role, probabilities and margins,
+  decide/text/act ms, outcome, and why a decision went unanswered); the SDK's decision request carries the step's trace.
 - **Regression check:** the bake-off rig that chose this design (snapshot + refs over the
   connect-per-step baseline, agent-browser and Playwright MCP) reruns its tasks against a
   candidate; see the Macro spec "Spec: Browser v2 (bake-off results)".

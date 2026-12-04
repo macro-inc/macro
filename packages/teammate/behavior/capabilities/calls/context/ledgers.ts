@@ -17,6 +17,8 @@ import {
   type AskOutcome,
   askToJoin,
   callTopic,
+  parseSwitch,
+  switchOutcome,
   type Weigh,
   weigh,
 } from '../asks.ts';
@@ -34,7 +36,9 @@ import {
   judgeWithModel,
   judgments,
   maxWork,
+  parseVerdict,
   type Verdict,
+  verdictOutcome,
 } from '../judge.ts';
 import {
   hungUpKept,
@@ -176,8 +180,23 @@ export const ledgerPorts = (
   const noCall = idList({ file: paths.noCall, disk });
   const hungUp = idList({ file: paths.hungUp, disk, keep: hungUpKept });
   const suffix = () => crypto.randomUUID().slice(0, 4);
-  const askModel: AskModel = (prompt, role, timeoutMs = judgeMs) =>
-    side({ prompt, role, timeoutMs, purpose: 'calls.judge' });
+  // Each records what it decided on its span, by its own parser's labels.
+  const judgeModel: AskModel = (prompt, role, timeoutMs = judgeMs) =>
+    side({
+      prompt,
+      role,
+      timeoutMs,
+      purpose: 'calls.judge',
+      outcome: (answer) => verdictOutcome(parseVerdict(answer)),
+    });
+  const weighModel: AskModel = (prompt, role, timeoutMs = judgeMs) =>
+    side({
+      prompt,
+      role,
+      timeoutMs,
+      purpose: 'calls.judge',
+      outcome: (answer) => switchOutcome(parseSwitch(answer)),
+    });
   const facts = macroPlaceFacts(api);
   const lock = fileLock({
     file: paths.outboundLock,
@@ -186,7 +205,7 @@ export const ledgerPorts = (
   });
 
   const judge = (candidate: Candidate, context: JudgeContext) =>
-    judgeWithModel(candidate, context, askModel);
+    judgeWithModel(candidate, context, judgeModel);
 
   const late = async (): Promise<never> => {
     await clock.sleep(gatherMs);
@@ -217,7 +236,7 @@ export const ledgerPorts = (
         clock,
         suffix,
       }),
-    weigh: weigh(askModel),
+    weigh: weigh(weighModel),
     judge,
     judgments: judgments({
       gather: async (call) =>
