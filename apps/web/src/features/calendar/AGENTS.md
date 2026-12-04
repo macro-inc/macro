@@ -38,8 +38,8 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
 - Banners go before the grid on every device (`CalendarGridColumn`): the phone
   bottom bar floats over the column's end.
 - Seed async defaults only into untouched drafts.
-- Calendar and Settings → Calendar speak the interface language; email invites
-  and Settings → Email calendar rows don't yet (`inEnglishWhen` / `InEnglish`).
+- Calendar and Settings → Calendar speak the interface language; email invites,
+  Settings → Email rows, and range `formatDuration` (when `labels` omitted) stay English (`inEnglishWhen`/`InEnglish`).
 
 ## Checks
 
