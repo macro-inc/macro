@@ -382,7 +382,8 @@ pub trait PropertiesService: Send + Sync + 'static {
     /// Get properties for multiple entities, keyed by entity id and type.
     /// An empty `property_ids` fetches all properties for the given entities;
     /// otherwise only the requested definitions are returned. Definition
-    /// visibility is checked separately for each receipt's principal.
+    /// visibility is checked separately for each receipt's principal; duplicate
+    /// canonical targets return the intersection of their readable definitions.
     fn get_bulk_entity_properties(
         &self,
         access: &[ViewReceipt],

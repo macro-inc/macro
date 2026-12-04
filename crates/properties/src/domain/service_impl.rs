@@ -2295,18 +2295,17 @@ where
         // repository boundary and the caller's definition scope on every row.
         let mut result = HashMap::with_capacity(subjects.len());
         for (subject, receipt) in subjects.into_iter().zip(access) {
-            if result.contains_key(&subject.canonical_key) {
-                continue;
-            }
-            let mut properties = internal_result
-                .remove(&subject.storage_key())
-                .unwrap_or_default();
+            // One canonical row can serve several receipts. Intersect their
+            // definition scopes instead of letting receipt order choose one.
+            let storage_key = subject.storage_key();
+            let properties = result
+                .entry(subject.canonical_key)
+                .or_insert_with(|| internal_result.remove(&storage_key).unwrap_or_default());
             let visible = visible_by_viewer.get(&definition_viewer(receipt.auth()));
             properties.retain(|property| {
                 visible.is_some_and(|ids| ids.contains(&property.definition.id))
             });
-            retain_non_deal_properties(&mut properties);
-            result.insert(subject.canonical_key, properties);
+            retain_non_deal_properties(properties);
         }
 
         Ok(result)

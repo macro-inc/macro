@@ -377,6 +377,26 @@ async fn personal_property_values_require_definition_access(pool: PgPool) -> any
             "personal values leaked on {kind:?}"
         );
         assert_eq!(teammate_properties[0].definition.id, shared);
+        for receipts in [
+            vec![owner_view.clone(), teammate_view.clone()],
+            vec![teammate_view.clone(), owner_view.clone()],
+        ] {
+            let bulk = service
+                .get_bulk_entity_properties(&receipts, vec![])
+                .await?;
+            let row = bulk.values().next().unwrap();
+            assert_eq!(
+                row.len(),
+                1,
+                "duplicate targets must intersect viewer scopes"
+            );
+            assert_eq!(row[0].definition.id, shared);
+        }
+        let same_viewer = service
+            .get_bulk_entity_properties(&[owner_view.clone(), owner_view.clone()], vec![])
+            .await?;
+        assert_eq!(same_viewer.values().next().unwrap().len(), 3);
+
         let tool_properties = service.get_entity_properties(&teammate_view).await?;
         assert_eq!(tool_properties.len(), 1);
         assert_eq!(tool_properties[0].property_definition_id, shared);

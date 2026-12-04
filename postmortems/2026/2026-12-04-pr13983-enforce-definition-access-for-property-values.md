@@ -34,7 +34,8 @@ whether the caller could read the property definition.
 
 Apply definition ownership in the shared properties domain for single, bounded,
 and bulk reads and every generic value mutation. Batch team membership checks
-across bulk reads. Return not found for inaccessible definitions and omit their
+across bulk reads, intersecting scopes when several viewers name the same target.
+Return not found for inaccessible definitions and omit their
 names and values from lists, preserving owner and team access.
 
 ## How it was found
