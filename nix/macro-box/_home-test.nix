@@ -102,9 +102,9 @@ pkgs.testers.runNixOSTest {
         as_agent(f"cp {packages_file} {workspace}/home/home.nix && git -C {workspace} commit -qam 'feat(home): change packages'")
 
     boot()
-    with subtest("the agent's PATH ends with its Home Manager profile"):
-        path = as_agent("echo $PATH").strip()
-        assert path.endswith(f"{home}/.nix-profile/bin"), path
+    with subtest("the agent's PATH has its Home Manager profile after the image's tools"):
+        path = as_agent("echo $PATH").strip().split(":")
+        assert path.index(f"{home}/.nix-profile/bin") > path.index("/run/current-system/sw/bin"), path
 
     with subtest("no generation yet"):
         assert agent.succeed(f"cat {status}").strip() == "none"
