@@ -324,6 +324,7 @@ export function Channel(props: ChannelProps) {
     initialTargetMessageId: props.targetMessageId,
     initialTargetMessageReplyId: props.targetMessageReplyId,
     restoreAroundMessageId,
+    readsRest: () => readPath.mode() === 'rest',
     // changing the array reference is required to trigger the scroll effect
     messageKeys: () => [...messageIndex.keys],
     isReady: () => !!threadListNavigation(),

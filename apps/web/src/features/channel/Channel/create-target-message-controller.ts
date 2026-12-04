@@ -38,6 +38,12 @@ type CreateTargetMessageControllerOptions = {
   messageKeys: Accessor<string[]>;
   /** The list publishes its handle after initial layout and positioning. */
   isReady: Accessor<boolean>;
+  /**
+   * Whether the channel reads over REST, whose cached load-around window
+   * becomes the default one once positioned. A channel the device reads keeps
+   * its load-around: the device holds its own windows. Defaults to REST.
+   */
+  readsRest?: Accessor<boolean>;
 };
 
 export type TargetMessageController = ReturnType<
@@ -74,6 +80,7 @@ export function createTargetMessageController(
     execute: (cmd, dispatch) => {
       match(cmd)
         .with({ t: 'restore-default-pagination' }, (cmd) => {
+          if (options.readsRest?.() === false) return;
           const restored = restoreDefaultChannelPaginationAfterTargetLoad(
             options.channelId(),
             cmd.loadAround

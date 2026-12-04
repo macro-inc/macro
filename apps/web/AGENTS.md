@@ -660,7 +660,8 @@ of one channel stays put when the entry's captured route target matches, as
 the history cause alone survives a search carried in after a Back), and a
 cached window that lost it loads around it without a highlight
 (`prepareUntargetedChannelWindow`; the cached window is REST's, so a channel
-the device reads always loads around the restored row). The backend-free regression over the
+the device reads always loads around the restored row and stays on that
+window once positioned). The backend-free regression over the
 production `ThreadList`, including a restore into a different loaded window, is
 `bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`.
 

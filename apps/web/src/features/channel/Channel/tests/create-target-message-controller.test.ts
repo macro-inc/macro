@@ -38,6 +38,7 @@ function mount(init?: {
   targetMessageId?: string;
   targetReplyId?: string;
   restoreAroundMessageId?: string;
+  readsRest?: boolean;
 }) {
   return createRoot((dispose) => {
     const [keys, setKeys] = createSignal<string[]>([]);
@@ -48,6 +49,10 @@ function mount(init?: {
       initialTargetMessageId: init?.targetMessageId,
       initialTargetMessageReplyId: init?.targetReplyId,
       restoreAroundMessageId: init?.restoreAroundMessageId,
+      readsRest:
+        init?.readsRest === undefined
+          ? undefined
+          : () => init.readsRest !== false,
       messageKeys: keys,
       isReady,
     });
@@ -388,6 +393,25 @@ describe('history restore window', () => {
     expect(controller.loadAroundMessageId()).toBeUndefined();
     expect(controller.activeTargetMessageId()).toBeUndefined();
     expect(notificationVisible).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it('keeps a device restore window once positioned, whatever REST cached', () => {
+    const aroundKey = getMessageTimelineQueryKey(
+      { type: 'channel', id: CHANNEL },
+      'm9'
+    );
+    queryClient.setQueryData(aroundKey, promotedWindow(['m8', 'm9']));
+    const { controller, ready, dispose } = mount({
+      restoreAroundMessageId: 'm9',
+      readsRest: false,
+    });
+
+    ready(['m8', 'm9']);
+    controller.completeRestore();
+    // Clearing the load-around would send the device to its latest window.
+    expect(controller.loadAroundMessageId()).toBe('m9');
+    expect(queryClient.getQueryData(DEFAULT_KEY)).toBeUndefined();
     dispose();
   });
 });
