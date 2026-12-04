@@ -9,6 +9,7 @@ mod handle_pr;
 mod notify_pr;
 mod notify_pr_activity;
 mod notify_pr_checks;
+mod review_threads;
 
 use crate::domain::{
     models::{
@@ -277,6 +278,8 @@ impl<
                 .and_then(|value| value.as_str())
                 .map(str::to_string),
             comments: None,
+            review_threads: None,
+            review_threads_observed_at: None,
             checks: None,
             participant_github_user_ids: Self::participant_ids_from_payload(pull_request),
             draft: pull_request
@@ -497,6 +500,8 @@ impl<
             author_id: details.author_id.or(fallback.author_id),
             description: details.description.or(fallback.description),
             comments: details.comments,
+            review_threads: details.review_threads,
+            review_threads_observed_at: details.review_threads_observed_at,
             checks: details.checks,
             participant_github_user_ids: details
                 .participant_github_user_ids
@@ -596,6 +601,10 @@ impl<
                 stored_for_sources,
             )
             .await;
+        }
+        for pull_request in &pull_requests {
+            self.request_review_thread_refresh_for(pull_request, installation_id)
+                .await?;
         }
         // Create all source records first so each published stack can resolve every available ID.
         let mut synced = HashSet::new();
@@ -1074,6 +1083,9 @@ impl<
                     }
                 }
             }
+            GithubWebhookEventType::PullRequestReviewThread => {
+                self.register_review_thread_event(webhook_event).await
+            }
             GithubWebhookEventType::IssueComment
             | GithubWebhookEventType::PullRequestReview
             | GithubWebhookEventType::PullRequestReviewComment => {
@@ -1129,11 +1141,30 @@ impl<
                 }
             },
         };
+        let queued = if webhook_event.parsed_event_type()
+            != GithubWebhookEventType::PullRequestReviewThread
+        {
+            if let (Some(pull_request), Some(installation_id)) = (
+                Self::enriched_pull_request_from_event(webhook_event),
+                webhook_event.installation_id(),
+            ) {
+                self.request_review_thread_refresh_for(&pull_request, installation_id)
+                    .await
+            } else {
+                Ok(())
+            }
+        } else {
+            Ok(())
+        };
         let published = self.publish_webhook_event(webhook_event).await;
-        let result = synced.and(published);
+        let result = synced.and(queued).and(published);
         tracing::Span::current()
             .record("outcome", if result.is_ok() { "success" } else { "error" });
         result
+    }
+
+    async fn process_due_review_thread_refreshes(&self) -> Result<usize, GithubError> {
+        self.process_due_review_threads().await
     }
 
     #[tracing::instrument(skip(self), fields(macro_user_id = %macro_user_id), err)]

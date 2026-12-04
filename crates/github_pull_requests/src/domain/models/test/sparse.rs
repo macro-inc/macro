@@ -236,3 +236,49 @@ fn detail_metadata_survives_sparse_refresh_and_clears_review_requests() {
         Some(cleared_row)
     );
 }
+
+#[test]
+fn review_thread_membership_rejects_missing_or_duplicate_comments() {
+    let mut comment = pull_request_comment();
+    comment.source = "review_comment".into();
+    let mut thread = GithubPullRequestReviewThread {
+        id: "PRRT_test".into(),
+        is_resolved: false,
+        is_outdated: false,
+        resolved_by: None,
+        path: "src/lib.rs".into(),
+        line: Some(1),
+        original_line: Some(1),
+        comment_ids: vec![comment.id],
+    };
+    assert!(valid_review_threads(
+        std::slice::from_ref(&thread),
+        std::slice::from_ref(&comment)
+    ));
+    assert!(!valid_review_threads(std::slice::from_ref(&thread), &[]));
+    assert!(!valid_review_threads(
+        std::slice::from_ref(&thread),
+        &[comment.clone(), comment.clone()]
+    ));
+    thread.comment_ids.push(comment.id);
+    assert!(!valid_review_threads(
+        std::slice::from_ref(&thread),
+        std::slice::from_ref(&comment)
+    ));
+    assert!(valid_review_threads(&[], &[]));
+}
+
+#[test]
+fn canonical_review_comments_preserve_issue_comments() {
+    let issue = pull_request_comment();
+    let mut old_inline = issue.clone();
+    old_inline.source = "review_comment".into();
+    let mut fresh_inline = old_inline.clone();
+    fresh_inline.body = "Updated inline discussion".into();
+    let merged = merge_review_comments(
+        vec![issue.clone(), old_inline],
+        Some(vec![fresh_inline.clone()]),
+    );
+    assert_eq!(merged, vec![issue.clone(), fresh_inline]);
+    assert_eq!(merge_review_comments(merged, Some(vec![])), vec![issue]);
+}

@@ -47,6 +47,7 @@ lists visible PRs.
 - PR typed rows also store nullable GitHub opening time and default branch, plus
   requested reviewer users alongside indexed reviewer ids. Sparse updates retain
   omitted values; supplied empty reviewer lists clear requests. Older rows fill on sync.
+- Keep review-thread snapshots authoritative in the typed PR row; null means unknown and an empty array means a complete empty read. Ordinary metadata writes cannot overwrite known thread state. Serialize live reconciliation by verified repository ID and PR number, publish committed source IDs, and hydrate `reviewThreads` through the existing source-access checks.
 - Detail reads return `linkedMacroUsers` from current GitHub links, never stored
   metadata. Resolve author, assignees, reviewers, and numeric comment authors in
   one lookup scoped to the record's source. Shared outsiders receive no team

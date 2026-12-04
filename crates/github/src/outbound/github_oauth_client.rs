@@ -8,6 +8,7 @@ use reqwest::{
 };
 use upstream_error::{UpstreamError, UpstreamFailure};
 
+use super::graphql::{GraphqlError, GraphqlResponse};
 use super::pull_request_metadata::fetch_pull_request_metadata;
 
 use crate::domain::{
@@ -151,31 +152,6 @@ impl GithubErrorBody {
             .into_iter()
             .find_map(|error| error.message)
             .unwrap_or(self.message)
-    }
-}
-
-/// A GraphQL answer: data, errors, or both when part of the query failed.
-#[derive(serde::Deserialize)]
-struct GraphqlResponse<T> {
-    data: Option<T>,
-    #[serde(default)]
-    errors: Vec<GraphqlError>,
-}
-
-#[derive(serde::Deserialize)]
-struct GraphqlError {
-    message: String,
-    #[serde(rename = "type")]
-    kind: Option<String>,
-}
-
-impl GraphqlError {
-    fn rejection(&self) -> GithubPullRequestUpdateRejection {
-        match self.kind.as_deref() {
-            Some("NOT_FOUND") => GithubPullRequestUpdateRejection::NotFound,
-            Some("FORBIDDEN") => GithubPullRequestUpdateRejection::Forbidden,
-            _ => GithubPullRequestUpdateRejection::Invalid,
-        }
     }
 }
 

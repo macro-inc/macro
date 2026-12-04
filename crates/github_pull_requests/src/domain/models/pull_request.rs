@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::{GitRef, GithubMergeMethod};
+use super::{GitRef, GithubMergeMethod, GithubPullRequestReviewThread};
 
 /// Foreign entity source used for GitHub pull request records.
 pub const GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE: &str = "github_pull_request";
@@ -346,6 +346,13 @@ pub struct GithubPullRequestDetails {
         deserialize_with = "deserialize_optional_array"
     )]
     pub comments: Option<Vec<GithubPullRequestComment>>,
+    /// Complete review-thread state, or unknown when the GraphQL read failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_threads: Option<Vec<GithubPullRequestReviewThread>>,
+    /// Start of the provider observation; not a GitHub event timestamp.
+    #[serde(skip)]
+    #[cfg_attr(feature = "schema", schema(ignore))]
+    pub review_threads_observed_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Check runs collected from the pull request head commit, when enrichment includes them.
     #[serde(
         default,
@@ -470,6 +477,13 @@ pub struct EnrichedGithubPullRequest {
     /// Comments collected from the pull request, when enrichment includes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comments: Option<Vec<GithubPullRequestComment>>,
+    /// Complete review-thread state, or unknown before a successful sync.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_threads: Option<Vec<GithubPullRequestReviewThread>>,
+    /// Start of the provider observation; never exposed as a provider timestamp.
+    #[serde(skip)]
+    #[cfg_attr(feature = "schema", schema(ignore))]
+    pub review_threads_observed_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Check runs collected from the pull request head commit, when enrichment includes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<Vec<GithubPullRequestCheckRun>>,
@@ -548,6 +562,8 @@ impl EnrichedGithubPullRequest {
             author_id: None,
             description: None,
             comments: None,
+            review_threads: None,
+            review_threads_observed_at: None,
             checks: None,
             participant_github_user_ids: None,
             draft: None,
@@ -591,6 +607,8 @@ impl EnrichedGithubPullRequest {
             author_id: details.author_id,
             description: details.description,
             comments: details.comments,
+            review_threads: details.review_threads,
+            review_threads_observed_at: details.review_threads_observed_at,
             checks: details.checks,
             participant_github_user_ids: details.participant_github_user_ids,
             draft: details.draft,
@@ -626,6 +644,10 @@ impl EnrichedGithubPullRequest {
         existing_metadata: Option<&serde_json::Value>,
     ) -> serde_json::Result<serde_json::Value> {
         let mut metadata = serde_json::to_value(self)?;
+        // Thread snapshots have a separate fenced writer and authoritative typed storage.
+        if let Some(object) = metadata.as_object_mut() {
+            object.remove("reviewThreads");
+        }
         // Reopening is authoritative: do not resurrect closing details from a
         // previous snapshot when a later sparse refresh omits those fields.
         if self.status == Some(GithubPullRequestStatus::Open)

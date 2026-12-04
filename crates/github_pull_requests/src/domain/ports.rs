@@ -41,6 +41,22 @@ pub trait GithubPullRequestService: Send + Sync + 'static {
         pull_request: &EnrichedGithubPullRequest,
     ) -> impl Future<Output = Result<Vec<ForeignEntity>, GithubPullRequestError>> + Send;
 
+    /// Serialize review-thread reconciliation for a verified repository and pull request.
+    fn lock_review_thread_sync(
+        &self,
+        repository_id: i64,
+        number: i64,
+    ) -> impl Future<Output = Result<Box<dyn Send>, GithubPullRequestError>> + Send;
+
+    /// Replace a complete thread snapshot and publish after commit. False means no typed PR row exists.
+    fn update_review_threads(
+        &self,
+        repository_id: i64,
+        number: i64,
+        threads: &[super::models::GithubPullRequestReviewThread],
+        comments: &[super::models::GithubPullRequestComment],
+        observed_at: chrono::DateTime<chrono::Utc>,
+    ) -> impl Future<Output = Result<bool, GithubPullRequestError>> + Send;
     /// Serialize stack synchronization for a repository across external reads. Drop the guard
     /// after saving the snapshot or when the provider read fails.
     fn lock_stack_sync(
@@ -135,6 +151,23 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
         github_key: &str,
     ) -> impl Future<Output = Result<Option<GithubPullRequestRow>, Self::Err>> + Send;
 
+    /// Hold a namespaced review-thread lock without consuming a data-pool connection.
+    fn lock_review_thread_sync(
+        &self,
+        repository_id: i64,
+        number: i64,
+    ) -> impl Future<Output = Result<Box<dyn Send>, Self::Err>> + Send;
+
+    /// Replace one identity-verified thread snapshot and return source IDs for publication.
+    fn update_review_threads(
+        &self,
+        repository_id: i64,
+        number: i64,
+        threads: &[super::models::GithubPullRequestReviewThread],
+        comments: &[super::models::GithubPullRequestComment],
+        observed_at: chrono::DateTime<chrono::Utc>,
+    ) -> impl Future<Output = Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err>>
+    + Send;
     /// Hold a namespaced transaction-level lock across provider reads and snapshot writes.
     fn lock_stack_sync(
         &self,

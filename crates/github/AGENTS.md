@@ -69,6 +69,7 @@ link flow, following the hexagonal architecture pattern.
   payload repository's default branch only when the base repository omits it.
 - Submitted reviews remain timeline comments even with empty bodies and carry
   their review state; pending reviews remain excluded. Comment author ids stay numeric.
+- Reconcile review threads through the durable per-PR three-second queue on backfill and PR webhook invalidations; never replay resolution payload state or invent provider event timestamps. Hold the dedicated per-PR guard through the live read and fenced write, retain in-flight invalidations for one follow-up, and record coalesced delivery counts without content.
 
 ## Checks
 

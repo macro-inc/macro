@@ -171,6 +171,30 @@ The repository change does **not** claim that any live app is now subscribed.
 The exact permission increase and installations awaiting approval can only be
 established when the app owner compares and applies these settings.
 
+## Review-thread synchronization
+
+Review comments come from paginated GraphQL `reviewThreads` reads, including nested
+comment pagination, rather than the REST review-comments endpoint. A normal page
+of 100 threads costs about one GraphQL point; extra comment pages require extra
+requests. Issue comments and submitted reviews retain their existing paths.
+Failed or incomplete reads retain the previous snapshot. A complete empty read
+stores an empty array; PRs never successfully read retain null thread state.
+
+`pull_request_review_thread` resolution deliveries are invalidations, not state
+patches: GitHub supplies no trustworthy resolution timestamp. A durable per-PR
+queue coalesces arrivals with a three-second trailing edge. Three seconds absorbs
+short review bursts without adding the full five-second delay. The worker reads
+current GitHub state with the installation token, serializes each PR's refresh,
+and fences commits with database-issued ordering. Arrivals during a read leave
+one follow-up refresh pending. Traces record identifiers and counts, never bodies
+or resolving-user logins.
+
+Soup exposes the authoritative nullable array at `sourceMetadata.reviewThreads`.
+Each entry contains `id`, `isResolved`, `isOutdated`, `resolvedBy`, `path`, `line`,
+`originalLine`, and `commentIds`. `resolvedBy` contains only `githubUserId` and an
+optional `login`. The stored PR API and generated SDK expose the same array as
+`reviewThreads`. No frontend interaction or resolution mutation is added here.
+
 ## Event inventory
 
 The table covers the event names in the [GitHub webhook reference](https://docs.github.com/en/webhooks/webhook-events-and-payloads)
@@ -233,7 +257,7 @@ it is available on this App without checking GitHub's registration UI.
 | `pull_request` | Pull requests read (repository) | Subscribe — PR lifecycle and review requests |
 | `pull_request_review` | Pull requests read (repository) | Subscribe — Review decisions |
 | `pull_request_review_comment` | Pull requests read (repository) | Subscribe — Inline review discussion |
-| `pull_request_review_thread` | Pull requests read (repository) | Subscribe — Resolved/reopened threads |
+| `pull_request_review_thread` | Pull requests read (repository) | Subscribe — Resolved/unresolved thread invalidations |
 | `push` | Contents read (repository) | Subscribe — Commits and branch updates |
 | `registry_package` | Packages read (repository) | Defer — separate Packages/Pages grant when a routine needs it |
 | `release` | Contents read (repository) | Subscribe — Release announcements |

@@ -34,6 +34,7 @@ threads, pins, recents, notifications, folders, activity.
   socket's opaque `viewer.id` (never the email-bearing Macro user id); the web
   checks each socket's account with `query SocketViewer { user { id } }`.
 - PR detail and Soup reads hydrate sync-owned native stacks from PostgreSQL, resolving optional Macro record IDs within the source; never call GitHub to populate a stack during a read.
+- `src/github_review_threads.rs` drains the durable per-PR three-second review-thread debounce queue on the consumer tracker; shutdown cancels in-flight reads and leases recover unfinished work. Thread snapshots reach Soup through the PR service's typed metadata hydration, not client patches.
 - `src/api/graphql_soup/stream.rs`: `POST /soup/graphql/stream` (streamed
   cache sync): plans a pass's lanes from the client's saved lane state, runs
   their paged Soup and calendar queries with the `/soup/graphql` request

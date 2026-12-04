@@ -275,3 +275,47 @@ async fn new_source_still_succeeds_and_publishes_when_stack_read_fails() {
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].foreign_entity_ids, vec![saved.foreign_entity.id]);
 }
+
+#[tokio::test]
+async fn initializing_threads_publishes_even_when_source_metadata_is_unchanged() {
+    let foreign = StubForeignEntityService::default();
+    let rows = StubPullRequestRows::default();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let service = service(&foreign, &rows).with_event_publisher(RecordingPublisher {
+        events: events.clone(),
+        rows: rows.clone(),
+        fail: false,
+    });
+    let mut open = pull_request(GithubPullRequestStatus::Open);
+    let personal = service
+        .upsert_pull_request(UpsertGithubPullRequest {
+            pull_request: open.clone(),
+            stored_for: user(),
+        })
+        .await
+        .unwrap();
+    let shared = service
+        .upsert_pull_request(UpsertGithubPullRequest {
+            pull_request: open.clone(),
+            stored_for: team(),
+        })
+        .await
+        .unwrap();
+    events.lock().unwrap().clear();
+    open.review_threads = Some(Vec::new());
+    service.refresh_pull_request(&open).await.unwrap();
+    let published = events.lock().unwrap();
+    assert_eq!(published.len(), 1);
+    assert_eq!(
+        published[0].foreign_entity_ids,
+        vec![personal.foreign_entity.id, shared.foreign_entity.id]
+    );
+    assert_eq!(rows.rows()[0].review_threads, Some(Vec::new()));
+    assert!(
+        !foreign.records()[0]
+            .metadata
+            .as_object()
+            .unwrap()
+            .contains_key("reviewThreads")
+    );
+}

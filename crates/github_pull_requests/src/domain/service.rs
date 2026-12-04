@@ -258,10 +258,20 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             }
         };
         records.push(foreign_entity.clone());
-        self.store_row(&pull_request, &records).await;
-        if changed {
-            self.publish_updated(&pull_request.github_key, vec![foreign_entity.id])
-                .await;
+        let row_stored = self.store_row(&pull_request, &records).await;
+        let thread_snapshot_supplied = row_stored && pull_request.review_threads.is_some();
+        if changed || thread_snapshot_supplied {
+            let ids = if thread_snapshot_supplied {
+                records
+                    .iter()
+                    .map(|record| record.id)
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect()
+            } else {
+                vec![foreign_entity.id]
+            };
+            self.publish_updated(&pull_request.github_key, ids).await;
         }
 
         Ok(UpsertedGithubPullRequest {
@@ -305,13 +315,14 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         if let Some(error) = first_error {
             return Err(error);
         }
+        let mut row_stored = false;
         if !refreshed.is_empty() {
             // Sparse serialization can clear optional source scalars. Keep the pre-refresh
             // records as initialization-only evidence; an existing typed row ignores them.
             records.extend(refreshed.iter().cloned());
-            self.store_row(pull_request, &records).await;
+            row_stored = self.store_row(pull_request, &records).await;
         }
-        if changed {
+        if changed || (row_stored && pull_request.review_threads.is_some()) {
             // The typed row is shared by every source. Include records already refreshed by
             // an earlier partial attempt, since that attempt could not publish the shared row.
             self.publish_updated(
@@ -321,6 +332,50 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             .await;
         }
         Ok(refreshed)
+    }
+
+    async fn lock_review_thread_sync(
+        &self,
+        repository_id: i64,
+        number: i64,
+    ) -> Result<Box<dyn Send>, GithubPullRequestError> {
+        self.repo
+            .lock_review_thread_sync(repository_id, number)
+            .await
+            .map_err(repository_error)
+    }
+
+    async fn update_review_threads(
+        &self,
+        repository_id: i64,
+        number: i64,
+        threads: &[super::models::GithubPullRequestReviewThread],
+        comments: &[super::models::GithubPullRequestComment],
+        observed_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<bool, GithubPullRequestError> {
+        if !super::models::valid_review_threads(threads, comments) {
+            return Err(GithubPullRequestError::BadRequest(
+                "invalid review-thread snapshot".into(),
+            ));
+        }
+        let changed = self
+            .repo
+            .update_review_threads(repository_id, number, threads, comments, observed_at)
+            .await
+            .map_err(repository_error)?;
+        let exists = if changed.is_empty() {
+            self.repo
+                .github_key_for(repository_id, number)
+                .await
+                .map_err(repository_error)?
+                .is_some()
+        } else {
+            true
+        };
+        for (key, ids) in changed {
+            self.publish_updated(&key, ids).await;
+        }
+        Ok(exists)
     }
 
     async fn lock_stack_sync(

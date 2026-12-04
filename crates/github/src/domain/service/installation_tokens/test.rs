@@ -37,6 +37,32 @@ struct FakeRepo {
 }
 
 impl GithubSyncRepo for FakeRepo {
+    async fn request_review_thread_refresh(
+        &self,
+        _: &crate::domain::models::ReviewThreadRefreshRequest,
+    ) -> Result<(), Self::Err> {
+        unreachable!("no thread refresh in this fixture")
+    }
+    async fn claim_review_thread_refreshes(
+        &self,
+        _: u32,
+    ) -> Result<Vec<crate::domain::models::ClaimedReviewThreadRefresh>, Self::Err> {
+        unreachable!("no thread refresh in this fixture")
+    }
+    async fn review_thread_refresh_lease_valid(
+        &self,
+        _: &crate::domain::models::ClaimedReviewThreadRefresh,
+    ) -> Result<bool, Self::Err> {
+        unreachable!("no thread refresh in this fixture")
+    }
+    async fn finish_review_thread_refresh(
+        &self,
+        _: &crate::domain::models::ClaimedReviewThreadRefresh,
+        _: bool,
+    ) -> Result<(), Self::Err> {
+        unreachable!("no thread refresh in this fixture")
+    }
+
     type Err = anyhow::Error;
 
     async fn get_installation_sources(
@@ -170,6 +196,16 @@ impl FakeClient {
 }
 
 impl GithubSyncClient for FakeClient {
+    async fn get_pull_request_review_threads(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: u64,
+    ) -> Result<crate::domain::models::GithubPullRequestReviewThreads, GithubError> {
+        unreachable!("this fixture does not reconcile review threads")
+    }
+
     async fn get_pull_request_stack(
         &self,
         _access_token: &str,

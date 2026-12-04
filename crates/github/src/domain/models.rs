@@ -26,9 +26,10 @@ pub use github_pull_requests::domain::models::{
     GithubPullRequestMergeability, GithubPullRequestMergeabilityEntry,
     GithubPullRequestMergeabilityRequest, GithubPullRequestMergeabilityResponse,
     GithubPullRequestNumber, GithubPullRequestRef, GithubPullRequestReview,
-    GithubPullRequestReviewState, GithubPullRequestState, GithubPullRequestStatus,
-    GithubPullRequestUpdateRejection, GithubPullRequestUser, GithubRepositoryMergeSettings,
-    GithubStateOutcome, MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
+    GithubPullRequestReviewState, GithubPullRequestReviewThread, GithubPullRequestReviewThreads,
+    GithubPullRequestState, GithubPullRequestStatus, GithubPullRequestUpdateRejection,
+    GithubPullRequestUser, GithubRepositoryMergeSettings, GithubStateOutcome,
+    MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
     ReadGithubPullRequestMergeStatus, SetGithubPullRequestAutoMergeRequest,
     SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
     SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse, latest_reviews,
@@ -42,11 +43,12 @@ pub use link::{
 };
 pub use repository::{GithubRepository, PullRequestIndexPage, PullRequestIndexRequest};
 pub use sync::{
-    GithubAppInstallationSource, GithubAuthenticatedUser, GithubInstallationAccessToken,
-    GithubInstallationSetupAction, GithubSetupAccessToken, GithubUserInstallation,
-    GithubUserInstallationsPage, GithubWebhookEventType, MacroTaskId, ResolvedTeamTaskReference,
-    TeamTaskReference, ValidatedGithubWebhookEvent, extract_github_mentions,
-    pull_request_task_reference, strip_markdown_code,
+    ClaimedReviewThreadRefresh, GithubAppInstallationSource, GithubAuthenticatedUser,
+    GithubInstallationAccessToken, GithubInstallationSetupAction, GithubSetupAccessToken,
+    GithubUserInstallation, GithubUserInstallationsPage, GithubWebhookEventType, MacroTaskId,
+    ResolvedTeamTaskReference, ReviewThreadRefreshRequest, TeamTaskReference,
+    ValidatedGithubWebhookEvent, extract_github_mentions, pull_request_task_reference,
+    strip_markdown_code,
 };
 use upstream_error::UpstreamError;
 pub use webhook_delivery::{

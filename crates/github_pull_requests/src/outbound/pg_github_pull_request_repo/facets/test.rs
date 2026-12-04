@@ -41,6 +41,9 @@ async fn store_for(pool: &PgPool, github_key: &str, stored_for_id: &str, auth_en
 
 fn row(github_key: &str, repository_id: Option<i64>, number: i64) -> GithubPullRequestRow {
     GithubPullRequestRow {
+        review_thread_comments: None,
+        review_threads: None,
+        review_threads_observed_at: None,
         github_key: github_key.to_string(),
         repository_id,
         number,

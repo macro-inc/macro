@@ -59,13 +59,13 @@ impl PgGithubPullRequestRepo {
                        requested.repository_id AS "requested_repository_id!",
                        matched.github_key AS "github_key!", matched.review_decision,
                        matched.requested_reviewer_github_user_ids AS "requested_reviewer_github_user_ids!",
-                       matched.reviews AS "reviews!", matched.code_review_stack
+                       matched.reviews AS "reviews!", matched.code_review_stack, matched.review_threads, matched.review_thread_comments
                 FROM unnest($1::text[], $2::bigint[], $3::bigint[])
                     AS requested(github_key, repository_id, number)
                 CROSS JOIN LATERAL (
-                    SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
+                    SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack, review_threads, review_thread_comments
                     FROM (
-                        SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
+                        SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack, review_threads, review_thread_comments
                         FROM github_pull_request
                         WHERE requested.repository_id > 0
                           AND repository_id = requested.repository_id AND number = requested.number
@@ -73,7 +73,7 @@ impl PgGithubPullRequestRepo {
                     ) AS identity
                     WHERE lower(github_key) = lower(requested.github_key)
                     UNION ALL
-                    SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
+                    SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack, review_threads, review_thread_comments
                     FROM github_pull_request
                     WHERE requested.repository_id = 0 AND github_key = requested.github_key
                 ) AS matched
@@ -98,6 +98,9 @@ impl PgGithubPullRequestRepo {
                 let Some(row) =
                     by_key.get(&(entity.foreign_entity_id.clone(), repository_ids[index]))
                 else {
+                    if let Some(metadata) = entity.metadata.as_object_mut() {
+                        metadata.insert("reviewThreads".to_string(), serde_json::Value::Null);
+                    }
                     continue;
                 };
                 let mut stack: Option<CodeReviewStack> = row
@@ -160,6 +163,32 @@ impl PgGithubPullRequestRepo {
                     serde_json::json!(row.requested_reviewer_github_user_ids),
                 );
                 metadata.insert("reviews".to_string(), row.reviews.clone());
+                metadata.insert(
+                    "reviewThreads".to_string(),
+                    row.review_threads
+                        .clone()
+                        .unwrap_or(serde_json::Value::Null),
+                );
+                if let Some(comments) = &row.review_thread_comments {
+                    let stored = metadata
+                        .get("comments")
+                        .filter(|value| value.is_array())
+                        .cloned()
+                        .unwrap_or_else(|| serde_json::json!([]));
+                    let merged = crate::domain::models::merge_review_comments(
+                        serde_json::from_value(stored)
+                            .map_err(|error| sqlx::Error::Decode(error.into()))?,
+                        Some(
+                            serde_json::from_value(comments.clone())
+                                .map_err(|error| sqlx::Error::Decode(error.into()))?,
+                        ),
+                    );
+                    metadata.insert(
+                        "comments".to_string(),
+                        serde_json::to_value(merged)
+                            .map_err(|error| sqlx::Error::Encode(error.into()))?,
+                    );
+                }
             }
         }
         Ok(())

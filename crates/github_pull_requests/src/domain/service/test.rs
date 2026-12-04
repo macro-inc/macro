@@ -213,6 +213,20 @@ impl StubPullRequestRows {
 impl GithubPullRequestRepository for StubPullRequestRows {
     type Err = anyhow::Error;
 
+    async fn lock_review_thread_sync(&self, _: i64, _: i64) -> Result<Box<dyn Send>, Self::Err> {
+        Ok(Box::new(()))
+    }
+    async fn update_review_threads(
+        &self,
+        _: i64,
+        _: i64,
+        _: &[crate::domain::models::GithubPullRequestReviewThread],
+        _: &[crate::domain::models::GithubPullRequestComment],
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<std::collections::BTreeMap<String, Vec<Uuid>>, Self::Err> {
+        Ok(Default::default())
+    }
+
     async fn lock_stack_sync(&self, _repository: &str) -> Result<Box<dyn Send>, Self::Err> {
         Ok(Box::new(()))
     }
@@ -444,6 +458,8 @@ fn service(foreign_entities: &StubForeignEntityService, rows: &StubPullRequestRo
 
 fn pull_request(status: GithubPullRequestStatus) -> EnrichedGithubPullRequest {
     EnrichedGithubPullRequest {
+        review_threads: None,
+        review_threads_observed_at: None,
         github_key: GITHUB_KEY.to_string(),
         owner: "macro".to_string(),
         repo: "app".to_string(),
@@ -736,6 +752,9 @@ async fn upsert_writes_the_row_from_the_merged_metadata() {
     assert_eq!(
         rows.rows(),
         vec![GithubPullRequestRow {
+            review_thread_comments: None,
+            review_threads: None,
+            review_threads_observed_at: None,
             github_key: GITHUB_KEY.to_string(),
             repository_id: Some(99),
             number: 7,

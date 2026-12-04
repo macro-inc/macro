@@ -150,6 +150,36 @@ pub struct ValidatedGithubWebhookEvent {
     pub delivery_id: Option<String>,
 }
 
+/// A verified repository and PR requiring a live review-thread read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewThreadRefreshRequest {
+    /// Verified numeric repository identity.
+    pub repository_id: i64,
+    /// Pull request number within the repository.
+    pub pull_number: i64,
+    /// Installation whose sources own the synchronized records.
+    pub installation_id: u64,
+    /// Current repository owner used for the provider lookup.
+    pub owner: String,
+    /// Current repository name used for the provider lookup.
+    pub repo: String,
+}
+
+/// A fenced snapshot of a queued refresh.
+#[derive(Debug, Clone)]
+pub struct ClaimedReviewThreadRefresh {
+    /// Identity and installation captured when the job was claimed.
+    pub request: ReviewThreadRefreshRequest,
+    /// Invalidation generation covered by this read.
+    pub generation: i64,
+    /// Unique token fencing completion against replacement workers.
+    pub lease_token: uuid::Uuid,
+    /// Database-issued observation time used to reject older snapshot writes.
+    pub claimed_at: chrono::DateTime<chrono::Utc>,
+    /// Coalesced deliveries included in this read.
+    pub event_count: i64,
+}
+
 impl ValidatedGithubWebhookEvent {
     /// Create a new ValidatedGithubWebhookEvent
     pub fn new(event_type: String, payload: serde_json::Value) -> Self {
@@ -220,6 +250,7 @@ impl ValidatedGithubWebhookEvent {
                 }
             }
             GithubWebhookEventType::CheckRun
+            | GithubWebhookEventType::PullRequestReviewThread
             | GithubWebhookEventType::Installation
             | GithubWebhookEventType::Unknown(_) => {}
         }
@@ -274,6 +305,7 @@ impl ValidatedGithubWebhookEvent {
                 if is_open { Some("In Review") } else { None }
             }
             GithubWebhookEventType::CheckRun
+            | GithubWebhookEventType::PullRequestReviewThread
             | GithubWebhookEventType::Installation
             | GithubWebhookEventType::Unknown(_) => None,
         }
@@ -314,6 +346,7 @@ impl ValidatedGithubWebhookEvent {
                 self.payload.get("pull_request").is_some()
             }
             GithubWebhookEventType::CheckRun => self.pull_number().is_some(),
+            GithubWebhookEventType::PullRequestReviewThread => self.pull_number().is_some(),
             GithubWebhookEventType::Installation | GithubWebhookEventType::Unknown(_) => false,
         }
     }
@@ -405,6 +438,7 @@ impl ValidatedGithubWebhookEvent {
         let pr = match self.parsed_event_type() {
             // For PR events, the event itself is the context — nothing to compare against.
             GithubWebhookEventType::PullRequest
+            | GithubWebhookEventType::PullRequestReviewThread
             | GithubWebhookEventType::CheckRun
             | GithubWebhookEventType::Installation
             | GithubWebhookEventType::Unknown(_) => {
@@ -558,6 +592,8 @@ pub enum GithubWebhookEventType {
     PullRequestReviewComment,
     /// `check_run` events
     CheckRun,
+    /// `pull_request_review_thread` events
+    PullRequestReviewThread,
     /// `installation` events (app installed/uninstalled)
     Installation,
     /// Any event type we don't handle
@@ -573,6 +609,7 @@ impl GithubWebhookEventType {
             "pull_request_review" => Self::PullRequestReview,
             "pull_request_review_comment" => Self::PullRequestReviewComment,
             "check_run" => Self::CheckRun,
+            "pull_request_review_thread" => Self::PullRequestReviewThread,
             "installation" => Self::Installation,
             other => Self::Unknown(other.to_string()),
         }

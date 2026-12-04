@@ -981,3 +981,178 @@ async fn test_installation_requests_are_scoped_by_github_user(pool: Pool<Postgre
         ))
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn review_thread_queue_debounces_and_preserves_one_follow_up(pool: Pool<Postgres>) {
+    use crate::domain::models::ReviewThreadRefreshRequest;
+
+    let repo = PgGithubSyncRepo::new(pool.clone());
+    let request = ReviewThreadRefreshRequest {
+        repository_id: 101,
+        pull_number: 7,
+        installation_id: 9,
+        owner: "org".to_string(),
+        repo: "repo".to_string(),
+    };
+    repo.request_review_thread_refresh(&request).await.unwrap();
+    assert!(
+        repo.claim_review_thread_refreshes(4)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    repo.request_review_thread_refresh(&request).await.unwrap();
+    let count: i64 = sqlx::query_scalar!(
+        "SELECT event_count FROM github_review_thread_refresh WHERE repository_id = 101 AND pull_number = 7",
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(count, 2);
+
+    sqlx::query!(
+        "UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let first = repo
+        .claim_review_thread_refreshes(4)
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(first.generation, 2);
+    assert_eq!(first.event_count, 2);
+    let competing = PgGithubSyncRepo::new(pool.clone());
+    assert!(
+        competing
+            .claim_review_thread_refreshes(4)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        repo.review_thread_refresh_lease_valid(&first)
+            .await
+            .unwrap()
+    );
+    repo.request_review_thread_refresh(&request).await.unwrap();
+    repo.request_review_thread_refresh(&request).await.unwrap();
+    assert!(
+        repo.claim_review_thread_refreshes(4)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    repo.finish_review_thread_refresh(&first, true)
+        .await
+        .unwrap();
+    assert!(
+        repo.claim_review_thread_refreshes(4)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    sqlx::query!(
+        "UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let second = repo
+        .claim_review_thread_refreshes(4)
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(second.generation, 4);
+    assert_eq!(second.event_count, 2);
+    repo.finish_review_thread_refresh(&first, true)
+        .await
+        .unwrap();
+    assert!(
+        repo.review_thread_refresh_lease_valid(&second)
+            .await
+            .unwrap()
+    );
+    repo.finish_review_thread_refresh(&second, true)
+        .await
+        .unwrap();
+    assert!(
+        repo.claim_review_thread_refreshes(4)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn review_thread_queue_retries_failed_and_expired_claims(pool: Pool<Postgres>) {
+    use crate::domain::models::ReviewThreadRefreshRequest;
+
+    let repo = PgGithubSyncRepo::new(pool.clone());
+    repo.request_review_thread_refresh(&ReviewThreadRefreshRequest {
+        repository_id: 105,
+        pull_number: 8,
+        installation_id: 11,
+        owner: "org".to_string(),
+        repo: "repo".to_string(),
+    })
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let expired = repo
+        .claim_review_thread_refreshes(4)
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    sqlx::query!("UPDATE github_review_thread_refresh SET lease_until = clock_timestamp() - interval '1 second'")
+        .execute(&pool).await.unwrap();
+    assert!(
+        !repo
+            .review_thread_refresh_lease_valid(&expired)
+            .await
+            .unwrap()
+    );
+    let retry = repo
+        .claim_review_thread_refreshes(4)
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    repo.finish_review_thread_refresh(&expired, true)
+        .await
+        .unwrap();
+    assert!(
+        repo.review_thread_refresh_lease_valid(&retry)
+            .await
+            .unwrap()
+    );
+    repo.finish_review_thread_refresh(&retry, false)
+        .await
+        .unwrap();
+    assert!(
+        repo.claim_review_thread_refreshes(4)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    sqlx::query!(
+        "UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let final_claim = repo
+        .claim_review_thread_refreshes(4)
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(final_claim.generation, 1);
+    assert_eq!(final_claim.event_count, 1);
+}

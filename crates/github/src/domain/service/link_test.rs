@@ -350,6 +350,8 @@ fn merge_request(merge_method: Option<GithubMergeMethod>) -> MergeGithubPullRequ
 
 fn default_pull_request_details() -> GithubPullRequestDetails {
     GithubPullRequestDetails {
+        review_threads: None,
+        review_threads_observed_at: None,
         title: "Add token validation".to_string(),
         state: "open".to_string(),
         repository_id: None,
@@ -1014,6 +1016,20 @@ type TestGithubLinkService = GithubLinkServiceImpl<
 struct NoPullRequestRows;
 
 impl GithubPullRequestRepository for NoPullRequestRows {
+    async fn lock_review_thread_sync(&self, _: i64, _: i64) -> Result<Box<dyn Send>, Self::Err> {
+        unreachable!("no thread refresh in this fixture")
+    }
+    async fn update_review_threads(
+        &self,
+        _: i64,
+        _: i64,
+        _: &[github_pull_requests::domain::models::GithubPullRequestReviewThread],
+        _: &[github_pull_requests::domain::models::GithubPullRequestComment],
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
+        unreachable!("no thread refresh in this fixture")
+    }
+
     type Err = std::convert::Infallible;
 
     async fn lock_stack_sync(&self, _repository: &str) -> Result<Box<dyn Send>, Self::Err> {

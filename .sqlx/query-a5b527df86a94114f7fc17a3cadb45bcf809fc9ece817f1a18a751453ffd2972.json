@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT github_key, repository_id, number, owner, repo, title, status,\n                      draft, author_github_user_id, author_login,\n                      requested_reviewer_github_user_ids, participant_github_user_ids,\n                      github_updated_at, github_created_at, requested_reviewers, default_branch,\n                      assignees, labels, reviews,\n                      base_ref, base_sha, head_ref, head_sha\n               FROM github_pull_request\n               WHERE github_key = $1\n                  OR (lower(github_key) = lower($1) AND repository_id = $2 AND number = $3)\n               ORDER BY github_key\n               FOR UPDATE",
+  "query": "\n            SELECT\n                github_key,\n                repository_id,\n                number,\n                owner,\n                repo,\n                title,\n                status,\n                draft,\n                author_github_user_id,\n                author_login,\n                requested_reviewer_github_user_ids,\n                participant_github_user_ids,\n                github_updated_at,\n                github_created_at,\n                requested_reviewers,\n                default_branch,\n                assignees,\n                labels,\n                reviews,\n                review_decision,\n                base_ref,\n                base_sha,\n                head_ref,\n                head_sha,\n                review_threads,\n                review_thread_comments,\n                review_threads_observed_at\n            FROM github_pull_request\n            WHERE github_key = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -100,30 +100,48 @@
       },
       {
         "ordinal": 19,
-        "name": "base_ref",
+        "name": "review_decision",
         "type_info": "Text"
       },
       {
         "ordinal": 20,
-        "name": "base_sha",
+        "name": "base_ref",
         "type_info": "Text"
       },
       {
         "ordinal": 21,
-        "name": "head_ref",
+        "name": "base_sha",
         "type_info": "Text"
       },
       {
         "ordinal": 22,
+        "name": "head_ref",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 23,
         "name": "head_sha",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 24,
+        "name": "review_threads",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 25,
+        "name": "review_thread_comments",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 26,
+        "name": "review_threads_observed_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Int8",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
@@ -149,8 +167,12 @@
       true,
       true,
       true,
+      true,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "d7933e5e046ed22d195a9dcc16f62d71320c4771bfe5a960e15260ac72f26a79"
+  "hash": "a5b527df86a94114f7fc17a3cadb45bcf809fc9ece817f1a18a751453ffd2972"
 }

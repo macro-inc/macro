@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                SELECT 1 FROM github_review_thread_refresh\n                WHERE repository_id = $1 AND pull_number = $2\n                  AND lease_token = $3 AND lease_until > clock_timestamp()\n            ) AS \"valid!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "valid!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2e026cc70aef2266eced7eae167da735aec889b37fbdb0a2495da1baf4d5464e"
+}

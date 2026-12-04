@@ -451,6 +451,40 @@ impl GithubSyncClient for GithubSyncClientImpl {
             .map_err(GithubError::Internal)
     }
 
+    #[tracing::instrument(name = "github.review_threads.fetch", skip_all, fields(number = number as i64), err)]
+    async fn get_pull_request_review_threads(
+        &self,
+        access_token: &str,
+        owner: &str,
+        repo: &str,
+        number: u64,
+    ) -> Result<crate::domain::models::GithubPullRequestReviewThreads, GithubError> {
+        let snapshot = super::pull_request_metadata::review_threads::fetch(
+            &self.client,
+            self.api_base_url(),
+            access_token,
+            owner,
+            repo,
+            number,
+        )
+        .await
+        .map_err(|error| {
+            let failure = error
+                .downcast_ref::<reqwest::Error>()
+                .map(upstream_error::UpstreamFailure::from_transport)
+                .unwrap_or(upstream_error::UpstreamFailure::InvalidResponse);
+            GithubError::Upstream(upstream_error::UpstreamError {
+                service: "GitHub",
+                failure,
+            })
+        })?;
+        Ok(crate::domain::models::GithubPullRequestReviewThreads {
+            repository_id: snapshot.repository_id,
+            threads: snapshot.threads,
+            comments: snapshot.comments,
+        })
+    }
+
     #[tracing::instrument(skip(self, access_token), err)]
     async fn list_open_pull_requests(
         &self,
