@@ -27,3 +27,10 @@ fn an_upgraded_key_carries_the_requesting_trace() {
         }
     );
 }
+
+#[test]
+fn an_invalid_owner_is_not_quoted_in_the_error() {
+    let error = DocumentKeyParts::from_s3_key("someone%40example.com/doc-1/42.docx").unwrap_err();
+
+    assert!(!format!("{error:?}").contains("someone"), "{error:?}");
+}

@@ -19,9 +19,8 @@ use crate::{
 
 #[tracing::instrument(
     name = "docx_unzip.process_upload",
-    skip(ctx),
+    skip_all,
     fields(
-        key = %key,
         bucket = %bucket,
         document_id = tracing::field::Empty,
         upload = tracing::field::Empty,
@@ -34,8 +33,8 @@ use crate::{
 /// Create a list of document bom parts from a document key parts and a bucket.
 pub async fn process(
     ctx: context::Context,
-    bucket: &String,
-    key: &String,
+    bucket: &str,
+    key: &str,
 ) -> Result<(), anyhow::Error> {
     let process_span = tracing::Span::current();
     let document_key_parts = match DocumentKeyParts::from_s3_key(key) {
@@ -67,8 +66,11 @@ pub async fn process(
     {
         Ok(d) => d,
         Err(e) => {
-            tracing::error!(error=?e, "unable to retrieve document");
-            return Err(e);
+            // The client's error names the key, whose owner segment is an
+            // email address: keep only its cause.
+            let error = anyhow::anyhow!("unable to retrieve the upload: {}", e.root_cause());
+            tracing::error!(error=?error, "unable to retrieve document");
+            return Err(error);
         }
     };
 

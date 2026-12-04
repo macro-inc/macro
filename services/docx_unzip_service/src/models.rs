@@ -1,7 +1,6 @@
 use std::borrow::Cow;
 
 use anyhow::Context;
-use lambda_runtime::tracing;
 use model::document::SaveBomPart;
 use model_owner::Owner;
 use s3_key::{
@@ -34,7 +33,6 @@ pub enum StagedObject {
 }
 
 impl DocumentKeyParts {
-    #[tracing::instrument]
     pub fn from_s3_key(key: &str) -> Result<Self, anyhow::Error> {
         // owner/document_id/document_bom_id.docx
         let split = key.split("/").collect::<Vec<&str>>();
@@ -44,8 +42,9 @@ impl DocumentKeyParts {
 
         // S3 event notifications deliver keys form-encoded.
         let owner_segment = urlencoding::decode(split[0]).context("UTF-8")?;
+        // The parse error quotes the segment, an email address for a user.
         let owner = Owner::from_principal_str(&owner_segment)
-            .context("owner segment is not an owner principal")?;
+            .map_err(|_| anyhow::anyhow!("owner segment is not an owner principal"))?;
         let mut name = split[2].split(".");
         let document_bom_id = name
             .next()
