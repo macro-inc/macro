@@ -822,6 +822,19 @@ for (const { locale, messages } of LANGUAGES) {
         .getByText(words.eventKindOutOfOffice, { exact: true })
         .click();
       await expect(
+        composer.getByText(words.outOfOfficeDeclinesNone, { exact: true })
+      ).toBeVisible();
+      await composer
+        .getByRole('button', { name: words.declineMode, exact: true })
+        .click();
+      const declineNew = composer.getByRole('menuitemradio', {
+        name: words.declineNew,
+        exact: true,
+      });
+      await expect(declineNew).toBeVisible();
+      await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+      await declineNew.click();
+      await expect(
         composer.getByText(words.outOfOfficeDeclinesNew, { exact: true })
       ).toBeVisible();
       await expectNoEnglish(composer, messages, FIXTURE_WORDS);

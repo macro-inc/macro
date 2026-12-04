@@ -4,6 +4,12 @@ import { expectNoEnglish, LANGUAGES, wordsIn } from './language';
 import { openFixture } from './serve-from-node';
 import { VIEWER_ID } from './stubs/user-context';
 
+// A test can end while the preview's lazy chunks are still being relayed;
+// closing the context disposes those responses mid-relay.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 /** One of the viewer's inboxes, its import finished. */
 const inbox = (overrides: Record<string, unknown> = {}) => ({
   id: 'link-1',
