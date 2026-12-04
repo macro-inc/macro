@@ -20,7 +20,6 @@ computer_types = {workspace = true, features = ["schema"]}
 feature_flags_core = { workspace = true }
 futures = { workspace = true }
 harness_id = { workspace = true }
-macro_env = {workspace = true}
 macro_user_id = { workspace = true }
 nom = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace", "metrics"] }
