@@ -35,7 +35,7 @@ export const BrowserNotificationModal = () => {
   );
 };
 
-function NotificationToastTrigger(props: {
+export function NotificationToastTrigger(props: {
   settings: SupportedNotificationSettings;
 }) {
   onMount(() => {

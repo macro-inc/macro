@@ -32,6 +32,7 @@ const STUBS: Record<string, string> = {
   'lib/queries/calendar/mention-preview.ts': 'calendar-mention-preview.ts',
   'lib/core/context/user.ts': 'user-context.ts',
   'lib/analytics/posthog.tsx': 'posthog.tsx',
+  'features/calendar-time-zone/calendar-time-zone.tsx': 'calendar-time-zone.ts',
 };
 const stubFor = new Map(
   Object.entries(STUBS).map(([real, stub]) => [
