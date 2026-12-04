@@ -383,6 +383,7 @@ impl DocumentService for StubDocumentService {
 struct StubSyncRepo {
     tasks: Mutex<HashMap<String, HashSet<String>>>,
     review_refresh_requests: Mutex<Vec<ReviewThreadRefreshRequest>>,
+    failing_review_refresh_numbers: Mutex<HashSet<i64>>,
     review_refresh_claims: Mutex<Vec<ClaimedReviewThreadRefresh>>,
     review_refresh_finishes: Mutex<Vec<(i64, bool)>>,
     review_refresh_lease: std::sync::atomic::AtomicBool,
@@ -415,6 +416,7 @@ impl StubSyncRepo {
         Self {
             tasks: Mutex::new(HashMap::new()),
             review_refresh_requests: Mutex::new(Vec::new()),
+            failing_review_refresh_numbers: Mutex::new(HashSet::new()),
             review_refresh_claims: Mutex::default(),
             review_refresh_finishes: Mutex::default(),
             review_refresh_lease: std::sync::atomic::AtomicBool::new(true),
@@ -535,6 +537,14 @@ impl GithubSyncRepo for StubSyncRepo {
             .lock()
             .unwrap()
             .push(request.clone());
+        if self
+            .failing_review_refresh_numbers
+            .lock()
+            .unwrap()
+            .contains(&request.pull_number)
+        {
+            anyhow::bail!("queue unavailable for {}", request.pull_number);
+        }
         Ok(())
     }
 
@@ -840,6 +850,7 @@ struct StubSyncClient {
     pull_request_details: Mutex<HashMap<String, GithubPullRequestDetails>>,
     pull_request_details_calls: Mutex<Vec<PullRequestDetailsCall>>,
     review_read_barriers: Mutex<Option<(Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>)>>,
+    review_limit_exceeded: Mutex<bool>,
     open_pull_requests: Mutex<Vec<EnrichedGithubPullRequest>>,
     list_open_pull_requests_calls: Mutex<Vec<String>>,
     stacks: Mutex<HashMap<String, Option<github_pull_requests::domain::models::CodeReviewStack>>>,
@@ -862,6 +873,7 @@ impl StubSyncClient {
             pull_request_details: Mutex::new(HashMap::new()),
             pull_request_details_calls: Mutex::new(Vec::new()),
             review_read_barriers: Mutex::default(),
+            review_limit_exceeded: Mutex::new(false),
             open_pull_requests: Mutex::new(Vec::new()),
             list_open_pull_requests_calls: Mutex::new(Vec::new()),
             stacks: Mutex::new(HashMap::new()),
@@ -951,6 +963,9 @@ impl GithubSyncClient for StubSyncClient {
         let details = self
             .get_pull_request_details(token, owner, repo, number)
             .await?;
+        if *self.review_limit_exceeded.lock().unwrap() {
+            return Err(GithubError::ReviewThreadSnapshotTooLarge);
+        }
         Ok(crate::domain::models::GithubPullRequestReviewThreads {
             repository_id: details
                 .repository_id
@@ -1137,6 +1152,8 @@ struct StubForeignEntityService {
     foreign_entities: Arc<Mutex<Vec<ForeignEntity>>>,
     create_calls: Arc<Mutex<Vec<CreateForeignEntity>>>,
     patch_calls: Arc<Mutex<Vec<(uuid::Uuid, PatchForeignEntity)>>>,
+    failing_source: Arc<Mutex<Option<String>>>,
+    missing_thread_row: Arc<Mutex<bool>>,
 }
 
 impl StubForeignEntityService {
@@ -1145,6 +1162,8 @@ impl StubForeignEntityService {
             foreign_entities: Arc::new(Mutex::new(Vec::new())),
             create_calls: Arc::new(Mutex::new(Vec::new())),
             patch_calls: Arc::new(Mutex::new(Vec::new())),
+            failing_source: Arc::new(Mutex::new(None)),
+            missing_thread_row: Arc::new(Mutex::new(false)),
         }
     }
 
@@ -1230,6 +1249,9 @@ impl ForeignEntityService for StubForeignEntityService {
         &self,
         create: CreateForeignEntity,
     ) -> Result<ForeignEntity, ForeignEntityError> {
+        if self.failing_source.lock().unwrap().as_deref() == Some(create.stored_for_id.as_str()) {
+            return Err(ForeignEntityError::BadRequest("source write failed".into()));
+        }
         let now = chrono::Utc::now();
         let entity = ForeignEntity {
             id: uuid::Uuid::new_v4(),
@@ -1375,9 +1397,19 @@ type TestServiceWithForeignEntityService = (TestGithubSyncService, StubForeignEn
 type TestPullRequestService =
     GithubPullRequestServiceImpl<StubForeignEntityService, NoPullRequestRows>;
 
-struct NoPullRequestRows;
+struct NoPullRequestRows(StubForeignEntityService);
 
 impl GithubPullRequestRepository for NoPullRequestRows {
+    async fn stored_sources(&self, key: &str) -> Result<Vec<SourceId>, Self::Err> {
+        Ok(self
+            .0
+            .foreign_entities()
+            .into_iter()
+            .filter(|record| record.foreign_entity_id.eq_ignore_ascii_case(key))
+            .map(|record| SourceId::new(record.stored_for_id, record.stored_for_auth_entity))
+            .collect())
+    }
+
     async fn lock_review_thread_sync(&self, _: i64, _: i64) -> Result<Box<dyn Send>, Self::Err> {
         Ok(Box::new(()))
     }
@@ -1389,6 +1421,9 @@ impl GithubPullRequestRepository for NoPullRequestRows {
         _: &[GithubPullRequestComment],
         _: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
+        if self.0.foreign_entities().is_empty() || *self.0.missing_thread_row.lock().unwrap() {
+            return Ok(Default::default());
+        }
         Ok(std::collections::BTreeMap::from([(
             "org/repo/pull/7".to_owned(),
             Vec::new(),
@@ -1457,6 +1492,7 @@ impl GithubPullRequestRepository for NoPullRequestRows {
     }
 
     async fn upsert_row(&self, _row: &GithubPullRequestWrite) -> Result<(), Self::Err> {
+        *self.0.missing_thread_row.lock().unwrap() = false;
         Ok(())
     }
 
@@ -1477,7 +1513,7 @@ fn pull_request_service(
 ) -> Arc<TestPullRequestService> {
     Arc::new(GithubPullRequestServiceImpl::new(
         foreign_entity_service.clone(),
-        NoPullRequestRows,
+        NoPullRequestRows(foreign_entity_service.clone()),
     ))
 }
 
@@ -7019,12 +7055,14 @@ async fn review_thread_webhook_rejects_unverified_identity() {
 
 #[tokio::test]
 async fn review_thread_worker_finishes_success_failure_and_expired_claims() {
-    for (has_snapshot, valid_lease, success) in [
-        (true, true, true),
-        (false, true, false),
-        (true, false, false),
+    for (has_snapshot, valid_lease, oversized, success) in [
+        (true, true, false, true),
+        (false, true, false, false),
+        (true, false, false, false),
+        (true, true, true, true),
     ] {
         let sync = make_sync_service();
+        *sync.service.client.review_limit_exceeded.lock().unwrap() = oversized;
         sync.service
             .repo
             .installation_source_rows
@@ -7127,7 +7165,9 @@ async fn review_thread_delivery_during_refresh_only_queues_the_follow_up() {
             event_count: 2,
         });
     let (processed, ()) = tokio::join!(sync.service.process_due_review_thread_refreshes(), async {
-        entered.notified().await;
+        tokio::time::timeout(std::time::Duration::from_secs(5), entered.notified())
+            .await
+            .expect("worker did not enter the review-thread read");
         for action in ["resolved", "unresolved"] {
             sync.service.process_webhook_event(&ValidatedGithubWebhookEvent::new(
                 "pull_request_review_thread".into(), serde_json::json!({
@@ -7268,4 +7308,117 @@ async fn review_thread_reconciliation_measures_large_snapshot_and_source_fanout(
         .fetch_one(&pool).await.unwrap();
     assert_eq!(stored.thread_count, Some(1000));
     assert_eq!(stored.comment_count, Some(10000));
+}
+
+#[tokio::test]
+async fn review_thread_bootstrap_retries_until_every_distinct_source_stores() {
+    let sync = make_sync_service();
+    let user = GithubAppInstallationSource::User("macro|user@example.com".into());
+    let team = GithubAppInstallationSource::Team(uuid::Uuid::from_u128(17));
+    sync.service
+        .repo
+        .installation_source_rows
+        .lock()
+        .unwrap()
+        .insert("9".into(), HashSet::from([user.clone(), team.clone()]));
+    *sync.foreign_entity_service.failing_source.lock().unwrap() = Some(team.source_id());
+    let mut details = pull_request_details("Review", 0, 0, Some(vec![]), None);
+    details.repository_id = Some(42);
+    details.review_threads = Some(vec![]);
+    sync.service
+        .client
+        .set_pull_request_details("org", "repo", 7, details);
+    for generation in [1, 2, 3] {
+        if generation == 3 {
+            *sync
+                .foreign_entity_service
+                .missing_thread_row
+                .lock()
+                .unwrap() = true;
+        }
+        sync.service
+            .repo
+            .review_refresh_claims
+            .lock()
+            .unwrap()
+            .push(ClaimedReviewThreadRefresh {
+                request: ReviewThreadRefreshRequest {
+                    repository_id: 42,
+                    pull_number: 7,
+                    installation_id: 9,
+                    owner: "org".into(),
+                    repo: "repo".into(),
+                },
+                generation,
+                lease_token: uuid::Uuid::now_v7(),
+                claimed_at: chrono::Utc::now(),
+                event_count: 1,
+            });
+        assert_eq!(
+            sync.service
+                .process_due_review_thread_refreshes()
+                .await
+                .unwrap(),
+            1
+        );
+        if generation == 1 {
+            assert_eq!(sync.foreign_entity_service.foreign_entities().len(), 1);
+            *sync.foreign_entity_service.failing_source.lock().unwrap() = None;
+        }
+    }
+    assert_eq!(sync.foreign_entity_service.foreign_entities().len(), 2);
+    assert_eq!(
+        *sync.service.repo.review_refresh_finishes.lock().unwrap(),
+        vec![(1, false), (2, true), (3, true)]
+    );
+}
+
+#[tokio::test]
+async fn backfill_attempts_all_enqueues_and_stack_reads_after_queue_failure() {
+    let sync = make_sync_service();
+    let source = GithubAppInstallationSource::User("macro|user@example.com".into());
+    sync.service
+        .repo
+        .failing_review_refresh_numbers
+        .lock()
+        .unwrap()
+        .extend([7, 8]);
+    for number in [7, 8, 9] {
+        let mut pull_request = EnrichedGithubPullRequest::from_reference(
+            crate::domain::models::GithubPullRequestNumber {
+                owner: "org".into(),
+                repo: "repo".into(),
+                number,
+            }
+            .to_reference(),
+        );
+        pull_request.repository_id = Some(42);
+        sync.service
+            .client
+            .open_pull_requests
+            .lock()
+            .unwrap()
+            .push(pull_request);
+    }
+    let result = sync
+        .service
+        .backfill_open_pull_request_foreign_entities(9, &[source])
+        .await;
+    assert!(result.is_err());
+    assert!(format!("{:?}", result.unwrap_err()).contains("7"));
+    assert_eq!(
+        sync.service
+            .repo
+            .review_refresh_requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|request| request.pull_number)
+            .collect::<Vec<_>>(),
+        vec![7, 8, 9]
+    );
+    assert_eq!(
+        sync.service.client.stack_reads.lock().unwrap().as_slice(),
+        ["org/repo/pull/7", "org/repo/pull/8", "org/repo/pull/9"]
+    );
 }

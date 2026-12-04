@@ -168,6 +168,12 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
         observed_at: chrono::DateTime<chrono::Utc>,
     ) -> impl Future<Output = Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err>>
     + Send;
+
+    /// Source identities for a PR key without loading stored metadata.
+    fn stored_sources(
+        &self,
+        github_key: &str,
+    ) -> impl Future<Output = Result<Vec<SourceId>, Self::Err>> + Send;
     /// Hold a namespaced transaction-level lock across provider reads and snapshot writes.
     fn lock_stack_sync(
         &self,

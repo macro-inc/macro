@@ -1016,6 +1016,13 @@ type TestGithubLinkService = GithubLinkServiceImpl<
 struct NoPullRequestRows;
 
 impl GithubPullRequestRepository for NoPullRequestRows {
+    async fn stored_sources(
+        &self,
+        _: &str,
+    ) -> Result<Vec<foreign_entity::domain::models::SourceId>, Self::Err> {
+        unreachable!()
+    }
+
     async fn lock_review_thread_sync(&self, _: i64, _: i64) -> Result<Box<dyn Send>, Self::Err> {
         unreachable!("no thread refresh in this fixture")
     }

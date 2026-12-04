@@ -125,6 +125,9 @@ pub enum GithubError {
     /// The request asked for more pull requests than one call may cover.
     #[error("too many pull requests requested")]
     TooManyPullRequests,
+    /// The provider snapshot exceeds the supported thread, comment, or byte limit.
+    #[error("review-thread snapshot exceeds supported bounds")]
+    ReviewThreadSnapshotTooLarge,
     /// GitHub, or the sign-in service holding the user's GitHub grant, was
     /// down, throttling, or answered with something unusable. Not the
     /// caller's fault and not ours; retrying later can help.

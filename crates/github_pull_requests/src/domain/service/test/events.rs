@@ -303,6 +303,7 @@ async fn initializing_threads_publishes_even_when_source_metadata_is_unchanged()
         .unwrap();
     events.lock().unwrap().clear();
     open.review_threads = Some(Vec::new());
+    open.comments = Some(Vec::new());
     service.refresh_pull_request(&open).await.unwrap();
     let published = events.lock().unwrap();
     assert_eq!(published.len(), 1);
@@ -318,4 +319,50 @@ async fn initializing_threads_publishes_even_when_source_metadata_is_unchanged()
             .unwrap()
             .contains_key("reviewThreads")
     );
+}
+
+#[tokio::test]
+async fn failed_review_thread_publication_retries_unchanged_snapshot() {
+    let foreign = StubForeignEntityService::default();
+    let rows = StubPullRequestRows::default();
+    let saved = service(&foreign, &rows)
+        .upsert_pull_request(UpsertGithubPullRequest {
+            pull_request: pull_request(GithubPullRequestStatus::Open),
+            stored_for: user(),
+        })
+        .await
+        .unwrap();
+    rows.review_thread_changes
+        .lock()
+        .unwrap()
+        .insert(GITHUB_KEY.into(), vec![saved.foreign_entity.id]);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let failing = service(&foreign, &rows).with_event_publisher(RecordingPublisher {
+        events: events.clone(),
+        rows: rows.clone(),
+        fail: true,
+    });
+    assert!(
+        failing
+            .update_review_threads(42, 7, &[], &[], Utc::now())
+            .await
+            .is_err()
+    );
+    assert_eq!(events.lock().unwrap().len(), 1);
+
+    // The repository returns source IDs again even when the stored snapshot is unchanged.
+    let retry = service(&foreign, &rows).with_event_publisher(RecordingPublisher {
+        events: events.clone(),
+        rows: rows.clone(),
+        fail: false,
+    });
+    assert!(
+        retry
+            .update_review_threads(42, 7, &[], &[], Utc::now())
+            .await
+            .unwrap()
+    );
+    let events = events.lock().unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[1].foreign_entity_ids, vec![saved.foreign_entity.id]);
 }

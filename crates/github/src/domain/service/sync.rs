@@ -602,9 +602,14 @@ impl<
             )
             .await;
         }
+        let mut first_queue_error = None;
         for pull_request in &pull_requests {
-            self.request_review_thread_refresh_for(pull_request, installation_id)
-                .await?;
+            if let Err(error) = self
+                .request_review_thread_refresh_for(pull_request, installation_id)
+                .await
+            {
+                first_queue_error.get_or_insert(error);
+            }
         }
         // Create all source records first so each published stack can resolve every available ID.
         let mut synced = HashSet::new();
@@ -636,6 +641,9 @@ impl<
             }
         }
 
+        if let Some(error) = first_queue_error {
+            return Err(error);
+        }
         Ok(())
     }
 
@@ -1046,8 +1054,18 @@ impl<
         let action = webhook_event.action();
         tracing::info!(event_type=?event_type, action, "processing github webhook event");
 
-        // Routines subscribe to every delivery, so sync failing must not keep
-        // one from being published.
+        // Accept the durable invalidation before any PR effects or routine publication.
+        // If admission fails, redelivery cannot repeat already-published effects.
+        if event_type == GithubWebhookEventType::PullRequestReviewThread {
+            self.register_review_thread_event(webhook_event).await?;
+        } else if let (Some(pull_request), Some(installation_id)) = (
+            Self::enriched_pull_request_from_event(webhook_event),
+            webhook_event.installation_id(),
+        ) {
+            self.request_review_thread_refresh_for(&pull_request, installation_id)
+                .await?;
+        }
+        // Once admission succeeds, sync failures still do not suppress routine delivery.
         let synced = match event_type {
             GithubWebhookEventType::Unknown(ref name) => {
                 tracing::debug!(event_type=%name, "skipping unknown event type");
@@ -1083,9 +1101,7 @@ impl<
                     }
                 }
             }
-            GithubWebhookEventType::PullRequestReviewThread => {
-                self.register_review_thread_event(webhook_event).await
-            }
+            GithubWebhookEventType::PullRequestReviewThread => Ok(()),
             GithubWebhookEventType::IssueComment
             | GithubWebhookEventType::PullRequestReview
             | GithubWebhookEventType::PullRequestReviewComment => {
@@ -1141,23 +1157,8 @@ impl<
                 }
             },
         };
-        let queued = if webhook_event.parsed_event_type()
-            != GithubWebhookEventType::PullRequestReviewThread
-        {
-            if let (Some(pull_request), Some(installation_id)) = (
-                Self::enriched_pull_request_from_event(webhook_event),
-                webhook_event.installation_id(),
-            ) {
-                self.request_review_thread_refresh_for(&pull_request, installation_id)
-                    .await
-            } else {
-                Ok(())
-            }
-        } else {
-            Ok(())
-        };
         let published = self.publish_webhook_event(webhook_event).await;
-        let result = synced.and(queued).and(published);
+        let result = synced.and(published);
         tracing::Span::current()
             .record("outcome", if result.is_ok() { "success" } else { "error" });
         result

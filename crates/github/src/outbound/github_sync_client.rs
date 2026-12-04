@@ -469,6 +469,9 @@ impl GithubSyncClient for GithubSyncClientImpl {
         )
         .await
         .map_err(|error| {
+            if error.is::<super::pull_request_metadata::review_threads::SnapshotLimitExceeded>() {
+                return GithubError::ReviewThreadSnapshotTooLarge;
+            }
             let failure = error
                 .downcast_ref::<reqwest::Error>()
                 .map(upstream_error::UpstreamFailure::from_transport)

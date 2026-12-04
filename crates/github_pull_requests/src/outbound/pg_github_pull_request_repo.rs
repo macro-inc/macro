@@ -45,6 +45,37 @@ impl PgGithubPullRequestRepo {
 impl GithubPullRequestRepository for PgGithubPullRequestRepo {
     type Err = sqlx::Error;
 
+    #[tracing::instrument(skip_all, fields(source_count = tracing::field::Empty), err)]
+    async fn stored_sources(
+        &self,
+        github_key: &str,
+    ) -> Result<Vec<foreign_entity::domain::models::SourceId>, Self::Err> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let rows = sqlx::query!(
+            r#"SELECT DISTINCT stored_for_id, stored_for_auth_entity
+               FROM foreign_entity
+               WHERE foreign_entity_source = 'github_pull_request'
+                 AND lower(foreign_entity_id) = lower($1)"#,
+            github_key,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        tracing::Span::current().record("source_count", rows.len() as i64);
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                foreign_entity::domain::models::SourceId::new(
+                    row.stored_for_id,
+                    row.stored_for_auth_entity,
+                )
+            })
+            .collect())
+    }
+
     #[tracing::instrument(err, skip(self))]
     async fn github_key_for(
         &self,

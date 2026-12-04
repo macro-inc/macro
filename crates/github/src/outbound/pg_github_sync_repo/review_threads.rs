@@ -26,7 +26,7 @@ impl PgGithubSyncRepo {
             ON CONFLICT (repository_id, pull_number) DO UPDATE SET
                 installation_id = EXCLUDED.installation_id,
                 owner = EXCLUDED.owner, repo = EXCLUDED.repo,
-                due_at = clock_timestamp() + interval '3 seconds',
+                due_at = GREATEST(github_review_thread_refresh.due_at, clock_timestamp() + interval '3 seconds'),
                 requested_generation = github_review_thread_refresh.requested_generation + 1,
                 event_count = github_review_thread_refresh.event_count + 1
             "#,

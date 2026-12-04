@@ -282,3 +282,36 @@ fn canonical_review_comments_preserve_issue_comments() {
     assert_eq!(merged, vec![issue.clone(), fresh_inline]);
     assert_eq!(merge_review_comments(merged, Some(vec![])), vec![issue]);
 }
+
+#[test]
+fn incomplete_thread_membership_never_initializes_the_shared_snapshot() {
+    let mut pr = EnrichedGithubPullRequest::from_reference(pull_request_reference());
+    let mut comment = pull_request_comment();
+    comment.source = "review_comment".into();
+    pr.review_threads = Some(vec![GithubPullRequestReviewThread {
+        id: "PRRT_test".into(),
+        is_resolved: true,
+        is_outdated: false,
+        resolved_by: None,
+        path: "src/lib.rs".into(),
+        line: None,
+        original_line: None,
+        comment_ids: vec![comment.id],
+    }]);
+    pr.review_threads_observed_at = Some(chrono::Utc::now());
+    for comments in [None, Some(vec![])] {
+        pr.comments = comments;
+        let write = GithubPullRequestWrite::from_enriched(&pr).unwrap();
+        assert!(write.review_threads.is_none());
+        assert!(write.review_thread_comments.is_none());
+        assert!(write.review_threads_observed_at.is_none());
+    }
+    pr.comments = Some(vec![comment.clone()]);
+    let write = GithubPullRequestWrite::from_enriched(&pr).unwrap();
+    assert_eq!(write.review_threads, pr.review_threads);
+    assert_eq!(write.review_thread_comments, Some(vec![comment]));
+    assert_eq!(
+        write.review_threads_observed_at,
+        pr.review_threads_observed_at
+    );
+}

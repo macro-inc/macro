@@ -49,7 +49,6 @@ pub use pull_request::{
     GithubPullRequestUser, MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
     latest_reviews,
 };
-#[cfg(any(feature = "service", feature = "outbound", test))]
 pub(crate) use review_thread::valid_review_threads;
 pub use review_thread::{GithubPullRequestReviewThread, GithubPullRequestReviewThreads};
 pub use update::{
@@ -259,6 +258,28 @@ impl GithubPullRequestWrite {
 
     /// Retain which fields enrichment supplied, rather than projecting a complete row.
     pub fn from_enriched(pull_request: &EnrichedGithubPullRequest) -> Option<Self> {
+        let thread_snapshot = pull_request
+            .review_threads
+            .as_ref()
+            .zip(pull_request.comments.as_ref())
+            .map(|(threads, comments)| {
+                (
+                    threads.clone(),
+                    comments
+                        .iter()
+                        .filter(|comment| comment.source == "review_comment")
+                        .cloned()
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .filter(|(threads, comments)| valid_review_threads(threads, comments));
+        let observed_at = thread_snapshot
+            .as_ref()
+            .and(pull_request.review_threads_observed_at);
+        let (review_threads, review_thread_comments) = match thread_snapshot {
+            Some((threads, comments)) => (Some(threads), Some(comments)),
+            None => (None, None),
+        };
         Some(Self {
             initial_row: None,
             github_key: pull_request.github_key.clone(),
@@ -286,19 +307,9 @@ impl GithubPullRequestWrite {
             reviews: pull_request.reviews.clone(),
             base: pull_request.base.clone(),
             head: pull_request.head.clone(),
-            review_threads: pull_request.review_threads.clone(),
-            review_thread_comments: pull_request
-                .review_threads
-                .as_ref()
-                .and(pull_request.comments.as_ref())
-                .map(|comments| {
-                    comments
-                        .iter()
-                        .filter(|comment| comment.source == "review_comment")
-                        .cloned()
-                        .collect()
-                }),
-            review_threads_observed_at: pull_request.review_threads_observed_at,
+            review_threads,
+            review_thread_comments,
+            review_threads_observed_at: observed_at,
         })
     }
 

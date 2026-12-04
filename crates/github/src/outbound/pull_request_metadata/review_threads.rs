@@ -16,6 +16,10 @@ const MAX_COMMENTS: usize = 10_000;
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
 
+#[derive(Debug, thiserror::Error)]
+#[error("review-thread snapshot exceeds supported bounds")]
+pub(crate) struct SnapshotLimitExceeded;
+
 #[derive(Deserialize)]
 struct Data {
     repository: Option<Repository>,
@@ -183,12 +187,12 @@ async fn fetch_complete(
             .review_threads;
         total_bytes += bytes;
         if total_bytes > MAX_TOTAL_BYTES {
-            bail!("review response total byte limit exceeded");
+            return Err(SnapshotLimitExceeded.into());
         }
         pages += 1;
         let next = next_cursor(&connection.page_info, connection.nodes.len(), &mut seen)?;
         if result.threads.len() + connection.nodes.len() > MAX_THREADS {
-            bail!("review thread limit exceeded");
+            return Err(SnapshotLimitExceeded.into());
         }
         for node in connection.nodes.drain(..) {
             let thread = node.ok_or_else(|| anyhow::anyhow!("review thread node is null"))?;
@@ -205,7 +209,7 @@ async fn fetch_complete(
                     &mut comment_cursors,
                 )?;
                 if result.comments.len() + comments.nodes.len() > MAX_COMMENTS {
-                    bail!("review comment limit exceeded");
+                    return Err(SnapshotLimitExceeded.into());
                 }
                 for comment in comments.nodes {
                     let comment =
@@ -260,7 +264,7 @@ async fn fetch_complete(
                 .await?;
                 total_bytes += bytes;
                 if total_bytes > MAX_TOTAL_BYTES {
-                    bail!("review response total byte limit exceeded");
+                    return Err(SnapshotLimitExceeded.into());
                 }
                 comments = answer
                     .data
@@ -342,7 +346,7 @@ async fn graphql<T: serde::de::DeserializeOwned>(
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await? {
         if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-            bail!("review GraphQL response exceeds byte limit");
+            return Err(SnapshotLimitExceeded.into());
         }
         body.extend_from_slice(&chunk);
     }

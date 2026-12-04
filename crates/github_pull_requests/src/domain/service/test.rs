@@ -185,6 +185,7 @@ struct StubPullRequestRows {
     >,
     stack_ids: Arc<Mutex<std::collections::BTreeMap<String, Uuid>>>,
     stack_changes: Arc<Mutex<std::collections::BTreeMap<String, Vec<Uuid>>>>,
+    review_thread_changes: Arc<Mutex<std::collections::BTreeMap<String, Vec<Uuid>>>>,
     fail_stack_read: Arc<Mutex<bool>>,
 }
 
@@ -213,6 +214,10 @@ impl StubPullRequestRows {
 impl GithubPullRequestRepository for StubPullRequestRows {
     type Err = anyhow::Error;
 
+    async fn stored_sources(&self, _: &str) -> Result<Vec<SourceId>, Self::Err> {
+        Ok(Vec::new())
+    }
+
     async fn lock_review_thread_sync(&self, _: i64, _: i64) -> Result<Box<dyn Send>, Self::Err> {
         Ok(Box::new(()))
     }
@@ -224,7 +229,7 @@ impl GithubPullRequestRepository for StubPullRequestRows {
         _: &[crate::domain::models::GithubPullRequestComment],
         _: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<Uuid>>, Self::Err> {
-        Ok(Default::default())
+        Ok(self.review_thread_changes.lock().unwrap().clone())
     }
 
     async fn lock_stack_sync(&self, _repository: &str) -> Result<Box<dyn Send>, Self::Err> {

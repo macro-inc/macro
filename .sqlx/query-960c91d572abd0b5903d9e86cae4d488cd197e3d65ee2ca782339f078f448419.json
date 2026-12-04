@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO github_review_thread_refresh (\n                repository_id, pull_number, installation_id, owner, repo, due_at,\n                requested_generation, applied_generation, event_count\n            ) VALUES ($1, $2, $3, $4, $5, clock_timestamp() + interval '3 seconds', 1, 0, 1)\n            ON CONFLICT (repository_id, pull_number) DO UPDATE SET\n                installation_id = EXCLUDED.installation_id,\n                owner = EXCLUDED.owner, repo = EXCLUDED.repo,\n                due_at = GREATEST(github_review_thread_refresh.due_at, clock_timestamp() + interval '3 seconds'),\n                requested_generation = github_review_thread_refresh.requested_generation + 1,\n                event_count = github_review_thread_refresh.event_count + 1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "960c91d572abd0b5903d9e86cae4d488cd197e3d65ee2ca782339f078f448419"
+}

@@ -66,6 +66,8 @@ pub(crate) async fn fetch_pull_request_metadata(
     participant_ids.extend(discussion.participant_ids);
     let comments = discussion.comments;
     let reviews = discussion.reviews;
+    // Only publish a thread observation together with its complete comment membership.
+    let thread_result = thread_result.filter(|_| comments.is_some());
     // A failed comments fetch still yields the partial author/reviewer/assignee set; stored
     // metadata merges participants as a union, so partial sets are safe.
     let participant_github_user_ids =

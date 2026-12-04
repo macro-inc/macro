@@ -164,7 +164,7 @@ where
 fn github_error_kind(error: &GithubError) -> &'static str {
     match error {
         GithubError::Internal(_) => "internal",
-        GithubError::Upstream(_) => "upstream",
+        GithubError::Upstream(_) | GithubError::ReviewThreadSnapshotTooLarge => "upstream",
         GithubError::NoLinkFound
         | GithubError::ReauthenticationRequired
         | GithubError::AccountMismatch

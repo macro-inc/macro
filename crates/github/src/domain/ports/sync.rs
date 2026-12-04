@@ -306,8 +306,8 @@ pub trait GithubSyncService: Send + Sync + 'static {
         webhook_event: &ValidatedGithubWebhookEvent,
     ) -> impl Future<Output = Result<(), GithubError>> + Send;
 
-    /// Process at most four due refreshes, concurrently, without holding database
-    /// connections during GitHub reads. Failed reads remain queued for retry.
+    /// Process at most four due refreshes concurrently. Each per-PR lock holds a
+    /// `locks` pool connection during the GitHub read. Failed refreshes remain queued.
     fn process_due_review_thread_refreshes(
         &self,
     ) -> impl Future<Output = Result<usize, GithubError>> + Send;

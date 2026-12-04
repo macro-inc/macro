@@ -182,13 +182,20 @@ stores an empty array; PRs never successfully read retain null thread state.
 
 `pull_request_review_thread` resolution deliveries are invalidations, not state
 patches: GitHub supplies no trustworthy resolution timestamp. A durable per-PR
-queue coalesces arrivals with a three-second trailing edge. Three seconds absorbs
+queue coalesces arrivals with a three-second trailing edge. Queue admission precedes
+PR side effects and routine publication, so a rejected delivery can be replayed
+without duplicating those effects. GitHub does not automatically redeliver failed
+webhooks; failed admission still requires delivery recovery. Three seconds absorbs
 short review bursts without adding the full five-second delay. The worker reads
 current GitHub state with the installation token, serializes each PR's refresh,
 and fences commits with database-issued ordering. Arrivals during a read leave
 one follow-up refresh pending. Successful refreshes delete fully covered queue
-entries; failed reads and newer invalidations remain pending. Traces record
-identifiers and counts, never bodies or resolving-user logins.
+entries; failed reads and newer invalidations remain pending. Fixed size-limit
+failures preserve the previous snapshot and stop retrying that generation until
+another invalidation arrives. New invalidations never shorten retry deadlines.
+Missing source records and failed snapshot publications remain pending until retry
+succeeds; source checks read only identity columns and never rewrite known records.
+Traces record identifiers and counts, never bodies or resolving-user logins.
 
 Soup exposes the authoritative nullable array at `sourceMetadata.reviewThreads`.
 Each entry contains `id`, `isResolved`, `isOutdated`, `resolvedBy`, `path`, `line`,

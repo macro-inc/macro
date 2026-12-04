@@ -146,22 +146,26 @@ impl<
                     "review thread lease expired"
                 )));
             }
-            if self
+            let key = format!("{}/{}/pull/{}", request.owner, request.repo, number);
+            let stored_sources: std::collections::HashSet<_> = self
                 .pull_request_service
-                .update_review_threads(
-                    request.repository_id,
-                    request.pull_number,
-                    &snapshot.threads,
-                    &snapshot.comments,
-                    claim.claimed_at,
-                )
+                .stored_sources(&key)
                 .await
                 .map_err(|error| GithubError::Internal(error.into()))?
-            {
-                return Ok(());
-            }
-            // A thread event can precede the PR's first successful backfill. Create
-            // source-authorized identities without another provider read.
+                .into_iter()
+                .collect();
+            let missing_sources: Vec<_> = sources
+                .iter()
+                .filter(|source| {
+                    !stored_sources.contains(&foreign_entity::domain::models::SourceId::new(
+                        source.source_id(),
+                        source.source_type(),
+                    ))
+                })
+                .cloned()
+                .collect();
+            // Ensure every installation source has a record before publishing the snapshot.
+            // A partial bootstrap can leave the PR-level row present on the next retry.
             let mut record = EnrichedGithubPullRequest::from_reference(
                 crate::domain::models::GithubPullRequestNumber {
                     owner: request.owner.clone(),
@@ -179,8 +183,19 @@ impl<
                     .map(|id| id.to_string())
                     .collect(),
             );
-            self.upsert_enriched_pull_request_foreign_entities(record, &sources)
+            let upserts = self
+                .upsert_enriched_pull_request_foreign_entities(record.clone(), &missing_sources)
                 .await;
+            let stored_sources: std::collections::HashSet<_> =
+                upserts.iter().map(|upsert| &upsert.source).collect();
+            if missing_sources
+                .iter()
+                .any(|source| !stored_sources.contains(source))
+            {
+                return Err(GithubError::Internal(anyhow::anyhow!(
+                    "review thread source record creation failed"
+                )));
+            }
             let stored = self
                 .pull_request_service
                 .update_review_threads(
@@ -193,16 +208,50 @@ impl<
                 .await
                 .map_err(|error| GithubError::Internal(error.into()))?;
             if !stored {
-                return Err(GithubError::Internal(anyhow::anyhow!(
-                    "review thread record creation failed"
-                )));
+                // A source record can survive a failed typed-row write. Recreate the
+                // typed row through the normal upsert even when every source exists.
+                let upserts = self
+                    .upsert_enriched_pull_request_foreign_entities(record, &sources)
+                    .await;
+                let stored_sources: std::collections::HashSet<_> =
+                    upserts.iter().map(|upsert| &upsert.source).collect();
+                if sources
+                    .iter()
+                    .any(|source| !stored_sources.contains(source))
+                    || !self
+                        .pull_request_service
+                        .update_review_threads(
+                            request.repository_id,
+                            request.pull_number,
+                            &snapshot.threads,
+                            &snapshot.comments,
+                            claim.claimed_at,
+                        )
+                        .await
+                        .map_err(|error| GithubError::Internal(error.into()))?
+                {
+                    return Err(GithubError::Internal(anyhow::anyhow!(
+                        "review thread record creation failed"
+                    )));
+                }
             }
             Ok(())
         })
         .await;
         let success = matches!(result, Ok(Ok(())));
-        tracing::Span::current().record("outcome", if success { "updated" } else { "retry" });
-        if !success {
+        let oversized = matches!(result, Ok(Err(GithubError::ReviewThreadSnapshotTooLarge)));
+        let complete = success || oversized;
+        tracing::Span::current().record(
+            "outcome",
+            if oversized {
+                "size_limit"
+            } else if success {
+                "updated"
+            } else {
+                "retry"
+            },
+        );
+        if !complete {
             // Provider errors can contain request or comment content.
             tracing::warn!(
                 error_kind = "refresh_failed",
@@ -211,7 +260,7 @@ impl<
         }
         if self
             .repo
-            .finish_review_thread_refresh(&claim, success)
+            .finish_review_thread_refresh(&claim, complete)
             .await
             .is_err()
         {

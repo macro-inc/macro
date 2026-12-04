@@ -86,18 +86,32 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
     }
 
     async fn publish_updated(&self, github_key: &str, foreign_entity_ids: Vec<Uuid>) {
-        if foreign_entity_ids.is_empty() {
-            return;
-        }
-        if let Some(events) = &self.events {
-            let update = GithubPullRequestUpdated {
-                github_key: github_key.to_owned(),
-                foreign_entity_ids,
-            };
-            let _ = events.publish_updated(update).await.inspect_err(|error| {
+        let _ = self
+            .publish_updated_checked(github_key, foreign_entity_ids)
+            .await
+            .inspect_err(|error| {
                 tracing::error!(error=?error, github_key, "failed to publish committed PR update");
             });
+    }
+
+    async fn publish_updated_checked(
+        &self,
+        github_key: &str,
+        foreign_entity_ids: Vec<Uuid>,
+    ) -> Result<(), GithubPullRequestError> {
+        if foreign_entity_ids.is_empty() {
+            return Ok(());
         }
+        if let Some(events) = &self.events {
+            events
+                .publish_updated(GithubPullRequestUpdated {
+                    github_key: github_key.to_owned(),
+                    foreign_entity_ids,
+                })
+                .await
+                .map_err(|error| GithubPullRequestError::Repository(anyhow::anyhow!(error)))?;
+        }
+        Ok(())
     }
 
     async fn stored_records(
@@ -373,7 +387,7 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             true
         };
         for (key, ids) in changed {
-            self.publish_updated(&key, ids).await;
+            self.publish_updated_checked(&key, ids).await?;
         }
         Ok(exists)
     }
@@ -441,12 +455,10 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         &self,
         github_key: &str,
     ) -> Result<Vec<SourceId>, GithubPullRequestError> {
-        Ok(self
-            .stored_records(github_key)
-            .await?
-            .into_iter()
-            .map(|record| SourceId::new(record.stored_for_id, record.stored_for_auth_entity))
-            .collect())
+        self.repo
+            .stored_sources(github_key)
+            .await
+            .map_err(repository_error)
     }
 
     #[tracing::instrument(err, skip(self, receipt))]

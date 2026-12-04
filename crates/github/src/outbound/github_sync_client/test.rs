@@ -648,7 +648,6 @@ async fn review_threads_reject_missing_and_repeated_cursors() {
 
 #[tokio::test]
 async fn review_threads_reject_oversized_results_without_truncating() {
-    use crate::outbound::pull_request_metadata::review_threads;
     let nodes: Vec<_> = (0..1001)
         .map(|index| {
             serde_json::json!({
@@ -663,18 +662,13 @@ async fn review_threads_reject_oversized_results_without_truncating() {
             "nodes":nodes,"pageInfo":{"hasNextPage":false,"endCursor":null}
         }}}}
     }))]);
-    let error = review_threads::fetch(
-        &reqwest::Client::new(),
-        &server.base_url,
-        "token",
-        "owner",
-        "repo",
-        1,
-    )
-    .await
-    .err()
-    .unwrap();
-    assert!(error.to_string().contains("limit exceeded"));
+    let client = GithubSyncClientImpl::with_api_base_url(server.base_url.clone());
+    let error = client
+        .get_pull_request_review_threads("token", "owner", "repo", 1)
+        .await
+        .err()
+        .unwrap();
+    assert!(matches!(error, GithubError::ReviewThreadSnapshotTooLarge));
     assert_eq!(server.finish().len(), 1);
 }
 

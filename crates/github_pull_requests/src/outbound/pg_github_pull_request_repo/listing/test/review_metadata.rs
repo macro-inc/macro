@@ -294,6 +294,22 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
                 .id,
         );
     }
+    let sources = repo.stored_sources("OWNER/REPO/pull/7").await.unwrap();
+    assert_eq!(
+        sources
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>(),
+        std::collections::HashSet::from([
+            SourceId::new("viewer", "user"),
+            SourceId::new("other", "user"),
+        ])
+    );
+    assert!(
+        repo.stored_sources("missing/repo/pull/7")
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let write = GithubPullRequestWrite::from_metadata(&json!({
         "githubKey": key, "owner": "owner", "repo": "repo", "number": 7,
         "repositoryId": 99, "url": "https://github.com/owner/repo/pull/7",

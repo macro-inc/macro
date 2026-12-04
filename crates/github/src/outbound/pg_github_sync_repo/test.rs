@@ -1144,6 +1144,20 @@ async fn review_thread_queue_retries_failed_and_expired_claims(pool: Pool<Postgr
     repo.finish_review_thread_refresh(&retry, false)
         .await
         .unwrap();
+    let retry_due = sqlx::query_scalar!("SELECT due_at FROM github_review_thread_refresh WHERE repository_id = 105 AND pull_number = 8")
+        .fetch_one(&pool).await.unwrap();
+    repo.request_review_thread_refresh(&ReviewThreadRefreshRequest {
+        repository_id: 105,
+        pull_number: 8,
+        installation_id: 11,
+        owner: "org".into(),
+        repo: "repo".into(),
+    })
+    .await
+    .unwrap();
+    let new_due = sqlx::query_scalar!("SELECT due_at FROM github_review_thread_refresh WHERE repository_id = 105 AND pull_number = 8")
+        .fetch_one(&pool).await.unwrap();
+    assert!(new_due >= retry_due);
     assert!(
         repo.claim_review_thread_refreshes(4)
             .await
@@ -1162,6 +1176,6 @@ async fn review_thread_queue_retries_failed_and_expired_claims(pool: Pool<Postgr
         .unwrap()
         .pop()
         .unwrap();
-    assert_eq!(final_claim.generation, 1);
-    assert_eq!(final_claim.event_count, 1);
+    assert_eq!(final_claim.generation, 2);
+    assert_eq!(final_claim.event_count, 2);
 }
