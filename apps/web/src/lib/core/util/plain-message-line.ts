@@ -7,7 +7,8 @@ export function plainMessageLine(markdown: string): string {
     .map((line) =>
       line
         .trim()
-        .replace(/^(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '')
+        .replace(/^(?:>\s*)+/, '')
+        .replace(/^(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/, '')
         .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
         .replace(/(\*\*|__|~~)(\S(?:.*?\S)?)\1/g, '$2')
         .replace(/(^|[^\w*])\*(\S(?:.*?\S)?)\*(?![\w*])/g, '$1$2')
