@@ -1,108 +1,122 @@
 /**
- * The SDK kind table `scripts/kind-table.ts` writes from the SDK's
- * declarations: every public SDK method keyed the way a program calls it,
- * with its entity, its kind, what it returns and whether it makes a request,
- * plus each receiver's members so a static analyzer can give every
- * `obj.field` and `obj.method()` a kind.
+ * The SDK kind table (`kinds.json`) that `scripts/kind-table.ts` writes from
+ * the SDK's declarations, in the format of the agent language's grammar
+ * (section 5, "The SDK kind table"): every receiver a program can hold, with
+ * every member an instance has, so a static analyzer can give `obj.field` and
+ * `obj.method()` a kind and list the keys (`tasks.create`, `Task.rename`) a
+ * program may call. Agent permissions are written in those keys.
  *
- * Agent permissions are written in these method keys; `crates/sdk_catalog`
- * mirrors these types in Rust.
+ * Beyond the grammar's format the table carries what the permission settings
+ * show: each receiver's `entity`, each member's `summary`, and the `entities`
+ * with their labels. `crates/sdk_catalog` mirrors these types in Rust.
  */
 
-/** A method's permission kind, from its required TSDoc tag. */
-export type Kind = 'read' | 'write' | 'send' | 'delete';
+/** The hint class from a member's `@readonly` / `@write` / `@send` / `@destructive` tag. */
+export type Hint = 'read' | 'write' | 'send' | 'delete';
 
 /**
- * What an expression holds, as far as permissions care.
+ * What a value is, as far as the analyzer cares.
  *
- * - `data`: plain values with no SDK object inside (strings, numbers, plain
- *   objects and arrays of those, `null`, `undefined`, dates, bytes).
- * - `object`: an SDK object, named by the receiver key its members are under.
- * - `list`: an array whose items hold SDK objects.
- * - `stream`: an async iterable, read with `for await`; each item is `of`.
- * - `record`: a plain object some of whose fields hold SDK objects; the
- *   fields listed hold those, every other field is data.
- * - `container`: a `Map` or `Set` whose keys or values hold this.
- * - `union`: any one of these at run time (`data` stands for `null` and
- *   `undefined` too).
+ * - `data`: plain values with no SDK object, function or accessor inside
+ *   (`void`, `Date`, `Map`s of data, and JSON typed `unknown` included).
+ * - `opaque`: bytes, a `Blob`, a function, a `Map` of SDK objects, or a
+ *   union of data and SDK objects: passed back to the SDK or dropped.
+ * - `object`: an SDK object of one of these receivers (or `null`).
+ * - `list`, `tuple`: arrays holding SDK objects; a list of data is `data`.
+ * - `record`: a plain object, listing only its fields that are not data.
+ * - `shape`: a named record, defined in `types`.
+ * - `promise`, `stream`: a native promise, an SDK async iterable.
+ * - `oneOf`: a union of records or classes, for the analyzer to join.
  */
-export type ValueKind =
+export type Kind =
   | 'data'
-  | { object: string }
-  | { list: ValueKind }
-  | { stream: ValueKind }
-  | { record: Readonly<Record<string, ValueKind>> }
-  | { container: ValueKind }
-  | { union: readonly ValueKind[] };
+  | 'opaque'
+  | { object: readonly string[] }
+  | { list: Kind }
+  | { tuple: readonly Kind[] }
+  | { record: Readonly<Record<string, Kind>> }
+  | { shape: string }
+  | { promise: Kind }
+  | { stream: Kind }
+  | { oneOf: readonly Kind[] };
 
-/** One callable member, keyed `<receiver>.<name>`. */
-export type KindTableMethod = {
-  /** How a program calls it: `tasks.create`, `Task.rename`, `Document.access.grant`. */
-  key: string;
-  /** The receiver key this method is called on. */
-  receiver: string;
-  name: string;
-  /** The SDK entity group it belongs to: its receiver's group. */
-  entity: string;
-  /**
-   * From its `@readonly` / `@write` / `@send` / `@destructive` tag; lazy
-   * fields are `read`. Absent only on a method that makes no request
-   * (`byId`) and carries no tag.
-   */
-  kind?: Kind;
-  /** What the call gives once awaited (or directly, when `sync`). */
-  returns: ValueKind;
-  /** The call returns its value directly, not a promise. */
-  sync: boolean;
-  /**
-   * Whether calling it can reach Macro. A selector (`tasks.byId(id)`) or a
-   * handle-only builder builds an object locally and needs no permission.
-   */
-  request: boolean;
-  /** A lazy detail field (`doc.name()`), a property holding a getter function. */
-  lazy: boolean;
-  /** The class (or receiver, for an object-literal member) that declares it. */
-  declaredIn: string;
-  /** The TSDoc's first sentence. */
-  summary: string;
-  /** Why agents may not call it at all (`@agent-exclude <reason>`). */
-  excluded?: string;
+/** A member read without a call: `task.id`, `macro.tasks`, `doc.access`. */
+export type PropMember = {
+  prop: {
+    kind: Kind;
+    /** Reading it reaches Macro (a getter returning a promise). */
+    request?: true;
+    hint?: Hint;
+    /** The TSDoc's first sentence, for permission settings. */
+    summary?: string;
+  };
+};
+
+/** A member called: a method, or a property holding a function (a lazy field). */
+export type CallMember = {
+  call: {
+    returns: Kind;
+    /**
+     * Whether calling it can reach Macro. A selector (`tasks.byId(id)`) or a
+     * handle-only builder builds an object locally and needs no permission.
+     */
+    request: boolean;
+    /** Required when `request` is true. */
+    hint?: Hint;
+    /** A property holding a function, such as the lazy field `doc.name()`. */
+    lazy?: true;
+    /** The class that declares it, when the receiver inherits it. */
+    declaredIn?: string;
+    /** The TSDoc's first sentence, for permission settings. */
+    summary?: string;
+  };
 };
 
 /**
- * Something a program can hold and call members on: the `macro` root and
- * its namespaces (`tasks`), an SDK class (`Task`), or a sub-object reached
- * through a readonly property or argument-free call (`Document.access`).
+ * One member of a receiver. `hidden` members exist at run time and must not
+ * be used: private and protected members, `toJSON`, statics, members taking
+ * a function, and `@agent-exclude`d ones.
  */
-export type KindTableReceiver = {
-  kind: 'namespace' | 'class' | 'object';
-  /** The SDK class behind it, when there is one. */
+export type Member = 'hidden' | PropMember | CallMember;
+
+/**
+ * Something SDK members hang off: the root (`macro`), a namespace (`tasks`),
+ * a class (`Task`), or a sub-object of one (`Task.access`). A key is
+ * `<receiver>.<member>`.
+ */
+export type Receiver = {
+  /** For a class receiver, the SDK class. */
   class?: string;
-  /** For a class: the SDK classes it extends, nearest first. */
-  extends?: readonly string[];
+  /** For a class receiver, the SDK class it extends. */
+  extends?: string;
+  /** The permission entity its members belong to. */
   entity: string;
-  /** Members read without a call (`task.id`, `doc.access`), by name. */
-  properties: Readonly<Record<string, ValueKind>>;
-  /** Members called (`task.rename(...)`), by name; each is `methods[<key>.<name>]`. */
-  methods: readonly string[];
+  /** Every member an instance has, inherited ones included, by name. */
+  members: Readonly<Record<string, Member>>;
 };
 
-export type KindTableEntity = {
+/** One permission entity, as settings screens list it. */
+export type Entity = {
   entity: string;
-  /** A human label for settings screens, e.g. `Account managers`. */
+  /** A human label, e.g. `Account managers`. */
   label: string;
-  /** The entity's `@routing` sentence: what it covers. */
+  /** What the entity covers: its `@routing` sentence. */
   description: string;
 };
 
 export type KindTable = {
   version: 1;
-  /** The global every SDK call starts from; its receiver key. */
-  root: 'macro';
-  kinds: readonly Kind[];
-  /** Every entity a method needing permission belongs to, by name. */
-  entities: readonly KindTableEntity[];
-  receivers: Readonly<Record<string, KindTableReceiver>>;
-  /** Sorted by key. */
-  methods: readonly KindTableMethod[];
+  /** The SDK fingerprint the table was generated from. */
+  sdk: string;
+  /** What `main`'s parameter holds. */
+  context: Readonly<Record<string, Kind>>;
+  receivers: Readonly<Record<string, Receiver>>;
+  /** Names usable in type annotations: SDK classes, `Macro`, and shared shapes. */
+  types: Readonly<Record<string, Kind>>;
+  /** Receivers whose instances may be returned in `images`. */
+  images: readonly string[];
+  /** Extra fields readable on a caught error, all data. */
+  errorFields: readonly string[];
+  /** Every entity a request-making member belongs to. */
+  entities: readonly Entity[];
 };

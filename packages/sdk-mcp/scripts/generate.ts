@@ -3,7 +3,7 @@
  * (`src/generated/catalog.ts`): one operation per public method of every
  * namespace under `Macro` and every handle class, with parameter schemas
  * from its TypeScript types and the hint class from its TSDoc tags. Also
- * writes the SDK kind table (`src/generated/kind-table.json`, see
+ * writes the SDK kind table (`src/generated/kinds.json`, see
  * `kind-table.ts`) that agent permissions are checked against.
  *
  * Usage: bun scripts/generate.ts
@@ -55,7 +55,7 @@ const outputPath = fileURLToPath(
   new URL('../src/generated/catalog.ts', import.meta.url)
 );
 const kindTablePath = fileURLToPath(
-  new URL('../src/generated/kind-table.json', import.meta.url)
+  new URL('../src/generated/kinds.json', import.meta.url)
 );
 
 /** Types whose values MCP's JSON arguments cannot carry. */
@@ -729,9 +729,10 @@ export const catalog: Catalog = ${JSON.stringify(catalog, null, 2)};
 
 await Bun.write(outputPath, output);
 
-const kindTable = buildKindTable();
+// The code-mode assets stamp the real fingerprint; tests only read the shape.
+const { table: kindTable } = buildKindTable('sdk-mcp');
 await Bun.write(kindTablePath, `${JSON.stringify(kindTable, null, 2)}\n`);
 
 console.log(
-  `${operations.length} operations over ${handles.size} handle classes; kind table: ${kindTable.methods.length} methods on ${Object.keys(kindTable.receivers).length} receivers`
+  `${operations.length} operations over ${handles.size} handle classes; kind table: ${Object.keys(kindTable.receivers).length} receivers`
 );
