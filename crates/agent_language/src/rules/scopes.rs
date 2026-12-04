@@ -12,10 +12,10 @@ use std::collections::HashMap;
 use super::builtins::{self, Arity};
 use super::context::CONTEXT_NAMES;
 use crate::ast::{
-    Argument, ArrayElement, ArrowBody, ArrowFunction, BindingProperty, BindingTarget, Block,
-    Expression, ExpressionKind, FormalParameter, FunctionDeclaration, Ident, LetOrConst,
-    LexicalDeclaration, Module, ModuleItem, PropertyDefinition, PropertyName, Statement,
-    StatementKind,
+    Argument, ArrayElement, ArrowBody, ArrowFunction, BindingElement, BindingProperty,
+    BindingTarget, Block, Expression, ExpressionKind, FormalParameter, FunctionDeclaration, Ident,
+    LetOrConst, LexicalDeclaration, Module, ModuleItem, PropertyDefinition, PropertyName,
+    Statement, StatementKind,
 };
 use crate::diagnostic::{Diagnostic, ErrorCode, Span};
 
@@ -468,36 +468,42 @@ impl Walker {
 
     /// Walks the defaults inside a binding pattern.
     fn target_defaults(&mut self, target: &BindingTarget) -> Checked {
+        // In text order: each element's default, then its nested pattern; its
+        // names are bound after that, so later defaults may use them.
         match target {
             BindingTarget::Identifier(_) => Ok(()),
             BindingTarget::Object(pattern) => {
                 for property in &pattern.properties {
                     match property {
-                        BindingProperty::Single { init, .. } => {
+                        BindingProperty::Single { name, init, .. } => {
                             if let Some(init) = init {
                                 self.expression(init, Position::Value)?;
                             }
+                            self.set_initializing(&[name], false);
                         }
-                        BindingProperty::Property { value, .. } => {
-                            self.target_defaults(&value.target)?;
-                            if let Some(init) = &value.init {
-                                self.expression(init, Position::Value)?;
-                            }
-                        }
+                        BindingProperty::Property { value, .. } => self.element_defaults(value)?,
                     }
                 }
                 Ok(())
             }
             BindingTarget::Array(pattern) => {
                 for element in pattern.elements.iter().flatten() {
-                    self.target_defaults(&element.target)?;
-                    if let Some(init) = &element.init {
-                        self.expression(init, Position::Value)?;
-                    }
+                    self.element_defaults(element)?;
                 }
                 Ok(())
             }
         }
+    }
+
+    /// One `BindingElement`: its default, its nested defaults, then its
+    /// names are bound.
+    fn element_defaults(&mut self, element: &BindingElement) -> Checked {
+        if let Some(init) = &element.init {
+            self.expression(init, Position::Value)?;
+        }
+        self.target_defaults(&element.target)?;
+        self.set_initializing(&bound_names(&element.target), false);
+        Ok(())
     }
 
     /// The initializers of a declaration whose names are already declared.
@@ -775,8 +781,11 @@ impl Walker {
         &self,
         expression: &'e Expression,
     ) -> Result<Option<&'e Ident>, Diagnostic> {
+        // `undefined`, `NaN` and `Infinity` are plain values: what is done
+        // with them (a member, a call) is the analyzer's to judge.
         if let ExpressionKind::Identifier(name) = &expression.kind
             && builtins::is_builtin(&name.name)
+            && !builtins::VALUE_NAMES.contains(&name.name.as_str())
             && self.resolve(name)?.is_none()
         {
             return Ok(Some(name));
