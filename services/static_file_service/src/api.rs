@@ -16,8 +16,8 @@ use macro_authorization::{
     InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationState,
     PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
 };
-use sqlx::postgres::PgPoolOptions;
 use macro_service_urls::StaticFilePublicUrl;
+use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
 use tower_http::limit::RequestBodyLimitLayer;
 use utoipa::OpenApi;

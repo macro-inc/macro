@@ -69,3 +69,7 @@ macro_db_migrator = { path = "../../crates/macro_db_migrator" }
 sha2 = { workspace = true }
 macro_auth = { path = "../../crates/macro_auth", features = ["testing"] }
 tower = { workspace = true, features = ["util"] }
+
+[package.metadata.cargo-shear]
+# Named only in `#[sqlx::test(migrator = "...")]` strings.
+ignored = ["macro_db_migrator"]

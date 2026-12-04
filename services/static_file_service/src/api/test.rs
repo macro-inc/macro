@@ -203,9 +203,7 @@ async fn presign(router: Router, key: &str) -> (StatusCode, serde_json::Value) {
 /// An agent teammate stores a screenshot with its user API key: the key is
 /// looked up in MacroDB, and an unknown key is refused.
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
-async fn a_user_api_key_gets_a_presigned_upload_and_an_unknown_one_is_refused(
-    pool: sqlx::PgPool,
-) {
+async fn a_user_api_key_gets_a_presigned_upload_and_an_unknown_one_is_refused(pool: sqlx::PgPool) {
     use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region, SharedCredentialsProvider};
     user_with_key(&pool).await;
     let aws = macro_aws_config::SdkConfig::builder()
@@ -224,7 +222,11 @@ async fn a_user_api_key_gets_a_presigned_upload_and_an_unknown_one_is_refused(
 
     let (status, body) = presign(service_with(aws.clone(), keys()), AGENT_KEY).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body["upload_url"].as_str().is_some_and(|url| !url.is_empty()));
+    assert!(
+        body["upload_url"]
+            .as_str()
+            .is_some_and(|url| !url.is_empty())
+    );
 
     let (status, _) = presign(service_with(aws, keys()), "mak_nobody").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
