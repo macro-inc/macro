@@ -74,14 +74,16 @@ const searchEventKey = (eventId: string, occurrenceKey?: string) =>
 type CalendarMeetingLink = {
   url: string;
   kind: 'macro' | 'google' | 'other';
-  /** The product's name; another conference link has none. */
+  /** Another product's name; a Macro call and another conference link have none. */
   label?: string;
 };
 
-const joinLabel = (product: string | undefined) =>
-  product
-    ? t('calendar.searchJoin', { name: product })
+const joinLabel = (link: CalendarMeetingLink) => {
+  if (link.kind === 'macro') return t('calendar.joinMacroCall');
+  return link.label
+    ? t('calendar.searchJoin', { name: link.label })
     : t('calendar.searchJoinMeeting');
+};
 
 type CalendarSearchEventDetails = {
   conferenceUrl?: string;
@@ -111,7 +113,7 @@ function meetingLinkForEvent(
     description,
     location: details?.location,
   });
-  if (macro) return { url: macro, kind: 'macro', label: 'Macro call' };
+  if (macro) return { url: macro, kind: 'macro' };
 
   const googleContent =
     googleMeetUrlInText(details?.location) ?? googleMeetUrlInText(description);
@@ -125,7 +127,7 @@ function meetingLinkForEvent(
   if (!conference) return undefined;
   const macroConference = calendarMacroCallUrl({ conferenceUrl: conference });
   if (macroConference) {
-    return { url: macroConference, kind: 'macro', label: 'Macro call' };
+    return { url: macroConference, kind: 'macro' };
   }
   const google = new URL(conference).hostname === 'meet.google.com';
   return {
@@ -675,8 +677,8 @@ function CalendarSearchControl(props: {
                             >
                               {(link) => (
                                 <Button
-                                  aria-label={joinLabel(link().label)}
-                                  tooltip={joinLabel(link().label)}
+                                  aria-label={joinLabel(link())}
+                                  tooltip={joinLabel(link())}
                                   type="button"
                                   variant="ghost"
                                   size="sm"
