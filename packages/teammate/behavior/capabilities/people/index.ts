@@ -7,6 +7,7 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import { parseUserId } from '../../context/user-id.ts';
 import type { Said } from './appraise.ts';
 import { card } from './card.ts';
 import type { PeopleContext } from './context.ts';
@@ -19,12 +20,6 @@ import { CallEvent, callSaid } from './transcript.ts';
  * `channelId` and `messageId` are the asking message's own.
  */
 type Asking = { readonly channelId: string; readonly messageId: string };
-
-/** Only a Macro id names a person here. */
-const macroId = (id: string): string => {
-  if (!id.startsWith('macro|')) throw new Error('id: must start with "macro|"');
-  return id;
-};
 
 /**
  * How you feel about someone you're about to deal with, in words, by their
@@ -42,7 +37,7 @@ export const personCard = async (
   { keeping: { store, who }, clock }: Pick<PeopleContext, 'keeping' | 'clock'>,
   { id, private: alone }: { readonly id: string; readonly private?: boolean }
 ): Promise<string> => {
-  const person = await store.load(macroId(id));
+  const person = await store.load(parseUserId(id, 'id'));
   return person === undefined
     ? "You don't know them yet."
     : card(person, alone === true ? 'private' : 'shared', clock.now(), who);
@@ -104,7 +99,7 @@ export const purgePerson = async (
   { keeping: { store } }: Pick<PeopleContext, 'keeping'>,
   { id }: { readonly id: string }
 ): Promise<'removed'> => {
-  await store.remove(macroId(id));
+  await store.remove(parseUserId(id, 'id'));
   return 'removed';
 };
 
@@ -121,7 +116,7 @@ export const peopleReport = async (
   { keeping: { store }, clock }: Pick<PeopleContext, 'keeping' | 'clock'>,
   { id }: { readonly id: string }
 ) => {
-  const person = await store.load(macroId(id));
+  const person = await store.load(parseUserId(id, 'id'));
   return person === undefined
     ? null
     : { feeling: feel(person.events, clock.now()), person };
