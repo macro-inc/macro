@@ -7,7 +7,7 @@ import {
   $getRoot,
   createEditor,
 } from 'lexical';
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import {
   ThreadList,
@@ -105,7 +105,9 @@ function Fixture() {
 
 /**
  * `?find`: the find bar over a message list and an editor composer, opened
- * with Cmd+F or from a menu item that leaves the page as the bar opens.
+ * with Cmd+F or from a menu as the channel's is: the menu takes its item away,
+ * opens the bar and gives its button the focus, and the field, an editor in
+ * the channel, takes the focus a frame later.
  */
 function FindFixture() {
   let messageList: HTMLDivElement | undefined;
@@ -138,12 +140,21 @@ function FindFixture() {
   };
   document.addEventListener('keydown', onKeyDown, true);
   onCleanup(() => document.removeEventListener('keydown', onKeyDown, true));
+  createEffect(() => {
+    if (!findBar.isOpen()) return;
+    const frame = requestAnimationFrame(() =>
+      document.querySelector<HTMLInputElement>('[data-find-bar] input')?.focus()
+    );
+    onCleanup(() => cancelAnimationFrame(frame));
+  });
+  let menuButton: HTMLButtonElement | undefined;
   const openFromMenu = () => {
     const item = document.createElement('button');
     document.body.append(item);
     item.focus();
-    findBar.open();
     item.remove();
+    findBar.open();
+    menuButton?.focus();
   };
 
   return (
@@ -152,10 +163,10 @@ function FindFixture() {
         messages
       </div>
       <Show when={findBar.isOpen()}>
-        <FindBar controller={findBar} />
+        <FindBar controller={findBar} autofocus={false} />
       </Show>
       <div ref={composer} data-composer contentEditable />
-      <button type="button" onClick={openFromMenu}>
+      <button ref={menuButton} type="button" onClick={openFromMenu}>
         Find in channel
       </button>
     </main>

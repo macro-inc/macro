@@ -43,7 +43,9 @@ and the browser dropped it to the body.
 
 `createFindBarController` records where the focus came into the field from:
 what had it when the bar opened, and again whenever the person goes back into
-the field (`Cmd+F`, a click or a tap) from outside the bar. Every close path
+the field (`Cmd+F`, a click or a tap) from outside the bar. The field's first
+focus does not count, since a modal menu gives its own button the focus
+between opening the bar and the field taking it. Every close path
 (Escape, the close button, `Cmd+F` while the field has the focus) gives the
 focus back there; an editor takes it through its own `focus()`, which keeps
 its caret, since the browser's alone puts the caret at the editor's start.
@@ -60,10 +62,11 @@ search fix; on dev, all eight open and close paths left the focus on the body.
 
 The channel's backend-free browser fixture (`?find`) puts the find bar over a
 focusable message list and a real Lexical composer. Its tests close the bar
-with Escape, the close button and `Cmd+F`; open it from a menu item that
-leaves the page; go back into the field from the list by shortcut and by
-click; and edit the draft while the bar is open, then check where the focus
-lands and where typing goes. Each fails on main's controller.
+with Escape, the close button and `Cmd+F`; open it from a menu that takes
+its item away and gives its button the focus before the field takes it, as
+the channel's modal menu does; go back into the field from the list by
+shortcut and by click; and edit the draft while the bar is open, then check
+where the focus lands and where typing goes. Each fails on main's controller.
 
 ## Prior art
 

@@ -78,7 +78,8 @@ export function createFindBarController<T>(
   const [inputEl, setInputEl] = createSignal<FindBarField>();
 
   // The bar unmounts with the focus in it, so closing gives the focus back to
-  // where it last came into the field from. An editor takes it back through
+  // what had it when the bar opened, or to where the person last came back
+  // into the field from. An editor takes it back through
   // its own focus, which keeps its caret where it was: the browser's alone
   // puts the caret at the editor's start.
   let focusOrigin: HTMLElement | undefined;
@@ -100,13 +101,27 @@ export function createFindBarController<T>(
   };
   createEffect(() => {
     if (!isOpen()) return;
+    // Only coming back into the field moves the return target. The field's
+    // first focus can come from a control that took the focus after the bar
+    // opened, as a modal menu's button does when the menu closes.
+    let leftField = false;
+    const inField = (node: EventTarget | null) =>
+      node instanceof Node && !!inputEl()?.contains(node);
+    const onFocusOut = (event: FocusEvent) => {
+      if (inField(event.target) && !inField(event.relatedTarget))
+        leftField = true;
+    };
     const onFocusIn = (event: FocusEvent) => {
-      const target = event.target instanceof Node ? event.target : null;
-      if (!inputEl()?.contains(target)) return;
+      if (!leftField || !inField(event.target)) return;
+      leftField = false;
       focusOrigin = readFocusOrigin(event.relatedTarget) ?? focusOrigin;
     };
+    document.addEventListener('focusout', onFocusOut, true);
     document.addEventListener('focusin', onFocusIn, true);
-    onCleanup(() => document.removeEventListener('focusin', onFocusIn, true));
+    onCleanup(() => {
+      document.removeEventListener('focusout', onFocusOut, true);
+      document.removeEventListener('focusin', onFocusIn, true);
+    });
   });
 
   const source = makeSource({ isOpen, submittedQuery, activeIndex });

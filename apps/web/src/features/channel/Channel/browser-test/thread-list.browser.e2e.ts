@@ -172,6 +172,7 @@ const findFromComposer = async (page: Page) => {
   await page.locator('[data-composer]').click();
   await page.keyboard.press('End');
   await page.keyboard.press('ControlOrMeta+f');
+  await expect(page.getByPlaceholder('Find')).toBeFocused();
   await page.keyboard.type('fix');
   await expect(page.getByPlaceholder('Find')).toHaveValue('fix');
 };
@@ -198,6 +199,7 @@ test('the close button and the open shortcut give the focus back too', async ({
 
   await page.locator('[data-message-list]').focus();
   await page.keyboard.press('ControlOrMeta+f');
+  await expect(page.getByPlaceholder('Find')).toBeFocused();
   await page.getByRole('button', { name: 'Close find bar' }).click();
   expect(await focused(page)).toBe('message list');
 });
