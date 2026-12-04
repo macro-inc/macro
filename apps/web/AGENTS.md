@@ -1465,15 +1465,17 @@ stays cut off.
   evaluation stands until the cache evaluates the list against that page; a server page that
   lists it never wins over an evaluation that does not, since that page can
   predate the Trash. With no restore hold both behave as before. The Trash's
-  realtime `GraphqlCacheDeletion` of a held thread, which can reach the cache
-  after the restore's commit, is taken off the socket
+  realtime `GraphqlCacheDeletion` of a held thread, and a realtime update of it
+  with `inboxVisible: false` (read from the primary before the restore
+  committed), which can reach the cache after the restore's commit, are taken
+  off the socket
   (`createEmailRestoreDeletionExchange`,
   `service-storage/email-restore-deletions.ts`, after the normalized cache
   exchange); once the restore is answered the thread is read again from the
   primary, and the deletion goes on to the cache and the subscription's
   readers only if that answer shows the thread gone or out of Mail (no inbox
   flag, no Mail preview) and no later restore of it still holds it (that one
-  rechecks once it is answered). The answer decides, not a cache read after
+  rechecks once it is answered); a held update goes on in the same case. The answer decides, not a cache read after
   it is written: in a busy cache the Trash's own late writes can land in
   between. A failed read drops the deletion. Holds live in the
   tab that sent the write, like Trash holds: another open tab's socket still

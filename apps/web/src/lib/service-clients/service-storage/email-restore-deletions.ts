@@ -127,16 +127,31 @@ function inMail(
   );
 }
 
-function deletedThreadId(patch: unknown): string | undefined {
+type PatchKind = 'deletion' | 'update';
+
+/** A thread the patch takes out of Mail: the Trash's deletion, or an update
+ * read from the primary before the restore committed, which has the thread
+ * out of the Inbox and reaches the socket after the restore's answer. */
+function threadLeavingMail(
+  patch: unknown
+): { threadId: string; kind: PatchKind } | undefined {
   if (typeof patch !== 'object' || patch === null) return;
-  const { __typename, graphqlTypeName, entityId } = patch as Record<
+  const { __typename, graphqlTypeName, entityId, item } = patch as Record<
     string,
     unknown
   >;
-  return __typename === 'GraphqlCacheDeletion' &&
+  if (
+    __typename === 'GraphqlCacheDeletion' &&
     graphqlTypeName === 'GraphqlSoupEmailThread' &&
     typeof entityId === 'string'
-    ? entityId
+  )
+    return { threadId: entityId, kind: 'deletion' };
+  if (__typename !== 'SoupUpdated' || typeof item !== 'object' || !item) return;
+  const thread = item as Record<string, unknown>;
+  return thread.__typename === 'GraphqlSoupEmailThread' &&
+    thread.inboxVisible === false &&
+    typeof thread.id === 'string'
+    ? { threadId: thread.id, kind: 'update' }
     : undefined;
 }
 
@@ -158,7 +173,12 @@ function deferDeletion(
  * with no updates still carries its error or its end. */
 export function withoutDeferredEmailDeletions(
   result: OperationResult,
-  recheck: (threadId: string, deletion: unknown, claimant: number) => void
+  recheck: (
+    threadId: string,
+    deletion: unknown,
+    claimant: number,
+    kind: PatchKind
+  ) => void
 ): OperationResult {
   if (result.operation.kind !== 'subscription' || deferrals.size === 0)
     return result;
@@ -166,11 +186,11 @@ export function withoutDeferredEmailDeletions(
   const patches = data?.soupUpdates;
   if (!Array.isArray(patches)) return result;
   const kept = patches.filter((patch) => {
-    const threadId = deletedThreadId(patch);
+    const leaving = threadLeavingMail(patch);
     return (
-      threadId === undefined ||
-      !deferDeletion(threadId, 0, (claimant) =>
-        recheck(threadId, patch, claimant)
+      leaving === undefined ||
+      !deferDeletion(leaving.threadId, 0, (claimant) =>
+        recheck(leaving.threadId, patch, claimant, leaving.kind)
       )
     );
   });
@@ -182,11 +202,11 @@ const OUTCOME = 'email.deletion_recheck.outcome';
 
 /**
  * Place after the normalized-cache exchange (toward the transport). A Trash's
- * realtime deletion that arrives while a restore holds the thread does not
- * reach the cache. Once the restore is answered the thread is read again from
- * the primary, and the deletion goes on to the cache and its readers only if
- * the thread is gone or out of Mail then: trashed again elsewhere, or the
- * restore was refused.
+ * realtime deletion, or an update that has the thread out of the Inbox, that
+ * arrives while a restore holds the thread does not reach the cache. Once the
+ * restore is answered the thread is read again from the primary, and the
+ * patch goes on to the cache and its readers only if the thread is gone or
+ * out of Mail then: trashed again elsewhere, or the restore was refused.
  */
 export function createEmailRestoreDeletionExchange(): Exchange {
   return ({ client, forward }) => {
@@ -195,7 +215,8 @@ export function createEmailRestoreDeletionExchange(): Exchange {
       frame: OperationResult,
       threadId: string,
       deletion: unknown,
-      claimant: number
+      claimant: number,
+      kind: PatchKind
     ) => {
       // A socket stamps each frame; the operation keeps the session it was
       // sent under.
@@ -208,6 +229,7 @@ export function createEmailRestoreDeletionExchange(): Exchange {
       fireAndForget(
         Telemetry.span('email.trash.deletion_recheck', async (span) => {
           span.setAttr('email.thread_id', threadId);
+          span.setAttr('email.deletion_recheck.patch', kind);
           if (!isCurrent()) {
             span.setAttr(OUTCOME, 'unread');
             return;
@@ -252,7 +274,7 @@ export function createEmailRestoreDeletionExchange(): Exchange {
           // already predict it back: it rechecks once it is answered.
           if (
             deferDeletion(threadId, claimant, (next) =>
-              recheck(frame, threadId, deletion, next)
+              recheck(frame, threadId, deletion, next, kind)
             )
           ) {
             span.setAttr(OUTCOME, 'deferred');
@@ -277,8 +299,8 @@ export function createEmailRestoreDeletionExchange(): Exchange {
           map((result) =>
             withoutDeferredEmailDeletions(
               result,
-              (threadId, deletion, claimant) =>
-                recheck(result, threadId, deletion, claimant)
+              (threadId, deletion, claimant, kind) =>
+                recheck(result, threadId, deletion, claimant, kind)
             )
           )
         ),
