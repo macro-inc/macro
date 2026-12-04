@@ -41,17 +41,43 @@ export function playableParts(record: RecordParts): PlayablePart[] {
   }
   return parts.flatMap((part) => {
     const startedMs = parseMs(part.startedAt);
-    if (!part.recordingUrl || startedMs === null) return [];
+    // Part 0's file is the call's own: a server that predates parts can
+    // finish its recorder and write the file to the call's row alone.
+    let url = part.recordingUrl;
+    let recordingStartedAt = part.recordingStartedAt;
+    if (part.index === 0) {
+      url ??= record.recordingUrl;
+      recordingStartedAt ??= record.recordingStartedAt;
+    }
+    if (!url || startedMs === null) return [];
     return [
       {
         index: part.index,
-        url: part.recordingUrl,
-        anchorMs: parseMs(part.recordingStartedAt) ?? startedMs,
+        url,
+        anchorMs: parseMs(recordingStartedAt) ?? startedMs,
         startedMs,
         stoppedMs: parseMs(part.stoppedAt),
       },
     ];
   });
+}
+
+/** A part of a recording that was stopped and resumed, as its tab names it. */
+export type DownloadPart = { part: PlayablePart; number: number };
+
+/**
+ * What a download of the recording saves while the part at `position` plays:
+ * that part, numbered as its tab is, when the owner stopped and resumed the
+ * recording; `undefined` for a recording in one file.
+ */
+export function partToDownload(
+  record: RecordParts,
+  position: number
+): DownloadPart | undefined {
+  const parts = playableParts(record);
+  if (parts.length < 2) return undefined;
+  const clamped = Math.min(Math.max(position, 0), parts.length - 1);
+  return { part: parts[clamped], number: clamped + 1 };
 }
 
 /** Where the recording was stopped and then resumed, in order. */

@@ -44,6 +44,20 @@ fn links_are_written_only_when_the_message_shares_some() {
     );
 }
 
+/// `links` holds each `_` as a character its analyzer splits words at, so
+/// each word of `Solar_System` is a token; the arguments keep the link as
+/// written.
+#[test]
+fn links_hold_underscores_as_a_word_break() {
+    let mut args = message_args();
+    args.links = vec!["https://en.wikipedia.org/wiki/Solar_System".into()];
+    assert_eq!(
+        serde_json::to_value(&args).unwrap()["links"],
+        json!(["https://en.wikipedia.org/wiki/Solar\u{FF3F}System"])
+    );
+    assert_eq!(args.links, ["https://en.wikipedia.org/wiki/Solar_System"]);
+}
+
 /// Repair a legacy copy_to mapping and search both existing and new messages.
 #[tokio::test]
 #[ignore = "requires local OpenSearch at http://localhost:9200"]

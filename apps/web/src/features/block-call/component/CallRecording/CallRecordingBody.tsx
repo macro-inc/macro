@@ -37,6 +37,7 @@ import { CallRecordingMobileActions } from './CallRecordingMobileActions';
 import { CallRecordingMobilePlayback } from './CallRecordingMobilePlayback';
 import { CallRecordingParts } from './CallRecordingParts';
 import { CallRecordingPinnedPlayer } from './CallRecordingPinnedPlayer';
+import { useRecordingPartPosition } from './CallRecordingRoot';
 import { CallRecordingSummarySection } from './CallRecordingSummary';
 import { CallRecordingTitle } from './CallRecordingTitle';
 import { CallRecordingVideo } from './CallRecordingVideo';
@@ -69,7 +70,7 @@ export function CallRecordingBody(props: {
     seekToSeconds,
     goToTranscriptSegment,
     videoSeekGeneration,
-  } = createRecordingTimeline(record, videoRef);
+  } = createRecordingTimeline(record, videoRef, useRecordingPartPosition());
   const layout = createRecordingLayout({
     playback,
     columnRef,

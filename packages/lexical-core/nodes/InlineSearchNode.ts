@@ -7,6 +7,7 @@ import {
   $isElementNode,
   $isRangeSelection,
   $isTextNode,
+  $setCompositionKey,
   type EditorConfig,
   type EditorState,
   type LexicalEditor,
@@ -267,6 +268,11 @@ export function $collapseInlineSearch(peerIdValidator?: PeerIdValidator) {
 /**
  * Removes all inline search nodes in the editor. This is used for clearing out the inline search
  * before inserting a mention.
+ *
+ * A keyboard may still be composing the search term (Android keyboards compose
+ * every word). The composition ends with the node: otherwise Lexical moves it
+ * to the paragraph with the caret and treats the next word typed as part of a
+ * composition already under way, which drops its first letter.
  */
 export function $removeInlineSearch(peerIdValidator?: PeerIdValidator) {
   let didRemove = false;
@@ -276,6 +282,7 @@ export function $removeInlineSearch(peerIdValidator?: PeerIdValidator) {
       $isNodePeerIdValid(node, peerIdValidator)
     ) {
       didRemove = true;
+      if (node.isComposing()) $setCompositionKey(null);
       node.remove();
     }
   }
