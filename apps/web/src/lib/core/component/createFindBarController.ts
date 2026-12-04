@@ -68,15 +68,24 @@ type FindBarControllerOptions = {
   fallbackFocus?: () => void;
 };
 
-export function createFindBarController<T>(
-  makeSource: (ctx: FindBarSourceContext) => FindBarSource<T>,
-  options: FindBarControllerOptions = {}
-): FindBarController {
-  const [isOpen, setIsOpen] = createSignal(false);
-  const [query, setQuery] = createSignal('');
-  const [submittedQuery, setSubmittedQuery] = createSignal('');
-  const [activeIndex, setActiveIndex] = createSignal(0);
-  const [inputEl, setInputEl] = createSignal<FindBarField>();
+type FindBarFocusOptions = Pick<FindBarControllerOptions, 'fallbackFocus'> & {
+  isOpen: Accessor<boolean>;
+  inputEl: Accessor<FindBarField | undefined>;
+};
+
+export type FindBarFocus = {
+  /** Keeps what has the focus now, as the bar opens. */
+  remember: () => void;
+  /** Gives the focus back, as the bar closes. */
+  giveBack: () => void;
+};
+
+/**
+ * Where a find bar gives the focus back to when it closes, for a bar that
+ * keeps its own open state; `createFindBarController` uses it too.
+ */
+export function createFindBarFocus(options: FindBarFocusOptions): FindBarFocus {
+  const { isOpen, inputEl } = options;
 
   // The bar unmounts with the focus in it, so closing gives the focus back to
   // what had it when the bar opened, or to where the person last came back
@@ -123,6 +132,29 @@ export function createFindBarController<T>(
       document.removeEventListener('focusout', onFocusOut, true);
       document.removeEventListener('focusin', onFocusIn, true);
     });
+  });
+
+  return {
+    remember: () => {
+      focusOrigin = readFocusOrigin(document.activeElement);
+    },
+    giveBack: returnFocus,
+  };
+}
+
+export function createFindBarController<T>(
+  makeSource: (ctx: FindBarSourceContext) => FindBarSource<T>,
+  options: FindBarControllerOptions = {}
+): FindBarController {
+  const [isOpen, setIsOpen] = createSignal(false);
+  const [query, setQuery] = createSignal('');
+  const [submittedQuery, setSubmittedQuery] = createSignal('');
+  const [activeIndex, setActiveIndex] = createSignal(0);
+  const [inputEl, setInputEl] = createSignal<FindBarField>();
+  const focus = createFindBarFocus({
+    isOpen,
+    inputEl,
+    fallbackFocus: options.fallbackFocus,
   });
 
   const source = makeSource({ isOpen, submittedQuery, activeIndex });
@@ -172,14 +204,14 @@ export function createFindBarController<T>(
 
   const open = () => {
     if (!isOpen()) {
-      focusOrigin = readFocusOrigin(document.activeElement);
+      focus.remember();
       setIsOpen(true);
       return;
     }
     const el = inputEl();
     if (el && el.contains(document.activeElement)) {
       setIsOpen(false);
-      returnFocus();
+      focus.giveBack();
       return;
     }
     el?.focus();
@@ -190,7 +222,7 @@ export function createFindBarController<T>(
     setIsOpen(false);
     setSubmittedQuery('');
     setActiveIndex(0);
-    returnFocus();
+    focus.giveBack();
   };
 
   return {

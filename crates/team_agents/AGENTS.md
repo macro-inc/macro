@@ -74,7 +74,8 @@ membership, each idempotent, seat last; the account stays deactivated.
   wrote its own identity file ignores later job-description edits until it
   rewrites it.
 - Admin mail oversight reads `outbound/email_service_mail.rs` (never creating a
-  mailbox); DSS exposes the mailbox index over GraphQL (`crates/graphql_team_agent_mail`).
+  mailbox); the web Mail pane reads it over GraphQL
+  (`crates/graphql_team_agent_mail`), not these REST routes.
 
 ## Related
 

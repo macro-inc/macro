@@ -57,8 +57,9 @@ over REST by `document_storage_service` at `/time` and over GraphQL through
 - Reports sum `time_entry` alone after resolving their scope by id, under a 5 s
   timeout and `plan_cache_mode = force_custom_plan`; joining `"Document"` hashed
   the whole table. Summaries read the primary, exports the replica.
-- A task's planned-session list forces a generic plan; a custom plan read every
-  session of the person.
+- A task's planned-session list forces a generic plan (a custom plan read every
+  session of the person); with `from`, start bounds the task index one longest
+  session earlier and tests end on reached rows.
 - The task close consumer locks the task's timers before deleting sessions, or
   it deadlocks with a stop
   (`a_release_waits_for_a_stop_replacing_one_of_its_sessions`), and re-reads
