@@ -359,7 +359,10 @@ Escape coming back selected, an edited **Search for** included, until a result
 uses it (a replacing edit, paste or input method composition starting it over,
 and closing during that composition keeping none of the replaced text), and
 without the format menu until the person changes that selection or selects all
-(`SELECTION_FROM_CODE_COMMAND` in `popupPlugin.ts`), are in the same suite's
+(`SELECTION_FROM_CODE_COMMAND` in `popupPlugin.ts`), Escape closing an open
+format menu before Command K (the input session's `registerEscape`), and
+formatting that leaves the words keeping **Search for** without extracting
+again (`sameWords` on the draft edit), are in the same suite's
 `command-drafts.browser.e2e.ts`; its input method tests
 set a Firefox user agent so Lexical composes the way Firefox and Safari do.
 `composer.browser.e2e.ts` drives a real Chromium composition over CDP
