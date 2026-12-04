@@ -50,6 +50,11 @@ for (const width of [390, 320]) {
     const labelMiddle = await middle(label.boundingBox());
     const firstLineMiddle = await middle(chips.first().boundingBox());
     expect(Math.abs(labelMiddle - firstLineMiddle)).toBeLessThanOrEqual(4);
+    // The Cc/Bcc caret stays on that line too.
+    const caretMiddle = await middle(
+      row.locator('button[aria-expanded]').boundingBox()
+    );
+    expect(Math.abs(caretMiddle - firstLineMiddle)).toBeLessThanOrEqual(4);
     await page.screenshot({
       path: test.info().outputPath(`reply-to-row-${width}.png`),
     });
