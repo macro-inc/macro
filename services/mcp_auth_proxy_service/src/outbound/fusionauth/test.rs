@@ -94,3 +94,23 @@ fn an_unusable_answer_is_a_failure() {
         );
     }
 }
+
+#[test]
+fn a_missing_microsoft_provider_is_not_offered() {
+    let found = super::optional_idp(Ok("idp-1".to_owned())).expect("found");
+    assert_eq!(found.as_deref(), Some("idp-1"));
+
+    let missing = super::optional_idp(Err(FusionAuthClientError::NoIdentityProviderFound))
+        .expect("a missing provider is an answer");
+    assert_eq!(missing, None);
+}
+
+#[test]
+fn an_outage_looking_up_microsoft_fails_startup() {
+    let outage = super::optional_idp(Err(FusionAuthClientError::Upstream {
+        service: fusionauth::error::SERVICE_NAME,
+        failure: UpstreamFailure::Unavailable,
+    }));
+
+    assert!(outage.is_err(), "got {outage:?}");
+}

@@ -289,6 +289,7 @@ pub struct FakeOAuthProvider {
     revoked_refresh_tokens: Mutex<HashSet<String>>,
     refresh_failure: Option<GrantFailure>,
     code_exchange_failure: Option<GrantFailure>,
+    without_microsoft: bool,
 }
 
 impl FakeOAuthProvider {
@@ -300,7 +301,14 @@ impl FakeOAuthProvider {
             revoked_refresh_tokens: Mutex::default(),
             refresh_failure: None,
             code_exchange_failure: None,
+            without_microsoft: false,
         }
+    }
+
+    /// This provider, as an upstream with no Microsoft identity provider.
+    pub fn without_microsoft(mut self) -> Self {
+        self.without_microsoft = true;
+        self
     }
 
     /// This provider, with every refresh grant failing with `failure()`.
@@ -340,6 +348,10 @@ impl FakeOAuthProvider {
 }
 
 impl OAuthProvider for FakeOAuthProvider {
+    fn offers_microsoft(&self) -> bool {
+        !self.without_microsoft
+    }
+
     fn construct_authorize_url(
         &self,
         state: &str,
@@ -347,6 +359,7 @@ impl OAuthProvider for FakeOAuthProvider {
     ) -> anyhow::Result<String> {
         let page = match login {
             UpstreamLogin::Google => "authorize",
+            UpstreamLogin::Microsoft => "microsoft",
             UpstreamLogin::LoginPage => "login",
             UpstreamLogin::Sso { .. } => "sso",
         };

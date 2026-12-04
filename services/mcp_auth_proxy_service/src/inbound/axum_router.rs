@@ -109,10 +109,7 @@ const BROWSER_BINDING_COOKIE: &str = "__Host-macro_mcp_oauth";
 
 /// The consent screen loads nothing, runs nothing, and cannot be framed, so a
 /// page that overlays it cannot trick a click onto Allow.
-const CONSENT_PAGE_CSP: &str =
-    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'";
-
-const CONSENT_DECLINED_PAGE: &str = include_str!("../../templates/consent_declined.html");
+const CONSENT_PAGE_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'; base-uri 'none'";
 
 #[derive(Template)]
 #[template(path = "consent.html")]
@@ -129,6 +126,7 @@ struct ConsentPage<'a> {
 struct SignInChoicePage {
     params: Vec<(String, String)>,
     offers_manual_delivery: bool,
+    offers_microsoft: bool,
 }
 
 #[derive(Template)]
@@ -139,6 +137,10 @@ struct EmailSignInPage<'a> {
     code_sent_to: Option<&'a str>,
     error: Option<&'a str>,
 }
+
+#[derive(Template)]
+#[template(path = "consent_declined.html")]
+struct ConsentDeclinedPage;
 
 #[derive(Template)]
 #[template(path = "manual_delivery.html")]
@@ -214,7 +216,11 @@ fn html_page(body: String) -> Response {
 
 /// The sign-in chooser, shown before any flow starts so it stores nothing.
 /// Its form repeats the authorize request with the choices added.
-fn sign_in_choice(query: Option<&str>, offers_manual_delivery: bool) -> Response {
+fn sign_in_choice(
+    query: Option<&str>,
+    offers_manual_delivery: bool,
+    offers_microsoft: bool,
+) -> Response {
     let params = url::form_urlencoded::parse(query.unwrap_or_default().as_bytes())
         .into_owned()
         .collect();
@@ -223,6 +229,7 @@ fn sign_in_choice(query: Option<&str>, offers_manual_delivery: bool) -> Response
         &SignInChoicePage {
             params,
             offers_manual_delivery,
+            offers_microsoft,
         },
         "sign_in_choice",
     )
@@ -297,7 +304,11 @@ async fn authorize<I: InflightAuthStore + 'static>(
 ) -> Response {
     if params.sign_in.is_none() {
         let offers_manual_delivery = auth_proxy.allows_manual_delivery(&params.redirect_uri);
-        return sign_in_choice(query.as_deref(), offers_manual_delivery);
+        return sign_in_choice(
+            query.as_deref(),
+            offers_manual_delivery,
+            auth_proxy.offers_microsoft(),
+        );
     }
 
     let browser = browser_binding(&jar).unwrap_or_else(BrowserBinding::generate);
@@ -352,7 +363,7 @@ async fn submit_consent<I: InflightAuthStore + 'static>(
     match submission.decision {
         ConsentDecision::Deny => {
             tracing::info!(client_id = %submission.request.client_id, "user declined an MCP client");
-            html_page(CONSENT_DECLINED_PAGE.to_owned())
+            render_page(&ConsentDeclinedPage, "consent_declined")
         }
         ConsentDecision::Approve => {
             authorization_response(

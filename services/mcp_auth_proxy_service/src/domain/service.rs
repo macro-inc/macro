@@ -19,8 +19,8 @@ use super::{
         AccessToken, AuthorizationStart, AuthorizeRequest, CallbackRequest, ClientDelivery,
         ClientRegistrationRequest, ClientRegistrationResponse, CodeDelivery, ConsentPrompt,
         EmailCodeRequest, EmailSignInStep, IssuedAuthorizationCode, PendingAuthorization,
-        RefreshToken, RefreshTokenBinding, RegisteredClient, RevocationRequest, SignInMethod,
-        TokenRequest, TokenResponse, UpstreamLogin, UpstreamTokens, UserConsent,
+        RefreshToken, RefreshTokenBinding, RegisteredClient, RevocationRequest, TokenRequest,
+        TokenResponse, UpstreamLogin, UpstreamTokens, UserConsent,
     },
     ports::{
         ClientRegistrationStore, EmailCodeError, EmailCodeProvider, MacroApiTokenMinter,
@@ -79,6 +79,8 @@ pub trait McpAuthProxyService: Clone + Send + Sync + 'static {
     /// Returns whether the user may carry the callback URL to the client
     /// themselves, because the client may be on another machine.
     fn allows_manual_delivery(&self, redirect_uri: &str) -> bool;
+    /// Returns whether the sign-in chooser offers Microsoft.
+    fn offers_microsoft(&self) -> bool;
     /// Completes the upstream callback in the browser that started the flow
     /// and returns the client callback URL.
     fn complete_callback(
@@ -762,12 +764,9 @@ where
                 .await
                 .map_err(StartAuthorizationError::InflightStore)?;
 
-            let login = match sign_in {
-                SignInMethod::Email => {
-                    return Ok(AuthorizationStart::EmailSignIn { session_id });
-                }
-                SignInMethod::Google => UpstreamLogin::Google,
-                SignInMethod::Login => UpstreamLogin::LoginPage,
+            let Some(login) = sign_in.upstream_login(service.oauth_provider.offers_microsoft())
+            else {
+                return Ok(AuthorizationStart::EmailSignIn { session_id });
             };
 
             service
@@ -781,6 +780,10 @@ where
     fn allows_manual_delivery(&self, redirect_uri: &str) -> bool {
         self.redirect_uri_policy
             .allows_manual_delivery(redirect_uri)
+    }
+
+    fn offers_microsoft(&self) -> bool {
+        self.oauth_provider.offers_microsoft()
     }
 
     /// Completes the upstream OAuth callback and returns the URL of the MCP

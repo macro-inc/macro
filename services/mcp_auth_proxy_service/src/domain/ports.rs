@@ -100,6 +100,10 @@ pub trait RefreshTokenBindingStore: Send + Sync {
 
 /// Upstream OAuth provider used by the broker.
 pub trait OAuthProvider: Send + Sync {
+    /// Whether the upstream can sign users in with Microsoft, so the sign-in
+    /// chooser offers it.
+    fn offers_microsoft(&self) -> bool;
+
     /// Builds the upstream authorize URL for a broker session.
     fn construct_authorize_url(
         &self,
