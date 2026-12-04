@@ -1,5 +1,7 @@
 import { calendarMentionOpen } from '@app/features/calendar-view/mention-open-target';
+import { calendarMentionTimeLabel } from '@app/features/calendar-view/mention-time-label';
 import { openCalendarEventSplit } from '@app/features/calendar-view/open-calendar-event';
+import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import { externalChatApi } from '@app/features/external-chat/queries/production-api';
 import { externalChatContent } from '@app/features/external-view/hosted-content';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
@@ -19,6 +21,7 @@ import {
 import { DocumentPreviewSheet } from '@core/component/DocumentPreviewSheet';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { HoverCard } from '@core/component/HoverCard';
+import { createHoverCardKeyboard } from '@core/component/hover-card-keyboard';
 import { InlineTaskProperties } from '@core/component/InlineTaskProperties';
 import { useItemPreviewData } from '@core/component/ItemPreview';
 import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
@@ -33,7 +36,6 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { canNestBlock } from '@core/orchestrator';
 import { formatDate } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { parseLocalDate } from '@core/util/local-date';
 import { matches } from '@core/util/match';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { ThrownResultError } from '@core/util/result';
@@ -193,15 +195,23 @@ function SkillSlashText(props: {
   );
 }
 
-/** Compact start-time label appended to a calendar event mention pill. */
-export function calendarMentionTimeLabel(
-  event: PreviewCalendarEventAccess['event']
-): string | undefined {
-  if (event.time.kind === 'timed') {
-    return formatDate(event.time.startsAt, { showTime: true });
-  }
-  const startDate = parseLocalDate(event.time.startDate);
-  return startDate ? formatDate(startDate) : undefined;
+/** When a calendar event mention starts, after its name, on the person's clock. */
+function CalendarMentionTime(props: {
+  event: PreviewCalendarEventAccess['event'];
+}) {
+  const [calendarPreferences] = useCalendarPreferences();
+  return (
+    <Show
+      when={calendarMentionTimeLabel(
+        props.event.time,
+        calendarPreferences.timeFormat
+      )}
+    >
+      {(timeLabel) => (
+        <span class="text-current/50 text-[0.8em]">{` ${timeLabel()}`}</span>
+      )}
+    </Show>
+  );
 }
 
 function MentionAccessories(props: {
@@ -386,15 +396,7 @@ function InlinePreview(props: {
                     </Show>
                     <Show when={matches(item(), isCalendarEventPreviewItem)}>
                       {(calendarItem) => (
-                        <Show
-                          when={calendarMentionTimeLabel(calendarItem().event)}
-                        >
-                          {(timeLabel) => (
-                            <span class="text-current/50 text-[0.8em]">
-                              {` ${timeLabel()}`}
-                            </span>
-                          )}
-                        </Show>
+                        <CalendarMentionTime event={calendarItem().event} />
                       )}
                     </Show>
                     <MentionAccessories
@@ -1074,7 +1076,23 @@ function DocumentMentionInner(props: DocumentMentionProps) {
 
   const [previewCardOpen, setPreviewCardOpen] = createSignal(false);
   const [previewTrigger, setPreviewTrigger] = createSignal<HTMLElement>();
+  const [previewContent, setPreviewContent] = createSignal<HTMLElement>();
   const [previewSheetOpen, setPreviewSheetOpen] = createSignal(false);
+
+  // An event's card holds what can be done with the meeting (Ask to join,
+  // Add to calendar, Join), which a keyboard has to reach too.
+  if (
+    !editor &&
+    !isTouchDevice() &&
+    verifyBlockName(props.blockName) === 'calendar'
+  ) {
+    createHoverCardKeyboard({
+      trigger: previewTrigger,
+      content: previewContent,
+      open: previewCardOpen,
+      close: () => setPreviewCardOpen(false),
+    });
+  }
 
   const calendarOpen = createMemo(() =>
     verifyBlockName(props.blockName) === 'calendar'
@@ -1291,6 +1309,7 @@ function DocumentMentionInner(props: DocumentMentionProps) {
         onOpenChange={setPreviewCardOpen}
         keepOpenOnTriggerPress={showsPreviewOnOpen()}
         triggerRef={setPreviewTrigger}
+        contentRef={setPreviewContent}
         triggerOnClick={editor ? undefined : openIfReady}
         // A modal makes previews outside its content inert.
         portalMount={
