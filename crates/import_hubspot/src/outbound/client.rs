@@ -168,6 +168,11 @@ fn map_error(read: HubspotRead, error: TrackerError) -> HubspotError {
             message: "HubSpot rejected this read.".into(),
         },
         TrackerError::Decode(what) => HubspotError::Decode(what.to_owned()),
+        // Only Google's transport reads refused values; HubSpot never does.
+        TrackerError::InvalidValue { status, .. } => HubspotError::Upstream {
+            status,
+            message: String::new(),
+        },
         TrackerError::Transport(report) => HubspotError::Transport(report),
     }
 }

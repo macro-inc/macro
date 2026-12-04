@@ -1052,7 +1052,8 @@ export type ImportSource =
   | 'hubspot'
   | 'attio'
   | 'asana'
-  | 'clickup';
+  | 'clickup'
+  | 'google_drive';
 /**
  * Status values accepted by [`CreateImportEntity`].
  */
@@ -3775,7 +3776,10 @@ export type ImportKind =
   | 'clickup_space'
   | 'clickup_folder'
   | 'clickup_list'
-  | 'clickup_task';
+  | 'clickup_task'
+  | 'drive_folder'
+  | 'drive_document'
+  | 'drive_file';
 /**
  * The kind and severity of a user-visible change to a saved view.
  */
@@ -3815,6 +3819,7 @@ export type RunErrorKind =
   | 'connection_unavailable'
   | 'not_connected'
   | 'rate_limited'
+  | 'project_quota'
   | 'unreachable'
   | 'usage_refused'
   | 'interrupted'
@@ -3838,6 +3843,16 @@ export type CrmLoss =
   | 'contact_without_company'
   | 'deal_people'
   | 'archived_stage';
+/**
+ * What a Drive item loses, or why it is not imported.
+ */
+export type DriveLoss =
+  | 'too_large'
+  | 'unknown_size'
+  | 'restricted'
+  | 'unsupported_file_type'
+  | 'unsupported_google_type'
+  | 'shortcut';
 /**
  * A kind of action or inactivity the user should see: `permission` to run a tool, an
  * `elicitation` question or form, a `tool_approval` held for the owner, or `stalled` with no
@@ -11477,6 +11492,10 @@ export interface NotionImportReport {
    */
   hubspot?: CrmReport | null;
   /**
+   * A Google Drive plan's counts, sizes and losses.
+   */
+  drive?: DriveReport | null;
+  /**
    * An Attio plan's counts, owners and losses.
    */
   attio?: CrmReport | null;
@@ -11787,6 +11806,60 @@ export interface CrmLossCount {
   count: number;
 }
 /**
+ * What a Google Drive plan holds, for the review card.
+ */
+export interface DriveReport {
+  /**
+   * Folders, each becoming a Macro folder.
+   */
+  folders: number;
+  /**
+   * Google Docs, each becoming a markdown document.
+   */
+  documents: number;
+  /**
+   * Files (uploads, and Sheets and Slides exported), each becoming a file.
+   */
+  files: number;
+  /**
+   * Bytes of the uploaded files to download, as Drive lists them.
+   * Exported as a number: totals stay far below 2^53.
+   */
+  bytes: number;
+  /**
+   * Sheets and Slides among `files`, whose size is known only once they
+   * are exported (not in `bytes`).
+   */
+  exports?: number;
+  /**
+   * Items the Drive account sees outside My Drive (shared with the user
+   * but not added, or in shared drives): not imported.
+   */
+  outsideMyDrive: number;
+  /**
+   * Items already in Macro from an earlier import, left as they are.
+   */
+  alreadyImported: number;
+  /**
+   * The largest file the import downloads, in bytes.
+   */
+  fileLimit: number;
+  /**
+   * What cannot be carried over, by kind.
+   */
+  losses: DriveLossCount[];
+}
+/**
+ * How many items lost one thing.
+ */
+export interface DriveLossCount {
+  loss: DriveLoss;
+  /**
+   * Items affected.
+   */
+  count: number;
+}
+/**
  * Import a connected Attio workspace into the team's Macro CRM (only where the Attio import is turned on for the account; elsewhere it is refused): Attio's deal stages become one Sales pipeline named "Attio deals", companies and people become CRM companies and contacts, and deals become pipeline entries with stage, outcome, value and owner. Plan reads every company, person and deal through the user's connected Attio account; nothing is written to Attio. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: attio}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
  */
 export interface ImportFromAttio {
@@ -11811,6 +11884,28 @@ export interface ImportFromClickup {
    * The user's visibility choice: team, personal or AI. Ask if required.
    */
   sharing?: NotionSharing | null;
+}
+/**
+ * Import the user's connected Google Drive (My Drive) into their own Macro: folders become folders with the same nesting under one Google Drive folder, Google Docs become documents, Sheets and Slides become Excel and PowerPoint files, and uploaded files (PDFs, images, Office files) are copied byte for byte. Files over 50 MB, shortcuts, Forms and other Google types with nothing to import, and file types Macro cannot store are listed as skipped. Plan reads the Drive through the user's connected Google Drive account; nothing is written to Drive. Everything is imported privately for the user, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: google_drive}], even while it is running. Do not poll status or recreate files with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps what was already written.
+ */
+export interface ImportFromGoogleDrive {
+  action: NotionImportAction;
+}
+/**
+ * Where a Google Drive import stands and what the agent should do next.
+ */
+export interface GoogleDriveImportResponse {
+  /**
+   * Whether the Google Drive import is available to this user. `false`
+   * while it is not rolled out to them: nothing was read, and `message`
+   * says to use the connector-based import instead.
+   */
+  available: boolean;
+  report: NotionImportReport;
+  /**
+   * Guidance on presenting or approving the current plan.
+   */
+  message: string;
 }
 /**
  * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
@@ -16467,7 +16562,7 @@ export interface SetEntityProperty {
    */
   boolean_value?: boolean | null;
   /**
-   * For date properties (ISO 8601 date-time).
+   * For date properties (ISO 8601 date-time). A whole day is midnight of that date in the user's time zone, such as 2026-12-05T00:00:00-08:00 for December 5 in Los Angeles.
    */
   date_value?: string | null;
   /**

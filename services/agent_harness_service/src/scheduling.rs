@@ -812,6 +812,10 @@ where
                 PageSize::try_from(ADMISSION_PAGE_SIZE).expect("valid admission bound"),
             ),
             owner_zones,
+            whole_days: properties::outbound::whole_day_dates::whole_day_dates(
+                matches!(config.environment, macro_env::Environment::Local),
+                routine_flags.clone(),
+            ),
         },
     );
     let suggestions_ready = ready.clone();
@@ -1383,6 +1387,7 @@ struct TaskDateTimer<A> {
     ready: tokio::sync::watch::Receiver<bool>,
     admission: A,
     owner_zones: Arc<dyn crate::routine_code::OwnerTimeZones>,
+    whole_days: Arc<dyn properties::domain::ports::WholeDayDates>,
 }
 
 /// The task date timer: a consumer that keeps the schedule of task dates
@@ -1436,7 +1441,8 @@ fn start_task_dates<A: EventIngestion>(
         ),
         task_dates::CalendarOwnerZones(timer.owner_zones),
         RoutineTaskDates::new(timer.admission),
-    );
+    )
+    .with_whole_day_dates(timer.whole_days);
     let stop = lifecycle.stop_workers.clone();
     let mut ready = timer.ready;
     lifecycle.workers.spawn(async move {
