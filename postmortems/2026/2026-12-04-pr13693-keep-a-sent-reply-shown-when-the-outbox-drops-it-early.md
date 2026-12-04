@@ -14,6 +14,7 @@ paths:
   - "apps/web/src/lib/queries/email/queued-sends.ts"
   - "apps/web/src/lib/queries/email/send-queue.ts"
   - "docs/agent-guide/email.md"
+  - "docs/architecture/email.md"
   - "postmortems/2026/2026-12-04-pr13693-keep-a-sent-reply-shown-when-the-outbox-drops-it-early.md"
 severity: user-facing
 source: written
