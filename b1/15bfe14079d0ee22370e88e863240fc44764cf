@@ -1,0 +1,62 @@
+crates/connectors/Cargo.toml
+  s_2da78f966ebba4::t_a30f7e21219e32 48
+crates/connectors/src/outbound/app_directory.rs
+  s_2da78f966ebba4::t_0e515adc72bbc3 7,100,127,140
+crates/import_notion/src/outbound/connected.rs
+  s_2da78f966ebba4::t_4c163c6f5e02ca 109
+crates/connectors/src/fake/source.rs
+  s_2da78f966ebba4::t_760ff72d96ee76 14,25,119-120,205-220,250,278,296,318
+crates/connectors/src/inbound/toolset.rs
+  s_2da78f966ebba4::t_51ddcb9935c147 136-139
+crates/connectors/src/outbound/pipedream/source.rs
+  s_2da78f966ebba4::t_08cb8ee4d4a2f5 80,87,93,103,107,111,121,132
+  s_2da78f966ebba4::t_e0dcca912a127f 20
+crates/connectors/src/inbound/axum_router/test.rs
+  s_2da78f966ebba4::t_2cbcd7fbd0b060 266-267
+  s_2da78f966ebba4::t_f64d3e580309e1 236-247,254-265,268-269
+  s_2da78f966ebba4::t_e0dcca912a127f 248-253
+crates/connectors/src/fake.rs
+  s_2da78f966ebba4::t_760ff72d96ee76 180,231-238,267-271
+crates/connectors/src/outbound/pipedream/api.rs
+  s_2da78f966ebba4::t_91158c62266a37 17,34-38,600-604,610-620,622-629
+  s_2da78f966ebba4::t_bcfc850fa39f32 139,195,228,251,284,342,555,621
+  s_2da78f966ebba4::t_791405a2d16e63 630
+crates/connectors/src/domain/models.rs
+  s_2da78f966ebba4::t_3d76197a4874e6 16
+  s_2da78f966ebba4::t_cf9ccd5522cb97 869-877,884-885,887-893
+crates/connectors/src/inbound/axum_router.rs
+  s_2da78f966ebba4::t_e0dcca912a127f 35
+  s_2da78f966ebba4::t_d2d223d1ea4689 286-287,359-360,418-419,464-465,518-519,592-593,654-655
+  s_2da78f966ebba4::t_597b54b411eccb 251-254
+crates/connectors/src/outbound/pipedream/api/test.rs
+  s_2da78f966ebba4::t_05d6055ba65af8 228-258,268-287,292-306,311-322,327-343,348-354
+  s_2da78f966ebba4::t_e0dcca912a127f 259-267,288-291,307-310,344-347
+  s_2da78f966ebba4::t_2cbcd7fbd0b060 323-326
+crates/connectors/src/domain/service.rs
+  s_2da78f966ebba4::t_3d76197a4874e6 578-579,582
+crates/connectors/AGENTS.md
+  s_2da78f966ebba4::t_475b627ddec953 127-134
+crates/connectors/src/outbound.rs
+  s_2da78f966ebba4::t_0e515adc72bbc3 22-37
+crates/connectors/src/inbound/managed.rs
+  s_2da78f966ebba4::t_d2d223d1ea4689 151-152,187-188,230-231,271-272,307-308,343-344
+  s_2da78f966ebba4::t_e0dcca912a127f 35
+Cargo.lock
+  s_2da78f966ebba4::t_2712090bc76378 5639
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b115bfe14079d0ee22370e88e863240fc44764cf",
+  "prompts": {},
+  "sessions": {
+    "s_2da78f966ebba4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f9b4b68b-e445-44b4-a2e6-d5470e62a44a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
