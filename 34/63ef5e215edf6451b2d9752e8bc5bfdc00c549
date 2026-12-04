@@ -1,0 +1,117 @@
+apps/web/src/features/teammate-sidebar/components/people-parts.tsx
+  s_48ddb7cd85570d::t_5b7900c2de93b7 5-6,9-13,16,18-19,22-23,26,47-70,73-82,84-85,90,119,133,141,150-159,163,168-169,171-173,177-182,184-190,192-211,215-217,219,222-223,226-230,232,237,242-243,249,251-252,254-255,258-268,270,272-352,354-358
+  s_cf814b69149ed3::t_203a0e491429c7 244-248
+  s_48ddb7cd85570d::t_c63960eb7aee6b 1-4,7-8,14-15,17,20-21,24-25,27-42,44-46,71-72,83,86-89,91-118,120-132,134-140,142-144,146-148,160-162,164-167,170,174-176,183,212-214,218,220-221,225,231,233,257,269,271,353,371-372
+  s_48ddb7cd85570d::t_0c9339043c476f 43,191,253,256
+  s_48ddb7cd85570d::t_92cf1f2ad211ec 224,234-236,238-241,250
+  s_48ddb7cd85570d::t_ea09a4c0508e6e 145,149
+  s_48ddb7cd85570d::t_51a750bddb1fba 359-370
+apps/web/src/vite-env.d.ts
+  s_48ddb7cd85570d::t_d7775c5fa5d77e 27
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.browser.e2e.ts
+  s_48ddb7cd85570d::t_90831269516c9b 762
+  s_48ddb7cd85570d::t_d02d18a9561a9d 696,703,705-713,717-720,724,731,736,738,741,743-746,749-759,761,764,769,774-782,786,790-798,800,802-804
+  s_c0df6ff5f7a821::t_1e5d0bde3aa358 721-723,730,732-735,737,739-740,742,763,765-768,770-773,783-785,787-789,799,801,805-822
+  s_48ddb7cd85570d::t_e1bb7e955a487c 725-727
+  s_48ddb7cd85570d::t_474a9b6df215a8 36,687-695,697-702,704,760
+  s_48ddb7cd85570d::t_39e34a25e95924 714-716
+  s_48ddb7cd85570d::t_ae2685ed182adf 728-729,747-748
+apps/web/src/features/teammate-sidebar/core/people.ts
+  s_48ddb7cd85570d::t_470c2474c22d9d 1,4-7,11-23,25-28,33-72,74-123,160,162-164,167,170-171,176,178-181,187-188,201-209,211-214,216-219,221,224,226,233-251
+  s_48ddb7cd85570d::t_57d7ee8df90120 2-3,8-10,24,73,124-159,165-166,169,173-174,177,182-186,189-200,210,215,220,222-223,225,227-232
+  s_cf814b69149ed3::t_203a0e491429c7 161,168,172,175
+  s_cf814b69149ed3::t_6122e6ad291a38 29-32
+apps/web/src/lib/i18n/locales/en.ts
+  s_48ddb7cd85570d::t_3acbd851c5b195 69,149
+apps/web/src/features/teammate-sidebar/views/panes/person-view.tsx
+  s_48ddb7cd85570d::t_d9d49dbd3722d3 1-366
+apps/web/src/lib/i18n/locales/en/teammate-people.ts
+  s_48ddb7cd85570d::t_3acbd851c5b195 2-9,11-16,24-31,35,37-51,53-55,58,65,68-71,74-89
+  s_48ddb7cd85570d::t_da05523c83ff67 1,10,17-23,32-34,36,52,56-57,59-64,66-67,72-73
+apps/web/src/features/teammate-sidebar/views/shared/teammate-sidebar-body.tsx
+  s_48ddb7cd85570d::t_e51ee112684027 8,46-56,65,186,188,244,249-250,255,258,261,264,267,270-271
+  s_48ddb7cd85570d::t_c43f7cc58047a9 185,187,189
+  s_48ddb7cd85570d::t_f3c3fe94a1108a 237,242
+  s_48ddb7cd85570d::t_36811123e1b0f6 272
+apps/web/src/features/teammate-sidebar/AGENTS.md
+  s_48ddb7cd85570d::t_c5cc84498ff2ea 36-42,45-46
+  s_48ddb7cd85570d::t_89e96c7620f3c5 6-7,43-44,119-120
+apps/web/src/features/teammate-sidebar/components/people-labels.ts
+  s_48ddb7cd85570d::t_6ab0f675b86241 1-8,11-12,21-23,29-103
+  s_48ddb7cd85570d::t_131dba976641d0 9-10,13-20,24-28
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_48ddb7cd85570d::t_d7775c5fa5d77e 162-169
+  s_48ddb7cd85570d::t_a9c9b8f16ff13f 161
+apps/web/src/features/teammate-sidebar/queries/people-fixture.ts
+  s_48ddb7cd85570d::t_e320673a1e1dfc 311,327,331,333-336,348-350,390
+  s_48ddb7cd85570d::t_0c9339043c476f 61-63,65-66,72-75,78-80,82,88-90,92,101,116-118,123-125,128-129,133,137-138,143-144,160,166-168,171-174,180-181,194-195,198-200,212,216-219,223-226,230-232,243-244,257,264-266,269-272,281,285,296-297,300-302
+  s_48ddb7cd85570d::t_6cd3517089e79b 6-8,18,20,23,26,29-31,40-44,55-60,81,109-115,145,153-159,188-193,201-202,210-211,233,241-242,251-256,293,295,303-304,312-321,328-330,332,337-347,352,357-372,374-376,379-385,387-388,392-395,405,416,430-431,441
+  s_48ddb7cd85570d::t_5964a95a536aa9 1-5,9-17,19,21-22,24-25,27-28,32-39,45-54,102-108,146-152,182-187,203-209,234-240,245-250,286-292,294,305-310,322-326,351,353-356,373,377-378,386,389,391,396-404,406-415,418-419,421-429,432-437
+  s_cf814b69149ed3::t_203a0e491429c7 417,420
+  s_48ddb7cd85570d::t_66fe6400509404 64,67-71,76-77,83-87,91,93-100,119-122,126-127,130-132,134-136,139-142,161-165,169-170,175-179,196-197,213-215,220-222,227-229,258-263,267,273-280,282-284,298-299
+  s_48ddb7cd85570d::t_5e122ae1563b20 438-440,442-451
+  s_cf814b69149ed3::t_892f9baf0130cb 268
+apps/web/src/features/teammate-sidebar/views/panes/people-pane.tsx
+  s_48ddb7cd85570d::t_51a750bddb1fba 10
+  s_48ddb7cd85570d::t_19fdd59fa45fdb 1-6,8-9,11-18,20-22,25-33,37-67,69-70,72-85,87-130,139-141,145,158-202
+  s_48ddb7cd85570d::t_299e3f4dc2a4a7 7,19,23-24,34-36,68,71,86,131-138,142-144,146-157
+apps/web/src/features/teammate-sidebar/queries/keys.ts
+  s_48ddb7cd85570d::t_2abd67619558a6 1-7
+apps/web/src/features/teammate-sidebar/core/people.test.ts
+  s_48ddb7cd85570d::t_66fe6400509404 6,8,10,12,28,94-110,117,119-121,124-130,137-138,141-146,148-149,155-161,164-170
+  s_48ddb7cd85570d::t_0e02724af5c812 1-5,7,9,11,13-27,29-93,111-116,118,122-123,131-136,139-140,147,150-154,162-163,171-173,178-182
+  s_48ddb7cd85570d::t_2bbcb1dc2aaeb0 174-177
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.tsx
+  s_48ddb7cd85570d::t_f93801fdc698cb 72,460
+  s_48ddb7cd85570d::t_0c9339043c476f 121-122
+  s_48ddb7cd85570d::t_dd56450ab8b96b 71,120
+apps/web/src/features/teammate-sidebar/browser-test/stubs/people-fixture.ts
+  s_48ddb7cd85570d::t_dd56450ab8b96b 1-18
+apps/web/src/features/teammate-sidebar/core/panes.ts
+  s_48ddb7cd85570d::t_8fd9f82b510f7d 9
+apps/web/src/features/teammate-sidebar/context/people-source.tsx
+  s_48ddb7cd85570d::t_48ab12e862aea7 1-3,5-9,15-17,21,26-27,29-30,32-33,35-36,38-39,44-47,50-73
+  s_48ddb7cd85570d::t_e874bb1cab95a4 4,10-14,18-20,22-25,28,31,34,37,40-43,48-49
+apps/web/src/features/teammate-sidebar/browser-test/vite.config.ts
+  s_48ddb7cd85570d::t_0267e7a9ab1204 75
+  s_48ddb7cd85570d::t_d478ee1db07923 74
+  s_48ddb7cd85570d::t_dd56450ab8b96b 33-34
+apps/web/src/features/teammate-sidebar/queries/people.ts
+  s_48ddb7cd85570d::t_2abd67619558a6 3-8,10-18,22
+  s_48ddb7cd85570d::t_d8efd608d7978a 1
+  s_48ddb7cd85570d::t_d30cfa529291e0 9,21
+  s_48ddb7cd85570d::t_a875c4dcaedb77 19-20
+  s_48ddb7cd85570d::t_197cc61b7f4358 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3463ef5e215edf6451b2d9752e8bc5bfdc00c549",
+  "prompts": {},
+  "sessions": {
+    "s_48ddb7cd85570d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a7d35f9-21a9-4270-ba77-6f562f6ff173",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c0df6ff5f7a821": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6b5da9f6-1a8f-410c-8fbe-edb7e2534452",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_cf814b69149ed3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "033ca65b-005d-47f5-9850-35dfda442fa3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
