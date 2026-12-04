@@ -389,8 +389,9 @@ function calendarOccurrencesQueryOptions(
         return keepUnchangedOccurrences(
           client,
           queryKey,
-          withHeldPatches(() =>
-            readOnHost(client, host, queryKey, range, signal)
+          withHeldPatches(
+            () => readOnHost(client, host, queryKey, range, signal),
+            () => shownOccurrences(client, queryKey)
           )
         );
       },
@@ -427,7 +428,10 @@ function calendarOccurrencesQueryOptions(
       return keepUnchangedOccurrences(
         client,
         queryKey,
-        withHeldPatches(() => fetchDirectViewport(range, signal))
+        withHeldPatches(
+          () => fetchDirectViewport(range, signal),
+          () => shownOccurrences(client, queryKey)
+        )
       );
     },
     enabled,
@@ -528,7 +532,9 @@ function countFetchedAnswers(client: QueryClient) {
 }
 
 type OccurrencePatch = (
-  items: CalendarOccurrenceItem[]
+  items: CalendarOccurrenceItem[],
+  /** What the viewport shows as the patch applies. */
+  shown: readonly CalendarOccurrenceItem[]
 ) => CalendarOccurrenceItem[];
 
 /**
@@ -607,6 +613,28 @@ export function holdOccurrencePatch(
 }
 
 /**
+ * Keeps a new event on each viewport that shows it while its create is out.
+ * The server has no copy of it until the create commits, and a viewport read
+ * can still be answered by the server meanwhile (a cache busy past the read
+ * deadline races it), or by one that began before the commit and lands after
+ * it. `eventIds` names the event as a viewport can show it: its local id, and
+ * the server's once the create lands.
+ */
+export function holdShownEvent(
+  eventIds: () => readonly string[],
+  session = queryAccountSession()
+) {
+  return holdOccurrencePatch((items, shown) => {
+    const ids = eventIds();
+    const isEvent = (item: CalendarOccurrenceItem) =>
+      ids.includes(item.event.id);
+    if (items.some(isEvent)) return items;
+    const kept = shown.filter(isEvent);
+    return kept.length > 0 ? [...items, ...kept] : items;
+  }, session);
+}
+
+/**
  * What a write's patch changed in one viewport: each occurrence it changed or
  * removed, as it was before, which of them it removed, and the order the
  * viewport listed them in then.
@@ -652,7 +680,7 @@ export function patchOccurrenceViewports(
     .findAll({ queryKey: calendarKeys.occurrences._def })) {
     const data = client.getQueryData<CalendarOccurrencesData>(query.queryKey);
     if (!data) continue;
-    const items = patch(data.items);
+    const items = patch(data.items, data.items);
     if (items === data.items) continue;
     const after = new Map(
       items.map((item) => [occurrenceIdentity(item), item])
@@ -729,7 +757,7 @@ function undoPatch(client: QueryClient, undo: WriteUndo) {
     if (!data) continue;
     const reverted = withOccurrencesBack(data.items, before, removed, keys);
     const held = new Map(
-      withEveryHeldPatch(reverted).map((item) => [
+      withEveryHeldPatch(reverted, data.items).map((item) => [
         occurrenceIdentity(item),
         item,
       ])
@@ -778,17 +806,26 @@ function withOccurrencesBack(
   return result;
 }
 
-function withEveryHeldPatch(items: CalendarOccurrenceItem[]) {
+function withEveryHeldPatch(
+  items: CalendarOccurrenceItem[],
+  shown: readonly CalendarOccurrenceItem[]
+) {
   let patched = items;
   for (const held of heldPatches) {
-    if (held.session === queryAccountSession()) patched = held.patch(patched);
+    if (held.session === queryAccountSession())
+      patched = held.patch(patched, shown);
   }
   return patched;
 }
 
+function shownOccurrences(client: QueryClient, queryKey: QueryKey) {
+  return client.getQueryData<CalendarOccurrencesData>(queryKey)?.items ?? [];
+}
+
 /** A viewport read's answer with the held patches it could not see applied. */
 async function withHeldPatches(
-  read: () => Promise<CalendarOccurrencesData>
+  read: () => Promise<CalendarOccurrencesData>,
+  shown: () => readonly CalendarOccurrenceItem[]
 ): Promise<CalendarOccurrencesData> {
   const out = { startedAt: readTick };
   readsOut.add(out);
@@ -798,7 +835,7 @@ async function withHeldPatches(
     for (const held of heldPatches) {
       if (held.session !== queryAccountSession()) continue;
       if (held.releasedAt === undefined || held.releasedAt > out.startedAt)
-        items = held.patch(items);
+        items = held.patch(items, shown());
     }
     return items === data.items ? data : { ...data, items };
   } finally {

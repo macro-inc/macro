@@ -36,6 +36,7 @@ import {
   graphqlOccurrencePage,
 } from '../graphql/tests/fixtures';
 import {
+  holdShownEvent,
   invalidateCalendarOccurrences,
   useCalendarOccurrencesQuery,
 } from '../occurrences';
@@ -714,6 +715,64 @@ describe('calendar week after an event is deleted elsewhere', () => {
     await query.refetch();
     expect(eventIds(query.data)).toEqual(['event-1']);
     expect(mocks.directPage).toHaveBeenCalledTimes(restReads);
+    cache.controller.dispose();
+  });
+});
+
+describe('calendar week while a new event’s create is out', () => {
+  /** Answers the next read from the server: the cache refuses it. */
+  async function readFromServer(
+    cache: ReturnType<typeof fakeCalendarCache>,
+    query: ReturnType<typeof useCalendarOccurrencesQuery>,
+    occurrences: (typeof existing)[]
+  ) {
+    vi.mocked(cache.host.calendarRange).mockRejectedValue(handoffBlocked());
+    mocks.directPage.mockResolvedValue(graphqlOccurrencePage(occurrences));
+    await query.refetch();
+  }
+
+  it('keeps the new event on the week when the server answers before the create lands', async () => {
+    const cache = fakeCalendarCache([existing, created]);
+    cacheHost = cache.host;
+    setActiveCalendarSyncController(cache.controller);
+    await cache.controller.runDelta();
+    const query = renderWeek();
+    await vi.waitFor(() =>
+      expect(eventIds(query.data)).toEqual(['event-1', 'event-2'])
+    );
+    const shown = holdShownEvent(() => ['event-2']);
+
+    await readFromServer(cache, query, [existing]);
+    expect(mocks.directPage).toHaveBeenCalledOnce();
+    expect(eventIds(query.data)).toEqual(['event-1', 'event-2']);
+
+    // The server refused the create.
+    shown.drop();
+    await readFromServer(cache, query, [existing]);
+    expect(eventIds(query.data)).toEqual(['event-1']);
+    cache.controller.dispose();
+  });
+
+  it('shows the event once under the id the server gave it', async () => {
+    const cache = fakeCalendarCache([existing, created]);
+    cacheHost = cache.host;
+    setActiveCalendarSyncController(cache.controller);
+    await cache.controller.runDelta();
+    const query = renderWeek();
+    await vi.waitFor(() =>
+      expect(eventIds(query.data)).toEqual(['event-1', 'event-2'])
+    );
+    const shown = holdShownEvent(() => ['event-2', 'event-3']);
+    const landed = graphqlOccurrence({
+      ...created,
+      id: 'event-3:2026-10-07T09:00:00+00:00',
+      eventId: 'event-3',
+      event: graphqlEvent({ id: 'event-3', title: '[dev-verify] created' }),
+    });
+
+    await readFromServer(cache, query, [existing, landed]);
+    expect(eventIds(query.data)).toEqual(['event-1', 'event-3']);
+    shown.release();
     cache.controller.dispose();
   });
 });
