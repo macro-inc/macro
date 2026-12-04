@@ -105,8 +105,8 @@ export function taskGanttWholeDay(
   task: TaskEntityWithProperties
 ): DateField | undefined {
   if (
-    !dateValue(task, SYSTEM_PROPERTY_IDS.START_DATE) ||
-    !dateValue(task, SYSTEM_PROPERTY_IDS.DUE_DATE)
+    storedDate(task, SYSTEM_PROPERTY_IDS.START_DATE) == null ||
+    storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE) == null
   )
     return undefined;
   const start = hasTime(task, SYSTEM_PROPERTY_IDS.START_DATE);

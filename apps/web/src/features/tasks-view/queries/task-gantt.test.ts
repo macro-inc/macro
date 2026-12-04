@@ -18,12 +18,12 @@ import {
 const CREATED = '2026-11-10T09:12:00Z';
 
 function task(dates: {
-  start?: { value: string; has_time?: boolean };
+  start?: { value: string | null; has_time?: boolean };
   due?: { value: string; has_time?: boolean };
 }): TaskEntityWithProperties {
   const property = (
     id: string,
-    value: { value: string; has_time?: boolean }
+    value: { value: string | null; has_time?: boolean }
   ) => ({
     definition: { id },
     value: { type: 'Date', ...value },
@@ -140,6 +140,15 @@ describe('taskGanttTimed and taskGanttWholeDay', () => {
     });
     expect(taskGanttTimed(wholeDays)).toBe(false);
     expect(taskGanttWholeDay(wholeDays)).toBeUndefined();
+  });
+
+  it('names no whole-day end for a cleared Start Date beside a timed due date', () => {
+    const cleared = task({
+      start: { value: null },
+      due: { value: '2026-11-30T20:00:00Z', has_time: true },
+    });
+    expect(taskGanttWholeDay(cleared)).toBeUndefined();
+    expect(taskGanttWholeDayEnd(cleared)).toBeUndefined();
   });
 });
 
