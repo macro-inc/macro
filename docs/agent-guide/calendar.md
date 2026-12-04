@@ -656,7 +656,8 @@ while one of its sessions in the next 28 days has not ended. Start timer on a
 planned or missed block starts the task's timer from that session
 (`plannedSessionId`): the entry Stop saves replaces it, and the server's
 `plannedSessions` push redraws the block as logged. A server older than that
-field refuses it, and the start goes again without it (`running-timer.ts`).
+field refuses it, and so does the server for a session gone since the page read
+it; the start then goes again without it (`running-timer.ts`).
 A server without the planned-session fields fails the reads: no blocks, and rows
 don't drag.
 

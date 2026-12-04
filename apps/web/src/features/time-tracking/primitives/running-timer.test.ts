@@ -157,33 +157,33 @@ it('starts through the server when online', async () => {
   );
 });
 
-it('starts from a planned session, and without it on a server that predates the field', async () => {
-  const REFUSED_FIELD = err({
-    kind: 'refused',
-    code: undefined,
-    message:
-      'Invalid value for argument "input", unknown field "plannedSessionId" of type "StartTimerInput"',
-  });
-  query.startTimer
-    .mockResolvedValueOnce(REFUSED_FIELD)
-    .mockResolvedValueOnce(ok({ kind: 'committed', data: undefined }));
-  const result = await mountTimer().start({
-    taskId: 'task-1',
-    plannedSessionId: 'session-1',
-  });
-  expect(result.isOk()).toBe(true);
-  const [first, second] = query.startTimer.mock.calls.map(([args]) => args);
-  expect(first).toMatchObject({ plannedSessionId: 'session-1' });
-  expect(second).toEqual({ ...first, plannedSessionId: undefined });
-});
+it.each([
+  [
+    'a server that predates the field',
+    undefined,
+    'Invalid value for argument "input", unknown field "plannedSessionId" of type "StartTimerInput"',
+  ],
+  ['a session gone from the server', 'NOT_FOUND', 'planned session not found'],
+])(
+  'starts from a planned session, and without it on %s',
+  async (_case, code, message) => {
+    query.startTimer
+      .mockResolvedValueOnce(err({ kind: 'refused', code, message }))
+      .mockResolvedValueOnce(ok({ kind: 'committed', data: undefined }));
+    const result = await mountTimer().start({
+      taskId: 'task-1',
+      plannedSessionId: 'session-1',
+    });
+    expect(result.isOk()).toBe(true);
+    const [first, second] = query.startTimer.mock.calls.map(([args]) => args);
+    expect(first).toMatchObject({ plannedSessionId: 'session-1' });
+    expect(second).toEqual({ ...first, plannedSessionId: undefined });
+  }
+);
 
 it('keeps any other refusal of a start from a session', async () => {
   query.startTimer.mockResolvedValue(
-    err({
-      kind: 'refused',
-      code: 'NOT_FOUND',
-      message: 'planned session not found',
-    })
+    err({ kind: 'refused', code: 'NOT_FOUND', message: 'task not found' })
   );
   const result = await mountTimer().start({
     taskId: 'task-1',

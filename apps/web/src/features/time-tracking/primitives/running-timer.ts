@@ -56,14 +56,16 @@ type StartArgs = {
 };
 type StopArgs = { timerId: string; endedAt?: string; logAll?: boolean };
 
-/** A server that predates `plannedSessionId` on a start refuses the field. */
-function refusesSessionField(result: TimeWriteResult<unknown>): boolean {
-  return (
-    result.isErr() &&
-    result.error.kind === 'refused' &&
-    result.error.code === undefined &&
-    result.error.message.includes('"plannedSessionId"')
-  );
+/**
+ * A start from a session the server cannot use, before it ran anything: a
+ * server older than `plannedSessionId` refuses the field, and a session gone
+ * since this page read it (removed or logged elsewhere) is not found.
+ */
+function refusesSession(result: TimeWriteResult<unknown>): boolean {
+  if (result.isOk() || result.error.kind !== 'refused') return false;
+  const { code, message } = result.error;
+  if (code === undefined) return message.includes('"plannedSessionId"');
+  return code === 'NOT_FOUND' && message === 'planned session not found';
 }
 
 /** The timer writes, for use inside one exclusive change. */
@@ -157,10 +159,9 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
       const id = args.id ?? uuidv7();
       const client = { client: dependencies.client() };
       const started = await startTimer({ ...args, id }, client);
-      // A server older than timers started from sessions refuses the field
-      // before it runs anything: start the task's timer as before.
+      // Without a session it can use, start the task's timer on its own.
       const result =
-        args.plannedSessionId && refusesSessionField(started)
+        args.plannedSessionId && refusesSession(started)
           ? await startTimer(
               { ...args, id, plannedSessionId: undefined },
               client
