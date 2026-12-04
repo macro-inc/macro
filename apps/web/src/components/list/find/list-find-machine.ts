@@ -45,7 +45,11 @@ export type FindReadEvent =
       readonly listKey: string;
       readonly result: ListFindHydration | undefined;
     }
-  | { readonly t: 'read-failed'; readonly term: string; readonly listKey: string };
+  | {
+      readonly t: 'read-failed';
+      readonly term: string;
+      readonly listKey: string;
+    };
 
 const sameRead = (
   state: { term: string; listKey: string },

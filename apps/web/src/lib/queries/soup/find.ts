@@ -5,20 +5,13 @@ import type {
 import type { EntityData } from '@entity';
 import {
   type GraphqlEntityFilterAst,
-  GroupSoupDocument,
   type GroupedSoupContinuationInput,
   type GroupedSoupInitialInput,
   type SoupContinuationInput,
   type SoupInitialInput,
   SoupItemPreviewFieldsFragmentDoc,
-  SoupPreviewPageDocument,
 } from '@service-storage/graphql/generated/graphql';
-import {
-  type GraphqlSoupItem,
-  getGraphqlSoupCacheHost,
-  getGraphqlSoupClient,
-} from '@service-storage/graphql-soup';
-import { graphqlSoupProjectionSupported } from '@service-storage/graphql-soup-transport';
+import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import {
   readRecordsByKeys,
   selectRecords,
@@ -26,7 +19,6 @@ import {
 import type { CacheHost } from '../../graphql-cache/host/types';
 import { NO_DEFAULT_KINDS, selectsNothing } from './graphql/entity-input';
 import { isLocallySortable } from './graphql/reconciliation';
-import { graphqlSoupEntity } from './graphql/soup-entity';
 import type { SoupItemsInput } from './items';
 
 /**
@@ -141,9 +133,7 @@ function withPredicate(own: unknown, predicate: LiteralExpr, email: boolean) {
 export function soupFindFilters(
   filters: GraphqlEntityFilterAst,
   term: string
-):
-  | { filters: GraphqlEntityFilterAst; loadedOnlyKinds: string[] }
-  | undefined {
+): { filters: GraphqlEntityFilterAst; loadedOnlyKinds: string[] } | undefined {
   const next: GraphqlEntityFilterAst = { ...filters };
   const loadedOnlyKinds: string[] = [];
   let covered = false;
@@ -158,16 +148,19 @@ export function soupFindFilters(
     }
     covered = true;
     Object.assign(next, {
-      [field]: withPredicate(filters[field], predicate, field === 'emailFilter'),
+      [field]: withPredicate(
+        filters[field],
+        predicate,
+        field === 'emailFilter'
+      ),
     });
   }
 
   return covered ? { filters: next, loadedOnlyKinds } : undefined;
 }
 
-const isGrouped = (
-  input: SoupItemsInput
-): input is GroupedSoupInitialInput => 'groupBy' in input;
+const isGrouped = (input: SoupItemsInput): input is GroupedSoupInitialInput =>
+  'groupBy' in input;
 
 /** One page of a flat read. */
 type FlatPage = { items: GraphqlSoupItem[]; nextCursor: string | null };
@@ -184,7 +177,9 @@ export type SoupFindPorts = {
     | Pick<CacheHost, 'entityFilter' | 'readRecordsByKeys'>
     | undefined;
   fetchFlat: (
-    input: { initial: SoupInitialInput } | { continuation: SoupContinuationInput },
+    input:
+      | { initial: SoupInitialInput }
+      | { continuation: SoupContinuationInput },
     signal: AbortSignal
   ) => Promise<FlatPage>;
   fetchGrouped: (
@@ -193,47 +188,14 @@ export type SoupFindPorts = {
       | { continuation: GroupedSoupContinuationInput },
     signal: AbortSignal
   ) => Promise<GroupBin[]>;
+  /** The row a list renders for a record, or undefined for none. */
+  entityOf: (
+    record: GraphqlSoupItem,
+    emailView: SoupInitialInput['emailView']
+  ) => EntityData | undefined;
 };
 
 const previewSelection = selectRecords(SoupItemPreviewFieldsFragmentDoc);
-
-// The find's own requests: network-only, so a cached page never stands in
-// for the server's answer, and under their own inputs, so no list shares
-// them.
-const LIVE_PORTS: SoupFindPorts = {
-  cacheHost: () =>
-    graphqlSoupProjectionSupported() ? getGraphqlSoupCacheHost() : undefined,
-  fetchFlat: async (input, signal) => {
-    const result = await getGraphqlSoupClient()
-      .query(
-        SoupPreviewPageDocument,
-        { input },
-        { requestPolicy: 'network-only', fetchOptions: { signal } }
-      )
-      .toPromise();
-    if (result.error) throw result.error;
-    const soup = result.data?.user.soup;
-    if (!soup) throw new Error('Soup find page returned no data');
-    return { items: soup.items, nextCursor: soup.nextCursor };
-  },
-  fetchGrouped: async (input, signal) => {
-    const result = await getGraphqlSoupClient()
-      .query(
-        GroupSoupDocument,
-        { input },
-        { requestPolicy: 'network-only', fetchOptions: { signal } }
-      )
-      .toPromise();
-    if (result.error) throw result.error;
-    const bins = result.data?.user.groupSoup.bins;
-    if (!bins) throw new Error('Soup find group page returned no data');
-    return bins.map((bin) => ({
-      key: bin.key,
-      items: bin.items,
-      nextCursor: bin.nextCursor,
-    }));
-  },
-};
 
 /** A Soup list's own query, as Cmd+F reads it. */
 export type SoupFindQuery = {
@@ -253,7 +215,7 @@ export type ReadSoupFindOptions = {
    */
   matches: (entity: EntityData) => boolean;
   signal: AbortSignal;
-  ports?: SoupFindPorts;
+  ports: SoupFindPorts;
 };
 
 /**
@@ -263,17 +225,18 @@ export type ReadSoupFindOptions = {
 export async function readSoupFindMatches(
   options: ReadSoupFindOptions
 ): Promise<ListFindHydration | undefined> {
-  const ports = options.ports ?? LIVE_PORTS;
+  const { ports } = options;
   const local = await readFromCache(options, ports);
   if (local) return local;
   if (options.signal.aborted) return undefined;
   return await readFromServer(options, ports);
 }
 
-const entityOf = (record: GraphqlSoupItem, input: SoupItemsInput) =>
-  graphqlSoupEntity(record, {
-    emailView: isGrouped(input) ? undefined : input.emailView,
-  });
+const entityOf = (
+  ports: SoupFindPorts,
+  record: GraphqlSoupItem,
+  input: SoupItemsInput
+) => ports.entityOf(record, isGrouped(input) ? undefined : input.emailView);
 
 /**
  * The cache's answer when it evaluates the list's query exactly: every row
@@ -312,7 +275,7 @@ async function readFromCache(
     const byKey = new Map(chunk.records.map((row) => [row.recordKey, row]));
     for (const key of page.keys.slice(offset, offset + 500)) {
       const record = byKey.get(key)?.record;
-      const entity = record && entityOf(record, input);
+      const entity = record && entityOf(ports, record, input);
       if (entity && options.matches(entity)) hits.push({ key: entity.id });
     }
   }
@@ -336,7 +299,7 @@ async function readFromServer(
   const seen = new Set<string>();
   const collect = (items: GraphqlSoupItem[], group?: string) => {
     for (const item of items) {
-      const entity = entityOf(item, input);
+      const entity = entityOf(ports, item, input);
       if (!entity || seen.has(entity.id) || !options.matches(entity)) continue;
       seen.add(entity.id);
       hits.push({ key: entity.id, group });
@@ -345,7 +308,11 @@ async function readFromServer(
   const full = () => hits.length >= SERVER_MATCH_CAP;
 
   if (isGrouped(input)) {
-    const initial = { ...input, filters: find.filters, limit: SERVER_PAGE_SIZE };
+    const initial = {
+      ...input,
+      filters: find.filters,
+      limit: SERVER_PAGE_SIZE,
+    };
     const bins = await ports.fetchGrouped({ initial }, signal);
     for (const bin of bins) {
       collect(bin.items, bin.key);

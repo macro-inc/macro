@@ -1,5 +1,5 @@
-import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
 import { listFindEnabled } from '@app/components/list/find/use-list-find-hotkeys';
+import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
 import type { HotkeyToken } from '@core/hotkey/tokens';
 import { TOKENS } from '@core/hotkey/tokens';
 import type { ValidHotkey } from '@core/hotkey/types';

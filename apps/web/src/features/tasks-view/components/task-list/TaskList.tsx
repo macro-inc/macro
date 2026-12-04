@@ -3,12 +3,12 @@ import { createListFindController } from '@app/components/list/find/create-list-
 import { ListFindBar } from '@app/components/list/find/ListFindBar';
 import { useListFindHotkeys } from '@app/components/list/find/use-list-find-hotkeys';
 import { ListViewport } from '@app/components/list/ListViewport';
-import { soupFindReader } from '@app/features/next-soup/soup-view/soup-view-find';
 import {
   resolveEntityActionViewContext,
   toEntityActionListState,
   useEntityActionHotkeys,
 } from '@app/features/next-soup/actions';
+import { soupFindReader } from '@app/features/next-soup/soup-view/soup-view-find';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import {
   MaybeSoupEntityActionDrawerManager,
@@ -389,8 +389,7 @@ export function TaskList(props: TaskListProps) {
     keyOf: taskRowFindKey,
     textOf: (row) => (row.kind === 'entity' ? entityFindText(row.entity) : ''),
     groupOf: (row) => (row.kind === 'entity' ? row.groupId : undefined),
-    isHitShown: (hit) =>
-      hit.group === undefined || isGroupExpanded(hit.group),
+    isHitShown: (hit) => hit.group === undefined || isGroupExpanded(hit.group),
     root: viewport,
     scrollToIndex: (index) =>
       virtualizer()?.scrollToIndex(index, { align: 'center' }),

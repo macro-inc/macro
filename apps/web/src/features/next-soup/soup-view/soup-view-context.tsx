@@ -107,12 +107,12 @@ import {
   localDraftEntities,
   localDraftMatchesFilters,
 } from '@queries/email/local-draft-source';
+import type { SoupFindQuery } from '@queries/soup/find';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
 import type {
   GroupMeta as ApiGroupMeta,
   GroupByField,
 } from '@queries/soup/grouped/types';
-import type { SoupFindQuery } from '@queries/soup/find';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import { soupKeys } from '@queries/soup/keys';
 import { searchWantsAWord } from '@queries/soup/search-refusal';

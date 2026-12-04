@@ -364,9 +364,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
         return true;
       }}
       leaveToResults={() => panel.panelRef()?.focus({ preventScroll: true })}
-      shortcut={
-        listFindEnabled() ? listSearchHotkey.hotkey() : hotkey.hotkey()
-      }
+      shortcut={listFindEnabled() ? listSearchHotkey.hotkey() : hotkey.hotkey()}
       onConnect={(value) => {
         controls = value;
       }}

@@ -10,7 +10,8 @@ import type {
   SoupState,
 } from '@app/features/next-soup/create-soup-state';
 import { entityFindText } from '@entity/extractors/entity-title';
-import { readSoupFindMatches, type SoupFindQuery } from '@queries/soup/find';
+import type { SoupFindQuery } from '@queries/soup/find';
+import { readLiveSoupFindMatches } from '@queries/soup/find-live';
 import type { Accessor } from 'solid-js';
 import type { VirtualizerHandle } from 'virtua/solid';
 
@@ -33,7 +34,7 @@ export function soupFindReader(
     read: async (term, signal) => {
       const query = findQuery();
       if (!query) return undefined;
-      return await readSoupFindMatches({
+      return await readLiveSoupFindMatches({
         input: query.input,
         term,
         signal,

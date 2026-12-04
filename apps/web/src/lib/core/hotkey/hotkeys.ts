@@ -5,7 +5,6 @@ import { isEditableInput } from '@core/util/isEditableInput';
 import { Telemetry } from '@macro-inc/observability';
 
 import { getOwner, onCleanup, onMount } from 'solid-js';
-import type { HotkeyToken } from './tokens';
 import {
   EVENT_MODIFIER_KEYS,
   EVENT_MODIFIER_NAME_MAP,
@@ -24,6 +23,7 @@ import {
   setHotkeyTokenMap,
   setPressedKeys,
 } from './state';
+import type { HotkeyToken } from './tokens';
 import {
   HOTKEY_PRIORITY_DEFAULT,
   type HotkeyCommand,

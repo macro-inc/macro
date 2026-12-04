@@ -1,3 +1,5 @@
+import { ListFindBar } from '@app/components/list/find/ListFindBar';
+import { listFindEnabled } from '@app/components/list/find/use-list-find-hotkeys';
 import { StickyVirtualizer } from '@app/components/list/StickyVirtualizer';
 import { ListHeaderSearch } from '@app/components/view-shell/ListHeader';
 import { SearchTipsButton } from '@app/components/view-shell/search-tips';
@@ -59,8 +61,6 @@ import {
   MaybeSoupEntityActionDrawerManager,
   SoupEntityContextMenu,
 } from '@app/features/soup';
-import { ListFindBar } from '@app/components/list/find/ListFindBar';
-import { listFindEnabled } from '@app/components/list/find/use-list-find-hotkeys';
 import { DEBUG_SETTING_KEYS, useDebugSetting } from '@app/lib/debugSettings';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
@@ -136,13 +136,13 @@ import type { CacheSnapshot } from 'virtua/unstable_core';
 import { makeMarkNotDoneAction } from '../actions/make-mark-not-done-action';
 import { SOUP_TOUR } from '../tour';
 import { createFirstRowFocus } from './first-row-focus';
-import { createSoupViewFind, soupRowFindKey } from './soup-view-find';
 import { SearchAskAiButton } from './search-ask-ai-button';
 import { SearchFurther } from './search-further';
 import { SearchMoreChats } from './search-more-chats';
 import { searchViewTips } from './search-tips';
 import { SoupEntitySelectionToolbar } from './soup-entity-selection-toolbar';
 import { SoupGroupContinuation } from './soup-group-continuation';
+import { createSoupViewFind, soupRowFindKey } from './soup-view-find';
 import { useSoupNavigationHotkeys } from './use-soup-navigation-hotkeys';
 import {
   createKeyboardReturn,
