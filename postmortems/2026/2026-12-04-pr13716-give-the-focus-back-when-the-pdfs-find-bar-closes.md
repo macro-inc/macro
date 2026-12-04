@@ -27,8 +27,9 @@ source: written
 
 In a PDF, after clicking a page, pressing Cmd+F, finding a word and closing
 the find bar (Escape, its close button or Cmd+F again), the keyboard focus was
-on the page body: the arrow keys and Page Down did nothing until the PDF was
-clicked again. The PDF itself stayed where it was.
+on the page body: Cmd+F no longer reopened the bar until the PDF was clicked
+again, and after the close button Page Down did not move the PDF either. The
+PDF itself stayed where it was.
 
 ## Root cause
 

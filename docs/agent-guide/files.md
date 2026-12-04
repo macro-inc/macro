@@ -30,8 +30,8 @@ query parameters from the surrounding view.
 (Escape, its close button, `Cmd+F` again) gives the focus back to what had it
 when the bar opened, or to what the person clicked while it was open before
 coming back to its field. A page takes it back without the PDF moving from
-where the search left it, so the arrow keys and Page Down move the PDF again;
-when that element is gone, the viewer takes it. This is the channel find
+where the search left it, so `Cmd+F` and Page Down reach the PDF again; when
+that element is gone, the viewer takes it. This is the channel find
 bar's rule (`createFindBarFocus`), checked by
 `bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`.
 
