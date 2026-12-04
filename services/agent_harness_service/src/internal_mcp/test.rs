@@ -506,6 +506,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
 
 mod acting_as;
 mod code_mode;
+mod flag_off;
 mod trace;
 
 #[test]
