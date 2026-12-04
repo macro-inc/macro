@@ -1364,6 +1364,13 @@ export default {
     wheelYear: 'ปี',
     startTime: 'เวลาเริ่มกิจกรรม',
     endTime: 'เวลาสิ้นสุดกิจกรรม',
+    durationMinutes: {
+      other: '{{count}} นาที',
+    },
+    durationHours: {
+      other: '{{count}} ชม.',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: 'ถึง',
     wheelHour: 'ชั่วโมง',
     wheelMinute: 'นาที',
