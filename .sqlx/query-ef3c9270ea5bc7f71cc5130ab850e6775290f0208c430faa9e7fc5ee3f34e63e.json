@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE artifact_shared_results\n            SET refresh_due_at = $2, claimed_until = NULL\n            WHERE grant_id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef3c9270ea5bc7f71cc5130ab850e6775290f0208c430faa9e7fc5ee3f34e63e"
+}

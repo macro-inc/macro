@@ -23,7 +23,7 @@ use crate::domain::models::{
 use crate::domain::origins::ContentOrigins;
 use crate::domain::policy;
 use crate::domain::ports::{
-    ArtifactDocuments, ArtifactObjects, ArtifactVersions, ArtifactsRollout,
+    ArtifactDocuments, ArtifactObjects, ArtifactVersions, ArtifactsRollout, VersionSaved,
 };
 use crate::domain::token::{ContentTokens, Viewer};
 
@@ -35,7 +35,7 @@ const MANIFEST_CACHE_SIZE: usize = 1024;
 type ManifestCache = lru::LruCache<(String, VersionNumber), Arc<ArtifactVersion>>;
 
 /// The artifact service over its ports.
-pub struct ArtifactService<Versions, Objects, Documents, Rollout> {
+pub struct ArtifactService<Versions, Objects, Documents, Rollout, Saved = ()> {
     versions: Versions,
     objects: Objects,
     documents: Documents,
@@ -43,6 +43,7 @@ pub struct ArtifactService<Versions, Objects, Documents, Rollout> {
     tokens: ContentTokens,
     origins: ContentOrigins,
     manifests: Arc<Mutex<ManifestCache>>,
+    saved: Saved,
 }
 
 impl<Versions, Objects, Documents, Rollout> ArtifactService<Versions, Objects, Documents, Rollout>
@@ -71,9 +72,37 @@ where
             tokens,
             origins,
             manifests: Arc::new(Mutex::new(lru::LruCache::new(size))),
+            saved: (),
         }
     }
 
+    /// The same service, telling `saved` of every version it stores.
+    pub fn with_version_listener<Saved: VersionSaved>(
+        self,
+        saved: Saved,
+    ) -> ArtifactService<Versions, Objects, Documents, Rollout, Saved> {
+        ArtifactService {
+            versions: self.versions,
+            objects: self.objects,
+            documents: self.documents,
+            rollout: self.rollout,
+            tokens: self.tokens,
+            origins: self.origins,
+            manifests: self.manifests,
+            saved,
+        }
+    }
+}
+
+impl<Versions, Objects, Documents, Rollout, Saved>
+    ArtifactService<Versions, Objects, Documents, Rollout, Saved>
+where
+    Versions: ArtifactVersions,
+    Objects: ArtifactObjects,
+    Documents: ArtifactDocuments,
+    Rollout: ArtifactsRollout,
+    Saved: VersionSaved,
+{
     async fn require_enabled(&self, publisher: &Publisher) -> Result<(), ArtifactError> {
         if self.rollout.enabled_for(&publisher.user_id).await {
             Ok(())
@@ -180,6 +209,7 @@ where
             created_at: now,
         };
         if self.versions.insert_next(&version).await? {
+            self.saved.saved(base, &version).await;
             Ok(version)
         } else {
             let current = self
@@ -218,13 +248,14 @@ where
     }
 }
 
-impl<Versions, Objects, Documents, Rollout> ArtifactsApi
-    for ArtifactService<Versions, Objects, Documents, Rollout>
+impl<Versions, Objects, Documents, Rollout, Saved> ArtifactsApi
+    for ArtifactService<Versions, Objects, Documents, Rollout, Saved>
 where
     Versions: ArtifactVersions,
     Objects: ArtifactObjects,
     Documents: ArtifactDocuments,
     Rollout: ArtifactsRollout,
+    Saved: VersionSaved,
 {
     fn origins(&self) -> &ContentOrigins {
         &self.origins
@@ -374,6 +405,8 @@ where
             created_at: now,
         };
         if self.versions.insert_next(&version).await? {
+            let base = self.version_or_not_found(document_id, base_version).await?;
+            self.saved.saved(Some(&base), &version).await;
             Ok(version)
         } else {
             Err(ArtifactError::StaleBase {

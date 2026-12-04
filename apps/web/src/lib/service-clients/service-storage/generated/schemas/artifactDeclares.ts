@@ -6,6 +6,7 @@
  */
 import type { ArtifactDeclaresDatabase } from './artifactDeclaresDatabase';
 import type { ArtifactDeclaresProps } from './artifactDeclaresProps';
+import type { ArtifactDeclaresShared } from './artifactDeclaresShared';
 
 /**
  * What a version declares to Macro before its page runs. It never lists the
@@ -19,6 +20,8 @@ export interface ArtifactDeclares {
   modelCalls?: boolean;
   /** Typed inputs set by whoever embeds the artifact. */
   props?: ArtifactDeclaresProps;
-  /** Names of the reads the owner shares with everyone who can open it. */
-  shared?: string[];
+  /** The reads the owner shares with everyone who can open it, by the name
+the page asks for. Declaring one shares nothing: it waits until the
+artifact's owner approves it. */
+  shared?: ArtifactDeclaresShared;
 }

@@ -963,6 +963,16 @@ function getSupportedHandler(
         };
       })
       .with('ping', () => openPingLink(notification, sourceHandle, onApplied))
+      // The artifact, where its owner reviews the waiting reads.
+      .with('artifact_shared_read_waiting', () => {
+        return async (lm: SplitManager, newSplit = false) => {
+          openSplitIfNotOpen(lm, 'artifact', notification.entity_id, {
+            newSplit,
+            sourceHandle,
+            onApplied,
+          });
+        };
+      })
       // Its machine has no page of its own; Settings → Runtimes points it out.
       .with('runtime_access_removed', () => {
         const harnessId = notification.entity_id;

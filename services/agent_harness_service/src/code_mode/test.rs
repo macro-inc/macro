@@ -418,6 +418,12 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // Unauthenticated: a credential adds nothing.
         "storage.claimHarnessPairing",
         "storage.createHarnessPairing",
+        // An artifact owner's decisions on its shared reads, which their
+        // routes refuse to every program and scoped credential
+        // (`person_only` in `artifacts`).
+        "storage.approveArtifactSharedRead",
+        "storage.refreshArtifactSharedRead",
+        "storage.revokeArtifactSharedRead",
         // Document tokens for the editing worker, whose routes edit
         // documents, which a run that sends nothing may do.
         "storage.getDocumentPermissionsToken",

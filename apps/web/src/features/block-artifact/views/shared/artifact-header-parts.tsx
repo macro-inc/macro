@@ -3,10 +3,6 @@ import type { BlockTool } from '@components/app/block-tool';
 import type { FileOperation } from '@components/app/split-layout/components/SplitFileMenu';
 import { useBlockId } from '@core/block';
 import { getShareDrawerRecipientInput } from '@core/component/TopBar/ShareButton';
-import { useShareModal } from '@core/component/TopBar/shareModal';
-import { blockMetadataSignal } from '@core/signal/load';
-import { useGetPermissions } from '@core/signal/permissions';
-import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import IconShared from '@icon/share.svg';
 import ClockCounterClockwise from '@icon/system/regular/clock-counter-clockwise.svg';
 import Stack from '@icon/system/regular/stack.svg';
@@ -14,7 +10,9 @@ import type { ArtifactScene } from '@service-storage/generated/schemas/artifactS
 import type { ArtifactVersionSummaryResponse } from '@service-storage/generated/schemas/artifactVersionSummaryResponse';
 import { createMemo } from 'solid-js';
 import type { ArtifactSelection } from '../../primitives/create-artifact-selection';
+import { useArtifactShare } from '../../primitives/use-artifact-share';
 import { useArtifact, useArtifactVersions } from '../../queries/artifact';
+import { useSharedReads, waitingCount } from '../../queries/shared-reads';
 
 export type ArtifactHeaderProps = { selection: ArtifactSelection };
 
@@ -45,19 +43,13 @@ function versionLabel(
  */
 export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
   const blockId = useBlockId();
-  const name = useBlockDocumentName();
-  const permissions = useGetPermissions();
   const artifact = useArtifact(() => blockId);
   const versions = useArtifactVersions(() => blockId);
 
-  const openShare = useShareModal(() => ({
-    id: blockId,
-    blockAlias: 'artifact',
-    itemType: 'document',
-    name: name() ?? '',
-    userPermissions: permissions(),
-    owner: blockMetadataSignal()?.owner,
-  }));
+  const openShare = useArtifactShare(blockId);
+  const sharedReads = useSharedReads(() => blockId);
+  const waiting = () =>
+    waitingCount(sharedReads.isSuccess ? sharedReads.data : undefined);
 
   const current = () =>
     artifact.isSuccess ? artifact.data.current.number : undefined;
@@ -127,7 +119,11 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
 
   const share: BlockTool = {
     group: 'sharing',
-    label: () => t('entityActions.share'),
+    // The owner sees how many shared reads wait for them.
+    label: () =>
+      waiting() > 0
+        ? t('artifacts.shareWithCount', { count: waiting() })
+        : t('entityActions.share'),
     icon: IconShared,
     action: openShare,
     focusTarget: getShareDrawerRecipientInput,

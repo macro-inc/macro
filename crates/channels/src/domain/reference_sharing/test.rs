@@ -10,7 +10,7 @@ fn only_owner_can_share_session_view_with_channel() {
         (Some(AccessLevel::Owner), Some(AccessLevel::View)),
     ] {
         assert_eq!(
-            grant_level(ReferencedShareItemType::AgentSession, None, access),
+            grant_level(ReferencedShareItemType::AgentSession, None, access, false),
             expected
         );
     }
@@ -26,7 +26,7 @@ fn only_the_owner_shares_an_external_chat_with_a_channel() {
         (Some(AccessLevel::Owner), Some(AccessLevel::View)),
     ] {
         assert_eq!(
-            grant_level(ReferencedShareItemType::ExternalChat, None, access),
+            grant_level(ReferencedShareItemType::ExternalChat, None, access, false),
             expected
         );
     }
@@ -42,13 +42,13 @@ fn existing_reference_types_keep_view_sharing() {
         ReferencedShareItemType::EmailThread,
         ReferencedShareItemType::Call,
     ] {
-        assert_eq!(grant_level(kind, None, None), None);
+        assert_eq!(grant_level(kind, None, None, false), None);
         assert_eq!(
-            grant_level(kind, None, Some(AccessLevel::View)),
+            grant_level(kind, None, Some(AccessLevel::View), false),
             Some(AccessLevel::View)
         );
         assert_eq!(
-            grant_level(kind, None, Some(AccessLevel::Owner)),
+            grant_level(kind, None, Some(AccessLevel::Owner), false),
             Some(AccessLevel::View)
         );
     }
@@ -67,7 +67,8 @@ fn pdf_references_grant_comment_up_to_the_sharers_access() {
             grant_level(
                 ReferencedShareItemType::Document,
                 Some(FileType::Pdf),
-                access
+                access,
+                false
             ),
             expected
         );
@@ -87,7 +88,29 @@ fn posting_an_artifact_passes_on_the_posters_level_up_to_use() {
             grant_level(
                 ReferencedShareItemType::Document,
                 Some(FileType::Artifact),
-                access
+                access,
+                false
+            ),
+            expected
+        );
+    }
+}
+
+#[test]
+fn only_the_owner_passes_on_an_artifact_that_shares_data() {
+    for (access, expected) in [
+        (None, None),
+        (Some(AccessLevel::View), None),
+        (Some(AccessLevel::Comment), None),
+        (Some(AccessLevel::Edit), None),
+        (Some(AccessLevel::Owner), Some(AccessLevel::Comment)),
+    ] {
+        assert_eq!(
+            grant_level(
+                ReferencedShareItemType::Document,
+                Some(FileType::Artifact),
+                access,
+                true,
             ),
             expected
         );
@@ -101,7 +124,8 @@ fn other_document_file_types_keep_view_sharing() {
             grant_level(
                 ReferencedShareItemType::Document,
                 Some(file_type),
-                Some(AccessLevel::Owner)
+                Some(AccessLevel::Owner),
+                false
             ),
             Some(AccessLevel::View)
         );
@@ -118,7 +142,7 @@ fn only_calendar_holders_can_share_event_view_with_channel() {
         (Some(AccessLevel::Owner), Some(AccessLevel::View)),
     ] {
         assert_eq!(
-            grant_level(ReferencedShareItemType::CalendarEvent, None, access),
+            grant_level(ReferencedShareItemType::CalendarEvent, None, access, false),
             expected
         );
     }
@@ -143,7 +167,7 @@ fn posting_a_form_grants_the_channel_view_and_never_more() {
         (Some(AccessLevel::Owner), Some(AccessLevel::View)),
     ] {
         assert_eq!(
-            grant_level(ReferencedShareItemType::Form, None, access),
+            grant_level(ReferencedShareItemType::Form, None, access, false),
             expected
         );
     }

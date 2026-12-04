@@ -1328,10 +1328,21 @@ export const createArtifactBody = zod
           .optional()
           .describe('Typed inputs set by whoever embeds the artifact.'),
         shared: zod
-          .array(zod.string())
+          .record(
+            zod.string(),
+            zod
+              .object({
+                savedQuery: zod
+                  .uuid()
+                  .describe('The saved query whose answer is shared.'),
+              })
+              .describe(
+                'One read a version asks its owner to share: a saved query.'
+              )
+          )
           .optional()
           .describe(
-            'Names of the reads the owner shares with everyone who can open it.'
+            "The reads the owner shares with everyone who can open it, by the name\nthe page asks for. Declaring one shares nothing: it waits until the\nartifact's owner approves it."
           ),
       })
       .optional()
@@ -1395,6 +1406,32 @@ export const createArtifactBody = zod
     })
   )
   .describe('`POST \/artifacts`.');
+
+/**
+ * @summary The artifacts serving reads of a database, for its share dialog. Needs
+view on the database.
+ */
+export const listArtifactsExposingDatabaseParams = zod.object({
+  database_id: zod.uuid().describe('The database'),
+});
+
+export const listArtifactsExposingDatabaseResponse = zod
+  .object({
+    artifacts: zod
+      .array(
+        zod
+          .object({
+            documentId: zod.string().describe('The artifact document.'),
+            name: zod.string().describe('Its name.'),
+            reads: zod
+              .array(zod.string())
+              .describe('Its live reads of the database.'),
+          })
+          .describe('One artifact serving reads of a database.')
+      )
+      .describe('The artifacts, by name.'),
+  })
+  .describe('`GET \/artifacts\/databases\/{database_id}\/exposing`.');
 
 /**
  * @summary The artifact and the version it serves.
@@ -1464,10 +1501,21 @@ export const getArtifactResponse = zod
               .optional()
               .describe('Typed inputs set by whoever embeds the artifact.'),
             shared: zod
-              .array(zod.string())
+              .record(
+                zod.string(),
+                zod
+                  .object({
+                    savedQuery: zod
+                      .uuid()
+                      .describe('The saved query whose answer is shared.'),
+                  })
+                  .describe(
+                    'One read a version asks its owner to share: a saved query.'
+                  )
+              )
               .optional()
               .describe(
-                'Names of the reads the owner shares with everyone who can open it.'
+                "The reads the owner shares with everyone who can open it, by the name\nthe page asks for. Declaring one shares nothing: it waits until the\nartifact's owner approves it."
               ),
           })
           .describe(
@@ -1533,6 +1581,269 @@ export const getArtifactResponse = zod
     name: zod.string().describe('Its name.'),
   })
   .describe('An artifact and the version it serves.');
+
+/**
+ * @summary The artifact's shared reads: what each shows and where it stands.
+ */
+export const listArtifactSharedReadsParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const listArtifactSharedReadsResponseAudienceMin = 0;
+
+export const listArtifactSharedReadsResponseReadsItemRowCountMin = 0;
+
+export const listArtifactSharedReadsResponse = zod
+  .object({
+    audience: zod
+      .number()
+      .min(listArtifactSharedReadsResponseAudienceMin)
+      .describe('How many people can open the artifact now.'),
+    callerIsOwner: zod.boolean().describe('Whether the caller is that owner.'),
+    owner: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            name: zod.string().describe('Their name.'),
+            userId: zod.string().describe('Their user id.'),
+          })
+          .describe('A person, by name.'),
+      ])
+      .optional(),
+    reads: zod
+      .array(
+        zod
+          .object({
+            approvedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When it was approved.'),
+            databaseName: zod
+              .string()
+              .nullish()
+              .describe('The database the served query reads.'),
+            declaredQueryId: zod
+              .uuid()
+              .nullish()
+              .describe('The saved query the current version declares.'),
+            frozen: zod
+              .boolean()
+              .nullish()
+              .describe('Whether the served answer is frozen.'),
+            grantedQueryId: zod
+              .uuid()
+              .nullish()
+              .describe('The saved query approved and served.'),
+            name: zod.string().describe('The name the page asks for.'),
+            refreshedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the served answer was run.'),
+            rowCount: zod
+              .number()
+              .min(listArtifactSharedReadsResponseReadsItemRowCountMin)
+              .nullish()
+              .describe('How many rows the served answer has.'),
+            status: zod
+              .enum(['approved', 'waiting', 'changed', 'undeclared'])
+              .describe('Where a shared read stands.'),
+          })
+          .describe('One shared read, as the Access tab lists it.')
+      )
+      .describe('Every read declared or served.'),
+  })
+  .describe('`GET \/artifacts\/{document_id}\/shared`.');
+
+/**
+ * @summary The stored answer of one shared read, for anyone who can view the
+artifact. Never runs a query.
+ */
+export const getArtifactSharedReadParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  name: zod.string().describe("The shared read's name"),
+});
+
+export const getArtifactSharedReadResponse = zod
+  .object({
+    frozen: zod.boolean().describe('Whether it is frozen.'),
+    refreshedAt: zod.iso.datetime({}).describe('When the answer was run.'),
+    result: zod
+      .object({})
+      .describe(
+        'The answer: columns, rows, row count and whether a read was cut short.'
+      ),
+    sharedBy: zod
+      .object({
+        name: zod.string().describe('Their name.'),
+      })
+      .describe('Who shared a read.'),
+  })
+  .describe(
+    '`GET \/artifacts\/{document_id}\/shared\/{name}`: the stored answer.'
+  );
+
+/**
+ * @summary Share a declared read with everyone who can open the artifact. Only its
+recorded owner, in person, holding Owner on the query's database.
+ */
+export const approveArtifactSharedReadParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  name: zod.string().describe("The shared read's name"),
+});
+
+export const approveArtifactSharedReadBody = zod
+  .object({
+    frozen: zod
+      .boolean()
+      .optional()
+      .describe("Store today's answer once and never re-run it."),
+    savedQueryId: zod
+      .uuid()
+      .describe(
+        'The saved query the owner reviewed; refused with 409 when the artifact\nnow declares another.'
+      ),
+  })
+  .describe('`POST \/artifacts\/{document_id}\/shared\/{name}\/approve`.');
+
+export const approveArtifactSharedReadResponseRowCountMin = 0;
+
+export const approveArtifactSharedReadResponse = zod
+  .object({
+    approvedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When it was approved.'),
+    databaseName: zod
+      .string()
+      .nullish()
+      .describe('The database the served query reads.'),
+    declaredQueryId: zod
+      .uuid()
+      .nullish()
+      .describe('The saved query the current version declares.'),
+    frozen: zod
+      .boolean()
+      .nullish()
+      .describe('Whether the served answer is frozen.'),
+    grantedQueryId: zod
+      .uuid()
+      .nullish()
+      .describe('The saved query approved and served.'),
+    name: zod.string().describe('The name the page asks for.'),
+    refreshedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the served answer was run.'),
+    rowCount: zod
+      .number()
+      .min(approveArtifactSharedReadResponseRowCountMin)
+      .nullish()
+      .describe('How many rows the served answer has.'),
+    status: zod
+      .enum(['approved', 'waiting', 'changed', 'undeclared'])
+      .describe('Where a shared read stands.'),
+  })
+  .describe('One shared read, as the Access tab lists it.');
+
+/**
+ * @summary What approving a declared read would share, and who gains it. Owner only.
+ */
+export const previewArtifactSharedReadParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  name: zod.string().describe("The shared read's name"),
+});
+
+export const previewArtifactSharedReadResponseExposureAudienceMin = 0;
+
+export const previewArtifactSharedReadResponseExposureCannotOpenMin = 0;
+
+export const previewArtifactSharedReadResponseRowCountMin = 0;
+
+export const previewArtifactSharedReadResponse = zod
+  .object({
+    databaseName: zod.string().describe('The database it reads.'),
+    exposure: zod
+      .object({
+        audience: zod
+          .number()
+          .min(previewArtifactSharedReadResponseExposureAudienceMin)
+          .describe('People who can open the artifact.'),
+        cannotOpen: zod
+          .number()
+          .min(previewArtifactSharedReadResponseExposureCannotOpenMin)
+          .describe('People who can open the artifact and not the database.'),
+      })
+      .describe('Who gains a read.'),
+    name: zod.string().describe('The name the page asks for.'),
+    result: zod
+      .object({})
+      .describe("Its answer today, with the owner's access: columns and rows."),
+    rowCount: zod
+      .number()
+      .min(previewArtifactSharedReadResponseRowCountMin)
+      .describe('How many rows it has.'),
+    savedQueryId: zod
+      .uuid()
+      .describe('The declared saved query; approve it by this id.'),
+  })
+  .describe('`GET \/artifacts\/{document_id}\/shared\/{name}\/preview`.');
+
+/**
+ * @summary Re-run a kept-up-to-date read now, as its approver. Owner only.
+ */
+export const refreshArtifactSharedReadParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  name: zod.string().describe("The shared read's name"),
+});
+
+export const refreshArtifactSharedReadResponseRowCountMin = 0;
+
+export const refreshArtifactSharedReadResponse = zod
+  .object({
+    approvedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When it was approved.'),
+    databaseName: zod
+      .string()
+      .nullish()
+      .describe('The database the served query reads.'),
+    declaredQueryId: zod
+      .uuid()
+      .nullish()
+      .describe('The saved query the current version declares.'),
+    frozen: zod
+      .boolean()
+      .nullish()
+      .describe('Whether the served answer is frozen.'),
+    grantedQueryId: zod
+      .uuid()
+      .nullish()
+      .describe('The saved query approved and served.'),
+    name: zod.string().describe('The name the page asks for.'),
+    refreshedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the served answer was run.'),
+    rowCount: zod
+      .number()
+      .min(refreshArtifactSharedReadResponseRowCountMin)
+      .nullish()
+      .describe('How many rows the served answer has.'),
+    status: zod
+      .enum(['approved', 'waiting', 'changed', 'undeclared'])
+      .describe('Where a shared read stands.'),
+  })
+  .describe('One shared read, as the Access tab lists it.');
+
+/**
+ * @summary Stop sharing a read. Owner only, in person.
+ */
+export const revokeArtifactSharedReadParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  name: zod.string().describe("The shared read's name"),
+});
 
 /**
  * @summary The artifact's versions, newest first.
@@ -1645,10 +1956,21 @@ export const publishArtifactVersionBody = zod
           .optional()
           .describe('Typed inputs set by whoever embeds the artifact.'),
         shared: zod
-          .array(zod.string())
+          .record(
+            zod.string(),
+            zod
+              .object({
+                savedQuery: zod
+                  .uuid()
+                  .describe('The saved query whose answer is shared.'),
+              })
+              .describe(
+                'One read a version asks its owner to share: a saved query.'
+              )
+          )
           .optional()
           .describe(
-            'Names of the reads the owner shares with everyone who can open it.'
+            "The reads the owner shares with everyone who can open it, by the name\nthe page asks for. Declaring one shares nothing: it waits until the\nartifact's owner approves it."
           ),
       })
       .optional()
@@ -1784,10 +2106,21 @@ export const getArtifactVersionResponse = zod
           .optional()
           .describe('Typed inputs set by whoever embeds the artifact.'),
         shared: zod
-          .array(zod.string())
+          .record(
+            zod.string(),
+            zod
+              .object({
+                savedQuery: zod
+                  .uuid()
+                  .describe('The saved query whose answer is shared.'),
+              })
+              .describe(
+                'One read a version asks its owner to share: a saved query.'
+              )
+          )
           .optional()
           .describe(
-            'Names of the reads the owner shares with everyone who can open it.'
+            "The reads the owner shares with everyone who can open it, by the name\nthe page asks for. Declaring one shares nothing: it waits until the\nartifact's owner approves it."
           ),
       })
       .describe(

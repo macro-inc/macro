@@ -1,3 +1,5 @@
+import { DatabaseArtifactsSharing } from '@app/features/block-artifact/database-artifacts-entry';
+import { useArtifactsExposingDatabase } from '@app/features/block-artifact/queries/shared-reads';
 import { openBulkEditModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
 import { toastMovedToFolder } from '@app/features/entity/bulk-edit/moved-to-folder-toast';
 import { readEntityAppearance } from '@app/features/entity-appearance/core/appearance';
@@ -52,6 +54,7 @@ export function createDatabaseHeader(props: DatabaseHeaderProps) {
   const databaseId = props.databaseId;
   const permissions = useGetPermissions();
   const name = () => props.detail?.database.name ?? 'Database';
+  const exposing = useArtifactsExposingDatabase(() => databaseId);
   const openShare = useShareModal(() => {
     const detail = props.detail;
     if (!detail) return;
@@ -68,6 +71,17 @@ export function createDatabaseHeader(props: DatabaseHeaderProps) {
           <DatabaseFormEditors databaseId={databaseId} />
         </Suspense>
       ),
+      // Artifacts sharing reads of this database show everyone who can open
+      // them its rows: list them, when there are any.
+      accessTab:
+        (exposing.data?.length ?? 0) > 0
+          ? {
+              label: t('artifactAccess.exposingTitle'),
+              content: () => (
+                <DatabaseArtifactsSharing databaseId={databaseId} />
+              ),
+            }
+          : undefined,
     };
   });
   const favoriteAction = makeFavoriteAction();

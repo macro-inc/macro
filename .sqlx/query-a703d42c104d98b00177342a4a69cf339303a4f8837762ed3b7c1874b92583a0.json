@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT info.first_name, info.last_name\n            FROM \"User\" person\n            JOIN macro_user_info info ON info.macro_user_id = person.macro_user_id\n            WHERE person.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "first_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "a703d42c104d98b00177342a4a69cf339303a4f8837762ed3b7c1874b92583a0"
+}

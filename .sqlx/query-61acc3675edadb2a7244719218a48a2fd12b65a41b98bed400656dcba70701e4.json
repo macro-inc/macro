@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH revoked AS (\n                UPDATE artifact_grants\n                SET revoked_at = $2, revoked_reason = 'database_deleted'\n                WHERE database_id = $1 AND revoked_at IS NULL\n                RETURNING id\n            ), deleted AS (\n                DELETE FROM artifact_shared_results\n                WHERE grant_id IN (SELECT id FROM revoked)\n            )\n            SELECT count(*) AS \"count!\" FROM revoked\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "61acc3675edadb2a7244719218a48a2fd12b65a41b98bed400656dcba70701e4"
+}

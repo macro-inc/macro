@@ -202,7 +202,9 @@ const BLOCK_TAG = 'm-db-query';
  * looks does not: {@link withView} returns the same question shown another
  * way.
  *
- * @mcp-exclude Built from a listing record; no id-only reference an MCP call can pass.
+ * How the answer is shown lives with the block, not on the server, so a
+ * question found {@link byId} knows what it asks but not how it is shown
+ * until {@link withView} gives it a view.
  */
 export class SavedQuery {
   private constructor(
@@ -213,8 +215,26 @@ export class SavedQuery {
     readonly database: Database | undefined,
     /** The table the question is about, when it was saved from one. */
     readonly table: DatabaseTable | undefined,
-    private readonly presentation: Presentation,
+    private readonly presentation: Presentation | undefined,
   ) {}
+
+  /**
+   * A handle to a saved question by id: what it asks ({@link sql}), and what
+   * an artifact's shared read declares. It has no view yet; give it one with
+   * {@link withView} before showing it ({@link toBlock}).
+   */
+  static byId(client: MacroClient, id: string): SavedQuery {
+    return new SavedQuery(client, id, undefined, undefined, undefined);
+  }
+
+  /** How the answer is shown; refused for a question found by id alone. */
+  private view(): Presentation {
+    if (!this.presentation)
+      throw new MacroError(
+        'this saved question was found by id and has no view yet; give it one with withView({ displayMode, title }).',
+      );
+    return this.presentation;
+  }
 
   /**
    * @internal Save a question. The server checks that the SQL is one
@@ -266,27 +286,27 @@ export class SavedQuery {
 
   /** The heading shown with the answer. */
   get title(): string {
-    return this.presentation.title;
+    return this.view().title;
   }
 
   /** The question in the user's words. */
   get prompt(): string {
-    return this.presentation.prompt;
+    return this.view().prompt;
   }
 
   /** How the answer is shown. */
   get displayMode(): SavedQueryDisplayMode {
-    return this.presentation.displayMode;
+    return this.view().displayMode;
   }
 
   /** Which result columns the chart plots, if it has one. */
   get chart(): SavedQueryChart | undefined {
-    return this.presentation.chart;
+    return this.view().chart;
   }
 
   /** Preferred height of the results viewport, in pixels, if set. */
   get height(): number | undefined {
-    return this.presentation.height;
+    return this.view().height;
   }
 
   /**
@@ -318,6 +338,26 @@ export class SavedQuery {
    * @readonly
    */
   withView(view: SavedQueryView): SavedQuery {
+    if (!this.presentation) {
+      // A question found by id takes its whole view from here.
+      if (!view.displayMode || view.title === undefined)
+        throw new MacroError(
+          'a saved question found by id needs a displayMode and a title to be shown.',
+        );
+      return new SavedQuery(
+        this.client,
+        this.id,
+        this.database,
+        this.table,
+        checkPresentation({
+          title: view.title,
+          prompt: view.title,
+          displayMode: view.displayMode,
+          chart: view.chart,
+          height: view.height,
+        }),
+      );
+    }
     const displayMode = view.displayMode ?? this.displayMode;
     if ((displayMode === 'scalar') !== (this.displayMode === 'scalar'))
       throw new MacroError(

@@ -107,6 +107,7 @@ export function getActionVerb(type: NotificationType): string {
       .with('entity_access_requested', () => 'requested access')
       .with('entity_access_granted', () => 'granted access')
       .with('runtime_access_removed', () => 'removed access')
+      .with('artifact_shared_read_waiting', () => 'asked to share data')
       .with('commented_on_document', 'crm_discussion', () => 'commented')
       .with('channel_message_reply', () => 'replied')
       .with(
@@ -179,6 +180,9 @@ export function getTypeNoun(type: NotificationType, count: number): string {
     )
     .with('runtime_access_removed', () =>
       count === 1 ? 'access removal' : 'access removals'
+    )
+    .with('artifact_shared_read_waiting', () =>
+      count === 1 ? 'shared read request' : 'shared read requests'
     )
     .with('commented_on_document', 'crm_discussion', () =>
       count === 1 ? 'comment' : 'comments'

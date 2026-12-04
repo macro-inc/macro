@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT result, row_count, refreshed_at\n            FROM artifact_shared_results\n            WHERE grant_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "result",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 1,
+        "name": "row_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "refreshed_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5b6f16b0ee8f6bbfd87c48d4665338ea1f0037d7e2779763491d0124245e25cf"
+}

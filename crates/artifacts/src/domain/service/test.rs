@@ -129,6 +129,7 @@ impl ArtifactDocuments for FakeDocuments {
         Ok(ArtifactDocument {
             document_id: DOCUMENT.to_owned(),
             name: name.to_owned(),
+            owner: Some(ava()),
         })
     }
 
@@ -146,6 +147,7 @@ impl ArtifactDocuments for FakeDocuments {
             .map(|name| ArtifactDocument {
                 document_id: document_id.to_owned(),
                 name: name.clone(),
+                owner: Some(ava()),
             }))
     }
 }

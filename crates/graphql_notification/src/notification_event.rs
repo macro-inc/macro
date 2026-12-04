@@ -30,16 +30,17 @@ use async_graphql::{Enum, ID, Object, Union};
 use model_notifications::{
     AgentProvider, AgentSessionMentionedMetadata, AgentSessionNotificationRef,
     AgentSessionSettledMetadata, AgentSessionWaitingForInputMetadata, AgentSignInExpiryMetadata,
-    AgentSignInExpiryStage, AiResponseMetadata, CalendarEventReminderMetadata, CallStartedMetadata,
-    ChannelInviteMetadata, ChannelMentionMetadata, ChannelMessageReactionMetadata,
-    ChannelMessageSendMetadata, ChannelReplyMetadata, ChannelType, CommentedOnDocumentMetadata,
-    ComputerSetupMetadata, ComputerSetupOutcome, CrmEmailSharingChangeReason,
-    CrmEmailSharingChangedMetadata, DocumentMentionMetadata, GithubPrCheckRun,
-    GithubPrCheckRunState, GithubPrComment, GithubPrCommentKind, GithubPrEventAction,
-    GithubPrEventStatus, GithubPrMention, GithubPrMentionLocation, GithubPrNotificationCommon,
-    GithubPrReview, GithubPrReviewState, GithubPrStatusChanged, GithubReviewRequested,
-    InboxReauthRequiredMetadata, InviteToTeamMetadata, MentionedInDocumentCommentMetadata,
-    NewEmailMetadata, NotifEvent, NotificationDocumentSubType, PingMetadata, ReminderMetadata,
+    AgentSignInExpiryStage, AiResponseMetadata, ArtifactSharedReadWaitingMetadata,
+    CalendarEventReminderMetadata, CallStartedMetadata, ChannelInviteMetadata,
+    ChannelMentionMetadata, ChannelMessageReactionMetadata, ChannelMessageSendMetadata,
+    ChannelReplyMetadata, ChannelType, CommentedOnDocumentMetadata, ComputerSetupMetadata,
+    ComputerSetupOutcome, CrmEmailSharingChangeReason, CrmEmailSharingChangedMetadata,
+    DocumentMentionMetadata, GithubPrCheckRun, GithubPrCheckRunState, GithubPrComment,
+    GithubPrCommentKind, GithubPrEventAction, GithubPrEventStatus, GithubPrMention,
+    GithubPrMentionLocation, GithubPrNotificationCommon, GithubPrReview, GithubPrReviewState,
+    GithubPrStatusChanged, GithubReviewRequested, InboxReauthRequiredMetadata,
+    InviteToTeamMetadata, MentionedInDocumentCommentMetadata, NewEmailMetadata, NotifEvent,
+    NotificationDocumentSubType, PingMetadata, ReminderMetadata,
     RepliedToDocumentCommentThreadMetadata, RoutineRunFinishedMetadata, RoutineRunOutcome,
     RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
 };
@@ -994,6 +995,28 @@ impl GraphqlPingMetadata {
     }
 }
 
+/// GraphQL wrapper for an artifact's shared reads waiting for its owner.
+pub struct GraphqlArtifactSharedReadWaitingMetadata(ArtifactSharedReadWaitingMetadata);
+
+/// Shared reads on the recipient's artifact that wait for their approval.
+#[Object]
+impl GraphqlArtifactSharedReadWaitingMetadata {
+    /// The artifact's name.
+    async fn artifact_name(&self) -> &str {
+        &self.0.artifact_name
+    }
+
+    /// The names of the reads that wait.
+    async fn reads(&self) -> &[String] {
+        &self.0.reads
+    }
+
+    /// Who the notice is from when it has no sender: the owner's own agent.
+    async fn sender_display_name(&self) -> Option<&str> {
+        self.0.sender_display_name.as_deref()
+    }
+}
+
 /// GraphQL wrapper for removed runtime access metadata.
 pub struct GraphqlRuntimeAccessRemovedMetadata(RuntimeAccessRemovedMetadata);
 
@@ -1611,6 +1634,8 @@ pub enum GraphqlNotifEvent {
     WhatsappGroupMessage(GraphqlWhatsappGroupMessageMetadata),
     /// Removed runtime access that stopped the recipient's agents.
     RuntimeAccessRemoved(GraphqlRuntimeAccessRemovedMetadata),
+    /// Shared reads on the recipient's artifact waiting for their approval.
+    ArtifactSharedReadWaiting(GraphqlArtifactSharedReadWaitingMetadata),
 }
 
 impl From<NotifEvent> for GraphqlNotifEvent {
@@ -1683,6 +1708,9 @@ impl From<NotifEvent> for GraphqlNotifEvent {
             NotifEvent::Ping(metadata) => Self::Ping(GraphqlPingMetadata(metadata)),
             NotifEvent::RuntimeAccessRemoved(metadata) => {
                 Self::RuntimeAccessRemoved(GraphqlRuntimeAccessRemovedMetadata(metadata))
+            }
+            NotifEvent::ArtifactSharedReadWaiting(metadata) => {
+                Self::ArtifactSharedReadWaiting(GraphqlArtifactSharedReadWaitingMetadata(metadata))
             }
             NotifEvent::InboxReauthRequired(metadata) => {
                 Self::InboxReauthRequired(GraphqlInboxReauthRequiredMetadata(metadata))
