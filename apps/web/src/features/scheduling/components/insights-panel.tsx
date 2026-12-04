@@ -306,7 +306,7 @@ function HourChart(props: { hours: number[] }) {
 
 function RankedList(props: {
   title: string;
-  description: string;
+  description?: string;
   rows: { id: string; name: string; count: number }[];
   empty: string;
 }) {
