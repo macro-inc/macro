@@ -244,12 +244,18 @@ export function PptxEditor() {
   // The arrangement of the regions: desktop, or the phone's (chosen by the block's entry).
   const layout = useContext(EditorLayoutContext);
   const { engine } = context;
-  const readonly = () => !context.canEdit();
+  /**
+   * Viewing on a phone (its layout opens decks to view, with an Edit
+   * button): nothing on the slide can be changed until Edit.
+   */
+  const [viewing, setViewing] = createSignal(!!layout.opensToView);
+  const canEdit = () => context.canEdit() && !viewing();
+  const readonly = () => !canEdit();
 
   const session = createPresentationSession({
     engine,
     persist: context.persist,
-    canEdit: context.canEdit,
+    canEdit,
     notifyError: context.notifyError,
     notifyInfo: context.notifyInfo,
     notifyWarning: context.notifyWarning,
@@ -318,7 +324,7 @@ export function PptxEditor() {
     slide: () => ({ w: slideW(), h: slideH() }),
     visible: () => view.options().drawingGuides,
     setVisible: (on) => view.set({ drawingGuides: on }),
-    canEdit: context.canEdit,
+    canEdit,
     apply: (list) => session.apply([{ op: 'setGuides', guides: list }]),
   });
   /** Whether Slide Master view is open (masters and layouts on the stage). */
@@ -334,7 +340,7 @@ export function PptxEditor() {
     engine: viewEngine,
     session,
     queue,
-    canEdit: context.canEdit,
+    canEdit,
     renderWidth,
     pointsPerPixel: unit,
     snap: () => ({
@@ -624,7 +630,7 @@ export function PptxEditor() {
   const deckSetup = createDeckSetup({
     session,
     commands,
-    canEdit: context.canEdit,
+    canEdit,
     // Header & Footer applies to the slides, whatever view is open.
     selectedSlideIds: () =>
       session.view() === 'master'
@@ -665,7 +671,7 @@ export function PptxEditor() {
     session,
     editor,
     queue,
-    canEdit: context.canEdit,
+    canEdit,
     renderWidth,
     onExit: () => queueMicrotask(focusStage),
   });
@@ -674,7 +680,7 @@ export function PptxEditor() {
     engine,
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     onExit: () => queueMicrotask(focusStage),
   });
 
@@ -1744,7 +1750,7 @@ export function PptxEditor() {
   const comments = createComments({
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     author: () => context.currentUser?.() ?? { name: 'Author' },
     pane: rightPane.slot('comments'),
   });
@@ -1752,9 +1758,9 @@ export function PptxEditor() {
     engine,
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     visible: () =>
-      context.canEdit() && !sorter() && presenting() === null && !previewing(),
+      canEdit() && !sorter() && presenting() === null && !previewing(),
   });
   const spellingPane = createSpellingPane({
     pane: rightPane.slot('spelling'),
@@ -2473,6 +2479,21 @@ export function PptxEditor() {
         canUndo={session.history().canUndo}
         canRedo={session.history().canRedo}
         onUndo={() => fireAndForget(undo(), 'pptx-editor')}
+        canEdit={context.canEdit()}
+        viewing={viewing()}
+        onViewing={(on) => {
+          if (on) {
+            // Done leaves no mode running: what was being edited stays.
+            painter.cancel();
+            if (crop.active()) fireAndForget(crop.commit(), 'pptx-editor');
+            if (editPoints.active()) editPoints.exit();
+            setCellEdit(null);
+            setTableRange(null);
+            if (editor.editing()) editor.stopEditing();
+            editor.select(null);
+          }
+          setViewing(on);
+        }}
         activeTab={ribbonTab()}
         onTabChange={setRibbonTab}
         masterActive={!!masterActive()}
