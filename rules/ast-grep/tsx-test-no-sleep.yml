@@ -8,8 +8,7 @@ note: |-
   sleeps slow down Vitest and flake under CI load. Timeout watchdogs that capture
   their timer handle and clear it with clearTimeout(timer) are excluded.
 files:
-  - apps/web/src/**/*.test.tsx
-  - packages/*/src/**/*.test.tsx
+  - '{apps/web,packages/*}/src/**/*.test.tsx'
 rule:
   kind: new_expression
   pattern: new Promise($$$)

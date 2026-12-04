@@ -16,7 +16,6 @@ files:
   - crates/agents/agent_inmem/core/src/**
   - crates/agents/agent_inmem/inbound/src/**
   - crates/agents/agent_inmem/outbound/src/**
-  - crates/agents/agent_inmem/src/**
 ignores:
   - crates/agents/agent_harness/core/src/mode_choice.rs
   - crates/agents/agent_harness/core/src/repository_choice.rs

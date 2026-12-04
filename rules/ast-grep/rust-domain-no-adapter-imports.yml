@@ -12,7 +12,7 @@ note: |-
   1 legacy use exists (import's domain service builds its toolsets from
   crate::inbound::toolset) — don't add new ones.
 files:
-  - crates/**/src/domain/**
+  - crates/**/core/src/**
   - services/**/src/domain/**
 ignores:
   - '**/test.rs'

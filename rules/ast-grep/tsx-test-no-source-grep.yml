@@ -9,8 +9,7 @@ note: |-
   readFileSync belongs in rules/ast-grep/ so Conventions and CodeRabbit enforce it
   without Vitest overhead.
 files:
-  - apps/web/src/**/*.test.tsx
-  - packages/*/src/**/*.test.tsx
+  - '{apps/web,packages/*}/src/**/*.test.tsx'
 rule:
   any:
     - all:

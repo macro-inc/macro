@@ -7,8 +7,7 @@ note: |-
   skill. jsdom does not run real CSS layout or computed styling, so class/style
   assertions couple tests to Tailwind markup without proving rendered appearance.
 files:
-  - apps/web/**/*.test.tsx
-  - packages/**/*.test.tsx
+  - '{apps/web,packages}/**/*.test.tsx'
 rule:
   any:
     - pattern: expect($$$).toHaveClass($$$)

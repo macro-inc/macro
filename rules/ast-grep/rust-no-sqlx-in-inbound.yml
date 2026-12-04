@@ -11,7 +11,7 @@ note: |-
   axum router) — don't add new ones; the search_processing extraction is
   a tracked follow-up.
 files:
-  - crates/**/src/inbound/**
+  - crates/**/inbound/src/**
   - services/**/src/inbound/**
 ignores:
   - '**/test.rs'

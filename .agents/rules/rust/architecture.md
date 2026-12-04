@@ -29,7 +29,8 @@ Boundaries between crates and layers in the Rust backend.
   SDKs, redis, reqwest, opensearch, kafka, axum, or http types under
   `core/src/**` or `src/domain/**`. Wrap clients in outbound adapters behind
   ports and map responses in inbound. The Cargo check enforces core
-  dependencies. Ast-grep checks reference use in `src/domain/**` with
+  dependencies. Ast-grep checks reference use in crate `core/src/**` and
+  service `src/domain/**` with
   `rust-no-infra-in-domain` and `rust-no-transport-in-domain`.
 - **CS-52** Split families depend directly on their layer packages. Core
   depends on neither adapter layer, adapters do not depend on the opposite
