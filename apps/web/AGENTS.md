@@ -365,6 +365,12 @@ set a Firefox user agent so Lexical composes the way Firefox and Safari do.
 `composer.browser.e2e.ts` drives a real Chromium composition over CDP
 (`Input.imeSetComposition`) to check that committing it asks for no extra
 prediction.
+Command K's event draft (`event-draft.browser.e2e.ts`) drafts an account in New
+York on a device far east of it (the fixture's `zone`) in New York, its repeats
+included; speaks German whole, down to its repeat menus, date picker, location
+field and the reason it can't be created; and creates the event on
+Ctrl/Cmd+Enter from its title, description, start time and location, while
+Shift+Enter in the description still adds a line.
 Command K's list (the top hit selected only when its name holds the typed
 words, `#name` finding channels, reopening on All, typing going on in the
 field after a category is clicked, the selected one too, arrow keys on a
@@ -948,7 +954,8 @@ with no calendar to write to it shows no calendar row and asks for none in the
 preview, only a notice saying what to do (connect, reconnect or wait); with
 another calendar it keeps the row and offers it; and the row and its menu come
 back once a calendar arrives. In German and Japanese its notices, buttons and
-preview speak the interface language.
+preview speak the interface language. On a device far east of the zone the
+agent gave it, it shows, repeats and creates the event in that zone.
 `DRAFT_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts draft.browser.e2e.ts`.
 
