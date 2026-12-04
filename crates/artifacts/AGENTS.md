@@ -88,6 +88,7 @@ page's credential, viewer consent and rail pins. Hosted by
   answer only. Never record an answer's rows in a span. Every answer goes
   through `Answer::within_limit` before it is stored (`MAX_ANSWER_BYTES`).
 - Previewing, approving, revoking and refreshing are person-only
-  (`person_only` in `shared_reads_router.rs`, `is_program_run`); the last
+  (`person_only` in `shared_reads_router.rs`: the person's own session, and
+  `is_program_run`), never an API key, SDK token or manager's credential; the last
   three also need the recorded owner, not an Owner grant: an Owner receipt can come from
   a share or a folder.
