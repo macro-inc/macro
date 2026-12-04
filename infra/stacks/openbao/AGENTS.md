@@ -11,9 +11,8 @@ internal ALB in the shared VPC) until DSS moves over (`openbao:legacyVault`). Op
 
 - From `infra/`: `bun run test:openbao` (mocks are global: a process per file;
   `vault-prod.test.ts` runs prod's settings) and `bunx biome check stacks/openbao`.
-- Only `deploy-openbao.yml` can assume into the OpenBao account to preview or deploy (the
-  stack is not in `services-config.json`); its `env` choice lists one entry per
-  `Pulumi.<env>.yaml` (`deploy_openbao.rs` in `xtask_workflows`).
+- Only `deploy-openbao.yml` (manual; `env` lists each `Pulumi.<env>.yaml`, from
+  `deploy_openbao.rs`) can assume into the OpenBao account to preview or deploy.
 
 ## Gotchas
 
@@ -26,11 +25,9 @@ internal ALB in the shared VPC) until DSS moves over (`openbao:legacyVault`). Op
   instances, groups, volumes or interfaces (an interface's address is a Raft address):
   don't rename groups, reorder `ZONES` or move a volume's zone. Volumes, the seal key and
   the JWT signing key are `protect` + `retainOnDelete`.
-- Each node's role attaches only its own volume and interface and may only
-  `s3:PutObject`/`s3:AbortMultipartUpload` under `raft/` of its snapshot bucket (governance
-  Object Lock; only break-glass bypasses it). `openbao-setup` runs every boot: keep it
-  idempotent. The snapshot timer's `SNAPSHOT_SAVED_MESSAGE` feeds the monitoring stack's
-  snapshot-age monitor: rename both or neither.
+- A node's role attaches only its own volume and interface and only puts under `raft/` of
+  its Object-Locked snapshot bucket. `openbao-setup` runs every boot: keep it idempotent.
+  `SNAPSHOT_SAVED_MESSAGE` feeds the snapshot-age monitor: rename both or neither.
 - The seal key's policy is its only grant (admins: deploy role, break-glass): renaming a
   node role drops its access until the policy is put again. Losing it loses every backup.
 - Nothing secret in user data (node TLS key from SSM). Pin the AMI by ID; x86_64 Nitro
