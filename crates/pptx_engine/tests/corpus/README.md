@@ -69,7 +69,7 @@ and refreshes the manifest. Useful flags: `--only NAME…`, `--list`, `--no-libr
 
 | Area | Decks |
 | --- | --- |
-| Text | `text-fonts-sizes`, `text-run-formatting`, `text-paragraphs`, `text-bullets-numbering`, `text-autofit-vertical-columns`, `text-unicode` |
+| Text | `text-fonts-sizes`, `text-run-formatting`, `text-paragraphs`, `text-bullets-numbering`, `text-autofit-vertical-columns`, `text-unicode`, `embedded-fonts` (EOT with XOR, plain TrueType, and a restricted-license font, from `scripts/corpus_fonts/`) |
 | Placeholders, theme | `placeholders-all-layouts` (all 11 default layouts), `inheritance-master-layout` (lstStyle overrides, layout override, clrMapOvr), `theme-custom-colors-fonts` (custom clrScheme/fontScheme, style matrix, bgRef) |
 | Shapes | `shapes-presets-all` (all 187 presets), `shapes-adjust-values`, `shapes-rotation-flip`, `shapes-custom-geometry` |
 | Fills, lines, effects | `fills-solid-gradient`, `fills-pattern-picture` (all 54 patterns, picture/tile fills, grpFill), `backgrounds` (master/layout/slide, bgRef 1001–1003), `lines-widths-dashes`, `lines-arrows-connectors`, `effects-shadow-glow-reflection` (incl. 3D, effectRef) |
@@ -133,6 +133,10 @@ cargo run --release -p pptx_engine --features cli --bin pptx_corpus -- \
 python3 crates/pptx_engine/scripts/render_references.py /tmp/pptx-refs \
   crates/pptx_engine/tests/corpus/*/*.pptx --jobs 6 --fontconfig /tmp/pptx-fonts.conf
 ```
+
+LibreOffice does not draw the fonts a deck embeds, so `render_references.py`
+unwraps each deck's embedded fonts that their license allows and adds them to
+LibreOffice's fonts for that deck (`generated/embedded-fonts` depends on it).
 
 `--fontconfig` makes LibreOffice use the engine's bundled fonts and its font
 substitutions (generated from `font::SUBSTITUTES`), so references differ from
