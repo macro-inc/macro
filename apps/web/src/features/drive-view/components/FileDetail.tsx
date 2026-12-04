@@ -342,16 +342,22 @@ export function FileDetailLoadGate<
                     'document.id': props.documentId,
                   });
                   return (
-                    <FileDetailBodyState
-                      label={props.label}
-                      error={error}
-                      actionLabel="Try again"
-                      onAction={reset}
-                    />
+                    <>
+                      {unavailableHeader?.()}
+                      <FileDetailBodyState
+                        label={props.label}
+                        error={error}
+                        actionLabel="Try again"
+                        onAction={reset}
+                      />
+                    </>
                   );
                 }}
               >
-                {props.children(data)}
+                {/* The header is this file's: a file view inside it keeps its own. */}
+                <UnavailableHeaderContext.Provider value={undefined}>
+                  {props.children(data)}
+                </UnavailableHeaderContext.Provider>
               </ErrorBoundary>
             );
           }}

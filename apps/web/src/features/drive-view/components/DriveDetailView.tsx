@@ -1,6 +1,7 @@
 import {
   EntityDetail,
   entityDetailBlockType,
+  entityDetailHostsSplitHeader,
   entityDetailOpensMarkdown,
 } from '@app/components/entity-detail/EntityDetail';
 import { EntityDetailBreadcrumbItem } from '@app/components/entity-detail/EntityDetailBreadcrumbItem';
@@ -261,11 +262,14 @@ export function DriveDetailView() {
               >
                 <FileDetailUnavailableHeader
                   value={() => (
-                    <EntityDetailBreadcrumbItem
-                      entry={entry()}
-                      order={activeOrder()}
-                      setsSplitDisplayName
-                    />
+                    // Only the entry's own file view, not one nested in a block.
+                    <Show when={entityDetailHostsSplitHeader(entry().data)}>
+                      <EntityDetailBreadcrumbItem
+                        entry={entry()}
+                        order={activeOrder()}
+                        setsSplitDisplayName
+                      />
+                    </Show>
                   )}
                 >
                   <StackEntityDetail entry={entry()} order={activeOrder()} />

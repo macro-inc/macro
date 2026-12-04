@@ -624,7 +624,12 @@ it('says a file still being prepared isn’t ready and loads it again on retry',
   expect(load).toHaveBeenCalledTimes(2);
 });
 
-function mountWithHeader(load: () => Promise<Loaded>) {
+function mountWithHeader(
+  load: () => Promise<Loaded>,
+  content: (data: Loaded) => JSX.Element = (data) => (
+    <div>Document content: {data.userAccessLevel}</div>
+  )
+) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   dispose = render(
@@ -637,7 +642,7 @@ function mountWithHeader(load: () => Promise<Loaded>) {
           load={load}
           recover={invalidateBundle}
         >
-          {(data) => <div>Document content: {data.userAccessLevel}</div>}
+          {content}
         </FileDetailLoadGate>
       </FileDetailUnavailableHeader>
     ),
@@ -656,6 +661,49 @@ it.each([
   );
   await vi.waitFor(() => expect(container.textContent).toContain(panel));
   expect(container.querySelector('h1')?.textContent).toBe('Quarterly report');
+});
+
+it('shows its host’s header beside a file whose viewer failed to render', async () => {
+  vi.spyOn(Telemetry, 'error').mockImplementation(() => {});
+  const container = mountWithHeader(
+    () => Promise.resolve({ userAccessLevel: 'view' }),
+    () => {
+      throw new Error('viewer failed');
+    }
+  );
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain('couldn’t be displayed')
+  );
+  expect(container.querySelector('h1')?.textContent).toBe('Quarterly report');
+});
+
+it('keeps its host’s header from a file view nested in the loaded file', async () => {
+  const container = mountWithHeader(
+    () => Promise.resolve({ userAccessLevel: 'view' }),
+    () => (
+      <FileDetailLoadGate
+        documentId="nested-document"
+        entityType="pdf"
+        label="document"
+        load={() =>
+          Promise.reject(
+            new ThrownResultError([
+              { code: 'PREVIEW_PENDING', message: 'PREVIEW_PENDING' },
+            ])
+          )
+        }
+        recover={invalidateBundle}
+      >
+        {() => <div>Nested content</div>}
+      </FileDetailLoadGate>
+    )
+  );
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain(
+      'Preview of nested-document isn’t ready'
+    )
+  );
+  expect(container.querySelector('h1')).toBeNull();
 });
 
 it('leaves the header to the file once it loads', async () => {
