@@ -1,5 +1,7 @@
 # psd_engine
 
+Cargo package `psd_native_engine` exposes the Rust library `psd_engine`.
+
 ## What it is
 
 Part of the Documents feature (image editing). A from-scratch Photoshop
@@ -40,8 +42,8 @@ editor.
 
 ## Checks
 
-- `cargo test -p psd_engine` (`SQLX_OFFLINE` unset).
-- `cargo test -p psd_engine --features cli` for the `psd_render` CLI.
+- `cargo test -p psd_native_engine` (`SQLX_OFFLINE` unset).
+- `cargo test -p psd_native_engine --features cli` for the `psd_render` CLI.
 
 ## Related
 

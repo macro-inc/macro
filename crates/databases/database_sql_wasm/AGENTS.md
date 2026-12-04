@@ -8,6 +8,9 @@ that wasm-pack builds; the code and its wasm-bindgen exports live in
 builds of `database_sql_engine` link no shared library, and builds of different
 services no longer overwrite each other's uplifted `libdatabase_sql.so`.
 
+Wasm-pack generates the npm package as `database_sql`. The wrapper stays in
+`database_sql_wasm/`.
+
 ## Checks
 
-- `just build-database-sql-wasm` in `apps/web` (wasm-pack, `--out-name database_sql_engine`).
+- `just build-database-sql-wasm` in `apps/web` (wasm-pack, `--out-name database_sql`).

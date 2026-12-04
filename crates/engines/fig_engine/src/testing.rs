@@ -518,7 +518,7 @@ pub fn showcase_file() -> Vec<u8> {
 }
 
 /// The committed fixture must match what [`showcase_file`] writes; run
-/// `cargo test -p fig_engine --lib write_showcase_fixture -- --ignored` after
+/// `cargo test -p fig_native_engine --lib write_showcase_fixture -- --ignored` after
 /// changing it.
 #[test]
 fn showcase_fixture_is_current() {

@@ -1,8 +1,11 @@
 [package]
 edition = "2024"
-name = "fig_engine"
+name = "fig_native_engine"
 publish = false
 version = "0.1.0"
+
+[lib]
+name = "fig_engine"
 
 [features]
 default = ["bindings"]

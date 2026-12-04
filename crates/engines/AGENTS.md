@@ -11,16 +11,16 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 | Crate | What it is |
 | --- | --- |
-| [`ai_engine_wasm`](ai_engine_wasm/AGENTS.md) | The browser build of `illustrator_engine` (the Illustrator editor's worker module). |
-| [`docx_engine`](docx_engine/AGENTS.md) | Powers Word-document editing within the Documents feature: a from-scratch `.docx` engine — parse, lay out, render, edit, save. |
-| [`docx_engine_wasm`](docx_engine_wasm/AGENTS.md) | The browser build of `docx_engine` (the Word document editor's worker module). |
-| [`fig_engine`](fig_engine/AGENTS.md) | Backs the Design feature's `.fig` file viewer/editor: a from-scratch Figma file engine that decodes, expands instances, renders, inspects, edits, and saves `.fig` files … |
-| [`fig_engine_wasm`](fig_engine_wasm/AGENTS.md) | The browser build of `fig_engine` (the Figma viewer's worker module). |
+| [`ai_engine`](ai_engine_wasm/AGENTS.md) | The browser build of `illustrator_engine` (the Illustrator editor's worker module). |
+| [`docx_native_engine`](docx_engine/AGENTS.md) | Powers Word-document editing within the Documents feature: a from-scratch `.docx` engine — parse, lay out, render, edit, save. |
+| [`docx_engine`](docx_engine_wasm/AGENTS.md) | The browser build of `docx_native_engine` (the Word document editor's worker module). |
+| [`fig_native_engine`](fig_engine/AGENTS.md) | Backs the Design feature's `.fig` file viewer/editor: a from-scratch Figma file engine that decodes, expands instances, renders, inspects, edits, and saves `.fig` files … |
+| [`fig_engine`](fig_engine_wasm/AGENTS.md) | The browser build of `fig_native_engine` (the Figma viewer's worker module). |
 | [`illustrator_engine`](illustrator_engine/AGENTS.md) | Part of Documents: the engine behind the web app's Illustrator editor — a from-scratch Illustrator (`.ai`) implementation that reads Illustrator's PDF-based files … |
-| [`pptx_engine`](pptx_engine/AGENTS.md) | Part of the Documents feature (presentations). |
-| [`pptx_engine_wasm`](pptx_engine_wasm/AGENTS.md) | The browser build of `pptx_engine` (the presentation editor's worker module). |
-| [`psd_engine`](psd_engine/AGENTS.md) | Part of the Documents feature (image editing). |
-| [`psd_engine_wasm`](psd_engine_wasm/AGENTS.md) | The browser build of `psd_engine` (the Photoshop viewer's worker module). |
+| [`pptx_native_engine`](pptx_engine/AGENTS.md) | Part of the Documents feature (presentations). |
+| [`pptx_engine`](pptx_engine_wasm/AGENTS.md) | The browser build of `pptx_native_engine` (the presentation editor's worker module). |
+| [`psd_native_engine`](psd_engine/AGENTS.md) | Part of the Documents feature (image editing). |
+| [`psd_engine`](psd_engine_wasm/AGENTS.md) | The browser build of `psd_native_engine` (the Photoshop viewer's worker module). |
 
 ## Recipes
 

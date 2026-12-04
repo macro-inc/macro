@@ -1,13 +1,13 @@
 [package]
 edition = "2024"
-name = "agent_fold_wasm"
+name = "agent_fold"
 publish = false
 version = "0.1.0"
 
-# The browser build of `agent_fold`: wasm-pack builds this crate, and its
-# cdylib is the only one, so native builds of `agent_fold` link no `.so`.
+# Wasm-pack builds this crate. Native fold callers link the layer packages.
 [lib]
+name = "agent_fold_wasm"
 crate-type = ["cdylib"]
 
-[dependencies]
-agent_fold_core = {workspace = true, default-features = false}
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+agent_fold_inbound = { workspace = true }

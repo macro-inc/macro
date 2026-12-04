@@ -443,7 +443,7 @@ fn visual_bounds_include_effects_masks_and_children() {
 
 /// Compositing time for a 256×256 tile of ten layers.
 #[test]
-#[ignore = "benchmark: cargo test -p psd_engine --release -- --ignored --nocapture"]
+#[ignore = "benchmark: cargo test -p psd_native_engine --release -- --ignored --nocapture"]
 fn benchmark_tile_composite() {
     let mut doc = Document::new(2048, 2048);
     for i in 0..10 {

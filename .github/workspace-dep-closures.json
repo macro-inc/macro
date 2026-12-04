@@ -1125,6 +1125,18 @@
       "crates/types/user_quota",
       "crates/workspace_hack"
     ],
+    "agent_fold": [
+      "crates/agents/agent_fold/core",
+      "crates/agents/agent_fold/inbound",
+      "crates/agents/agent_fold_wasm",
+      "crates/agents/agent_runtime_protocol/core",
+      "crates/agents/dynamic_ui",
+      "crates/types/agent_session_id",
+      "crates/types/cowlike",
+      "crates/types/macro_user_id",
+      "crates/types/macro_uuid",
+      "crates/types/non_empty"
+    ],
     "agent_fold_cli": [
       "crates/agents/agent_fold/cli",
       "crates/agents/agent_fold/core",
@@ -1149,17 +1161,6 @@
     "agent_fold_inbound": [
       "crates/agents/agent_fold/core",
       "crates/agents/agent_fold/inbound",
-      "crates/agents/agent_runtime_protocol/core",
-      "crates/agents/dynamic_ui",
-      "crates/types/agent_session_id",
-      "crates/types/cowlike",
-      "crates/types/macro_user_id",
-      "crates/types/macro_uuid",
-      "crates/types/non_empty"
-    ],
-    "agent_fold_wasm": [
-      "crates/agents/agent_fold/core",
-      "crates/agents/agent_fold_wasm",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
       "crates/types/agent_session_id",
@@ -4644,7 +4645,7 @@
       "crates/types/shared_types",
       "crates/workspace_hack"
     ],
-    "ai_engine_wasm": [
+    "ai_engine": [
       "crates/engines/ai_engine_wasm",
       "crates/engines/fig_engine",
       "crates/engines/illustrator_engine"
@@ -8363,6 +8364,25 @@
       "crates/types/id_newtype",
       "crates/types/macro_uuid"
     ],
+    "database_sql": [
+      "crates/databases/database_sql_engine",
+      "crates/databases/database_sql_wasm",
+      "crates/search/item_filters",
+      "crates/types/bot_id",
+      "crates/types/cowlike",
+      "crates/types/database_id",
+      "crates/types/databases_types",
+      "crates/types/document_sub_type",
+      "crates/types/filter_ast",
+      "crates/types/id_newtype",
+      "crates/types/macro_user_id",
+      "crates/types/macro_uuid",
+      "crates/types/maybe_send",
+      "crates/types/model_file_type",
+      "crates/types/model_owner",
+      "crates/types/non_empty",
+      "crates/types/notification_state"
+    ],
     "database_sql_engine": [
       "crates/databases/database_sql_engine",
       "crates/search/item_filters",
@@ -8553,25 +8573,6 @@
       "crates/types/soup_property",
       "crates/types/subsequence_match",
       "crates/workspace_hack"
-    ],
-    "database_sql_wasm": [
-      "crates/databases/database_sql_engine",
-      "crates/databases/database_sql_wasm",
-      "crates/search/item_filters",
-      "crates/types/bot_id",
-      "crates/types/cowlike",
-      "crates/types/database_id",
-      "crates/types/databases_types",
-      "crates/types/document_sub_type",
-      "crates/types/filter_ast",
-      "crates/types/id_newtype",
-      "crates/types/macro_user_id",
-      "crates/types/macro_uuid",
-      "crates/types/maybe_send",
-      "crates/types/model_file_type",
-      "crates/types/model_owner",
-      "crates/types/non_empty",
-      "crates/types/notification_state"
     ],
     "database_webhooks_core": [
       "crates/databases/database_sql_engine",
@@ -10189,11 +10190,11 @@
     ],
     "docx_engine": [
       "crates/engines/docx_engine",
+      "crates/engines/docx_engine_wasm",
       "crates/engines/pptx_engine"
     ],
-    "docx_engine_wasm": [
+    "docx_native_engine": [
       "crates/engines/docx_engine",
-      "crates/engines/docx_engine_wasm",
       "crates/engines/pptx_engine"
     ],
     "docx_unzip_handler": [
@@ -11785,11 +11786,11 @@
       "crates/workspace_hack"
     ],
     "fig_engine": [
-      "crates/engines/fig_engine"
-    ],
-    "fig_engine_wasm": [
       "crates/engines/fig_engine",
       "crates/engines/fig_engine_wasm"
+    ],
+    "fig_native_engine": [
+      "crates/engines/fig_engine"
     ],
     "filter_ast": [
       "crates/types/filter_ast"
@@ -17262,11 +17263,11 @@
       "crates/workspace_hack"
     ],
     "pptx_engine": [
-      "crates/engines/pptx_engine"
-    ],
-    "pptx_engine_wasm": [
       "crates/engines/pptx_engine",
       "crates/engines/pptx_engine_wasm"
+    ],
+    "pptx_native_engine": [
+      "crates/engines/pptx_engine"
     ],
     "predicate-index": [
       "crates/clients/predicate_index"
@@ -17602,12 +17603,12 @@
     ],
     "psd_engine": [
       "crates/engines/fig_engine",
-      "crates/engines/psd_engine"
-    ],
-    "psd_engine_wasm": [
-      "crates/engines/fig_engine",
       "crates/engines/psd_engine",
       "crates/engines/psd_engine_wasm"
+    ],
+    "psd_native_engine": [
+      "crates/engines/fig_engine",
+      "crates/engines/psd_engine"
     ],
     "rate_limit_core": [
       "crates/platform/rate_limit/core",
@@ -23417,8 +23418,9 @@
     ]
   },
   "wasm_closures": {
-    "agent_fold_wasm": [
+    "agent_fold": [
       "crates/agents/agent_fold/core",
+      "crates/agents/agent_fold/inbound",
       "crates/agents/agent_fold_wasm",
       "crates/agents/agent_runtime_protocol/core",
       "crates/agents/dynamic_ui",
@@ -23428,7 +23430,7 @@
       "crates/types/macro_uuid",
       "crates/types/non_empty"
     ],
-    "ai_engine_wasm": [
+    "ai_engine": [
       "crates/engines/ai_engine_wasm",
       "crates/engines/fig_engine",
       "crates/engines/illustrator_engine"
@@ -23462,7 +23464,7 @@
       "crates/types/notification_state",
       "crates/types/subsequence_match"
     ],
-    "database_sql_wasm": [
+    "database_sql": [
       "crates/databases/database_sql_engine",
       "crates/databases/database_sql_wasm",
       "crates/search/item_filters",
@@ -23481,12 +23483,12 @@
       "crates/types/non_empty",
       "crates/types/notification_state"
     ],
-    "docx_engine_wasm": [
+    "docx_engine": [
       "crates/engines/docx_engine",
       "crates/engines/docx_engine_wasm",
       "crates/engines/pptx_engine"
     ],
-    "fig_engine_wasm": [
+    "fig_engine": [
       "crates/engines/fig_engine",
       "crates/engines/fig_engine_wasm"
     ],
@@ -23497,11 +23499,11 @@
       "crates/accounts/password_import",
       "crates/accounts/password_import_wasm"
     ],
-    "pptx_engine_wasm": [
+    "pptx_engine": [
       "crates/engines/pptx_engine",
       "crates/engines/pptx_engine_wasm"
     ],
-    "psd_engine_wasm": [
+    "psd_engine": [
       "crates/engines/fig_engine",
       "crates/engines/psd_engine",
       "crates/engines/psd_engine_wasm"

@@ -8,6 +8,9 @@ that wasm-pack builds; the code and its wasm-bindgen exports live in
 builds of `illustrator_engine` link no shared library, and builds of different
 services no longer overwrite each other's uplifted `libai_engine.so`.
 
+Wasm-pack generates the npm package as `ai_engine`. The wrapper stays in
+`ai_engine_wasm/`.
+
 ## Checks
 
-- `just build-ai-engine-wasm` in `apps/web` (wasm-pack, `--out-name illustrator_engine`).
+- `just build-ai-engine-wasm` in `apps/web` (wasm-pack, `--out-name ai_engine`).

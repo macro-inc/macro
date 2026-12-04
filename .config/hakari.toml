@@ -85,7 +85,7 @@ workspace-members = [
     "agent_fold_cli",
     "agent_fold_core",
     "agent_fold_inbound",
-    "agent_fold_wasm",
+    "agent_fold",
     # agent_session_id: the session and replica ids the fold's log carries.
     "agent_session_id",
     # dynamic_ui: the view types the fold's tool details and activity cards hold.
@@ -126,7 +126,7 @@ workspace-members = [
     # the browser (cache worker) as well as in services, so it must stay
     # wasm-safe.
     "database_sql_engine",
-    "database_sql_wasm",
+    "database_sql",
     # databases_types: the typed write ops the SQL engine will emit, so it
     # joins database_sql_engine in the browser and must stay wasm-safe too.
     "databases_types",
@@ -148,25 +148,25 @@ workspace-members = [
     # pptx_engine: the presentation engine runs in the browser (a wasm32
     # module in the editor's worker) as well as in the AI tools, so it must
     # stay wasm-safe.
+    "pptx_native_engine",
     "pptx_engine",
-    "pptx_engine_wasm",
     # docx_engine: the Word engine runs in the browser (a wasm32 module in the
     # document editor's worker) on top of pptx_engine, so it must stay
     # wasm-safe too.
+    "docx_native_engine",
     "docx_engine",
-    "docx_engine_wasm",
     # fig_engine: the .fig design viewer's parser and rasterizer runs in the
     # browser (a wasm32 module in the viewer's workers), so it must stay
     # wasm-safe.
+    "fig_native_engine",
     "fig_engine",
-    "fig_engine_wasm",
     # psd_engine and illustrator_engine: the Photoshop and Illustrator engines run in
     # the browser too (wasm32 modules in their editors' workers), on top of
     # fig_engine, so they must stay wasm-safe as well.
+    "psd_native_engine",
     "psd_engine",
-    "psd_engine_wasm",
     "illustrator_engine",
-    "ai_engine_wasm",
+    "ai_engine",
     # password_import: password-manager export parsing runs in the browser
     # (a wasm32 module in the import dialog's worker), so it must stay wasm-safe.
     "password_import",

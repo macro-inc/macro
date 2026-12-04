@@ -804,7 +804,7 @@ fn gradients_respect_locks_selections_and_masks() {
 
 /// Times a long stroke and pointer-sized batches.
 #[test]
-#[ignore = "benchmark: cargo test -p psd_engine --release -- --ignored --nocapture"]
+#[ignore = "benchmark: cargo test -p psd_native_engine --release -- --ignored --nocapture"]
 fn bench_stroke() {
     let path: Vec<(f32, f32, f32)> = (0..2000)
         .map(|i| {

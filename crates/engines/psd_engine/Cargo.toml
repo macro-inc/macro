@@ -1,8 +1,11 @@
 [package]
 edition = "2024"
-name = "psd_engine"
+name = "psd_native_engine"
 publish = false
 version = "0.1.0"
+
+[lib]
+name = "psd_engine"
 
 [features]
 default = []

@@ -23,7 +23,7 @@ pub(super) fn equation_paragraph(latex: &str, display: bool, sz: u32) -> String 
 }
 
 /// Renders equations to a PNG for looking at by eye:
-/// `cargo test -p pptx_engine render_gallery -- --ignored`, then open
+/// `cargo test -p pptx_native_engine render_gallery -- --ignored`, then open
 /// `pptx-equations.png` in the system temporary directory.
 #[test]
 #[ignore = "writes a picture for visual review"]

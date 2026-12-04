@@ -30,7 +30,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_fold`](agent_fold/AGENTS.md) | Core to the agent sessions feature: collapses an agent session's raw ACP/ARP protocol log into the renderable message vocabulary every caller (harness, web, exports) … |
 | [`agent_fold/core`](agent_fold/core/AGENTS.md) (package `agent_fold_core`) | Part of `agent_fold`: the domain: models, ports and services. No I/O. |
 | [`agent_fold/inbound`](agent_fold/inbound/AGENTS.md) (package `agent_fold_inbound`) | Part of `agent_fold`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
-| [`agent_fold_wasm`](agent_fold_wasm/AGENTS.md) | The browser build of `agent_fold` (the agent transcript fold the web app runs in a worker). |
+| [`agent_fold`](agent_fold_wasm/AGENTS.md) | The browser build of `agent_fold` (the agent transcript fold the web app runs in a worker). |
 | [`agent_git`](agent_git/AGENTS.md) | Agent teammates (`docs/design/agent-teammates.md`, "The repo"): exactly one bare git repo per agent user, served over smart HTTP behind Macro auth, plus the internal … |
 | [`agent_git/core`](agent_git/core/AGENTS.md) (package `agent_git_core`) | Part of `agent_git`: the domain: models, ports and services. No I/O. |
 | [`agent_git/inbound`](agent_git/inbound/AGENTS.md) (package `agent_git_inbound`) | Part of `agent_git`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

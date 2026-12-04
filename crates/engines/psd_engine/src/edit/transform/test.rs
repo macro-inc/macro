@@ -322,7 +322,7 @@ fn extreme_downscales_sample_sparsely() {
 
 /// Times a free rotation of a 2000 × 2000 layer.
 #[test]
-#[ignore = "benchmark: cargo test -p psd_engine --release -- --ignored --nocapture"]
+#[ignore = "benchmark: cargo test -p psd_native_engine --release -- --ignored --nocapture"]
 fn bench_rotation() {
     let src = smooth(IRect::new(0, 0, 2000, 2000));
     let (s, c) = 30f64.to_radians().sin_cos();

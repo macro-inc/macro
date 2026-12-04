@@ -1,8 +1,11 @@
 [package]
 edition = "2024"
-name = "docx_engine"
+name = "docx_native_engine"
 publish = false
 version = "0.1.0"
+
+[lib]
+name = "docx_engine"
 
 [features]
 default = []

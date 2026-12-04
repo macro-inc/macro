@@ -1,5 +1,7 @@
 # pptx_engine
 
+Cargo package `pptx_native_engine` exposes the Rust library `pptx_engine`.
+
 ## What it is
 
 Part of the Documents feature (presentations). A from-scratch PowerPoint
@@ -40,9 +42,9 @@ and to WebAssembly for the browser presentation editor.
 
 ## Checks
 
-- `cargo test -p pptx_engine` (`SQLX_OFFLINE` unset) — includes the corpus
+- `cargo test -p pptx_native_engine` (`SQLX_OFFLINE` unset) — includes the corpus
   regression test against `tests/corpus/baseline.json`.
-- `cargo test -p pptx_engine --features cli` for the `pptx_corpus` CLI.
+- `cargo test -p pptx_native_engine --features cli` for the `pptx_corpus` CLI.
 - `just build-pptx-engine-wasm` (from `apps/web`) for the wasm build.
 
 ## Related

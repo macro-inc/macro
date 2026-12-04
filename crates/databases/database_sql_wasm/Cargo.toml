@@ -1,12 +1,13 @@
 [package]
 edition = "2024"
-name = "database_sql_wasm"
+name = "database_sql"
 publish = false
 version = "0.1.0"
 
 # The browser build of `database_sql_engine`: wasm-pack builds this crate, and its
 # cdylib is the only one, so native builds of `database_sql_engine` link no `.so`.
 [lib]
+name = "database_sql_wasm"
 crate-type = ["cdylib"]
 
 [dependencies]

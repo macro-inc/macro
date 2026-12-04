@@ -1,12 +1,13 @@
 [package]
 edition = "2024"
-name = "docx_engine_wasm"
+name = "docx_engine"
 publish = false
 version = "0.1.0"
 
 # The browser build of `docx_engine`: wasm-pack builds this crate, and its
-# cdylib is the only one, so native builds of `docx_engine` link no `.so`.
+# cdylib is the only one, so native builds of `docx_native_engine` link no `.so`.
 [lib]
+name = "docx_engine_wasm"
 crate-type = ["cdylib"]
 
 [dependencies]

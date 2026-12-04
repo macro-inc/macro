@@ -1142,7 +1142,7 @@ document_sync_router_outbound = { path = "crates/documents/document_sync_router/
 documents_core = { path = "crates/documents/documents/core", default-features = false }
 documents_inbound = { path = "crates/documents/documents/inbound", default-features = false }
 documents_outbound = { path = "crates/documents/documents/outbound", default-features = false }
-docx_engine = { path = "crates/engines/docx_engine" }
+docx_engine = { package = "docx_native_engine", path = "crates/engines/docx_engine" }
 dynamic_ui = { path = "crates/agents/dynamic_ui" }
 dynamodb_client = { path = "crates/aws/dynamodb_client" }
 email_api_client_core = { path = "crates/email/email_api_client/core" }
@@ -1182,7 +1182,7 @@ favorites_inbound = { path = "crates/entities/favorites/inbound", default-featur
 favorites_outbound = { path = "crates/entities/favorites/outbound", default-features = false }
 feature_flags_core = { path = "crates/platform/feature_flags/core", default-features = false }
 feature_flags_outbound = { path = "crates/platform/feature_flags/outbound", default-features = false }
-fig_engine = { path = "crates/engines/fig_engine", default-features = false }
+fig_engine = { package = "fig_native_engine", path = "crates/engines/fig_engine", default-features = false }
 filter_ast = { path = "crates/types/filter_ast" }
 firecracker_host_api = { path = "crates/clients/firecracker_host_api" }
 folder_core = { path = "crates/projects/folder/core", default-features = false }
@@ -1366,7 +1366,7 @@ passwords_outbound = { path = "crates/accounts/passwords/outbound", default-feat
 permissions_types = { path = "crates/types/permissions_types" }
 pg_conflict_retry = { path = "crates/platform/pg_conflict_retry" }
 pinned_tls = { path = "crates/platform/pinned_tls" }
-pptx_engine = { path = "crates/engines/pptx_engine", default-features = false }
+pptx_engine = { package = "pptx_native_engine", path = "crates/engines/pptx_engine", default-features = false }
 predicate-index = { path = "crates/clients/predicate_index" }
 project_core = { path = "crates/projects/project/core", default-features = false }
 project_id = { path = "crates/types/project_id" }
@@ -1378,7 +1378,7 @@ properties_core = { path = "crates/databases/properties/core", default-features 
 properties_inbound = { path = "crates/databases/properties/inbound", default-features = false }
 properties_outbound = { path = "crates/databases/properties/outbound", default-features = false }
 properties_types = { path = "crates/types/properties_types" }
-psd_engine = { path = "crates/engines/psd_engine" }
+psd_engine = { package = "psd_native_engine", path = "crates/engines/psd_engine" }
 rate_limit_core = { path = "crates/platform/rate_limit/core", default-features = false }
 rate_limit_inbound = { path = "crates/platform/rate_limit/inbound", default-features = false }
 rate_limit_outbound = { path = "crates/platform/rate_limit/outbound", default-features = false }

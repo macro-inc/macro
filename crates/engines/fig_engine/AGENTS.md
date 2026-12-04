@@ -1,5 +1,7 @@
 # fig_engine
 
+Cargo package `fig_native_engine` exposes the Rust library `fig_engine`.
+
 ## What it is
 
 Backs the Design feature's `.fig` file viewer/editor: a from-scratch Figma
@@ -34,8 +36,8 @@ saves `.fig` files, built both as native Rust and as wasm for the web viewer.
 
 ## Checks
 
-- `cargo test -p fig_engine`.
-- After a decode/edit/save change: `cargo run -p fig_engine --features cli
+- `cargo test -p fig_native_engine`.
+- After a decode/edit/save change: `cargo run -p fig_native_engine --features cli
   --release --bin fig_render -- roundtrip FILE.fig…` against local `.fig`
   files (not committed — third-party).
 - Wasm build: `just build-fig-engine-wasm` from `apps/web`.
@@ -43,7 +45,7 @@ saves `.fig` files, built both as native Rust and as wasm for the web viewer.
 ## Gotchas
 
 - Regenerate committed fixtures after a model change:
-  `cargo test -p fig_engine --lib write_showcase_fixture -- --ignored` and
+  `cargo test -p fig_native_engine --lib write_showcase_fixture -- --ignored` and
   `write_prototype_fixture -- --ignored`; a test fails when they're stale.
 
 ## Related

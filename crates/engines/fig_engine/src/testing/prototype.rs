@@ -270,7 +270,7 @@ pub fn prototype_file() -> Vec<u8> {
 }
 
 /// The committed fixture must match what [`prototype_file`] writes; run
-/// `cargo test -p fig_engine --lib write_prototype_fixture -- --ignored`
+/// `cargo test -p fig_native_engine --lib write_prototype_fixture -- --ignored`
 /// after changing it.
 #[test]
 fn prototype_fixture_is_current() {

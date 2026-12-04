@@ -146,7 +146,7 @@ fn corpus_matches_baseline() {
     assert!(
         failures.is_empty(),
         "{} corpus problems:\n{}\n\nIf a rendering change is deliberate, run \
-         `cargo run --release -p pptx_engine --features cli --bin pptx_corpus -- score --update` \
+         `cargo run --release -p pptx_native_engine --features cli --bin pptx_corpus -- score --update` \
          (see tests/corpus/README.md).",
         failures.len(),
         failures.join("\n")

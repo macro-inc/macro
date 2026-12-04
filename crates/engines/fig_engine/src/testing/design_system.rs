@@ -203,7 +203,7 @@ pub fn design_system_file() -> Vec<u8> {
 }
 
 /// The committed fixture must match [`design_system_file`]; run
-/// `cargo test -p fig_engine --lib write_design_system_fixture -- --ignored`
+/// `cargo test -p fig_native_engine --lib write_design_system_fixture -- --ignored`
 /// after changing it (or the operations that build it).
 #[test]
 fn design_system_fixture_is_current() {
@@ -454,7 +454,7 @@ pub(crate) fn variables_file_with_remote(remote: bool) -> Vec<u8> {
 }
 
 /// The committed `variables.fig` must match [`variables_file`]; run
-/// `cargo test -p fig_engine --lib write_variables_fixture -- --ignored`
+/// `cargo test -p fig_native_engine --lib write_variables_fixture -- --ignored`
 /// after changing it.
 #[test]
 fn variables_fixture_is_current() {

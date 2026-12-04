@@ -321,7 +321,7 @@ fn map_pixels_blends_by_selection() {
 
 /// Times filters on a 4000 × 3000 layer.
 #[test]
-#[ignore = "benchmark: cargo test -p psd_engine --release -- --ignored --nocapture"]
+#[ignore = "benchmark: cargo test -p psd_native_engine --release -- --ignored --nocapture"]
 fn bench_filters() {
     let rect = IRect::new(0, 0, 4000, 3000);
     let data: Vec<u8> = (0..rect.h)

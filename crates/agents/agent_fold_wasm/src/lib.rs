@@ -1,5 +1,6 @@
-//! The browser build of [`agent_fold`], the agent transcript fold the web app runs in a worker. wasm-pack builds this
-//! crate (`--out-name agent_fold`); the wasm-bindgen exports live in `agent_fold`
-//! and are linked in through this re-export.
+//! The browser build of the agent transcript fold.
+//! Wasm-pack uses `--out-name agent_fold` and links the inbound layer's
+//! wasm-bindgen exports through this re-export.
 
-pub use agent_fold_core::*;
+#[cfg(target_arch = "wasm32")]
+pub use agent_fold_inbound::wasm::*;

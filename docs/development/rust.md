@@ -85,6 +85,10 @@ A crate the browser loads keeps its `cdylib` in a thin `<crate>_wasm` wrapper
 (`pub use <crate>::*;`, built with `wasm-pack --out-name <crate>`), never on the
 library itself: a library `cdylib` links an unused `.so` into every native build,
 and two services built in one target dir overwrite each other's copy.
+Wasm-pack uses the wrapper's Cargo package name for the generated npm name and
+`--out-name` for the artifact filenames. Preserve both when reorganizing a
+wrapper. An engine can keep its Rust library name and dependency alias while
+using a distinct Cargo package name.
 
 Gate wasm-only features such as `uuid/js` on
 `[target.'cfg(target_arch = "wasm32")'.dependencies]`: enabled natively, they

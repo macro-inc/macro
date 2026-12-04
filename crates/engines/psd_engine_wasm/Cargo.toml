@@ -1,12 +1,13 @@
 [package]
 edition = "2024"
-name = "psd_engine_wasm"
+name = "psd_engine"
 publish = false
 version = "0.1.0"
 
 # The browser build of `psd_engine`: wasm-pack builds this crate, and its
-# cdylib is the only one, so native builds of `psd_engine` link no `.so`.
+# cdylib is the only one, so native builds of `psd_native_engine` link no `.so`.
 [lib]
+name = "psd_engine_wasm"
 crate-type = ["cdylib"]
 
 [dependencies]

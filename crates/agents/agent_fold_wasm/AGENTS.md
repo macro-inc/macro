@@ -2,11 +2,12 @@
 
 ## What it is
 
-The browser build of `agent_fold` (the agent transcript fold the web app runs in a worker). It holds only the `cdylib`
-that wasm-pack builds; the code and its wasm-bindgen exports live in
-[`agent_fold`](../agent_fold/AGENTS.md). Keeping the cdylib here means native
-builds of `agent_fold` link no shared library, and builds of different
-services no longer overwrite each other's uplifted `libagent_fold.so`.
+The browser build of the agent transcript fold. This crate holds the `cdylib`
+and links the [inbound layer's](../agent_fold/inbound/AGENTS.md) wasm-bindgen
+exports. Native callers link the fold's layer packages.
+
+Wasm-pack generates the npm package as `agent_fold`. The wrapper stays in
+`agent_fold_wasm/`.
 
 ## Checks
 

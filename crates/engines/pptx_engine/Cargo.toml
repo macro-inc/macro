@@ -1,8 +1,11 @@
 [package]
 edition = "2024"
-name = "pptx_engine"
+name = "pptx_native_engine"
 publish = false
 version = "0.1.0"
+
+[lib]
+name = "pptx_engine"
 
 [features]
 default = ["wasm-bindings"]

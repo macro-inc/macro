@@ -430,7 +430,7 @@ fn the_magic_wand_antialiases_staircases_only() {
 
 /// Times outlines and selection morphology on a large selection.
 #[test]
-#[ignore = "benchmark: cargo test -p psd_engine --release -- --ignored --nocapture"]
+#[ignore = "benchmark: cargo test -p psd_native_engine --release -- --ignored --nocapture"]
 fn bench_selections() {
     let start = Instant::now();
     let mut s = selection(ellipse((0.0, 0.0, 4000.0, 3000.0), true));

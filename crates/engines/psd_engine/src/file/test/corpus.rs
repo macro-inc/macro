@@ -1,7 +1,7 @@
 //! Checks against real files: every `.psd` and `.psb` under the directory
 //! `PSD_CORPUS_DIR` names, and, beside a `src.psd` or `src.psb`, the
 //! `canvas.png` and `layer-N.png` renderings ag-psd's test corpus keeps.
-//! Run with `PSD_CORPUS_DIR=… cargo test -p psd_engine -- --ignored
+//! Run with `PSD_CORPUS_DIR=… cargo test -p psd_native_engine -- --ignored
 //! --nocapture`; with `PSD_DUMP_DIR` set, the decoded merged images are
 //! written there as PNG too.
 

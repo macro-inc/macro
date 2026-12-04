@@ -1,5 +1,7 @@
 # docx_engine
 
+Cargo package `docx_native_engine` exposes the Rust library `docx_engine`.
+
 ## What it is
 
 Powers Word-document editing within the Documents feature: a from-scratch
@@ -39,8 +41,8 @@ the corpus CLI) and as WebAssembly in the web app's DOCX editor worker.
 
 ## Checks
 
-- `cargo test -p docx_engine`.
-- Fidelity scoring against reference renders: `cargo run -p docx_engine
+- `cargo test -p docx_native_engine`.
+- Fidelity scoring against reference renders: `cargo run -p docx_native_engine
   --bin docx_corpus --features cli` (see `tests/corpus/README.md`).
 
 ## Gotchas

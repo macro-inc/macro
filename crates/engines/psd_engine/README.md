@@ -220,7 +220,7 @@ from landing on the new ones. See `collab.rs`.
 ## The CLI
 
 ```
-cargo run -p psd_engine --features cli --release --bin psd_render -- <command>
+cargo run -p psd_native_engine --features cli --release --bin psd_render -- <command>
 ```
 
 | Command | What it does |
@@ -235,7 +235,7 @@ The corpus tests are `#[ignore]` and read the files under
 Run them with:
 
 ```
-cargo test -p psd_engine --release -- --ignored
+cargo test -p psd_native_engine --release -- --ignored
 ```
 
 ## Known gaps

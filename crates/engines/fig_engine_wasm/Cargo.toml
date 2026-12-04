@@ -1,12 +1,13 @@
 [package]
 edition = "2024"
-name = "fig_engine_wasm"
+name = "fig_engine"
 publish = false
 version = "0.1.0"
 
 # The browser build of `fig_engine`: wasm-pack builds this crate, and its
-# cdylib is the only one, so native builds of `fig_engine` link no `.so`.
+# cdylib is the only one, so native builds of `fig_native_engine` link no `.so`.
 [lib]
+name = "fig_engine_wasm"
 crate-type = ["cdylib"]
 
 [dependencies]

@@ -721,6 +721,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent_fold"
+version = "0.1.0"
+dependencies = [
+ "agent_fold_inbound",
+]
+
+[[package]]
 name = "agent_fold_cli"
 version = "0.1.0"
 dependencies = [
@@ -777,13 +784,6 @@ dependencies = [
  "specta-serde",
  "specta-typescript",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "agent_fold_wasm"
-version = "0.1.0"
-dependencies = [
- "agent_fold_core",
 ]
 
 [[package]]
@@ -2715,7 +2715,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ai_engine_wasm"
+name = "ai_engine"
 version = "0.1.0"
 dependencies = [
  "illustrator_engine",
@@ -7878,7 +7878,7 @@ dependencies = [
  "aws-sdk-sqs",
  "axum",
  "datastore_env_vars",
- "docx_engine",
+ "docx_native_engine",
  "doppler-config",
  "futures",
  "http-body-util",
@@ -7901,7 +7901,7 @@ dependencies = [
  "nix 0.29.0",
  "opentelemetry",
  "opentelemetry_sdk",
- "pptx_engine",
+ "pptx_native_engine",
  "rs-libreoffice-bindings",
  "s3_client",
  "s3_key",
@@ -8775,6 +8775,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "database_sql"
+version = "0.1.0"
+dependencies = [
+ "database_sql_engine",
+]
+
+[[package]]
 name = "database_sql_engine"
 version = "0.1.0"
 dependencies = [
@@ -8872,13 +8879,6 @@ dependencies = [
  "utoipa",
  "uuid",
  "workspace-hack",
-]
-
-[[package]]
-name = "database_sql_wasm"
-version = "0.1.0"
-dependencies = [
- "database_sql_engine",
 ]
 
 [[package]]
@@ -10146,12 +10146,12 @@ dependencies = [
  "connection_core",
  "document_id",
  "document_sub_type",
- "docx_engine",
+ "docx_native_engine",
  "entity_access_core",
  "entity_access_management_core",
  "entity_kind",
  "entity_mutation_core",
- "fig_engine",
+ "fig_native_engine",
  "foreign_entity_core",
  "futures",
  "github_pull_requests_core",
@@ -10167,9 +10167,9 @@ dependencies = [
  "mockall",
  "model_owner",
  "permissions_types",
- "pptx_engine",
+ "pptx_native_engine",
  "properties_types",
- "psd_engine",
+ "psd_native_engine",
  "rootcause",
  "s3_key",
  "schemars 1.2.1",
@@ -10234,7 +10234,7 @@ dependencies = [
  "model_user",
  "non_empty",
  "permissions_types",
- "pptx_engine",
+ "pptx_native_engine",
  "properties_types",
  "reqwest 0.13.4",
  "rootcause",
@@ -10292,7 +10292,7 @@ dependencies = [
  "mockall",
  "model_owner",
  "permissions_types",
- "pptx_engine",
+ "pptx_native_engine",
  "redis",
  "reqwest 0.13.4",
  "rootcause",
@@ -10317,22 +10317,22 @@ dependencies = [
 name = "docx_engine"
 version = "0.1.0"
 dependencies = [
+ "docx_native_engine",
+]
+
+[[package]]
+name = "docx_native_engine"
+version = "0.1.0"
+dependencies = [
  "base64 0.22.1",
  "clap",
  "console_error_panic_hook",
  "js-sys",
- "pptx_engine",
+ "pptx_native_engine",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "docx_engine_wasm"
-version = "0.1.0"
-dependencies = [
- "docx_engine",
 ]
 
 [[package]]
@@ -12087,6 +12087,13 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 name = "fig_engine"
 version = "0.1.0"
 dependencies = [
+ "fig_native_engine",
+]
+
+[[package]]
+name = "fig_native_engine"
+version = "0.1.0"
+dependencies = [
  "brotli-decompressor",
  "clap",
  "console_error_panic_hook",
@@ -12103,13 +12110,6 @@ dependencies = [
  "wasm-bindgen",
  "zune-core",
  "zune-jpeg",
-]
-
-[[package]]
-name = "fig_engine_wasm"
-version = "0.1.0"
-dependencies = [
- "fig_engine",
 ]
 
 [[package]]
@@ -15318,7 +15318,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "console_error_panic_hook",
- "fig_engine",
+ "fig_native_engine",
  "miniz_oxide",
  "png",
  "serde",
@@ -21057,6 +21057,13 @@ checksum = "439ee305def115ba05938db6eb1644ff94165c5ab5e9420d1c1bcedbba909391"
 name = "pptx_engine"
 version = "0.1.0"
 dependencies = [
+ "pptx_native_engine",
+]
+
+[[package]]
+name = "pptx_native_engine"
+version = "0.1.0"
+dependencies = [
  "base64 0.22.1",
  "clap",
  "console_error_panic_hook",
@@ -21074,13 +21081,6 @@ dependencies = [
  "wasm-bindgen",
  "zune-core",
  "zune-jpeg",
-]
-
-[[package]]
-name = "pptx_engine_wasm"
-version = "0.1.0"
-dependencies = [
- "pptx_engine",
 ]
 
 [[package]]
@@ -21737,9 +21737,16 @@ dependencies = [
 name = "psd_engine"
 version = "0.1.0"
 dependencies = [
+ "psd_native_engine",
+]
+
+[[package]]
+name = "psd_native_engine"
+version = "0.1.0"
+dependencies = [
  "clap",
  "console_error_panic_hook",
- "fig_engine",
+ "fig_native_engine",
  "miniz_oxide",
  "png",
  "serde",
@@ -21747,13 +21754,6 @@ dependencies = [
  "thiserror 2.0.18",
  "tiny-skia",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "psd_engine_wasm"
-version = "0.1.0"
-dependencies = [
- "psd_engine",
 ]
 
 [[package]]
@@ -23740,7 +23740,7 @@ dependencies = [
  "ensure_exists",
  "entity_registry_core",
  "entity_registry_db_utils",
- "fig_engine",
+ "fig_native_engine",
  "folder_core",
  "futures",
  "http-body-util",
@@ -23777,7 +23777,7 @@ dependencies = [
  "properties_core",
  "properties_outbound",
  "properties_types",
- "psd_engine",
+ "psd_native_engine",
  "rand 0.9.4",
  "rdkafka",
  "rootcause",

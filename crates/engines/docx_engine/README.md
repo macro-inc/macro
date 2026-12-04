@@ -154,7 +154,7 @@ when sources changed, and `bun run dev` runs it.
 
 ## Testing
 
-- `cargo test -p docx_engine` runs the unit tests: parsing and writing,
+- `cargo test -p docx_native_engine` runs the unit tests: parsing and writing,
   layout (lines, tables, floats, frames, headers, notes, fields), editing,
   header/footer editing, tracked changes and the collaborative state.
 - The `docx_corpus` CLI (`--features cli`) renders documents, scores them
