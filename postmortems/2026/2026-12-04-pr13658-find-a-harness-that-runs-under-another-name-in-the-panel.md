@@ -28,24 +28,28 @@ was running, which read as the cause of unrelated session failures.
 command, or else the only child. A script runs under its interpreter's name,
 so it depends on the fallback, but the `ps` that `harness_child` runs to list
 the children is itself a child of macrod, so there were always at least two.
-The test fixture listed `ps` as a child of init, which hid it.
+The test fixture listed `ps` as a child of init, which hid it. Once the panel
+had opened a browser (pairing, machine settings), the exited helper it never
+waits for stayed among the children too.
 
 ## Fix
 
 `own_children` keeps the pid of the `ps` it spawns and leaves it out of the
-list.
+list, and leaves out exited children not yet reaped (`ps` state `Z`).
 
 ## How it was found
 
 Investigating reports of agents on customers' computers that never answered:
 the panel's label was among the symptoms, and macrod was found to count its
-own `ps`.
+own `ps`. Review of the fix found the exited browser helper, confirmed on a
+running panel.
 
 ## Prevention
 
-The fixture now lists `ps` as macrod's child, a case covers an agent running
-under its interpreter's name, and a test lists a real child process and
-checks that `ps` is left out.
+The fixture now lists `ps` as macrod's child and carries process states; cases
+cover an agent running under its interpreter's name beside `ps` and beside an
+exited child; tests list real child processes, one running and one exited and
+unreaped, and check that only the running one is listed.
 
 ## Prior art
 
