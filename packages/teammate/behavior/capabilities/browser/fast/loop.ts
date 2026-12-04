@@ -338,6 +338,7 @@ export const runSubgoal = (
           if (decision.kind === 'unanswered') {
             unansweredInRow++;
             span.set('browser.fast.outcome', 'unanswered');
+            span.set('browser.fast.unanswered_why', decision.why);
             if (unansweredInRow >= failuresAllowed)
               return { end: 'unanswered', detail: decision.why };
             return { observed };
@@ -349,6 +350,10 @@ export const runSubgoal = (
           span.set('browser.fast.operation_margin', operationPick.margin);
           if (target !== undefined && targetPick !== undefined) {
             span.set('browser.fast.target', target.ref);
+            const role = observed.controls.find(
+              (each) => each.ref === target.ref
+            )?.role;
+            if (role !== undefined) span.set('browser.fast.target_role', role);
             span.set('browser.fast.target_p', targetPick.probability);
             span.set('browser.fast.target_margin', targetPick.margin);
           }

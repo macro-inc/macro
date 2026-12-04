@@ -1,5 +1,5 @@
 import { UserCardTrigger } from '@core/component/UserCardTrigger';
-import { getDisplayNameParts, macroIdToEmail, tryMacroId } from '@core/user';
+import { getDisplayNameParts, getShownEmailFor, tryMacroId } from '@core/user';
 import type { UserMentionDecoratorProps } from '@macro-inc/lexical-core';
 import { useBotProfile } from '@queries/bots/profiles';
 import { queryReadyGate } from '@queries/gate';
@@ -39,11 +39,7 @@ export function UserMention(props: UserMentionDecoratorProps) {
   const botName = () =>
     botId() && queryReadyGate(bot) ? bot.data?.name : undefined;
 
-  const email = createMemo(() => {
-    const id = macroId();
-    if (id) return macroIdToEmail(id);
-    return propEmail();
-  });
+  const email = createMemo(() => getShownEmailFor(userId(), propEmail()));
 
   const displayNameParts = createMemo(() => {
     const id = macroId();
@@ -87,8 +83,9 @@ export function UserMention(props: UserMentionDecoratorProps) {
       placement="top"
       triggerAs="span"
       user={{
-        displayName: tooltipDisplayName() || email() || propEmail(),
-        email: email() || propEmail(),
+        displayName:
+          tooltipDisplayName() || email() || emailLocalPart(propEmail()),
+        email: email(),
         id: userId(),
       }}
       trigger={

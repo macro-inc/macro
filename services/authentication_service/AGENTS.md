@@ -38,6 +38,12 @@ key issuance, and account merge/link flows.
 
 The authenticated GitHub pull-request router exposes `POST /github_pull_requests/merge_options` and `POST /github_pull_requests/auto_merge`, returning the viewer's live GitHub merge options. Immediate merge still accepts `mergeMethod`, now validated against current repository settings. Native stacks require `includeStack`; merge responses distinguish pending, merged, enqueued, and failed. `POST /github_pull_requests/merge_status` reads one accepted UUID with the same linked viewer grant.
 
+Name reads (`/user/get_names`, `/user/get_names_with_email`, `/user/name`)
+carry `email`, the address to show and copy (`domain/shown_emails.rs`): a
+person's is their id's; an agent teammate's is its ready mailbox address from
+agent_mailbox's `MailboxAddresses`, else none. A `.invalid` placeholder is
+never served; a failed mailbox read hides agents' addresses, not the names.
+
 ## Recipes
 
 - Add a route: domain crate (if any) → `src/api/<area>.rs` → `src/api.rs`

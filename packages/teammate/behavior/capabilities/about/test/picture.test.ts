@@ -61,6 +61,7 @@ test('a teammate with everything set up is told all of it, from its live state',
       deep: 'openai/gpt-6.2-sol',
       decide: 'macro/jev',
       call: 'openai/gpt-6.2-sol',
+      listen: 'google/gemini-4-hydrogen',
     },
     budget: {
       perRunUsd: 5,
@@ -71,6 +72,8 @@ test('a teammate with everything set up is told all of it, from its live state',
         'When your owner is out of AI credits your runs stop: your owner is told once, people who message you get a short line, and you carry on by yourself once credits are back.',
     },
     skills: ['sign-up', 'log-in'],
+    yourLibraries:
+      'When a bug in a library you run on (@macro-inc/teammate, @macro-inc/muppet or another installed package) blocks you, patch it: patchLibrary, then recordPatch, then land the branch (the patch-library skill has the steps). A patch takes effect at your next restart, and one that no longer applies after an update is left off and shown to you. Never package.json or build config.',
     askYourOwner:
       'DM your owner (dmOwner) for anything that is theirs to decide: money, anything that cannot be undone, speaking for them to someone new, or who you are.',
     unavailable: [],

@@ -8,6 +8,10 @@ mailbox and filter. Drag right from the left edge of the thread body to reveal
 the same list underneath. Cancel the drag to return to the thread, or complete
 it to return to the list.
 Unfolding before going back restores the side-by-side reading pane.
+On desktop, a thread's Back arrow and Escape step back to whatever the split
+showed before it (Search, Home, a document), as the split's Back does; a thread
+reached from Mail, or with nothing before it, opens the Mail list
+(`threadBackStepsThroughHistory`).
 
 ## Thread motion
 

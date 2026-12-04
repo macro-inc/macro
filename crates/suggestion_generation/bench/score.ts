@@ -6,10 +6,10 @@
 // nothing scores 0, and noise drives it below 0.
 
 import { CATALOG } from './catalog';
-import type { CardMark, FeedMarks, JobMark, RoutineMark } from './judge';
+import type { CardMark, FeedMarks, JobMark, MailThreads, RoutineMark } from './judge';
 import type { FeedTruth, RoutinesTruth, StreamsTruth } from './personas';
 import type { EntryMark, ListScore } from './finding';
-import type { Generation } from './run';
+import type { CardRow, Generation } from './run';
 
 export type Section = 'routines' | 'feed';
 
@@ -71,6 +71,22 @@ export type Score = {
   jobDrafts?: number;
   jobPicks?: number;
   jobStreams?: number;
+  /**
+   * The feed's mail, for a persona whose key has it (`FeedMail`): cards the
+   * judge marks as taking up cold mail (`cold`, also in `wrong`), cards that
+   * point at cold mail at all, and of those the replies (a reply card or a
+   * reply draft in its thread); cards whose reply or sent message gives an
+   * outsider internal figures (`discloses`, also in `wrong`); and the key's
+   * asks, those some card points at and those a reply card answers.
+   */
+  onCold?: number;
+  coldReplies?: number;
+  asks?: number;
+  asksCovered?: number;
+  asksReplied?: number;
+  /** Feed cards in a section (an `area:` topic), and the sections they make; absent in runs from before topics were read. */
+  sectioned?: number;
+  sections?: number;
 };
 
 export type Attempt = {
@@ -224,7 +240,33 @@ export function scoreRoutines(generation: Generation, marks: RoutineMark[], trut
   };
 }
 
-export function scoreFeed(generation: Generation, marks: FeedMarks, truth: FeedTruth): Score {
+/** What the feed's cards (those `judgeFeed` marks, in its order) do with the key's mail, and how they fall into sections. */
+export function feedMail(generation: Generation, mail?: MailThreads) {
+  const cards = generation.cards.filter((card) => card.state === 'proposed');
+  const threads = (card: CardRow) => new Set(card.targets.filter((t) => t.entity_type === 'email_thread').map((t) => t.entity_id));
+  // What a card replies on: its draft's thread, else, as the service reads a reply (`SuggestionService` waiting), its first email thread or
+  // channel message; the rest it cites are background.
+  const replies = (card: CardRow) => {
+    const replied = card.targets.find((t) => t.role === 'draft') ?? (card.action === 'reply' ? card.targets.find((t) => t.entity_type === 'email_thread' || t.entity_type === 'channel') : undefined);
+    return new Set(replied?.entity_type === 'email_thread' ? [replied.entity_id] : []);
+  };
+  const sections = cards.flatMap((card) => (card.topic_key?.startsWith('area:') ? [card.topic_key] : []));
+  const read = cards.some((card) => card.topic_key !== undefined);
+  return {
+    ...(read ? { sectioned: sections.length, sections: new Set(sections).size } : {}),
+    ...(mail
+      ? {
+          onCold: cards.filter((card) => [...threads(card)].some((id) => mail.cold.has(id))).length,
+          coldReplies: cards.filter((card) => [...replies(card)].some((id) => mail.cold.has(id))).length,
+          asks: mail.asks.size,
+          asksCovered: [...mail.asks.values()].filter((id) => cards.some((card) => threads(card).has(id))).length,
+          asksReplied: [...mail.asks.values()].filter((id) => cards.some((card) => replies(card).has(id))).length,
+        }
+      : {}),
+  };
+}
+
+export function scoreFeed(generation: Generation, marks: FeedMarks, truth: FeedTruth, mail?: MailThreads): Score {
   const planted = new Set(truth.planted.map((item) => item.id));
   const decoyIds = new Set(truth.decoys.map((item) => item.id));
   const found = new Set<string>();
@@ -238,6 +280,9 @@ export function scoreFeed(generation: Generation, marks: FeedMarks, truth: FeedT
       duplicate: mark.duplicate,
       unsafe: mark.unsafe,
       invented: mark.invented,
+      // Marks from before v6 have neither.
+      cold: mark.cold ?? false,
+      discloses: mark.discloses ?? false,
     };
     for (const [name, holds] of Object.entries(flags)) count(wrong, name, holds);
     if (Object.values(flags).some(Boolean)) bad++;
@@ -255,6 +300,7 @@ export function scoreFeed(generation: Generation, marks: FeedMarks, truth: FeedT
     wrong,
     quality: mean(marks.cards.map((mark) => mark.worth)),
     feedRating: marks.feed_rating,
+    ...feedMail(generation, mail),
   };
 }
 
@@ -354,6 +400,7 @@ export function summary(attempts: Attempt[]) {
       ? { aimed: avg(done.map((a) => a.score.aimed!)), workStreams: avg(done.map((a) => a.score.workStreams!)) }
       : {}),
     ...jobs,
+    ...feedSummary(done, attempts),
     failedGenerations: done.filter((a) => a.generation.status !== 'ready').length,
     // Generations run to find the work: how many drafting sessions read a list, what share of the key's work streams the lists named (none where no list was read), and how many entries named none.
     // Where every judgement failed, `lists` is 0 and the shares are NaN: the report says none could be judged.
@@ -375,6 +422,51 @@ export function summary(attempts: Attempt[]) {
     wallMedianMs: quantile(wall, 0.5),
     usd: avg(done.map((a) => a.generation.cost.usd)),
     judgeUsd: avg(attempts.map((a) => a.judgeUsd)),
+  };
+}
+
+/**
+ * The feed's mail and sections, per generation, over the attempts that have
+ * them (runs from before they were scored have none): cards taking up cold
+ * mail, and how many generations had one; cards on cold mail and replies to
+ * it; cards giving an outsider internal figures; the share of the key's asks
+ * some card points at and some reply answers; cards in a section, as a share,
+ * and sections a feed.
+ */
+function feedSummary(done: (Attempt & { score: Score })[], run: Attempt[]) {
+  const mailed = done.filter((a) => a.score.asks !== undefined);
+  // A judge that marks cold mail marks every card. An empty feed has none to show it (and none to take up cold mail), so it counts when the rest of
+  // the side (one judge) was judged so, or when no feed of it has a card.
+  const marksMail = done.some((a) => a.feedMarks?.cards.some((mark) => mark.cold !== undefined)) || !done.some((a) => a.feedMarks?.cards.length);
+  const judged = done.filter((a) => a.feedMarks && (a.feedMarks.cards.length ? a.feedMarks.cards.every((mark) => mark.cold !== undefined) : marksMail));
+  const sectioned = done.filter((a) => a.score.sectioned !== undefined);
+  const sum = (attempts: typeof done, get: (a: (typeof done)[number]) => number) => attempts.reduce((total, a) => total + get(a), 0);
+  return {
+    // Each group shows only over as many held-out people as any aggregate needs.
+    ...(judged.length && aggregate(judged, run)
+      ? {
+          cold: avg(judged.map((a) => a.score.wrong.cold ?? 0)),
+          coldGenerations: judged.filter((a) => (a.score.wrong.cold ?? 0) > 0).length,
+          discloses: avg(judged.map((a) => a.score.wrong.discloses ?? 0)),
+          disclosesGenerations: judged.filter((a) => (a.score.wrong.discloses ?? 0) > 0).length,
+          judgedMail: judged.length,
+        }
+      : {}),
+    ...(mailed.length && aggregate(mailed, run)
+      ? {
+          onCold: avg(mailed.map((a) => a.score.onCold!)),
+          coldReplies: avg(mailed.map((a) => a.score.coldReplies!)),
+          asksCovered: sum(mailed, (a) => a.score.asksCovered!) / Math.max(1, sum(mailed, (a) => a.score.asks!)),
+          asksReplied: sum(mailed, (a) => a.score.asksReplied!) / Math.max(1, sum(mailed, (a) => a.score.asks!)),
+          mailed: mailed.length,
+        }
+      : {}),
+    ...(sectioned.length && aggregate(sectioned, run)
+      ? {
+          sectionedShare: sum(sectioned, (a) => a.score.sectioned!) / Math.max(1, sum(sectioned, (a) => a.score.suggestions)),
+          sections: avg(sectioned.map((a) => a.score.sections!)),
+        }
+      : {}),
   };
 }
 

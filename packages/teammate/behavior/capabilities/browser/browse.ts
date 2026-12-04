@@ -17,6 +17,7 @@ import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
 import { type BrowserEvent, eventLine } from './events.ts';
+import type { BrowserExit } from './exit.ts';
 import type { Executed } from './fast/candidates.ts';
 import type { Observed } from './fast/observe.ts';
 
@@ -295,6 +296,8 @@ export type StepPorts = {
   readonly trace: Trace;
   /** Where a step's own files may be; anywhere when absent (the agent's own process). */
   readonly places?: Places;
+  /** Which network the browser runs on (`exit.ts`), for the span; none when unknown. */
+  readonly exit?: () => Promise<BrowserExit | undefined>;
 };
 
 /** The session didn't do the step, and whether it ever reached the browser. */
@@ -454,7 +457,7 @@ export const eventCounts = (
  * process.
  */
 export const step = async (
-  { driver, session, trace, places }: StepPorts,
+  { driver, session, trace, places, exit }: StepPorts,
   action: Step,
   parent?: string
 ): Promise<Stepped> => {
@@ -469,6 +472,8 @@ export const step = async (
         span.set(computerAttributes.outcome, value);
       const driving = await driver();
       span.set(computerAttributes.driver, driving.kind);
+      const network = await exit?.();
+      if (network !== undefined) span.set('browser.exit', network);
       const refused = refusal(driving);
       if (refused !== undefined) {
         outcome(blocked(driving));
